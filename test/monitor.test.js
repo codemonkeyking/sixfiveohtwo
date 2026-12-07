@@ -122,6 +122,66 @@ describe("handleLine", function () {
     assert.equal(cpu.memory[0x0010], 0);
   });
 
+  test("G 800 runs a deposited load until RTS", function () {
+    const cpu = createCpu();
+    handleLine(cpu, "800: A9 42 60");
+
+    const result = handleLine(cpu, "G 800");
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0000);
+    assert.equal(cpu.cycles, 8);
+    assert.deepEqual(result.lines, ["A=$42 N=0 Z=0 PC=$0000 CYC=8"]);
+    assert.equal(result.error, undefined);
+  });
+
+  test("800G runs a deposited load until RTS", function () {
+    const cpu = createCpu();
+    handleLine(cpu, "800: A9 00 60");
+
+    const result = handleLine(cpu, "800G");
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.pc, 0x0000);
+    assert.deepEqual(result.lines, ["A=$00 N=0 Z=1 PC=$0000 CYC=8"]);
+  });
+
+  test("GO stops on BRK and reports it", function () {
+    const cpu = createCpu();
+    handleLine(cpu, "800: A9 42 00");
+
+    const result = handleLine(cpu, "G 800");
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0803);
+    assert.equal(cpu.cycles, 9);
+    assert.deepEqual(result.lines, ["A=$42 N=0 Z=0 PC=$0803 CYC=9"]);
+    assert.equal(result.error.message, "BRK stopped execution");
+  });
+
+  test("GO stops on an unknown opcode", function () {
+    const cpu = createCpu();
+    handleLine(cpu, "800: A9 42 EA");
+
+    const result = handleLine(cpu, "G 800");
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0802);
+    assert.equal(cpu.cycles, 2);
+    assert.equal(result.error.message, "unimplemented opcode $EA");
+  });
+
+  test("rejects G without an address", function () {
+    const cpu = createCpu();
+
+    const result = handleLine(cpu, "G");
+
+    assert.equal(result.error.message, "invalid command: G");
+    assert.equal(cpu.a, 0);
+    assert.equal(cpu.cycles, 0);
+  });
+
   test("quits on X, q, quit, and exit", function () {
     const cpu = createCpu();
 

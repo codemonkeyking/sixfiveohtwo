@@ -1,7 +1,7 @@
 /*jslint indent2, long, node*/
 import assert from "node:assert/strict";
 import {describe, test} from "node:test";
-import {createCpu, executeBytes, formatState, parseHexBytes} from "../cpu.js";
+import {createCpu, executeBytes, formatState, parseHexBytes, runFromMemory} from "../cpu.js";
 
 describe("LDA #oper", function () {
   test("loads the operand and clears N and Z", function () {
@@ -192,6 +192,48 @@ describe("LDA zero page", function () {
   });
 });
 
+describe("stack and RTS", function () {
+  test("starts with a full stack pointer", function () {
+    assert.equal(createCpu().s, 0xff);
+  });
+
+  test("RTS pulls a return address and adds six cycles", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.n = false;
+    cpu.z = false;
+    cpu.s = 0xfd;
+    cpu.memory[0x01fe] = 0xff;
+    cpu.memory[0x01ff] = 0x07;
+
+    executeBytes(cpu, [0x60]);
+
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.cycles, 6);
+    assert.equal(cpu.memory[1], 0);
+  });
+});
+
+describe("BRK", function () {
+  test("steps one byte, charges seven cycles, and leaves the stack", function () {
+    const cpu = createCpu();
+    cpu.pc = 0x0800;
+
+    executeBytes(cpu, [0x00]);
+
+    assert.equal(cpu.pc, 0x0801);
+    assert.equal(cpu.cycles, 7);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.a, 0);
+    assert.equal(cpu.memory[0x0800], 0x00);
+    assert.equal(cpu.memory[0x0801], 0);
+  });
+});
+
 describe("instruction cycles", function () {
   test("starts at zero", function () {
     assert.equal(createCpu().cycles, 0);
@@ -219,6 +261,58 @@ describe("instruction cycles", function () {
 
     assert.equal(cpu.cycles, 8);
     assert.equal(cpu.a, 0x42);
+  });
+});
+
+describe("runFromMemory", function () {
+  test("runs a deposited load until RTS restores resume PC", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.memory[0x0802] = 0x60;
+    cpu.memory[0x01ff] = 0xff;
+    cpu.memory[0x01fe] = 0xff;
+    cpu.s = 0xfd;
+    cpu.pc = 0x0800;
+
+    const result = runFromMemory(cpu, 0x0000);
+
+    assert.equal(result.stop, "rts");
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0000);
+    assert.equal(cpu.cycles, 8);
+  });
+
+  test("stops after BRK with PC past the BRK", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.memory[0x0802] = 0x00;
+    cpu.pc = 0x0800;
+
+    const result = runFromMemory(cpu, 0x0000);
+
+    assert.equal(result.stop, "brk");
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0803);
+    assert.equal(cpu.cycles, 9);
+  });
+
+  test("stops on an unknown opcode without executing it", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.memory[0x0802] = 0xea;
+    cpu.pc = 0x0800;
+
+    const result = runFromMemory(cpu, 0x0000);
+
+    assert.equal(result.stop, "unknown");
+    assert.equal(result.opcode, 0xea);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0802);
+    assert.equal(cpu.cycles, 2);
+    assert.equal(cpu.memory[0x0802], 0xea);
   });
 });
 

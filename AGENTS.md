@@ -30,7 +30,7 @@ Apply these to the simulator, not as layers for their own sake.
   ```
 
 - **Liskov substitution.** Anything that stands in for the processor accepts the same `createCpu` state and `executeBytes(cpu, bytes)` contract, including flags and program-counter wrap.
-- **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `parseHexBytes`, `formatState`, `handleLine`). Keep decode tables and flag updates internal.
+- **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `runFromMemory`, `parseHexBytes`, `formatState`, `handleLine`). Keep decode tables and flag updates internal.
 - **Dependency inversion.** The session and monitor depend on the processor functions. The processor does not import the monitor, readline, or the test runner.
 
 ## Tests
@@ -104,4 +104,4 @@ Accepted
 
 Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
 
-Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md).
+Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md).

@@ -1,5 +1,5 @@
 /*jslint bitwise, indent2, long, node*/
-import {formatState, parseHexBytes} from "./cpu.js";
+import {formatState, parseHexBytes, runFromMemory} from "./cpu.js";
 
 const ROW_BYTES = 8;
 
@@ -67,6 +67,36 @@ function ok(lines, quit) {
   };
 }
 
+function pushByte(cpu, value) {
+  cpu.memory[0x0100 + cpu.s] = value & 0xff;
+  cpu.s = (cpu.s - 1) & 0xff;
+}
+
+function go(cpu, addr) {
+  const resume = cpu.pc;
+  const ret = (resume - 1) & 0xffff;
+  pushByte(cpu, (ret >> 8) & 0xff);
+  pushByte(cpu, ret & 0xff);
+  cpu.pc = addr;
+  const result = runFromMemory(cpu, resume);
+  const lines = [formatState(cpu)];
+  if (result.stop === "brk") {
+    return {
+      error: new Error("BRK stopped execution"),
+      lines,
+      quit: false
+    };
+  }
+  if (result.stop === "unknown") {
+    return {
+      error: new Error(`unimplemented opcode $${hexByte(result.opcode)}`),
+      lines,
+      quit: false
+    };
+  }
+  return ok(lines, false);
+}
+
 function handleLine(cpu, line) {
   const trimmed = String(line).trim();
   const lower = trimmed.toLowerCase();
@@ -78,6 +108,23 @@ function handleLine(cpu, line) {
   }
   if (lower === "r") {
     return ok([formatState(cpu)], false);
+  }
+  if (lower === "g") {
+    return invalid(trimmed);
+  }
+  if (lower.startsWith("g ")) {
+    const address = parseAddress(trimmed.slice(1));
+    if (address === undefined) {
+      return invalid(trimmed);
+    }
+    return go(cpu, address);
+  }
+  if (lower.endsWith("g") && lower.length > 1) {
+    const address = parseAddress(trimmed.slice(0, -1));
+    if (address === undefined) {
+      return invalid(trimmed);
+    }
+    return go(cpu, address);
   }
   const colon = trimmed.indexOf(":");
   if (colon >= 0) {

@@ -14,7 +14,7 @@ A newly created processor MUST report a cycle total of 0.
 - **THEN** its cycle total is 0
 
 ### Requirement: Each completed instruction adds its cycle cost
-The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. The total MUST persist across later executions on the same processor.
+The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. `RTS` (`$60`) MUST add 6. `BRK` (`$00`) MUST add 7. The total MUST persist across later executions on the same processor.
 
 #### Scenario: Immediate load costs two cycles
 - **GIVEN** a reset processor
@@ -30,6 +30,17 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **GIVEN** a reset processor
 - **WHEN** the processor executes `$85 $10`
 - **THEN** the cycle total is 3
+
+#### Scenario: RTS costs six cycles
+- **GIVEN** a reset processor
+- **AND** the stack holds a return address
+- **WHEN** the processor executes `$60`
+- **THEN** the cycle total is 6
+
+#### Scenario: BRK costs seven cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$00`
+- **THEN** the cycle total is 7
 
 #### Scenario: Costs accumulate across instructions and executions
 - **GIVEN** a reset processor

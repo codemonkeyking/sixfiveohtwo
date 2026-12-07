@@ -46,3 +46,11 @@ when("I enter the monitor command {string}", function (line) {
 then("the monitor output is {string}", function (text) {
   assert.equal(this.monitor.lines.join("\n"), text);
 });
+
+then(/^the program counter is \$([0-9A-Fa-f]{4})$/, function (hex) {
+  assert.equal(this.cpu.pc, Number.parseInt(hex, 16));
+});
+
+then("the monitor reports {string}", function (text) {
+  assert.equal(this.monitor.error.message, text);
+});

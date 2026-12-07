@@ -12,3 +12,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0006](0006-require-pull-request-checks.md) | Require pull-request checks, and lint with JSLint | Accepted |
 | [0007](0007-husky-and-coverage.md) | Enforce local checks with Husky, and require unit-test coverage | Accepted |
 | [0008](0008-javascript-hex-monitor.md) | Replace the execute REPL with a JavaScript hex monitor | Accepted |
+| [0009](0009-stack-rts-brk-and-go.md) | Stack, RTS, BRK, and in-memory GO | Accepted |

@@ -1,5 +1,7 @@
 /*jslint bitwise, indent2, long, node*/
 const MEMORY_SIZE = 0x10000;
+const STACK_PAGE = 0x0100;
+const GO_LIMIT = 65536;
 
 function loadAccumulator(cpu, value) {
   cpu.a = value & 0xff;
@@ -7,16 +9,47 @@ function loadAccumulator(cpu, value) {
   cpu.z = cpu.a === 0;
 }
 
-function opcodeRow(bytes, cycles, execute, missing) {
+function pull(cpu) {
+  cpu.s = (cpu.s + 1) & 0xff;
+  return cpu.memory[STACK_PAGE + cpu.s];
+}
+
+function opcodeRow(bytes, cycles, execute, missing, flow) {
   return {
     bytes,
     cycles,
     execute,
+    flow: Boolean(flow),
     missing
   };
 }
 
 const opcodes = new Map([
+  [
+    0x00,
+    opcodeRow(
+      1,
+      7,
+      function () {
+        return;
+      },
+      "incomplete BRK"
+    )
+  ],
+  [
+    0x60,
+    opcodeRow(
+      1,
+      6,
+      function (cpu) {
+        const low = pull(cpu);
+        const high = pull(cpu);
+        cpu.pc = (((high << 8) | low) + 1) & 0xffff;
+      },
+      "incomplete RTS",
+      true
+    )
+  ],
   [
     0xa9,
     opcodeRow(
@@ -59,6 +92,7 @@ function createCpu() {
     memory: new Uint8Array(MEMORY_SIZE),
     n: false,
     pc: 0,
+    s: 0xff,
     z: false
   };
 }
@@ -117,6 +151,7 @@ function decode(bytes) {
       throw new Error(row.missing);
     }
     instructions.push({
+      copies: bytes.slice(i, i + row.bytes),
       opcode,
       operand: bytes[i + 1],
       row
@@ -126,21 +161,61 @@ function decode(bytes) {
   return instructions;
 }
 
+function applyInstruction(cpu, row, operand, pc) {
+  row.execute(cpu, operand);
+  cpu.cycles += row.cycles;
+  if (!row.flow) {
+    cpu.pc = (pc + row.bytes) & 0xffff;
+  }
+}
+
 function executeBytes(cpu, bytes) {
   const instructions = decode(bytes);
   instructions.forEach(function (instruction) {
     const pc = cpu.pc;
-    cpu.memory[pc] = instruction.opcode;
-    cpu.memory[(pc + 1) & 0xffff] = instruction.operand;
-    instruction.row.execute(cpu, instruction.operand);
-    cpu.cycles += instruction.row.cycles;
-    cpu.pc = (pc + instruction.row.bytes) & 0xffff;
+    instruction.copies.forEach(function (value, index) {
+      cpu.memory[(pc + index) & 0xffff] = value;
+    });
+    applyInstruction(cpu, instruction.row, instruction.operand, pc);
   });
+}
+
+function runFromMemory(cpu, resume) {
+  const start = cpu.pc;
+  let steps = 0;
+  while (steps < GO_LIMIT) {
+    if (steps > 0 && cpu.pc === resume) {
+      return {
+        opcode: undefined,
+        stop: "rts"
+      };
+    }
+    const pc = cpu.pc;
+    const opcode = cpu.memory[pc];
+    const row = opcodes.get(opcode);
+    if (!row) {
+      return {
+        opcode,
+        stop: "unknown"
+      };
+    }
+    const operand = cpu.memory[(pc + 1) & 0xffff];
+    applyInstruction(cpu, row, operand, pc);
+    if (opcode === 0x00) {
+      return {
+        opcode,
+        stop: "brk"
+      };
+    }
+    steps += 1;
+  }
+  throw new Error(`GO did not return: $${hexWord(start)}`);
 }
 
 export {
   createCpu,
   executeBytes,
   formatState,
-  parseHexBytes
+  parseHexBytes,
+  runFromMemory
 };

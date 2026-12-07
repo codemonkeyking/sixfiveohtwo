@@ -27,12 +27,11 @@ function main(options) {
         rl.close();
         return;
       }
+      result.lines.forEach(function (text) {
+        console.log(text);
+      });
       if (result.error) {
         console.error(result.error.message);
-      } else {
-        result.lines.forEach(function (text) {
-          console.log(text);
-        });
       }
     } catch (error) {
       console.error(error.message);
