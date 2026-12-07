@@ -1,0 +1,82 @@
+/*jslint bitwise, indent2, long, node*/
+const STACK_PAGE = 0x0100;
+
+function loadAccumulator(cpu, value) {
+  cpu.a = value & 0xff;
+  cpu.n = (cpu.a & 0x80) !== 0;
+  cpu.z = cpu.a === 0;
+}
+
+function adc(cpu, value) {
+  const m = value & 0xff;
+  const sum = cpu.a + m + (
+    cpu.c
+    ? 1
+    : 0
+  );
+  const result = sum & 0xff;
+  cpu.v = ((cpu.a ^ result) & (m ^ result) & 0x80) !== 0;
+  cpu.c = sum > 0xff;
+  loadAccumulator(cpu, result);
+}
+
+function sbc(cpu, value) {
+  adc(cpu, (~value) & 0xff);
+}
+
+function compare(cpu, value) {
+  const m = value & 0xff;
+  const result = (cpu.a - m) & 0xff;
+  cpu.c = cpu.a >= m;
+  cpu.n = (result & 0x80) !== 0;
+  cpu.z = result === 0;
+}
+
+function signedOffset(operand) {
+  const byte = operand & 0xff;
+  if (byte >= 0x80) {
+    return byte - 0x100;
+  }
+  return byte;
+}
+
+function branch(cpu, operand, taken) {
+  const next = (cpu.pc + 2) & 0xffff;
+  const target = (next + signedOffset(operand)) & 0xffff;
+  if (!taken) {
+    cpu.pc = next;
+    return;
+  }
+  cpu.pc = target;
+  cpu.cycles += 1;
+  if ((next >> 8) !== (target >> 8)) {
+    cpu.cycles += 1;
+  }
+}
+
+function pull(cpu) {
+  cpu.s = (cpu.s + 1) & 0xff;
+  return cpu.memory[STACK_PAGE + cpu.s];
+}
+
+function opcodeRow(bytes, cycles, execute, missing, flow) {
+  return {
+    bytes,
+    cycles,
+    execute,
+    flow: Boolean(flow),
+    missing
+  };
+}
+
+export {
+  STACK_PAGE,
+  adc,
+  branch,
+  compare,
+  loadAccumulator,
+  opcodeRow,
+  pull,
+  sbc,
+  signedOffset
+};

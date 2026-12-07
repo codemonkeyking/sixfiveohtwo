@@ -16,6 +16,6 @@ The first program put instruction execution and the readline loop in `index.js`.
 
 ## Consequences
 
-- New instructions land in `cpu.js` behind `executeBytes`.
+- New instructions register in a `cpu/` category module; `cpu.js` still owns `executeBytes` (see ADR 0014).
 - Tests import `cpu.js` and never spawn `index.js`.
 - A byte sequence that cannot run throws before any register or memory write.
