@@ -1,20 +1,25 @@
+/*jslint devel, indent2, long, node*/
 import readline from "node:readline";
-import { createCpu, executeBytes, formatState, parseHexBytes } from "./cpu.js";
+import {pathToFileURL} from "node:url";
+import {createCpu, executeBytes, formatState, parseHexBytes} from "./cpu.js";
 
-function main() {
+function main(options) {
+  const settings = options || {};
+  const input = settings.input || process.stdin;
+  const output = settings.output || process.stdout;
   const cpu = createCpu();
   const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    prompt: "> ",
+    input,
+    output,
+    prompt: "> "
   });
 
-  if (process.stdin.isTTY) {
+  if (input.isTTY) {
     console.log("6502 — enter hex bytes. LDA #oper is A9 <byte>.");
   }
 
   rl.prompt();
-  rl.on("line", (line) => {
+  rl.on("line", function (line) {
     const trimmed = line.trim();
     if (trimmed === "q" || trimmed === "quit" || trimmed === "exit") {
       rl.close();
@@ -30,6 +35,12 @@ function main() {
     }
     rl.prompt();
   });
+  return rl;
 }
 
-main();
+const entry = process.argv[1];
+if (entry && import.meta.url === pathToFileURL(entry).href) {
+  main();
+}
+
+export {main};

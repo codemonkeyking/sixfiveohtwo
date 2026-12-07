@@ -1,9 +1,10 @@
+/*jslint indent2, long, node*/
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import { createCpu, executeBytes, formatState, parseHexBytes } from "../cpu.js";
+import {describe, test} from "node:test";
+import {createCpu, executeBytes, formatState, parseHexBytes} from "../cpu.js";
 
-describe("LDA #oper", () => {
-  test("loads the operand and clears N and Z", () => {
+describe("LDA #oper", function () {
+  test("loads the operand and clears N and Z", function () {
     const cpu = createCpu();
 
     executeBytes(cpu, [0xa9, 0x42]);
@@ -16,7 +17,7 @@ describe("LDA #oper", () => {
     assert.equal(cpu.memory[1], 0x42);
   });
 
-  test("sets Z when the operand is zero", () => {
+  test("sets Z when the operand is zero", function () {
     const cpu = createCpu();
 
     executeBytes(cpu, [0xa9, 0x00]);
@@ -26,7 +27,7 @@ describe("LDA #oper", () => {
     assert.equal(cpu.z, true);
   });
 
-  test("sets N when bit 7 of the operand is set", () => {
+  test("sets N when bit 7 of the operand is set", function () {
     const cpu = createCpu();
 
     executeBytes(cpu, [0xa9, 0x80]);
@@ -36,7 +37,7 @@ describe("LDA #oper", () => {
     assert.equal(cpu.z, false);
   });
 
-  test("runs each instruction in order", () => {
+  test("runs each instruction in order", function () {
     const cpu = createCpu();
 
     executeBytes(cpu, [0xa9, 0x01, 0xa9, 0x02]);
@@ -46,7 +47,7 @@ describe("LDA #oper", () => {
     assert.deepEqual([...cpu.memory.subarray(0, 4)], [0xa9, 0x01, 0xa9, 0x02]);
   });
 
-  test("wraps the program counter and the operand byte at the end of memory", () => {
+  test("wraps the program counter and the operand byte at the end of memory", function () {
     const cpu = createCpu();
     cpu.pc = 0xffff;
 
@@ -58,7 +59,7 @@ describe("LDA #oper", () => {
     assert.equal(cpu.pc, 0x0001);
   });
 
-  test("leaves the processor unchanged when the operand byte is missing", () => {
+  test("leaves the processor unchanged when the operand byte is missing", function () {
     const cpu = createCpu();
     cpu.a = 0x11;
     cpu.pc = 0x0100;
@@ -70,7 +71,7 @@ describe("LDA #oper", () => {
     assert.equal(cpu.memory[0x0100], 0);
   });
 
-  test("leaves the processor unchanged when an opcode is unimplemented", () => {
+  test("leaves the processor unchanged when an opcode is unimplemented", function () {
     const cpu = createCpu();
 
     assert.throws(() => executeBytes(cpu, [0xa9, 0x01, 0xea]), /unimplemented opcode \$EA/);
@@ -81,8 +82,8 @@ describe("LDA #oper", () => {
   });
 });
 
-describe("STA zero page", () => {
-  test("stores a nonzero accumulator and keeps the flags", () => {
+describe("STA zero page", function () {
+  test("stores a nonzero accumulator and keeps the flags", function () {
     const cpu = createCpu();
     cpu.a = 0x42;
 
@@ -97,7 +98,7 @@ describe("STA zero page", () => {
     assert.equal(cpu.pc, 0x0002);
   });
 
-  test("stores zero without changing flags", () => {
+  test("stores zero without changing flags", function () {
     const cpu = createCpu();
     cpu.a = 0x00;
     cpu.n = true;
@@ -111,7 +112,7 @@ describe("STA zero page", () => {
     assert.equal(cpu.z, false);
   });
 
-  test("stores to the last zero-page address", () => {
+  test("stores to the last zero-page address", function () {
     const cpu = createCpu();
     cpu.a = 0x7f;
 
@@ -121,7 +122,7 @@ describe("STA zero page", () => {
     assert.equal(cpu.a, 0x7f);
   });
 
-  test("stores after the operand has been captured at the end of memory", () => {
+  test("stores after the operand has been captured at the end of memory", function () {
     const cpu = createCpu();
     cpu.pc = 0xffff;
     cpu.a = 0x99;
@@ -133,7 +134,7 @@ describe("STA zero page", () => {
     assert.equal(cpu.pc, 0x0001);
   });
 
-  test("leaves the processor unchanged when the operand byte is missing", () => {
+  test("leaves the processor unchanged when the operand byte is missing", function () {
     const cpu = createCpu();
     cpu.a = 0x11;
     cpu.pc = 0x0100;
@@ -147,8 +148,8 @@ describe("STA zero page", () => {
   });
 });
 
-describe("LDA zero page", () => {
-  test("loads a value with bit 7 set and leaves memory unchanged", () => {
+describe("LDA zero page", function () {
+  test("loads a value with bit 7 set and leaves memory unchanged", function () {
     const cpu = createCpu();
     cpu.pc = 0x0200;
     cpu.memory[0x0020] = 0x80;
@@ -164,7 +165,7 @@ describe("LDA zero page", () => {
     assert.equal(cpu.pc, 0x0202);
   });
 
-  test("loads zero from a zero-page address the instruction does not occupy", () => {
+  test("loads zero from a zero-page address the instruction does not occupy", function () {
     const cpu = createCpu();
     cpu.pc = 0x0200;
     cpu.a = 0xff;
@@ -178,7 +179,7 @@ describe("LDA zero page", () => {
     assert.equal(cpu.memory[0x0000], 0x00);
   });
 
-  test("leaves the processor unchanged when the operand byte is missing", () => {
+  test("leaves the processor unchanged when the operand byte is missing", function () {
     const cpu = createCpu();
     cpu.a = 0x11;
     cpu.pc = 0x0100;
@@ -191,12 +192,12 @@ describe("LDA zero page", () => {
   });
 });
 
-describe("instruction cycles", () => {
-  test("starts at zero", () => {
+describe("instruction cycles", function () {
+  test("starts at zero", function () {
     assert.equal(createCpu().cycles, 0);
   });
 
-  test("charges two cycles for immediate load and three for zero-page load and store", () => {
+  test("charges two cycles for immediate load and three for zero-page load and store", function () {
     const immediate = createCpu();
     executeBytes(immediate, [0xa9, 0x42]);
     assert.equal(immediate.cycles, 2);
@@ -210,7 +211,7 @@ describe("instruction cycles", () => {
     assert.equal(store.cycles, 3);
   });
 
-  test("accumulates across instructions and executions", () => {
+  test("accumulates across instructions and executions", function () {
     const cpu = createCpu();
 
     executeBytes(cpu, [0xa9, 0x42, 0x85, 0x10]);
@@ -221,18 +222,18 @@ describe("instruction cycles", () => {
   });
 });
 
-describe("parseHexBytes", () => {
-  test("parses separated hex bytes with optional prefixes", () => {
+describe("parseHexBytes", function () {
+  test("parses separated hex bytes with optional prefixes", function () {
     assert.deepEqual(parseHexBytes("  A9, $42 0x80\n"), [0xa9, 0x42, 0x80]);
   });
 
-  test("rejects a token that is not one byte", () => {
+  test("rejects a token that is not one byte", function () {
     assert.throws(() => parseHexBytes("A942"), /invalid byte: A942/);
   });
 });
 
-describe("formatState", () => {
-  test("prints the accumulator, flags, and program counter", () => {
+describe("formatState", function () {
+  test("prints the accumulator, flags, and program counter", function () {
     const cpu = createCpu();
     executeBytes(cpu, [0xa9, 0x00]);
 

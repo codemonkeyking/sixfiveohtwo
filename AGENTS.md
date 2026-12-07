@@ -43,7 +43,7 @@ Unit tests pin branches and edge cases. Cucumber scenarios pin behavior a reader
 - Import `describe` and `test` from `node:test`, and `assert` from `node:assert/strict`.
 - Call `cpu.js` directly. Do not spawn the REPL.
 - Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged.
-- Run `npm test` (`node --test`) and leave it passing.
+- Run `npm test` and leave it passing. It runs `node --test` with coverage and fails under 90% lines, 80% branches, or 90% functions on `cpu.js` and `index.js`.
 
 ```js
 import assert from "node:assert/strict";
@@ -104,4 +104,4 @@ Accepted
 
 Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
 
-Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md).
+Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md).

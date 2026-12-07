@@ -9,3 +9,5 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0003](0003-separate-the-processor-from-the-repl.md) | Separate the processor from the REPL | Accepted |
 | [0004](0004-node-test-and-cucumber.md) | Use node:test for units and Cucumber for behavior | Accepted |
 | [0005](0005-track-instruction-cycles.md) | Track a cumulative instruction cycle total | Accepted |
+| [0006](0006-require-pull-request-checks.md) | Require pull-request checks, and lint with JSLint | Accepted |
+| [0007](0007-husky-and-coverage.md) | Enforce local checks with Husky, and require unit-test coverage | Accepted |
