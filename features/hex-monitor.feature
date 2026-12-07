@@ -63,3 +63,47 @@ Feature: Hex monitor
     And the program counter is $0802
     And the cycle total is 2
     And the monitor reports "unimplemented opcode $EA"
+
+  Scenario: Save a short range
+    Given a reset processor
+    And a file workspace
+    And I poke $A9 into memory $0800
+    And I poke $42 into memory $0801
+    When I save "800.801" to "image.bin"
+    Then the file "image.bin" holds hex "A9 42"
+    And the accumulator is $00
+    And the cycle total is 0
+
+  Scenario: Save wraps the address space
+    Given a reset processor
+    And a file workspace
+    And I poke $AA into memory $FFFF
+    And I poke $BB into memory $0000
+    When I save "FFFF.0000" to "wrap.bin"
+    Then the file "wrap.bin" holds hex "AA BB"
+
+  Scenario: Load at an address
+    Given a reset processor
+    And a file workspace
+    And I write hex "A9 42" to "image.bin"
+    When I load "800" from "image.bin"
+    Then memory $0800 is $A9
+    And memory $0801 is $42
+    And the accumulator is $00
+    And the cycle total is 0
+
+  Scenario: Load wraps the address space
+    Given a reset processor
+    And a file workspace
+    And I write hex "AA BB" to "wrap.bin"
+    When I load "FFFF" from "wrap.bin"
+    Then memory $FFFF is $AA
+    And memory $0000 is $BB
+
+  Scenario: Load of a missing file
+    Given a reset processor
+    And a file workspace
+    When I load "800" from "missing.bin"
+    Then the monitor reports an error
+    And memory $0800 is $00
+    And the accumulator is $00

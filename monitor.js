@@ -1,4 +1,5 @@
 /*jslint bitwise, indent2, long, node*/
+import {readFileSync, writeFileSync} from "node:fs";
 import {formatState, parseHexBytes, runFromMemory} from "./cpu.js";
 
 const ROW_BYTES = 8;
@@ -22,15 +23,68 @@ function parseAddress(text) {
   return Number.parseInt(body, 16) & 0xffff;
 }
 
+function rangeLength(start, end) {
+  if (end >= start) {
+    return end - start + 1;
+  }
+  return (0x10000 - start) + end + 1;
+}
+
+function copyRange(cpu, start, end) {
+  const length = rangeLength(start, end);
+  const bytes = new Uint8Array(length);
+  let addr = start;
+  let i = 0;
+  while (i < length) {
+    bytes[i] = cpu.memory[addr];
+    addr = (addr + 1) & 0xffff;
+    i += 1;
+  }
+  return bytes;
+}
+
+function pokeBytes(cpu, addr, bytes) {
+  let at = addr;
+  bytes.forEach(function (byte) {
+    cpu.memory[at] = byte;
+    at = (at + 1) & 0xffff;
+  });
+}
+
+function restAfterCommand(trimmed) {
+  const space = trimmed.search(/\s/);
+  if (space < 0) {
+    return "";
+  }
+  return trimmed.slice(space + 1).trim();
+}
+
+function splitToken(text) {
+  const space = text.search(/\s/);
+  if (space < 0) {
+    return {
+      rest: "",
+      token: text
+    };
+  }
+  return {
+    rest: text.slice(space + 1).trim(),
+    token: text.slice(0, space)
+  };
+}
+
+function ioError(error) {
+  return {
+    error,
+    lines: [],
+    quit: false
+  };
+}
+
 function dumpRange(cpu, start, end) {
   const lines = [];
-  let remaining;
+  let remaining = rangeLength(start, end);
   let addr = start;
-  if (end >= start) {
-    remaining = end - start + 1;
-  } else {
-    remaining = (0x10000 - start) + end + 1;
-  }
   while (remaining > 0) {
     const count = (
       remaining < ROW_BYTES
@@ -108,6 +162,42 @@ function handleLine(cpu, line) {
   }
   if (lower === "r") {
     return ok([formatState(cpu)], false);
+  }
+  if (lower === "s" || lower.startsWith("s ")) {
+    const parts = splitToken(restAfterCommand(trimmed));
+    const dot = parts.token.indexOf(".");
+    if (dot < 0 || parts.rest === "") {
+      return invalid(trimmed);
+    }
+    const start = parseAddress(parts.token.slice(0, dot));
+    const end = parseAddress(parts.token.slice(dot + 1));
+    if (start === undefined || end === undefined) {
+      return invalid(trimmed);
+    }
+    try {
+      writeFileSync(parts.rest, copyRange(cpu, start, end));
+    } catch (error) {
+      return ioError(error);
+    }
+    return ok([], false);
+  }
+  if (lower === "l" || lower.startsWith("l ")) {
+    const parts = splitToken(restAfterCommand(trimmed));
+    const address = parseAddress(parts.token);
+    if (address === undefined || parts.rest === "") {
+      return invalid(trimmed);
+    }
+    let bytes;
+    try {
+      bytes = readFileSync(parts.rest);
+    } catch (error) {
+      return ioError(error);
+    }
+    if (bytes.length === 0) {
+      return invalid(trimmed);
+    }
+    pokeBytes(cpu, address, bytes);
+    return ok([], false);
   }
   if (lower === "g") {
     return invalid(trimmed);

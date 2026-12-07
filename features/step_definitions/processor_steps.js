@@ -1,9 +1,13 @@
 /*jslint indent2, long, node, this*/
 import assert from "node:assert/strict";
-import {Given, Then, When} from "@cucumber/cucumber";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {After, Given, Then, When} from "@cucumber/cucumber";
 import {createCpu, executeBytes, parseHexBytes} from "../../cpu.js";
 import {handleLine} from "../../monitor.js";
 
+const after = After;
 const given = Given;
 const then = Then;
 const when = When;
@@ -53,4 +57,50 @@ then(/^the program counter is \$([0-9A-Fa-f]{4})$/, function (hex) {
 
 then("the monitor reports {string}", function (text) {
   assert.equal(this.monitor.error.message, text);
+});
+
+then("the monitor reports an error", function () {
+  assert.notEqual(this.monitor.error, undefined);
+});
+
+function workspaceFile(world, name) {
+  return join(world.fileDir, name);
+}
+
+given("a file workspace", function () {
+  this.fileDir = mkdtempSync(join(tmpdir(), "sixtyfiveohtwo-"));
+});
+
+given("I write hex {string} to {string}", function (hex, name) {
+  writeFileSync(
+    workspaceFile(this, name),
+    Buffer.from(parseHexBytes(hex))
+  );
+});
+
+when("I save {string} to {string}", function (range, name) {
+  this.monitor = handleLine(
+    this.cpu,
+    `S ${range} ${workspaceFile(this, name)}`
+  );
+});
+
+when("I load {string} from {string}", function (addr, name) {
+  this.monitor = handleLine(
+    this.cpu,
+    `L ${addr} ${workspaceFile(this, name)}`
+  );
+});
+
+then("the file {string} holds hex {string}", function (name, hex) {
+  assert.deepEqual(
+    Array.from(readFileSync(workspaceFile(this, name))),
+    parseHexBytes(hex)
+  );
+});
+
+after(function () {
+  if (this.fileDir) {
+    rmSync(this.fileDir, {force: true, recursive: true});
+  }
 });

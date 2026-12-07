@@ -1,8 +1,20 @@
 /*jslint indent2, long, node*/
 import assert from "node:assert/strict";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {describe, test} from "node:test";
 import {createCpu} from "../cpu.js";
 import {handleLine} from "../monitor.js";
+
+function withTempDir(run) {
+  const dir = mkdtempSync(join(tmpdir(), "sixtyfiveohtwo-"));
+  try {
+    run(dir);
+  } finally {
+    rmSync(dir, {force: true, recursive: true});
+  }
+}
 
 describe("handleLine", function () {
   test("examines one address", function () {
@@ -170,6 +182,103 @@ describe("handleLine", function () {
     assert.equal(cpu.pc, 0x0802);
     assert.equal(cpu.cycles, 2);
     assert.equal(result.error.message, "unimplemented opcode $EA");
+  });
+
+  test("S 800.801 writes a raw memory image", function () {
+    withTempDir(function (dir) {
+      const cpu = createCpu();
+      const file = join(dir, "image.bin");
+      cpu.memory[0x0800] = 0xa9;
+      cpu.memory[0x0801] = 0x42;
+
+      const result = handleLine(cpu, `S 800.801 ${file}`);
+
+      assert.equal(result.error, undefined);
+      assert.deepEqual(Array.from(readFileSync(file)), [0xa9, 0x42]);
+      assert.equal(cpu.a, 0);
+      assert.equal(cpu.cycles, 0);
+      assert.equal(cpu.memory[0x0800], 0xa9);
+    });
+  });
+
+  test("S FFFF.0000 wraps the saved range", function () {
+    withTempDir(function (dir) {
+      const cpu = createCpu();
+      const file = join(dir, "wrap.bin");
+      cpu.memory[0xffff] = 0xaa;
+      cpu.memory[0x0000] = 0xbb;
+
+      handleLine(cpu, `S FFFF.0000 ${file}`);
+
+      assert.deepEqual(Array.from(readFileSync(file)), [0xaa, 0xbb]);
+    });
+  });
+
+  test("rejects S without a path", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+
+    const result = handleLine(cpu, "S 800.801");
+
+    assert.equal(result.error.message, "invalid command: S 800.801");
+    assert.equal(cpu.a, 0);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0x0800], 0xa9);
+  });
+
+  test("L 800 loads a raw memory image", function () {
+    withTempDir(function (dir) {
+      const cpu = createCpu();
+      const file = join(dir, "image.bin");
+      writeFileSync(file, Buffer.from([0xa9, 0x42]));
+
+      const result = handleLine(cpu, `L 800 ${file}`);
+
+      assert.equal(result.error, undefined);
+      assert.equal(cpu.memory[0x0800], 0xa9);
+      assert.equal(cpu.memory[0x0801], 0x42);
+      assert.equal(cpu.a, 0);
+      assert.equal(cpu.cycles, 0);
+    });
+  });
+
+  test("L FFFF wraps the loaded bytes", function () {
+    withTempDir(function (dir) {
+      const cpu = createCpu();
+      const file = join(dir, "wrap.bin");
+      writeFileSync(file, Buffer.from([0xaa, 0xbb]));
+
+      handleLine(cpu, `L FFFF ${file}`);
+
+      assert.equal(cpu.memory[0xffff], 0xaa);
+      assert.equal(cpu.memory[0x0000], 0xbb);
+    });
+  });
+
+  test("rejects a missing load file without writing memory", function () {
+    withTempDir(function (dir) {
+      const cpu = createCpu();
+      const file = join(dir, "missing.bin");
+
+      const result = handleLine(cpu, `L 800 ${file}`);
+
+      assert.notEqual(result.error, undefined);
+      assert.equal(cpu.memory[0x0800], 0);
+      assert.equal(cpu.a, 0);
+    });
+  });
+
+  test("rejects an empty load file without writing memory", function () {
+    withTempDir(function (dir) {
+      const cpu = createCpu();
+      const file = join(dir, "empty.bin");
+      writeFileSync(file, new Uint8Array(0));
+
+      const result = handleLine(cpu, `L 800 ${file}`);
+
+      assert.equal(result.error.message, `invalid command: L 800 ${file}`);
+      assert.equal(cpu.memory[0x0800], 0);
+    });
   });
 
   test("rejects G without an address", function () {
