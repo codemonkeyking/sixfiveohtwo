@@ -6,13 +6,44 @@ A new reader can learn what sixtyfiveohtwo is, how to start the monitor, and whe
 
 ## Requirements
 
-### Requirement: Root README orients a reader
-The repository MUST include a root `README.md` that states the project is a MOS NMOS 6502 simulator with an Apple IIe–style hex monitor, how to run it with the pinned Node toolchain, the monitor prompt and main commands (examine, deposit, registers, GO, save, load, quit), the public layout (`index.js`, `monitor.js`, `cpu.js` plus `cpu/` instruction modules), that opcode coverage is partial and catalogued in `docs/missing-6502-opcodes.md`, and how to run unit and BDD tests. It MUST NOT paste the full opcode catalog or the ADR bodies.
+### Requirement: README names the simulator and how to run it
+The repository MUST include a root `README.md` that states the project is a MOS NMOS 6502 simulator with an Apple IIe–style hex monitor, and MUST say how to run it with the pinned Node toolchain.
 
 #### Scenario: A reader opens the repository
 - **WHEN** someone opens the project root
-- **THEN** `README.md` describes the simulator, how to start it, and links to the missing-opcode catalog
+- **THEN** `README.md` describes the simulator and how to start it
 
-#### Scenario: Package description matches the README
+### Requirement: README lists monitor commands
+The README MUST name the monitor prompt and the main commands: examine, deposit, registers, GO, save, load, and quit.
+
+#### Scenario: Command list
+- **WHEN** a reader looks for how to use the `*` prompt
+- **THEN** the README lists examine, deposit, registers, GO, save, load, and quit
+
+### Requirement: README describes public layout
+The README MUST name `index.js`, `monitor.js`, `cpu.js`, and the `cpu/` instruction modules as the public layout.
+
+#### Scenario: Layout
+- **WHEN** a reader looks for where code lives
+- **THEN** the README names the session, monitor, processor entry, and instruction modules
+
+### Requirement: README points at opcode coverage without copying it
+The README MUST state that opcode coverage is partial and MUST point at `docs/missing-6502-opcodes.md`. It MUST NOT paste the full opcode catalog or the ADR bodies.
+
+#### Scenario: Catalog link
+- **WHEN** a reader wants the implemented versus missing opcode list
+- **THEN** the README links to `docs/missing-6502-opcodes.md` instead of embedding that catalog
+
+### Requirement: README says how to test
+The README MUST say how to run unit tests and BDD tests.
+
+#### Scenario: Test commands
+- **WHEN** a reader wants to run checks
+- **THEN** the README names `npm test` and `npm run test:bdd`
+
+### Requirement: Package description matches the README
+`package.json` `description` MUST agree with the README that the program is a hex-monitor 6502 simulator, not a file-only executor.
+
+#### Scenario: npm description
 - **WHEN** a reader checks `package.json` `description`
-- **THEN** it agrees with the README that the program is a hex-monitor 6502 simulator, not a file-only executor
+- **THEN** it describes a hex-monitor 6502 simulator
