@@ -11,3 +11,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0005](0005-track-instruction-cycles.md) | Track a cumulative instruction cycle total | Accepted |
 | [0006](0006-require-pull-request-checks.md) | Require pull-request checks, and lint with JSLint | Accepted |
 | [0007](0007-husky-and-coverage.md) | Enforce local checks with Husky, and require unit-test coverage | Accepted |
+| [0008](0008-javascript-hex-monitor.md) | Replace the execute REPL with a JavaScript hex monitor | Accepted |

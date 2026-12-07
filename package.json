@@ -8,7 +8,7 @@
   "main": "index.js",
   "scripts": {
     "audit": "npm audit",
-    "lint": "node ./node_modules/@jslint-org/jslint/jslint.mjs cpu.js && node ./node_modules/@jslint-org/jslint/jslint.mjs index.js && node ./node_modules/@jslint-org/jslint/jslint.mjs test && node ./node_modules/@jslint-org/jslint/jslint.mjs features/step_definitions",
+    "lint": "node ./node_modules/@jslint-org/jslint/jslint.mjs cpu.js && node ./node_modules/@jslint-org/jslint/jslint.mjs index.js && node ./node_modules/@jslint-org/jslint/jslint.mjs monitor.js && node ./node_modules/@jslint-org/jslint/jslint.mjs test && node ./node_modules/@jslint-org/jslint/jslint.mjs features/step_definitions",
     "prepare": "husky",
     "test": "node --test --experimental-test-coverage --test-coverage-include=cpu.js --test-coverage-include=index.js --test-coverage-include-all --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90",
     "test:bdd": "cucumber-js --format pretty"

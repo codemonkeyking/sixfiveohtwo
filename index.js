@@ -1,7 +1,8 @@
 /*jslint devel, indent2, long, node*/
 import readline from "node:readline";
 import {pathToFileURL} from "node:url";
-import {createCpu, executeBytes, formatState, parseHexBytes} from "./cpu.js";
+import {createCpu} from "./cpu.js";
+import {handleLine} from "./monitor.js";
 
 function main(options) {
   const settings = options || {};
@@ -11,25 +12,28 @@ function main(options) {
   const rl = readline.createInterface({
     input,
     output,
-    prompt: "> "
+    prompt: "* "
   });
 
   if (input.isTTY) {
-    console.log("6502 — enter hex bytes. LDA #oper is A9 <byte>.");
+    console.log("6502 monitor");
   }
 
   rl.prompt();
   rl.on("line", function (line) {
-    const trimmed = line.trim();
-    if (trimmed === "q" || trimmed === "quit" || trimmed === "exit") {
-      rl.close();
-      return;
-    }
     try {
-      if (trimmed.length > 0) {
-        executeBytes(cpu, parseHexBytes(trimmed));
+      const result = handleLine(cpu, line);
+      if (result.quit) {
+        rl.close();
+        return;
       }
-      console.log(formatState(cpu));
+      if (result.error) {
+        console.error(result.error.message);
+      } else {
+        result.lines.forEach(function (text) {
+          console.log(text);
+        });
+      }
     } catch (error) {
       console.error(error.message);
     }

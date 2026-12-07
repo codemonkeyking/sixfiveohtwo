@@ -5,20 +5,27 @@ import {Readable, Writable} from "node:stream";
 import {describe, test} from "node:test";
 import {main} from "../index.js";
 
-function silentOutput() {
-  return new Writable({
+function capturingOutput() {
+  const chunks = [];
+  const output = new Writable({
     write(chunk, encoding, callback) {
+      chunks.push(String(chunk));
       callback();
       return Boolean(chunk || encoding);
     }
   });
+  output.text = function () {
+    return chunks.join("");
+  };
+  return output;
 }
 
-async function runRepl(lines, isTTY) {
+async function runSession(lines, isTTY) {
   const logs = [];
   const errors = [];
   const input = Readable.from(lines);
   input.isTTY = isTTY;
+  const output = capturingOutput();
   const log = console.log;
   const error = console.error;
   console.log = function (message) {
@@ -30,41 +37,35 @@ async function runRepl(lines, isTTY) {
   try {
     const rl = main({
       input,
-      output: silentOutput()
+      output
     });
     await once(rl, "close");
-    return {errors, logs};
+    return {errors, logs, output: output.text()};
   } finally {
     console.log = log;
     console.error = error;
   }
 }
 
-describe("REPL", function () {
-  test("prints the banner on a terminal and runs a hex line", async function () {
-    const result = await runRepl(["A9 42\n"], true);
+describe("monitor session", function () {
+  test("prints the monitor prompt on a terminal", async function () {
+    const result = await runSession(["X\n"], true);
 
-    assert.equal(
-      result.logs[0],
-      "6502 — enter hex bytes. LDA #oper is A9 <byte>."
-    );
-    assert.equal(result.logs[1], "A=$42 N=0 Z=0 PC=$0002 CYC=2");
+    assert.equal(result.logs[0], "6502 monitor");
+    assert.equal(result.output.includes("* "), true);
   });
 
-  test("prints state for an empty line and reports a bad byte", async function () {
-    const result = await runRepl(["\n", "gg\n", "q\n"], false);
+  test("rejects A9 42 without changing processor state", async function () {
+    const result = await runSession(["A9 42\n", "R\n", "X\n"], false);
 
-    assert.equal(result.logs[0], "A=$00 N=0 Z=0 PC=$0000 CYC=0");
-    assert.deepEqual(result.errors, ["invalid byte: gg"]);
+    assert.deepEqual(result.errors, ["invalid command: A9 42"]);
+    assert.deepEqual(result.logs, ["A=$00 N=0 Z=0 PC=$0000 CYC=0"]);
   });
 
-  test("stops on q, quit, and exit", async function () {
-    const q = await runRepl(["q\n"], false);
-    const quit = await runRepl(["quit\n"], false);
-    const exit = await runRepl(["exit\n"], false);
+  test("prints registers for R and stops on X", async function () {
+    const result = await runSession(["R\n", "X\n"], false);
 
-    assert.deepEqual(q.logs, []);
-    assert.deepEqual(quit.logs, []);
-    assert.deepEqual(exit.logs, []);
+    assert.deepEqual(result.logs, ["A=$00 N=0 Z=0 PC=$0000 CYC=0"]);
+    assert.deepEqual(result.errors, []);
   });
 });

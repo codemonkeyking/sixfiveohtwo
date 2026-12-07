@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the hex REPL. `cpu.js` is the processor and memory. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
+Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the readline session. `monitor.js` is the hex monitor. `cpu.js` is the processor and memory. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
 
 ## Node.js
 
 - Stay on the toolchain in `mise.toml`: Node 26.14.0 and npm 12.2.3. Run commands with `mise exec` when the shell is not already activated.
 - This package is an ES module (`"type": "module"`). Use `import` and include the `.js` extension on relative imports.
-- Keep stdin, stdout, and the readline loop in `index.js`. Processor behavior stays in pure functions that tests can call without starting the REPL.
+- Keep stdin, stdout, and the readline loop in `index.js`. Monitor commands stay in `monitor.js`. Processor behavior stays in pure functions that tests can call without starting the session.
 - Memory is a 64KiB `Uint8Array`. Addresses are 16-bit and wrap.
 - Throw `Error` with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - Prefer `node:` built-ins. Add a dependency only when the standard library cannot do the job, and record that choice in an ADR.
@@ -16,7 +16,7 @@ Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the he
 
 Apply these to the simulator, not as layers for their own sake.
 
-- **Single responsibility.** One module owns one reason to change. Instruction behavior lives in `cpu.js`. The REPL only parses input and prints state.
+- **Single responsibility.** One module owns one reason to change. Instruction behavior lives in `cpu.js`. Monitor commands live in `monitor.js`. The session only reads lines and prints results.
 - **Open/closed.** Add an opcode by registering a handler. Keep `executeBytes` as the stable entry point.
 
   ```js
@@ -30,8 +30,8 @@ Apply these to the simulator, not as layers for their own sake.
   ```
 
 - **Liskov substitution.** Anything that stands in for the processor accepts the same `createCpu` state and `executeBytes(cpu, bytes)` contract, including flags and program-counter wrap.
-- **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `parseHexBytes`, `formatState`). Keep decode tables and flag updates internal.
-- **Dependency inversion.** The REPL depends on the processor functions. The processor does not import the REPL, readline, or the test runner.
+- **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `parseHexBytes`, `formatState`, `handleLine`). Keep decode tables and flag updates internal.
+- **Dependency inversion.** The session and monitor depend on the processor functions. The processor does not import the monitor, readline, or the test runner.
 
 ## Tests
 
@@ -41,7 +41,7 @@ Unit tests pin branches and edge cases. Cucumber scenarios pin behavior a reader
 
 - Put files in `test/**/*.test.js`.
 - Import `describe` and `test` from `node:test`, and `assert` from `node:assert/strict`.
-- Call `cpu.js` directly. Do not spawn the REPL.
+- Call `cpu.js` and `monitor.js` directly. Do not spawn the session.
 - Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged.
 - Run `npm test` and leave it passing. It runs `node --test` with coverage and fails under 90% lines, 80% branches, or 90% functions on `cpu.js` and `index.js`.
 
@@ -104,4 +104,4 @@ Accepted
 
 Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
 
-Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md).
+Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md).
