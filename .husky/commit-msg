@@ -1,0 +1,5 @@
+if ! grep -q '^[^#[:space:]]' "$1"; then
+  echo "commitlint: subject must not be empty" >&2
+  exit 1
+fi
+mise exec -- npx --no -- commitlint --edit "$1"

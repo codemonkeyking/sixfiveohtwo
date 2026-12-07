@@ -11,6 +11,7 @@ Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the re
 - Throw `Error` with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - Prefer `node:` built-ins. Add a dependency only when the standard library cannot do the job, and record that choice in an ADR.
 - Match the style already in the file you are editing. Name exports. Keep modules focused enough to test without a harness.
+- Commit subjects are a capitalized imperative sentence (why, not a Conventional Commits prefix), optional trailing period, at most 120 characters. Husky `commit-msg` runs commitlint.
 
 ## SOLID
 
@@ -105,7 +106,7 @@ Accepted
 
 Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
 
-Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md), [0010](docs/adr/0010-host-file-memory-images.md), [0011](docs/adr/0011-carry-and-relative-branches.md), [0012](docs/adr/0012-overflow-flag-branches-and-nop.md), [0013](docs/adr/0013-absolute-addressing-and-binary-adc-sbc.md), [0014](docs/adr/0014-split-cpu-instruction-modules.md).
+Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md), [0010](docs/adr/0010-host-file-memory-images.md), [0011](docs/adr/0011-carry-and-relative-branches.md), [0012](docs/adr/0012-overflow-flag-branches-and-nop.md), [0013](docs/adr/0013-absolute-addressing-and-binary-adc-sbc.md), [0014](docs/adr/0014-split-cpu-instruction-modules.md), [0015](docs/adr/0015-commitlint-commit-messages.md).
 
 ## OpenSpec token cost
 

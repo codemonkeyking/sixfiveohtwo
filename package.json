@@ -14,6 +14,7 @@
     "test:bdd": "cucumber-js --format pretty"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
     "@cucumber/cucumber": "^13.3.0",
     "@jslint-org/jslint": "^2026.11.29",
     "husky": "^9.1.7"
