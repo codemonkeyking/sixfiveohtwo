@@ -57,12 +57,12 @@ Feature: Hex monitor
     Given a reset processor
     And I poke $A9 into memory $0800
     And I poke $42 into memory $0801
-    And I poke $EA into memory $0802
+    And I poke $02 into memory $0802
     When I enter the monitor command "G 800"
     Then the accumulator is $42
     And the program counter is $0802
     And the cycle total is 2
-    And the monitor reports "unimplemented opcode $EA"
+    And the monitor reports "unimplemented opcode $02"
 
   Scenario: Save a short range
     Given a reset processor

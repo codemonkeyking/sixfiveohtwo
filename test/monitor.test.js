@@ -174,14 +174,14 @@ describe("handleLine", function () {
 
   test("GO stops on an unknown opcode", function () {
     const cpu = createCpu();
-    handleLine(cpu, "800: A9 42 EA");
+    handleLine(cpu, "800: A9 42 02");
 
     const result = handleLine(cpu, "G 800");
 
     assert.equal(cpu.a, 0x42);
     assert.equal(cpu.pc, 0x0802);
     assert.equal(cpu.cycles, 2);
-    assert.equal(result.error.message, "unimplemented opcode $EA");
+    assert.equal(result.error.message, "unimplemented opcode $02");
   });
 
   test("S 800.801 writes a raw memory image", function () {

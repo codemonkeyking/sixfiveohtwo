@@ -74,7 +74,7 @@ describe("LDA #oper", function () {
   test("leaves the processor unchanged when an opcode is unimplemented", function () {
     const cpu = createCpu();
 
-    assert.throws(() => executeBytes(cpu, [0xa9, 0x01, 0xea]), /unimplemented opcode \$EA/);
+    assert.throws(() => executeBytes(cpu, [0xa9, 0x01, 0x02]), /unimplemented opcode \$02/);
     assert.equal(cpu.a, 0);
     assert.equal(cpu.pc, 0);
     assert.equal(cpu.cycles, 0);
@@ -264,6 +264,82 @@ describe("CMP", function () {
   });
 });
 
+describe("status flags and NOP", function () {
+  test("starts with overflow clear", function () {
+    assert.equal(createCpu().v, false);
+  });
+
+  test("SEC then CLC toggles carry without changing A, N, Z, or V", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.n = true;
+    cpu.z = true;
+    cpu.v = true;
+
+    executeBytes(cpu, [0x38]);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.pc, 0x0001);
+    assert.equal(cpu.cycles, 2);
+
+    executeBytes(cpu, [0x18]);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.v, true);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("CLV clears seeded overflow and leaves carry", function () {
+    const cpu = createCpu();
+    cpu.v = true;
+    cpu.c = true;
+    cpu.a = 0x42;
+
+    executeBytes(cpu, [0xb8]);
+
+    assert.equal(cpu.v, false);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0001);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("NOP leaves A and flags and costs two cycles", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.n = true;
+    cpu.z = true;
+    cpu.c = true;
+    cpu.v = true;
+    cpu.s = 0xfe;
+
+    executeBytes(cpu, [0xea]);
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.v, true);
+    assert.equal(cpu.s, 0xfe);
+    assert.equal(cpu.pc, 0x0001);
+    assert.equal(cpu.cycles, 2);
+    assert.equal(cpu.memory[0], 0xea);
+  });
+
+  test("accepts NOP in an executeBytes stream", function () {
+    const cpu = createCpu();
+
+    executeBytes(cpu, [0xa9, 0x01, 0xea]);
+
+    assert.equal(cpu.a, 0x01);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 4);
+    assert.equal(cpu.memory[2], 0xea);
+  });
+});
+
 describe("BEQ and BNE", function () {
   test("BEQ taken from $0800 with offset $02", function () {
     const cpu = createCpu();
@@ -339,6 +415,113 @@ describe("BEQ and BNE", function () {
     }, /incomplete BEQ/);
     assert.equal(cpu.pc, 0x0800);
     assert.equal(cpu.z, true);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0x0800], 0);
+  });
+});
+
+describe("flag branches", function () {
+  function from800(setup) {
+    const cpu = createCpu();
+    cpu.pc = 0x0800;
+    setup(cpu);
+    return cpu;
+  }
+
+  test("BCC taken and skipped from $0800 with offset $02", function () {
+    const taken = from800(function (cpu) {
+      cpu.c = false;
+    });
+    executeBytes(taken, [0x90, 0x02]);
+    assert.equal(taken.pc, 0x0804);
+
+    const skipped = from800(function (cpu) {
+      cpu.c = true;
+    });
+    executeBytes(skipped, [0x90, 0x02]);
+    assert.equal(skipped.pc, 0x0802);
+  });
+
+  test("BCS taken and skipped from $0800 with offset $02", function () {
+    const taken = from800(function (cpu) {
+      cpu.c = true;
+    });
+    executeBytes(taken, [0xb0, 0x02]);
+    assert.equal(taken.pc, 0x0804);
+
+    const skipped = from800(function (cpu) {
+      cpu.c = false;
+    });
+    executeBytes(skipped, [0xb0, 0x02]);
+    assert.equal(skipped.pc, 0x0802);
+  });
+
+  test("BMI taken and skipped from $0800 with offset $02", function () {
+    const taken = from800(function (cpu) {
+      cpu.n = true;
+    });
+    executeBytes(taken, [0x30, 0x02]);
+    assert.equal(taken.pc, 0x0804);
+
+    const skipped = from800(function (cpu) {
+      cpu.n = false;
+    });
+    executeBytes(skipped, [0x30, 0x02]);
+    assert.equal(skipped.pc, 0x0802);
+  });
+
+  test("BPL taken and skipped from $0800 with offset $02", function () {
+    const taken = from800(function (cpu) {
+      cpu.n = false;
+    });
+    executeBytes(taken, [0x10, 0x02]);
+    assert.equal(taken.pc, 0x0804);
+
+    const skipped = from800(function (cpu) {
+      cpu.n = true;
+    });
+    executeBytes(skipped, [0x10, 0x02]);
+    assert.equal(skipped.pc, 0x0802);
+  });
+
+  test("BVC taken and skipped from $0800 with offset $02", function () {
+    const taken = from800(function (cpu) {
+      cpu.v = false;
+    });
+    executeBytes(taken, [0x50, 0x02]);
+    assert.equal(taken.pc, 0x0804);
+
+    const skipped = from800(function (cpu) {
+      cpu.v = true;
+    });
+    executeBytes(skipped, [0x50, 0x02]);
+    assert.equal(skipped.pc, 0x0802);
+  });
+
+  test("BVS taken and skipped from $0800 with offset $02", function () {
+    const taken = from800(function (cpu) {
+      cpu.v = true;
+    });
+    executeBytes(taken, [0x70, 0x02]);
+    assert.equal(taken.pc, 0x0804);
+
+    const skipped = from800(function (cpu) {
+      cpu.v = false;
+    });
+    executeBytes(skipped, [0x70, 0x02]);
+    assert.equal(skipped.pc, 0x0802);
+  });
+
+  test("BCC without operand leaves PC $0800", function () {
+    const cpu = createCpu();
+    cpu.pc = 0x0800;
+    cpu.c = false;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0x90]);
+    }, /incomplete BCC/);
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.c, false);
     assert.equal(cpu.cycles, 0);
     assert.equal(cpu.memory[0x0800], 0);
   });
@@ -454,17 +637,17 @@ describe("runFromMemory", function () {
     const cpu = createCpu();
     cpu.memory[0x0800] = 0xa9;
     cpu.memory[0x0801] = 0x42;
-    cpu.memory[0x0802] = 0xea;
+    cpu.memory[0x0802] = 0x02;
     cpu.pc = 0x0800;
 
     const result = runFromMemory(cpu, 0x0000);
 
     assert.equal(result.stop, "unknown");
-    assert.equal(result.opcode, 0xea);
+    assert.equal(result.opcode, 0x02);
     assert.equal(cpu.a, 0x42);
     assert.equal(cpu.pc, 0x0802);
     assert.equal(cpu.cycles, 2);
-    assert.equal(cpu.memory[0x0802], 0xea);
+    assert.equal(cpu.memory[0x0802], 0x02);
   });
 });
 

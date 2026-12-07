@@ -14,7 +14,7 @@ A newly created processor MUST report a cycle total of 0.
 - **THEN** its cycle total is 0
 
 ### Requirement: Each completed instruction adds its cycle cost
-The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. `RTS` (`$60`) MUST add 6. `BRK` (`$00`) MUST add 7. `CMP` immediate (`$C9`) MUST add 2. `CMP` zero page (`$C5`) MUST add 3. `BEQ` (`$F0`) and `BNE` (`$D0`) MUST add 2 when not taken, 3 when taken in the same page, and 4 when taken to a different page. The total MUST persist across later executions on the same processor.
+The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. `RTS` (`$60`) MUST add 6. `BRK` (`$00`) MUST add 7. `CMP` immediate (`$C9`) MUST add 2. `CMP` zero page (`$C5`) MUST add 3. `BEQ` (`$F0`), `BNE` (`$D0`), `BCC` (`$90`), `BCS` (`$B0`), `BMI` (`$30`), `BPL` (`$10`), `BVC` (`$50`), and `BVS` (`$70`) MUST add 2 when not taken, 3 when taken in the same page, and 4 when taken to a different page. `CLC` (`$18`), `SEC` (`$38`), `CLV` (`$B8`), and `NOP` (`$EA`) MUST add 2. The total MUST persist across later executions on the same processor.
 
 #### Scenario: Immediate load costs two cycles
 - **GIVEN** a reset processor
@@ -73,6 +73,16 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **THEN** the cycle total is 4
 - **AND** the program counter is $0100
 
+#### Scenario: CLC costs two cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$18`
+- **THEN** the cycle total is 2
+
+#### Scenario: NOP costs two cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$EA`
+- **THEN** the cycle total is 2
+
 #### Scenario: Costs accumulate across instructions and executions
 - **GIVEN** a reset processor
 - **WHEN** the processor executes `$A9 $42 $85 $10` and then executes `$A5 $10`
@@ -89,7 +99,7 @@ When a byte sequence cannot be executed, the processor MUST leave the cycle tota
 
 #### Scenario: Unimplemented opcode
 - **GIVEN** a reset processor
-- **WHEN** the processor is given `$A9 $01 $EA`
+- **WHEN** the processor is given `$A9 $01 $02`
 - **THEN** execution fails
 - **AND** the cycle total is 0
 

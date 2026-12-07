@@ -67,6 +67,64 @@ const opcodes = new Map([
     )
   ],
   [
+    0x10,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, !cpu.n);
+      },
+      "incomplete BPL (10 needs an operand byte)",
+      true
+    )
+  ],
+  [
+    0x18,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.c = false;
+      },
+      "incomplete CLC"
+    )
+  ],
+  [
+    0x30,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, cpu.n);
+      },
+      "incomplete BMI (30 needs an operand byte)",
+      true
+    )
+  ],
+  [
+    0x38,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.c = true;
+      },
+      "incomplete SEC"
+    )
+  ],
+  [
+    0x50,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, !cpu.v);
+      },
+      "incomplete BVC (50 needs an operand byte)",
+      true
+    )
+  ],
+  [
     0x60,
     opcodeRow(
       1,
@@ -77,6 +135,30 @@ const opcodes = new Map([
         cpu.pc = (((high << 8) | low) + 1) & 0xffff;
       },
       "incomplete RTS",
+      true
+    )
+  ],
+  [
+    0x70,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, cpu.v);
+      },
+      "incomplete BVS (70 needs an operand byte)",
+      true
+    )
+  ],
+  [
+    0x90,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, !cpu.c);
+      },
+      "incomplete BCC (90 needs an operand byte)",
       true
     )
   ],
@@ -136,6 +218,29 @@ const opcodes = new Map([
     )
   ],
   [
+    0xb0,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, cpu.c);
+      },
+      "incomplete BCS (B0 needs an operand byte)",
+      true
+    )
+  ],
+  [
+    0xb8,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.v = false;
+      },
+      "incomplete CLV"
+    )
+  ],
+  [
     0xd0,
     opcodeRow(
       2,
@@ -158,6 +263,17 @@ const opcodes = new Map([
       "incomplete BEQ (F0 needs an operand byte)",
       true
     )
+  ],
+  [
+    0xea,
+    opcodeRow(
+      1,
+      2,
+      function () {
+        return;
+      },
+      "incomplete NOP"
+    )
   ]
 ]);
 
@@ -170,6 +286,7 @@ function createCpu() {
     n: false,
     pc: 0,
     s: 0xff,
+    v: false,
     z: false
   };
 }
