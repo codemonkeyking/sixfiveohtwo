@@ -1,0 +1,16 @@
+{
+  "name": "sixtyfiveohtwo",
+  "version": "1.0.0",
+  "description": "A simple 6502 simulator. Reads bytes from a file and executes them in a simulated memory and processor.",
+  "license": "ISC",
+  "author": "codemonkeyking@gmail.com",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "test:bdd": "cucumber-js --format pretty"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "^13.3.0"
+  }
+}

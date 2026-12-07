@@ -1,0 +1,107 @@
+# AGENTS.md
+
+Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the hex REPL. `cpu.js` is the processor and memory. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
+
+## Node.js
+
+- Stay on the toolchain in `mise.toml`: Node 26.14.0 and npm 12.2.3. Run commands with `mise exec` when the shell is not already activated.
+- This package is an ES module (`"type": "module"`). Use `import` and include the `.js` extension on relative imports.
+- Keep stdin, stdout, and the readline loop in `index.js`. Processor behavior stays in pure functions that tests can call without starting the REPL.
+- Memory is a 64KiB `Uint8Array`. Addresses are 16-bit and wrap.
+- Throw `Error` with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
+- Prefer `node:` built-ins. Add a dependency only when the standard library cannot do the job, and record that choice in an ADR.
+- Match the style already in the file you are editing. Name exports. Keep modules focused enough to test without a harness.
+
+## SOLID
+
+Apply these to the simulator, not as layers for their own sake.
+
+- **Single responsibility.** One module owns one reason to change. Instruction behavior lives in `cpu.js`. The REPL only parses input and prints state.
+- **Open/closed.** Add an opcode by registering a handler. Keep `executeBytes` as the stable entry point.
+
+  ```js
+  const handlers = {
+    0xa9(cpu, operand) {
+      cpu.a = operand & 0xff;
+      cpu.n = (cpu.a & 0x80) !== 0;
+      cpu.z = cpu.a === 0;
+    },
+  };
+  ```
+
+- **Liskov substitution.** Anything that stands in for the processor accepts the same `createCpu` state and `executeBytes(cpu, bytes)` contract, including flags and program-counter wrap.
+- **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `parseHexBytes`, `formatState`). Keep decode tables and flag updates internal.
+- **Dependency inversion.** The REPL depends on the processor functions. The processor does not import the REPL, readline, or the test runner.
+
+## Tests
+
+Unit tests pin branches and edge cases. Cucumber scenarios pin behavior a reader of the simulator would recognize. A scenario describes an outcome; a unit test describes a case that is awkward to phrase as behavior. Keep both in the same change when both levels are affected.
+
+### Unit tests: `node:test`
+
+- Put files in `test/**/*.test.js`.
+- Import `describe` and `test` from `node:test`, and `assert` from `node:assert/strict`.
+- Call `cpu.js` directly. Do not spawn the REPL.
+- Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged.
+- Run `npm test` (`node --test`) and leave it passing.
+
+```js
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createCpu, executeBytes } from "../cpu.js";
+
+test("LDA #$00 sets the zero flag", () => {
+  const cpu = createCpu();
+  executeBytes(cpu, [0xa9, 0x00]);
+  assert.equal(cpu.a, 0x00);
+  assert.equal(cpu.z, true);
+  assert.equal(cpu.n, false);
+});
+```
+
+### BDD: Cucumber
+
+- Use `@cucumber/cucumber` for conceptual behavior: instructions, addressing modes, and sequences a programmer would enter at the REPL.
+- Features live in `features/**/*.feature`. Step definitions live in `features/step_definitions/`.
+- Write steps in simulator language (accumulator, flags, memory, program counter). Steps call the same public API as the unit tests.
+- One scenario, one behavior. Leave hex-parser rejects, wrap arithmetic, and "state did not change" cases to `node:test` unless the behavior is part of the story.
+- Run `npm run test:bdd`. Add that script, pointing at `cucumber-js`, in the same change that adds the first feature.
+- Introduce Cucumber with an ADR if the dependency is not already recorded.
+
+```gherkin
+Feature: Immediate load
+  Scenario: Loading zero sets the zero flag
+    Given a reset processor
+    When I execute the hex bytes "A9 00"
+    Then the accumulator is $00
+    And the zero flag is set
+    And the negative flag is clear
+```
+
+## Architecture decision records
+
+Every architectural decision is an ADR in `docs/adr/`. The index is `docs/adr/README.md`. That index is the full list; update it in the same change as the record.
+
+Write a new ADR when you change the runtime, module system, test stack, persistence, memory model, or the public CPU API. Also write one when a choice is hard to reverse or when a later reader would otherwise wonder why the code looks this way.
+
+Use the next number and this shape:
+
+```markdown
+# N. Title
+
+Date: YYYY-MM-DD
+
+## Status
+
+Accepted
+
+## Context
+
+## Decision
+
+## Consequences
+```
+
+Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
+
+Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md).

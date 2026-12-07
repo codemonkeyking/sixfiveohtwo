@@ -1,0 +1,60 @@
+# instruction-cycles Specification
+
+## Purpose
+
+Records the clock cycles consumed by instructions that run, so a later simulation can rely on a single running total.
+
+## Requirements
+
+### Requirement: A reset processor has spent zero cycles
+A newly created processor MUST report a cycle total of 0.
+
+#### Scenario: Reset total
+- **WHEN** a processor is created
+- **THEN** its cycle total is 0
+
+### Requirement: Each completed instruction adds its cycle cost
+The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. The total MUST persist across later executions on the same processor.
+
+#### Scenario: Immediate load costs two cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$A9 $42`
+- **THEN** the cycle total is 2
+
+#### Scenario: Zero-page load costs three cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$A5 $10`
+- **THEN** the cycle total is 3
+
+#### Scenario: Zero-page store costs three cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$85 $10`
+- **THEN** the cycle total is 3
+
+#### Scenario: Costs accumulate across instructions and executions
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$A9 $42 $85 $10` and then executes `$A5 $10`
+- **THEN** the cycle total is 8
+
+### Requirement: A rejected byte sequence adds no cycles
+When a byte sequence cannot be executed, the processor MUST leave the cycle total unchanged along with the rest of its state.
+
+#### Scenario: Incomplete instruction
+- **GIVEN** the cycle total is 2
+- **WHEN** the processor is given only the byte `$85`
+- **THEN** execution fails
+- **AND** the cycle total is 2
+
+#### Scenario: Unimplemented opcode
+- **GIVEN** a reset processor
+- **WHEN** the processor is given `$A9 $01 $EA`
+- **THEN** execution fails
+- **AND** the cycle total is 0
+
+### Requirement: Formatted state shows the cycle total
+The formatted processor state MUST include the cycle total as `CYC=` followed by the decimal total.
+
+#### Scenario: State line after an immediate load
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$A9 $00`
+- **THEN** the formatted state is `A=$00 N=0 Z=1 PC=$0002 CYC=2`
