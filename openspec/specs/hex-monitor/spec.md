@@ -95,6 +95,18 @@ The commands `G addr` and `addrG` MUST start execution at `addr` in existing mem
 - **AND** the zero flag is set
 - **AND** the program counter is $0000
 
+#### Scenario: GO runs a deposited absolute load
+- **GIVEN** a reset processor
+- **AND** memory $2000 is $42
+- **AND** memory $0800 is $AD
+- **AND** memory $0801 is $00
+- **AND** memory $0802 is $20
+- **AND** memory $0803 is $60
+- **WHEN** the operator enters `G 800`
+- **THEN** the accumulator is $42
+- **AND** the program counter is $0000
+- **AND** the cycle total is 10
+
 ### Requirement: GO returns to the monitor on BRK
 When GO fetches BRK (`$00`), it MUST execute BRK, then return to the monitor without restoring the pre-GO program counter. The monitor MUST print processor state and report that BRK stopped execution.
 

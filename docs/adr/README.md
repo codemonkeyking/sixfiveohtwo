@@ -16,3 +16,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0010](0010-host-file-memory-images.md) | Host-file memory images | Accepted |
 | [0011](0011-carry-and-relative-branches.md) | Carry flag and relative branches | Accepted |
 | [0012](0012-overflow-flag-branches-and-nop.md) | Overflow, remaining flag branches, and NOP | Accepted |
+| [0013](0013-absolute-addressing-and-binary-adc-sbc.md) | Absolute addressing and binary ADC/SBC | Accepted |

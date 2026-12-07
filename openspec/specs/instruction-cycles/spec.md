@@ -14,7 +14,15 @@ A newly created processor MUST report a cycle total of 0.
 - **THEN** its cycle total is 0
 
 ### Requirement: Each completed instruction adds its cycle cost
-The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. `RTS` (`$60`) MUST add 6. `BRK` (`$00`) MUST add 7. `CMP` immediate (`$C9`) MUST add 2. `CMP` zero page (`$C5`) MUST add 3. `BEQ` (`$F0`), `BNE` (`$D0`), `BCC` (`$90`), `BCS` (`$B0`), `BMI` (`$30`), `BPL` (`$10`), `BVC` (`$50`), and `BVS` (`$70`) MUST add 2 when not taken, 3 when taken in the same page, and 4 when taken to a different page. `CLC` (`$18`), `SEC` (`$38`), `CLV` (`$B8`), and `NOP` (`$EA`) MUST add 2. The total MUST persist across later executions on the same processor.
+The processor MUST add cycles only for an instruction it completes. The total MUST persist across later executions on the same processor.
+
+#### Scenario: Costs accumulate across instructions and executions
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$A9 $42 $85 $10` and then executes `$A5 $10`
+- **THEN** the cycle total is 8
+
+### Requirement: Load and store cycle costs
+`LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. `LDA` absolute (`$AD`) and `STA` absolute (`$8D`) MUST add 4.
 
 #### Scenario: Immediate load costs two cycles
 - **GIVEN** a reset processor
@@ -31,6 +39,19 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **WHEN** the processor executes `$85 $10`
 - **THEN** the cycle total is 3
 
+#### Scenario: Absolute load costs four cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$AD $00 $20`
+- **THEN** the cycle total is 4
+
+#### Scenario: Absolute store costs four cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$8D $00 $20`
+- **THEN** the cycle total is 4
+
+### Requirement: RTS and BRK cycle costs
+`RTS` (`$60`) MUST add 6. `BRK` (`$00`) MUST add 7.
+
 #### Scenario: RTS costs six cycles
 - **GIVEN** a reset processor
 - **AND** the stack holds a return address
@@ -42,6 +63,9 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **WHEN** the processor executes `$00`
 - **THEN** the cycle total is 7
 
+### Requirement: Compare cycle costs
+`CMP` immediate (`$C9`) MUST add 2. `CMP` zero page (`$C5`) MUST add 3.
+
 #### Scenario: Immediate CMP costs two cycles
 - **GIVEN** a reset processor
 - **WHEN** the processor executes `$C9 $00`
@@ -51,6 +75,9 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **GIVEN** a reset processor
 - **WHEN** the processor executes `$C5 $10`
 - **THEN** the cycle total is 3
+
+### Requirement: Relative branch cycle costs
+`BEQ` (`$F0`), `BNE` (`$D0`), `BCC` (`$90`), `BCS` (`$B0`), `BMI` (`$30`), `BPL` (`$10`), `BVC` (`$50`), and `BVS` (`$70`) MUST add 2 when not taken, 3 when taken in the same page, and 4 when taken to a different page.
 
 #### Scenario: A not-taken branch costs two cycles
 - **GIVEN** a reset processor
@@ -73,6 +100,9 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **THEN** the cycle total is 4
 - **AND** the program counter is $0100
 
+### Requirement: Flag and NOP cycle costs
+`CLC` (`$18`), `SEC` (`$38`), `CLV` (`$B8`), and `NOP` (`$EA`) MUST add 2.
+
 #### Scenario: CLC costs two cycles
 - **GIVEN** a reset processor
 - **WHEN** the processor executes `$18`
@@ -83,10 +113,28 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **WHEN** the processor executes `$EA`
 - **THEN** the cycle total is 2
 
-#### Scenario: Costs accumulate across instructions and executions
+### Requirement: Add and subtract cycle costs
+`ADC` immediate (`$69`) and `SBC` immediate (`$E9`) MUST add 2. `ADC` zero page (`$65`) and `SBC` zero page (`$E5`) MUST add 3. `ADC` absolute (`$6D`) and `SBC` absolute (`$ED`) MUST add 4.
+
+#### Scenario: Immediate ADC costs two cycles
 - **GIVEN** a reset processor
-- **WHEN** the processor executes `$A9 $42 $85 $10` and then executes `$A5 $10`
-- **THEN** the cycle total is 8
+- **WHEN** the processor executes `$69 $00`
+- **THEN** the cycle total is 2
+
+#### Scenario: Zero-page ADC costs three cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$65 $10`
+- **THEN** the cycle total is 3
+
+#### Scenario: Absolute ADC costs four cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$6D $00 $20`
+- **THEN** the cycle total is 4
+
+#### Scenario: Immediate SBC costs two cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$E9 $00`
+- **THEN** the cycle total is 2
 
 ### Requirement: A rejected byte sequence adds no cycles
 When a byte sequence cannot be executed, the processor MUST leave the cycle total unchanged along with the rest of its state.
@@ -102,6 +150,12 @@ When a byte sequence cannot be executed, the processor MUST leave the cycle tota
 - **WHEN** the processor is given `$A9 $01 $02`
 - **THEN** execution fails
 - **AND** the cycle total is 0
+
+#### Scenario: Incomplete absolute instruction
+- **GIVEN** the cycle total is 2
+- **WHEN** the processor is given `$AD $00`
+- **THEN** execution fails
+- **AND** the cycle total is 2
 
 ### Requirement: Formatted state shows the cycle total
 The formatted processor state MUST include the cycle total as `CYC=` followed by the decimal total.

@@ -192,6 +192,289 @@ describe("LDA zero page", function () {
   });
 });
 
+describe("absolute LDA and STA", function () {
+  test("STA writes $2000 and LDA reads it back", function () {
+    const store = createCpu();
+    store.a = 0x42;
+    store.n = false;
+    store.z = false;
+
+    executeBytes(store, [0x8d, 0x00, 0x20]);
+
+    assert.equal(store.memory[0x2000], 0x42);
+    assert.equal(store.a, 0x42);
+    assert.equal(store.n, false);
+    assert.equal(store.z, false);
+    assert.equal(store.pc, 0x0003);
+    assert.equal(store.cycles, 4);
+
+    const load = createCpu();
+    load.memory[0x2000] = 0x80;
+
+    executeBytes(load, [0xad, 0x00, 0x20]);
+
+    assert.equal(load.a, 0x80);
+    assert.equal(load.n, true);
+    assert.equal(load.z, false);
+    assert.equal(load.memory[0x2000], 0x80);
+    assert.equal(load.pc, 0x0003);
+    assert.equal(load.cycles, 4);
+  });
+
+  test("LDA of zero from $2000 sets Z", function () {
+    const cpu = createCpu();
+    cpu.memory[0x2000] = 0x00;
+
+    executeBytes(cpu, [0xad, 0x00, 0x20]);
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.n, false);
+  });
+
+  test("STA wraps instruction bytes at the end of memory", function () {
+    const cpu = createCpu();
+    cpu.pc = 0xffff;
+    cpu.a = 0x99;
+
+    executeBytes(cpu, [0x8d, 0x00, 0x20]);
+
+    assert.equal(cpu.memory[0xffff], 0x8d);
+    assert.equal(cpu.memory[0x0000], 0x00);
+    assert.equal(cpu.memory[0x0001], 0x20);
+    assert.equal(cpu.memory[0x2000], 0x99);
+    assert.equal(cpu.pc, 0x0002);
+  });
+
+  test("leaves the processor unchanged when absolute operands are missing", function () {
+    const none = createCpu();
+    none.a = 0x11;
+    none.pc = 0x0800;
+
+    assert.throws(function () {
+      executeBytes(none, [0xad]);
+    }, /incomplete LDA absolute/);
+    assert.equal(none.a, 0x11);
+    assert.equal(none.pc, 0x0800);
+    assert.equal(none.cycles, 0);
+    assert.equal(none.memory[0x0800], 0);
+
+    const partial = createCpu();
+    partial.a = 0x11;
+    partial.pc = 0x0800;
+
+    assert.throws(function () {
+      executeBytes(partial, [0xad, 0x00]);
+    }, /incomplete LDA absolute/);
+    assert.equal(partial.a, 0x11);
+    assert.equal(partial.pc, 0x0800);
+    assert.equal(partial.cycles, 0);
+    assert.equal(partial.memory[0x0800], 0);
+    assert.equal(partial.memory[0x0801], 0);
+
+    const sta = createCpu();
+    sta.a = 0x11;
+    sta.pc = 0x0800;
+
+    assert.throws(function () {
+      executeBytes(sta, [0x8d, 0x00]);
+    }, /incomplete STA absolute/);
+    assert.equal(sta.a, 0x11);
+    assert.equal(sta.pc, 0x0800);
+    assert.equal(sta.memory[0x0800], 0);
+  });
+});
+
+describe("ADC", function () {
+  test("adds with carry clear", function () {
+    const cpu = createCpu();
+    cpu.a = 0x01;
+
+    executeBytes(cpu, [0x69, 0x01]);
+
+    assert.equal(cpu.a, 0x02);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.v, false);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("add of $FF+$01 sets carry and Z", function () {
+    const cpu = createCpu();
+    cpu.a = 0xff;
+
+    executeBytes(cpu, [0x69, 0x01]);
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.v, false);
+  });
+
+  test("includes incoming carry", function () {
+    const cpu = createCpu();
+    cpu.a = 0x00;
+    cpu.c = true;
+
+    executeBytes(cpu, [0x69, 0x00]);
+
+    assert.equal(cpu.a, 0x01);
+    assert.equal(cpu.c, false);
+  });
+
+  test("positive plus positive sets overflow", function () {
+    const cpu = createCpu();
+    cpu.a = 0x7f;
+
+    executeBytes(cpu, [0x69, 0x01]);
+
+    assert.equal(cpu.a, 0x80);
+    assert.equal(cpu.v, true);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.c, false);
+  });
+
+  test("negative plus negative sets overflow", function () {
+    const cpu = createCpu();
+    cpu.a = 0x80;
+
+    executeBytes(cpu, [0x69, 0x80]);
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.v, true);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.z, true);
+  });
+
+  test("zero page and absolute leave source memory", function () {
+    const zp = createCpu();
+    zp.a = 0x01;
+    zp.memory[0x10] = 0x02;
+
+    executeBytes(zp, [0x65, 0x10]);
+
+    assert.equal(zp.a, 0x03);
+    assert.equal(zp.memory[0x10], 0x02);
+    assert.equal(zp.pc, 0x0002);
+    assert.equal(zp.cycles, 3);
+
+    const abs = createCpu();
+    abs.a = 0x01;
+    abs.memory[0x2000] = 0x02;
+
+    executeBytes(abs, [0x6d, 0x00, 0x20]);
+
+    assert.equal(abs.a, 0x03);
+    assert.equal(abs.memory[0x2000], 0x02);
+    assert.equal(abs.pc, 0x0003);
+    assert.equal(abs.cycles, 4);
+  });
+
+  test("leaves the processor unchanged when the operand is missing", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0x69]);
+    }, /incomplete ADC #oper/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0], 0);
+  });
+});
+
+describe("SBC", function () {
+  test("subtracts with carry set", function () {
+    const cpu = createCpu();
+    cpu.a = 0x03;
+    cpu.c = true;
+
+    executeBytes(cpu, [0xe9, 0x01]);
+
+    assert.equal(cpu.a, 0x02);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.v, false);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("subtract with carry clear borrows", function () {
+    const cpu = createCpu();
+    cpu.a = 0x00;
+    cpu.c = false;
+
+    executeBytes(cpu, [0xe9, 0x00]);
+
+    assert.equal(cpu.a, 0xff);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.n, true);
+  });
+
+  test("subtract equal with carry set", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.c = true;
+
+    executeBytes(cpu, [0xe9, 0x42]);
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.z, true);
+  });
+
+  test("negative minus positive sets overflow", function () {
+    const cpu = createCpu();
+    cpu.a = 0x80;
+    cpu.c = true;
+
+    executeBytes(cpu, [0xe9, 0x01]);
+
+    assert.equal(cpu.a, 0x7f);
+    assert.equal(cpu.v, true);
+    assert.equal(cpu.c, true);
+  });
+
+  test("zero page and absolute leave source memory", function () {
+    const zp = createCpu();
+    zp.a = 0x05;
+    zp.c = true;
+    zp.memory[0x10] = 0x02;
+
+    executeBytes(zp, [0xe5, 0x10]);
+
+    assert.equal(zp.a, 0x03);
+    assert.equal(zp.memory[0x10], 0x02);
+    assert.equal(zp.pc, 0x0002);
+    assert.equal(zp.cycles, 3);
+
+    const abs = createCpu();
+    abs.a = 0x05;
+    abs.c = true;
+    abs.memory[0x2000] = 0x02;
+
+    executeBytes(abs, [0xed, 0x00, 0x20]);
+
+    assert.equal(abs.a, 0x03);
+    assert.equal(abs.memory[0x2000], 0x02);
+    assert.equal(abs.pc, 0x0003);
+    assert.equal(abs.cycles, 4);
+  });
+
+  test("leaves the processor unchanged when absolute operands are missing", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xed, 0x00]);
+    }, /incomplete SBC absolute/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0], 0);
+  });
+});
+
 describe("CMP", function () {
   test("starts with carry clear", function () {
     assert.equal(createCpu().c, false);

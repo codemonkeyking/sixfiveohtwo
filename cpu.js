@@ -9,6 +9,45 @@ function loadAccumulator(cpu, value) {
   cpu.z = cpu.a === 0;
 }
 
+function adc(cpu, value) {
+  const m = value & 0xff;
+  const sum = cpu.a + m + (
+    cpu.c
+    ? 1
+    : 0
+  );
+  const result = sum & 0xff;
+  cpu.v = ((cpu.a ^ result) & (m ^ result) & 0x80) !== 0;
+  cpu.c = sum > 0xff;
+  loadAccumulator(cpu, result);
+}
+
+function sbc(cpu, value) {
+  adc(cpu, (~value) & 0xff);
+}
+
+function operandFromCopies(copies) {
+  if (copies.length < 2) {
+    return undefined;
+  }
+  if (copies.length === 2) {
+    return copies[1];
+  }
+  return copies[1] | (copies[2] << 8);
+}
+
+function operandFromMemory(cpu, pc, bytes) {
+  if (bytes < 2) {
+    return undefined;
+  }
+  const lo = cpu.memory[(pc + 1) & 0xffff];
+  if (bytes === 2) {
+    return lo;
+  }
+  const hi = cpu.memory[(pc + 2) & 0xffff];
+  return lo | (hi << 8);
+}
+
 function compare(cpu, value) {
   const m = value & 0xff;
   const result = (cpu.a - m) & 0xff;
@@ -139,6 +178,39 @@ const opcodes = new Map([
     )
   ],
   [
+    0x65,
+    opcodeRow(
+      2,
+      3,
+      function (cpu, operand) {
+        adc(cpu, cpu.memory[operand]);
+      },
+      "incomplete ADC zero page (65 needs an operand byte)"
+    )
+  ],
+  [
+    0x69,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        adc(cpu, operand);
+      },
+      "incomplete ADC #oper (69 needs an operand byte)"
+    )
+  ],
+  [
+    0x6d,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        adc(cpu, cpu.memory[operand & 0xffff]);
+      },
+      "incomplete ADC absolute (6D needs two operand bytes)"
+    )
+  ],
+  [
     0x70,
     opcodeRow(
       2,
@@ -185,6 +257,17 @@ const opcodes = new Map([
     )
   ],
   [
+    0xad,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        loadAccumulator(cpu, cpu.memory[operand & 0xffff]);
+      },
+      "incomplete LDA absolute (AD needs two operand bytes)"
+    )
+  ],
+  [
     0x85,
     opcodeRow(
       2,
@@ -193,6 +276,17 @@ const opcodes = new Map([
         cpu.memory[operand] = cpu.a;
       },
       "incomplete STA zero page (85 needs an operand byte)"
+    )
+  ],
+  [
+    0x8d,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        cpu.memory[operand & 0xffff] = cpu.a;
+      },
+      "incomplete STA absolute (8D needs two operand bytes)"
     )
   ],
   [
@@ -250,6 +344,39 @@ const opcodes = new Map([
       },
       "incomplete BNE (D0 needs an operand byte)",
       true
+    )
+  ],
+  [
+    0xe5,
+    opcodeRow(
+      2,
+      3,
+      function (cpu, operand) {
+        sbc(cpu, cpu.memory[operand]);
+      },
+      "incomplete SBC zero page (E5 needs an operand byte)"
+    )
+  ],
+  [
+    0xe9,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        sbc(cpu, operand);
+      },
+      "incomplete SBC #oper (E9 needs an operand byte)"
+    )
+  ],
+  [
+    0xed,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        sbc(cpu, cpu.memory[operand & 0xffff]);
+      },
+      "incomplete SBC absolute (ED needs two operand bytes)"
     )
   ],
   [
@@ -344,10 +471,11 @@ function decode(bytes) {
     if (i + row.bytes > bytes.length) {
       throw new Error(row.missing);
     }
+    const copies = bytes.slice(i, i + row.bytes);
     instructions.push({
-      copies: bytes.slice(i, i + row.bytes),
+      copies,
       opcode,
-      operand: bytes[i + 1],
+      operand: operandFromCopies(copies),
       row
     });
     i += row.bytes;
@@ -393,7 +521,7 @@ function runFromMemory(cpu, resume) {
         stop: "unknown"
       };
     }
-    const operand = cpu.memory[(pc + 1) & 0xffff];
+    const operand = operandFromMemory(cpu, pc, row.bytes);
     applyInstruction(cpu, row, operand, pc);
     if (opcode === 0x00) {
       return {
