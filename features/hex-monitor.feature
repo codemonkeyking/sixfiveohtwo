@@ -107,3 +107,35 @@ Feature: Hex monitor
     Then the monitor reports an error
     And memory $0800 is $00
     And the accumulator is $00
+
+  Scenario: GO CMP then BEQ to RTS
+    Given a reset processor
+    And I poke $A9 into memory $0800
+    And I poke $42 into memory $0801
+    And I poke $C9 into memory $0802
+    And I poke $42 into memory $0803
+    And I poke $F0 into memory $0804
+    And I poke $02 into memory $0805
+    And I poke $A9 into memory $0806
+    And I poke $00 into memory $0807
+    And I poke $60 into memory $0808
+    When I enter the monitor command "G 800"
+    Then the accumulator is $42
+    And the program counter is $0000
+    And the cycle total is 13
+
+  Scenario: GO BNE falls through to a second load
+    Given a reset processor
+    And I poke $A9 into memory $0800
+    And I poke $42 into memory $0801
+    And I poke $C9 into memory $0802
+    And I poke $42 into memory $0803
+    And I poke $D0 into memory $0804
+    And I poke $02 into memory $0805
+    And I poke $A9 into memory $0806
+    And I poke $00 into memory $0807
+    And I poke $60 into memory $0808
+    When I enter the monitor command "G 800"
+    Then the accumulator is $00
+    And the program counter is $0000
+    And the cycle total is 14

@@ -14,7 +14,7 @@ A newly created processor MUST report a cycle total of 0.
 - **THEN** its cycle total is 0
 
 ### Requirement: Each completed instruction adds its cycle cost
-The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. `RTS` (`$60`) MUST add 6. `BRK` (`$00`) MUST add 7. The total MUST persist across later executions on the same processor.
+The processor MUST add cycles only for an instruction it completes. `LDA` immediate (`$A9`) MUST add 2. `LDA` zero page (`$A5`) MUST add 3. `STA` zero page (`$85`) MUST add 3. `RTS` (`$60`) MUST add 6. `BRK` (`$00`) MUST add 7. `CMP` immediate (`$C9`) MUST add 2. `CMP` zero page (`$C5`) MUST add 3. `BEQ` (`$F0`) and `BNE` (`$D0`) MUST add 2 when not taken, 3 when taken in the same page, and 4 when taken to a different page. The total MUST persist across later executions on the same processor.
 
 #### Scenario: Immediate load costs two cycles
 - **GIVEN** a reset processor
@@ -41,6 +41,37 @@ The processor MUST add cycles only for an instruction it completes. `LDA` immedi
 - **GIVEN** a reset processor
 - **WHEN** the processor executes `$00`
 - **THEN** the cycle total is 7
+
+#### Scenario: Immediate CMP costs two cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$C9 $00`
+- **THEN** the cycle total is 2
+
+#### Scenario: Zero-page CMP costs three cycles
+- **GIVEN** a reset processor
+- **WHEN** the processor executes `$C5 $10`
+- **THEN** the cycle total is 3
+
+#### Scenario: A not-taken branch costs two cycles
+- **GIVEN** a reset processor
+- **AND** the zero flag is clear
+- **WHEN** the processor executes `$F0 $02`
+- **THEN** the cycle total is 2
+
+#### Scenario: A taken same-page branch costs three cycles
+- **GIVEN** a reset processor
+- **AND** the zero flag is set
+- **AND** the program counter is $0800
+- **WHEN** the processor executes `$F0 $02`
+- **THEN** the cycle total is 3
+
+#### Scenario: A taken page-crossing branch costs four cycles
+- **GIVEN** a reset processor
+- **AND** the zero flag is set
+- **AND** the program counter is $00FD
+- **WHEN** the processor executes `$F0 $01`
+- **THEN** the cycle total is 4
+- **AND** the program counter is $0100
 
 #### Scenario: Costs accumulate across instructions and executions
 - **GIVEN** a reset processor

@@ -9,6 +9,36 @@ function loadAccumulator(cpu, value) {
   cpu.z = cpu.a === 0;
 }
 
+function compare(cpu, value) {
+  const m = value & 0xff;
+  const result = (cpu.a - m) & 0xff;
+  cpu.c = cpu.a >= m;
+  cpu.n = (result & 0x80) !== 0;
+  cpu.z = result === 0;
+}
+
+function signedOffset(operand) {
+  const byte = operand & 0xff;
+  if (byte >= 0x80) {
+    return byte - 0x100;
+  }
+  return byte;
+}
+
+function branch(cpu, operand, taken) {
+  const next = (cpu.pc + 2) & 0xffff;
+  const target = (next + signedOffset(operand)) & 0xffff;
+  if (!taken) {
+    cpu.pc = next;
+    return;
+  }
+  cpu.pc = target;
+  cpu.cycles += 1;
+  if ((next >> 8) !== (target >> 8)) {
+    cpu.cycles += 1;
+  }
+}
+
 function pull(cpu) {
   cpu.s = (cpu.s + 1) & 0xff;
   return cpu.memory[STACK_PAGE + cpu.s];
@@ -82,12 +112,59 @@ const opcodes = new Map([
       },
       "incomplete STA zero page (85 needs an operand byte)"
     )
+  ],
+  [
+    0xc5,
+    opcodeRow(
+      2,
+      3,
+      function (cpu, operand) {
+        compare(cpu, cpu.memory[operand]);
+      },
+      "incomplete CMP zero page (C5 needs an operand byte)"
+    )
+  ],
+  [
+    0xc9,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        compare(cpu, operand);
+      },
+      "incomplete CMP #oper (C9 needs an operand byte)"
+    )
+  ],
+  [
+    0xd0,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, !cpu.z);
+      },
+      "incomplete BNE (D0 needs an operand byte)",
+      true
+    )
+  ],
+  [
+    0xf0,
+    opcodeRow(
+      2,
+      2,
+      function (cpu, operand) {
+        branch(cpu, operand, cpu.z);
+      },
+      "incomplete BEQ (F0 needs an operand byte)",
+      true
+    )
   ]
 ]);
 
 function createCpu() {
   return {
     a: 0,
+    c: false,
     cycles: 0,
     memory: new Uint8Array(MEMORY_SIZE),
     n: false,

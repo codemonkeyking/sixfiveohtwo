@@ -192,6 +192,158 @@ describe("LDA zero page", function () {
   });
 });
 
+describe("CMP", function () {
+  test("starts with carry clear", function () {
+    assert.equal(createCpu().c, false);
+  });
+
+  test("immediate equal sets Z and carry", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+
+    executeBytes(cpu, [0xc9, 0x42]);
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("immediate greater sets carry and clears Z and N", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+
+    executeBytes(cpu, [0xc9, 0x01]);
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.n, false);
+  });
+
+  test("immediate less clears carry and sets N", function () {
+    const cpu = createCpu();
+    cpu.a = 0x01;
+
+    executeBytes(cpu, [0xc9, 0x02]);
+
+    assert.equal(cpu.a, 0x01);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.n, true);
+  });
+
+  test("zero page equal leaves memory and A", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.memory[0x10] = 0x42;
+
+    executeBytes(cpu, [0xc5, 0x10]);
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.memory[0x10], 0x42);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("leaves the processor unchanged when the operand byte is missing", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xc9]);
+    }, /incomplete CMP #oper/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.memory[0], 0);
+  });
+});
+
+describe("BEQ and BNE", function () {
+  test("BEQ taken from $0800 with offset $02", function () {
+    const cpu = createCpu();
+    cpu.z = true;
+    cpu.pc = 0x0800;
+
+    executeBytes(cpu, [0xf0, 0x02]);
+
+    assert.equal(cpu.pc, 0x0804);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("BEQ not taken from $0800 with offset $02", function () {
+    const cpu = createCpu();
+    cpu.z = false;
+    cpu.pc = 0x0800;
+
+    executeBytes(cpu, [0xf0, 0x02]);
+
+    assert.equal(cpu.pc, 0x0802);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("BNE taken from $0800 with offset $02", function () {
+    const cpu = createCpu();
+    cpu.z = false;
+    cpu.pc = 0x0800;
+
+    executeBytes(cpu, [0xd0, 0x02]);
+
+    assert.equal(cpu.pc, 0x0804);
+  });
+
+  test("BNE not taken from $0800 with offset $02", function () {
+    const cpu = createCpu();
+    cpu.z = true;
+    cpu.pc = 0x0800;
+
+    executeBytes(cpu, [0xd0, 0x02]);
+
+    assert.equal(cpu.pc, 0x0802);
+  });
+
+  test("BEQ $80 from $0000 wraps to $FF82", function () {
+    const cpu = createCpu();
+    cpu.z = true;
+    cpu.pc = 0x0000;
+
+    executeBytes(cpu, [0xf0, 0x80]);
+
+    assert.equal(cpu.pc, 0xff82);
+  });
+
+  test("taken page-crossing BEQ costs four cycles", function () {
+    const cpu = createCpu();
+    cpu.z = true;
+    cpu.pc = 0x00fd;
+
+    executeBytes(cpu, [0xf0, 0x01]);
+
+    assert.equal(cpu.pc, 0x0100);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("leaves the processor unchanged when the operand byte is missing", function () {
+    const cpu = createCpu();
+    cpu.z = true;
+    cpu.pc = 0x0800;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xf0]);
+    }, /incomplete BEQ/);
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0x0800], 0);
+  });
+});
+
 describe("stack and RTS", function () {
   test("starts with a full stack pointer", function () {
     assert.equal(createCpu().s, 0xff);
