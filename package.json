@@ -1,7 +1,7 @@
 {
   "name": "sixtyfiveohtwo",
   "version": "1.0.0",
-  "description": "A simple 6502 simulator. Reads bytes from a file and executes them in a simulated memory and processor.",
+  "description": "A MOS NMOS 6502 simulator with an Apple IIe–style hex monitor.",
   "license": "ISC",
   "author": "codemonkeyking@gmail.com",
   "type": "module",
