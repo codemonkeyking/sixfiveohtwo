@@ -105,3 +105,14 @@ Accepted
 Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
 
 Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md), [0010](docs/adr/0010-host-file-memory-images.md), [0011](docs/adr/0011-carry-and-relative-branches.md), [0012](docs/adr/0012-overflow-flag-branches-and-nop.md), [0013](docs/adr/0013-absolute-addressing-and-binary-adc-sbc.md).
+
+## OpenSpec token cost
+
+These rules bind propose, apply, and archive in this repo. They do not skip required OpenSpec steps.
+
+- Load one OpenSpec skill per request. Do not paste CLI JSON, schema tutorials, or `context`/`rules` into chat or artifacts.
+- Inspect with targeted reads or grep. Do not ingest the whole tree to write a change.
+- **Propose:** capable model. Fetch `openspec instructions` once per artifact. Keep proposal, deltas, design, and tasks short. Stop after planning.
+- **Apply:** faster/cheaper model when tasks are checkbox-ready. Read planning files once per run. Confirm checkboxes from disk; rerun apply JSON only if task lines may have moved, or once at the end. Run `npm test`, lint, BDD, and audit on the integration task, not after every task. Use a stronger model if flags, decode, or GO are unclear.
+- **Archive:** faster/cheaper model. Re-read main specs only for MODIFIED capabilities. Fetch specs instructions once if syncing. Keep the sync prompt short.
+- If this chat cannot switch models, say so in one line and continue. If you spawn a subagent for apply or archive of a finished plan, use a fast/cheap model.
