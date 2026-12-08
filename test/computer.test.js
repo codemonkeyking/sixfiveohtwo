@@ -64,6 +64,31 @@ describe("createComputer", function () {
     assert.equal(cpu.memory[0x0b80], 0xaa);
   });
 
+  test("PLOT sets column and row", function () {
+    const cpu = createComputer();
+    assemble(
+      cpu,
+      "* = $0C00\nLDA #0\nSTA $24\nSTA $25\nLDX #$21\nLDY #$0B\n" +
+      "JSR $FFED\nRTS\n"
+    );
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0x24], 0x21);
+    assert.equal(cpu.memory[0x25], 0x0b);
+    assert.equal(cpu.memory[0x0400], 0);
+  });
+
+  test("PLOT leaves the cursor when the column is 80", function () {
+    const cpu = createComputer();
+    assemble(
+      cpu,
+      "* = $0C00\nLDA #5\nSTA $24\nLDA #6\nSTA $25\nLDX #$50\nLDY #$0B\n" +
+      "JSR $FFED\nRTS\n"
+    );
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0x24], 5);
+    assert.equal(cpu.memory[0x25], 6);
+  });
+
   test("CHROUT at row 24 scrolls then writes", function () {
     const cpu = createComputer();
     cpu.memory[0x0450] = 0x41;

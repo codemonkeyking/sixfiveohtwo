@@ -34,3 +34,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0028](0028-computer-default-palette.md) | Computer owns the default RGBA palette | Accepted |
 | [0029](0029-kernal-scroll.md) | Kernal SCROLL versus host copyRows | Accepted |
 | [0030](0030-kernal-cls.md) | Kernal CLS and host terminal erase | Accepted |
+| [0031](0031-kernal-plot.md) | Kernal PLOT sets the write cursor | Accepted |

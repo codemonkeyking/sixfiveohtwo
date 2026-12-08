@@ -53,9 +53,9 @@ off:
   BRK
   DEC $34
   BNE off
-  LDA #0
-  STA $24
-  STA $25
+  LDX #33
+  LDY #11
+  JSR $FFED
   LDA #<hello
   STA $10
   LDA #>hello

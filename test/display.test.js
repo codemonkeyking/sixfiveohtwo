@@ -158,6 +158,9 @@ describe("hello example", function () {
     );
     assert.match(source, /Lorem ipsum/);
     assert.match(source, /JSR \$FFEA/);
+    assert.match(source, /LDX #33/);
+    assert.match(source, /LDY #11/);
+    assert.match(source, /JSR \$FFED/);
     assert.match(source, /Hello, World!/);
   });
 });

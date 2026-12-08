@@ -1,4 +1,4 @@
-; Text kernal: CHROUT at $FFD2, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA.
+; Text kernal: CHROUT at $FFD2, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED.
 ; Cursor col $24, row $25, packed color $26. Scratch $00-$09.
 ; RGBA slots $E000-$E03F are video firmware (host default); CHROUT does not write them.
 
@@ -193,6 +193,16 @@ cls_dec:
 cls_done:
   RTS
 
+plot:
+  CPX #80
+  BCS plot_out
+  CPY #24
+  BCS plot_out
+  STX $24
+  STY $25
+plot_out:
+  RTS
+
 * = $FFD2
   JMP chrout
 
@@ -204,3 +214,6 @@ cls_done:
 
 * = $FFEA
   JMP scroll
+
+* = $FFED
+  JMP plot
