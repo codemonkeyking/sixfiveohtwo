@@ -1,5 +1,5 @@
-; Text kernal: CHROUT at $FFD2, COUT at $FDED.
-; Cursor col $24, row $25, packed color $26. Scratch $00-$05.
+; Text kernal: CHROUT at $FFD2, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA.
+; Cursor col $24, row $25, packed color $26. Scratch $00-$09.
 ; RGBA slots $E000-$E03F are video firmware (host default); CHROUT does not write them.
 
 * = $F800
@@ -7,7 +7,11 @@ chrout:
   PHA
   LDA $25
   CMP #24
-  BCS chrout_abort
+  BCC chrout_go
+  JSR scroll
+  LDA #23
+  STA $25
+chrout_go:
   LDA #0
   STA $01
   LDA $25
@@ -68,8 +72,125 @@ chrout:
   INC $25
 chrout_out:
   RTS
-chrout_abort:
-  PLA
+
+scroll:
+  LDA #$50
+  STA $00
+  LDA #$04
+  STA $01
+  LDA #0
+  STA $02
+  LDA #$04
+  STA $03
+  LDA #$50
+  STA $04
+  LDA #$D8
+  STA $05
+  LDA #0
+  STA $06
+  LDA #$D8
+  STA $07
+  LDA #$30
+  STA $08
+  LDA #$07
+  STA $09
+scroll_copy:
+  LDA $08
+  ORA $09
+  BEQ scroll_fill
+  LDY #0
+  LDA ($00),Y
+  STA ($02),Y
+  LDA ($04),Y
+  STA ($06),Y
+  INC $00
+  BNE scroll_s1
+  INC $01
+scroll_s1:
+  INC $02
+  BNE scroll_s2
+  INC $03
+scroll_s2:
+  INC $04
+  BNE scroll_s3
+  INC $05
+scroll_s3:
+  INC $06
+  BNE scroll_s4
+  INC $07
+scroll_s4:
+  LDA $08
+  BNE scroll_dec
+  DEC $09
+scroll_dec:
+  DEC $08
+  JMP scroll_copy
+scroll_fill:
+  LDA #$30
+  STA $00
+  LDA #$0B
+  STA $01
+  LDA #$30
+  STA $02
+  LDA #$DF
+  STA $03
+  LDX #80
+scroll_blank:
+  LDA #$20
+  LDY #0
+  STA ($00),Y
+  LDA $26
+  STA ($02),Y
+  INC $00
+  BNE scroll_g
+  INC $01
+scroll_g:
+  INC $02
+  BNE scroll_c
+  INC $03
+scroll_c:
+  DEX
+  BNE scroll_blank
+  RTS
+
+cls:
+  LDA #0
+  STA $24
+  STA $25
+  STA $00
+  STA $02
+  LDA #$04
+  STA $01
+  LDA #$D8
+  STA $03
+  LDA #$80
+  STA $08
+  LDA #$07
+  STA $09
+cls_fill:
+  LDA $08
+  ORA $09
+  BEQ cls_done
+  LDA #$20
+  LDY #0
+  STA ($00),Y
+  LDA $26
+  STA ($02),Y
+  INC $00
+  BNE cls_g
+  INC $01
+cls_g:
+  INC $02
+  BNE cls_c
+  INC $03
+cls_c:
+  LDA $08
+  BNE cls_dec
+  DEC $09
+cls_dec:
+  DEC $08
+  JMP cls_fill
+cls_done:
   RTS
 
 * = $FFD2
@@ -77,3 +198,9 @@ chrout_abort:
 
 * = $FDED
   JMP chrout
+
+* = $FFE7
+  JMP cls
+
+* = $FFEA
+  JMP scroll

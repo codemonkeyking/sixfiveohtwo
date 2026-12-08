@@ -43,4 +43,8 @@ function formatTextPage(cpu) {
   return lines.join("\n");
 }
 
-export {formatTextPage};
+function clearTerminal(output) {
+  output.write("\u001b[2J\u001b[H");
+}
+
+export {clearTerminal, formatTextPage};

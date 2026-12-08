@@ -32,3 +32,5 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0026](0026-call-from-memory.md) | Call into memory as a subroutine | Accepted |
 | [0027](0027-computer-loads-kernal.md) | Computer owns kernal ROM; CPU stays blank RAM | Accepted |
 | [0028](0028-computer-default-palette.md) | Computer owns the default RGBA palette | Accepted |
+| [0029](0029-kernal-scroll.md) | Kernal SCROLL versus host copyRows | Accepted |
+| [0030](0030-kernal-cls.md) | Kernal CLS and host terminal erase | Accepted |

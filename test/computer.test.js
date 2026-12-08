@@ -29,6 +29,55 @@ describe("createComputer", function () {
     assert.equal(cpu.memory[0x24], 1);
   });
 
+  test("CLS fills the page with spaces and homes the cursor", function () {
+    const cpu = createComputer();
+    cpu.memory[0x0400] = 0x41;
+    cpu.memory[0x0b7f] = 0x42;
+    cpu.memory[0x0b80] = 0xaa;
+    cpu.memory[0x24] = 7;
+    cpu.memory[0x25] = 3;
+    cpu.memory[0x26] = 0x70;
+    assemble(cpu, "* = $0C00\nJSR $FFE7\nRTS\n");
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0x0400], 0x20);
+    assert.equal(cpu.memory[0xd800], 0x70);
+    assert.equal(cpu.memory[0x0b7f], 0x20);
+    assert.equal(cpu.memory[0x0b80], 0xaa);
+    assert.equal(cpu.memory[0x24], 0);
+    assert.equal(cpu.memory[0x25], 0);
+  });
+
+  test("SCROLL copies row 1 to home and blanks the last row", function () {
+    const cpu = createComputer();
+    cpu.memory[0x0b80] = 0xaa;
+    cpu.memory[0x0450] = 0x41;
+    cpu.memory[0xd850] = 0x70;
+    cpu.memory[0x0b30] = 0x42;
+    cpu.memory[0xdf30] = 0x12;
+    cpu.memory[0x26] = 0x07;
+    assemble(cpu, "* = $0C00\nJSR $FFEA\nRTS\n");
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0x0400], 0x41);
+    assert.equal(cpu.memory[0xd800], 0x70);
+    assert.equal(cpu.memory[0x0b30], 0x20);
+    assert.equal(cpu.memory[0xdf30], 0x07);
+    assert.equal(cpu.memory[0x0b80], 0xaa);
+  });
+
+  test("CHROUT at row 24 scrolls then writes", function () {
+    const cpu = createComputer();
+    cpu.memory[0x0450] = 0x41;
+    assemble(
+      cpu,
+      "* = $0C00\nLDA #0\nSTA $24\nLDA #24\nSTA $25\nLDA #$70\nSTA $26\n" +
+      "LDA #$5A\nJSR $FFD2\nRTS\n"
+    );
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0x0400], 0x41);
+    assert.equal(cpu.memory[0x0b30], 0x5a);
+    assert.equal(cpu.memory[0x25], 0x17);
+  });
+
   test("assembles an alternate kernal path", function () {
     const cpu = createComputer(
       new URL("./fixtures/alt-kernal.asm", import.meta.url)

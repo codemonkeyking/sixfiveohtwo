@@ -31,7 +31,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, or an un
 
 ## Memory
 
-64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Kernal text I/O `$F800`–`$FFEF` (CHROUT `$FFD2`). Details: [docs/memory-map.md](docs/memory-map.md).
+64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Kernal text I/O `$F800`–`$FFEF` (CHROUT `$FFD2`, CLS `$FFE7`, SCROLL `$FFEA`). Details: [docs/memory-map.md](docs/memory-map.md).
 
 ```
 $0000 ZP  $0100 stack  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA  $F800 kernal
@@ -54,10 +54,14 @@ flowchart LR
 | `assemble.js` | Two-pass host assembler (labels, origin, macros) |
 | `load.js` | Load an assembly file into a computer and GO from `$0C00` |
 | `text.js` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
-| `display.js` | Formats that page as 24 ANSI lines (not used by the `*` monitor) |
-| `rom/kernal.asm` | CHROUT at `$FFD2`; assembled into `$F800`–`$FFEF` at computer create |
+| `display.js` | Formats that page as 24 ANSI lines; `clearTerminal` erases the host screen |
+| `rom/kernal.asm` | CHROUT `$FFD2`, CLS `$FFE7`, SCROLL `$FFEA`; assembled at computer create |
 | `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT |
 | `examples/lorem.js` | Loads `lorem.asm`, GO, prints `formatTextPage` |
+| `examples/scroll.asm` | Numbered rows, then SCROLL; BRK between frames |
+| `examples/scroll.js` | Reprints the page after each BRK so SCROLL is visible |
+| `examples/hello.asm` | Lorem fill, SCROLL off, then `Hello, World!` |
+| `examples/hello.js` | Plays hello.asm with terminal erase between frames |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/adr/` | Architecture decisions |
 

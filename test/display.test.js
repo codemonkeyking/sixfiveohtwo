@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {describe, test} from "node:test";
 import {createComputer} from "../computer.js";
 import {createCpu} from "../cpu.js";
-import {formatTextPage} from "../display.js";
+import {clearTerminal, formatTextPage} from "../display.js";
 import {writeLorem} from "../examples/lorem.js";
 import {
   COLOR_BASE,
@@ -54,6 +54,18 @@ function loremPalettes(source) {
   });
   return palettes;
 }
+
+describe("clearTerminal", function () {
+  test("writes ANSI erase and home", function () {
+    let text = "";
+    clearTerminal({
+      write: function (chunk) {
+        text += chunk;
+      }
+    });
+    assert.equal(text, "\u001b[2J\u001b[H");
+  });
+});
 
 describe("formatTextPage", function () {
   test("shows written letters with palette RGBA SGR", function () {
@@ -124,5 +136,28 @@ describe("lorem example", function () {
     );
     assert.equal(cpu.memory[0x0b80], 0xaa);
     assert.equal(cpu.memory[0xdf80], 0xaa);
+  });
+});
+
+describe("scroll example", function () {
+  test("uses CLS and SCROLL", function () {
+    const source = readFileSync(
+      new URL("../examples/scroll.asm", import.meta.url),
+      "utf8"
+    );
+    assert.match(source, /JSR \$FFE7/);
+    assert.match(source, /JSR \$FFEA/);
+  });
+});
+
+describe("hello example", function () {
+  test("scrolls Lorem off then writes Hello, World!", function () {
+    const source = readFileSync(
+      new URL("../examples/hello.asm", import.meta.url),
+      "utf8"
+    );
+    assert.match(source, /Lorem ipsum/);
+    assert.match(source, /JSR \$FFEA/);
+    assert.match(source, /Hello, World!/);
   });
 });
