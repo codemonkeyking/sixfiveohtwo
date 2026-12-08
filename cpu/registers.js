@@ -1,5 +1,12 @@
 /*jslint bitwise, indent2, long, node*/
-import {loadAccumulator, loadRegister, opcodeRow} from "./helpers.js";
+import {
+  absoluteIndexed,
+  loadAccumulator,
+  loadRegister,
+  opcodeRow,
+  readWordZeroPage,
+  zeroPageIndexed
+} from "./helpers.js";
 
 const opcodes = new Map([
   [
@@ -165,6 +172,219 @@ const opcodes = new Map([
         cpu.memory[operand & 0xffff] = cpu.y;
       },
       "incomplete STY absolute (8C needs two operand bytes)"
+    )
+  ],
+  [
+    0xb5,
+    opcodeRow(
+      2,
+      4,
+      function (cpu, operand) {
+        loadAccumulator(
+          cpu,
+          cpu.memory[zeroPageIndexed(operand, cpu.x)]
+        );
+      },
+      "incomplete LDA zero page,X (B5 needs an operand byte)"
+    )
+  ],
+  [
+    0x95,
+    opcodeRow(
+      2,
+      4,
+      function (cpu, operand) {
+        cpu.memory[zeroPageIndexed(operand, cpu.x)] = cpu.a;
+      },
+      "incomplete STA zero page,X (95 needs an operand byte)"
+    )
+  ],
+  [
+    0xb4,
+    opcodeRow(
+      2,
+      4,
+      function (cpu, operand) {
+        loadRegister(
+          cpu,
+          "y",
+          cpu.memory[zeroPageIndexed(operand, cpu.x)]
+        );
+      },
+      "incomplete LDY zero page,X (B4 needs an operand byte)"
+    )
+  ],
+  [
+    0x94,
+    opcodeRow(
+      2,
+      4,
+      function (cpu, operand) {
+        cpu.memory[zeroPageIndexed(operand, cpu.x)] = cpu.y;
+      },
+      "incomplete STY zero page,X (94 needs an operand byte)"
+    )
+  ],
+  [
+    0xb6,
+    opcodeRow(
+      2,
+      4,
+      function (cpu, operand) {
+        loadRegister(
+          cpu,
+          "x",
+          cpu.memory[zeroPageIndexed(operand, cpu.y)]
+        );
+      },
+      "incomplete LDX zero page,Y (B6 needs an operand byte)"
+    )
+  ],
+  [
+    0x96,
+    opcodeRow(
+      2,
+      4,
+      function (cpu, operand) {
+        cpu.memory[zeroPageIndexed(operand, cpu.y)] = cpu.x;
+      },
+      "incomplete STX zero page,Y (96 needs an operand byte)"
+    )
+  ],
+  [
+    0xbd,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(cpu, operand, cpu.x, true);
+        loadAccumulator(cpu, cpu.memory[addr]);
+      },
+      "incomplete LDA absolute,X (BD needs two operand bytes)"
+    )
+  ],
+  [
+    0xb9,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(cpu, operand, cpu.y, true);
+        loadAccumulator(cpu, cpu.memory[addr]);
+      },
+      "incomplete LDA absolute,Y (B9 needs two operand bytes)"
+    )
+  ],
+  [
+    0xbe,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(cpu, operand, cpu.y, true);
+        loadRegister(cpu, "x", cpu.memory[addr]);
+      },
+      "incomplete LDX absolute,Y (BE needs two operand bytes)"
+    )
+  ],
+  [
+    0xbc,
+    opcodeRow(
+      3,
+      4,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(cpu, operand, cpu.x, true);
+        loadRegister(cpu, "y", cpu.memory[addr]);
+      },
+      "incomplete LDY absolute,X (BC needs two operand bytes)"
+    )
+  ],
+  [
+    0x9d,
+    opcodeRow(
+      3,
+      5,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(cpu, operand, cpu.x, false);
+        cpu.memory[addr] = cpu.a;
+      },
+      "incomplete STA absolute,X (9D needs two operand bytes)"
+    )
+  ],
+  [
+    0x99,
+    opcodeRow(
+      3,
+      5,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(cpu, operand, cpu.y, false);
+        cpu.memory[addr] = cpu.a;
+      },
+      "incomplete STA absolute,Y (99 needs two operand bytes)"
+    )
+  ],
+  [
+    0xa1,
+    opcodeRow(
+      2,
+      6,
+      function (cpu, operand) {
+        const addr = readWordZeroPage(
+          cpu,
+          zeroPageIndexed(operand, cpu.x)
+        );
+        loadAccumulator(cpu, cpu.memory[addr]);
+      },
+      "incomplete LDA (indirect,X) (A1 needs an operand byte)"
+    )
+  ],
+  [
+    0x81,
+    opcodeRow(
+      2,
+      6,
+      function (cpu, operand) {
+        const addr = readWordZeroPage(
+          cpu,
+          zeroPageIndexed(operand, cpu.x)
+        );
+        cpu.memory[addr] = cpu.a;
+      },
+      "incomplete STA (indirect,X) (81 needs an operand byte)"
+    )
+  ],
+  [
+    0xb1,
+    opcodeRow(
+      2,
+      5,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(
+          cpu,
+          readWordZeroPage(cpu, operand),
+          cpu.y,
+          true
+        );
+        loadAccumulator(cpu, cpu.memory[addr]);
+      },
+      "incomplete LDA (indirect),Y (B1 needs an operand byte)"
+    )
+  ],
+  [
+    0x91,
+    opcodeRow(
+      2,
+      6,
+      function (cpu, operand) {
+        const addr = absoluteIndexed(
+          cpu,
+          readWordZeroPage(cpu, operand),
+          cpu.y,
+          false
+        );
+        cpu.memory[addr] = cpu.a;
+      },
+      "incomplete STA (indirect),Y (91 needs an operand byte)"
     )
   ]
 ]);

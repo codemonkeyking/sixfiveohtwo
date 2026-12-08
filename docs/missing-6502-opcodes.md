@@ -19,6 +19,7 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$69` | ADC | `#` |
 | `$6D` | ADC | abs |
 | `$70` | BVS | rel |
+| `$81` | STA | `(ind,X)` |
 | `$84` | STY | zp |
 | `$85` | STA | zp |
 | `$86` | STX | zp |
@@ -26,7 +27,14 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$8D` | STA | abs |
 | `$8E` | STX | abs |
 | `$90` | BCC | rel |
+| `$91` | STA | `(ind),Y` |
+| `$94` | STY | zp,X |
+| `$95` | STA | zp,X |
+| `$96` | STX | zp,Y |
+| `$99` | STA | abs,Y |
+| `$9D` | STA | abs,X |
 | `$A0` | LDY | `#` |
+| `$A1` | LDA | `(ind,X)` |
 | `$A2` | LDX | `#` |
 | `$A4` | LDY | zp |
 | `$A5` | LDA | zp |
@@ -36,7 +44,15 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$AD` | LDA | abs |
 | `$AE` | LDX | abs |
 | `$B0` | BCS | rel |
+| `$B1` | LDA | `(ind),Y` |
+| `$B4` | LDY | zp,X |
+| `$B5` | LDA | zp,X |
+| `$B6` | LDX | zp,Y |
 | `$B8` | CLV | implied |
+| `$B9` | LDA | abs,Y |
+| `$BC` | LDY | abs,X |
+| `$BD` | LDA | abs,X |
+| `$BE` | LDX | abs,Y |
 | `$C5` | CMP | zp |
 | `$C9` | CMP | `#` |
 | `$D0` | BNE | rel |
@@ -199,36 +215,6 @@ Remaining addressing modes only.
 | --- | --- |
 | `$20` | abs |
 
-### LDA
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$A1` | `(ind,X)` |
-| `$B1` | `(ind),Y` |
-| `$B5` | zp,X |
-| `$B9` | abs,Y |
-| `$BD` | abs,X |
-
-### LDX
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$B6` | zp,Y |
-| `$BE` | abs,Y |
-
-### LDY
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$B4` | zp,X |
-| `$BC` | abs,X |
-
 ### LSR
 
 | Opcode | Mode |
@@ -325,34 +311,6 @@ Remaining addressing modes only.
 | Opcode | Mode |
 | --- | --- |
 | `$78` | implied |
-
-### STA
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$81` | `(ind,X)` |
-| `$91` | `(ind),Y` |
-| `$95` | zp,X |
-| `$99` | abs,Y |
-| `$9D` | abs,X |
-
-### STX
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$96` | zp,Y |
-
-### STY
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$94` | zp,X |
 
 ### TAX
 

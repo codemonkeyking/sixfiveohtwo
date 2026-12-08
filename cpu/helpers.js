@@ -18,6 +18,25 @@ function loadAccumulator(cpu, value) {
   loadRegister(cpu, "a", value);
 }
 
+function zeroPageIndexed(operand, index) {
+  return (operand + index) & 0xff;
+}
+
+function absoluteIndexed(cpu, base, index, extraOnCross) {
+  const start = base & 0xffff;
+  const addr = (start + (index & 0xff)) & 0xffff;
+  if (extraOnCross && (start >> 8) !== (addr >> 8)) {
+    cpu.cycles += 1;
+  }
+  return addr;
+}
+
+function readWordZeroPage(cpu, addr) {
+  const loAddr = addr & 0xff;
+  const hiAddr = (loAddr + 1) & 0xff;
+  return cpu.memory[loAddr] | (cpu.memory[hiAddr] << 8);
+}
+
 function adc(cpu, value) {
   const m = value & 0xff;
   const sum = cpu.a + m + (
@@ -82,6 +101,7 @@ function opcodeRow(bytes, cycles, execute, missing, flow) {
 
 export {
   STACK_PAGE,
+  absoluteIndexed,
   adc,
   branch,
   compare,
@@ -89,6 +109,8 @@ export {
   loadRegister,
   opcodeRow,
   pull,
+  readWordZeroPage,
   sbc,
-  signedOffset
+  signedOffset,
+  zeroPageIndexed
 };

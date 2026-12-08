@@ -1042,6 +1042,256 @@ describe("STX and STY", function () {
   });
 });
 
+describe("zero-page indexed load and store", function () {
+  test("LDA zp,X wraps $FF+$01 to $0000", function () {
+    const cpu = createCpu();
+    cpu.pc = 0x0200;
+    cpu.x = 0x01;
+    cpu.memory[0x0000] = 0x42;
+
+    executeBytes(cpu, [0xb5, 0xff]);
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0202);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("STX zp,Y writes without changing flags", function () {
+    const cpu = createCpu();
+    cpu.x = 0x99;
+    cpu.y = 0x10;
+    cpu.n = true;
+    cpu.z = false;
+
+    executeBytes(cpu, [0x96, 0x00]);
+
+    assert.equal(cpu.memory[0x0010], 0x99);
+    assert.equal(cpu.x, 0x99);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("STY zp,X and LDY zp,X round-trip", function () {
+    const cpu = createCpu();
+    cpu.y = 0x7f;
+    cpu.x = 0x02;
+
+    executeBytes(cpu, [0x94, 0x10]);
+    assert.equal(cpu.memory[0x0012], 0x7f);
+
+    cpu.y = 0;
+    executeBytes(cpu, [0xb4, 0x10]);
+    assert.equal(cpu.y, 0x7f);
+  });
+
+  test("STA zp,X and LDX zp,Y", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+    cpu.x = 0x01;
+    executeBytes(cpu, [0x95, 0x20]);
+    assert.equal(cpu.memory[0x0021], 0x11);
+
+    cpu.y = 0x01;
+    executeBytes(cpu, [0xb6, 0x20]);
+    assert.equal(cpu.x, 0x11);
+  });
+
+  test("leaves the processor unchanged when LDA zp,X has no operand", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+    cpu.pc = 0x0800;
+    cpu.cycles = 2;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xb5]);
+    }, /incomplete LDA zero page,X/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.cycles, 2);
+    assert.equal(cpu.memory[0x0800], 0);
+  });
+});
+
+describe("absolute indexed load and store", function () {
+  test("LDA abs,X without a page cross costs four cycles", function () {
+    const cpu = createCpu();
+    cpu.x = 0x01;
+    cpu.memory[0x2001] = 0x80;
+
+    executeBytes(cpu, [0xbd, 0x00, 0x20]);
+
+    assert.equal(cpu.a, 0x80);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("LDA abs,Y page cross costs five cycles", function () {
+    const cpu = createCpu();
+    cpu.y = 0x01;
+    cpu.memory[0x2100] = 0x01;
+
+    executeBytes(cpu, [0xb9, 0xff, 0x20]);
+
+    assert.equal(cpu.a, 0x01);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 5);
+  });
+
+  test("STA abs,X writes across a page in five cycles", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.x = 0x01;
+    cpu.n = false;
+    cpu.z = false;
+
+    executeBytes(cpu, [0x9d, 0xff, 0x20]);
+
+    assert.equal(cpu.memory[0x2100], 0x42);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 5);
+  });
+
+  test("STA abs,Y, LDX abs,Y, and LDY abs,X", function () {
+    const cpu = createCpu();
+    cpu.a = 0x33;
+    cpu.y = 0x02;
+    executeBytes(cpu, [0x99, 0x00, 0x30]);
+    assert.equal(cpu.memory[0x3002], 0x33);
+    assert.equal(cpu.cycles, 5);
+
+    cpu.memory[0x3002] = 0x44;
+    executeBytes(cpu, [0xbe, 0x00, 0x30]);
+    assert.equal(cpu.x, 0x44);
+
+    cpu.memory[0x3002] = 0x55;
+    cpu.x = 0x02;
+    executeBytes(cpu, [0xbc, 0x00, 0x30]);
+    assert.equal(cpu.y, 0x55);
+  });
+
+  test("LDA abs,X wraps instruction bytes at the end of memory", function () {
+    const cpu = createCpu();
+    cpu.pc = 0xffff;
+    cpu.x = 0x00;
+    cpu.memory[0x2000] = 0x42;
+
+    executeBytes(cpu, [0xbd, 0x00, 0x20]);
+
+    assert.equal(cpu.memory[0xffff], 0xbd);
+    assert.equal(cpu.memory[0x0000], 0x00);
+    assert.equal(cpu.memory[0x0001], 0x20);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0002);
+  });
+
+  test("leaves the processor unchanged when LDA abs,X operands are missing", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+    cpu.pc = 0x0800;
+    cpu.cycles = 2;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xbd, 0x00]);
+    }, /incomplete LDA absolute,X/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.cycles, 2);
+    assert.equal(cpu.memory[0x0800], 0);
+  });
+});
+
+describe("indirect load and store", function () {
+  test("LDA (ind,X) wraps the pointer high byte", function () {
+    const cpu = createCpu();
+    cpu.pc = 0x0200;
+    cpu.x = 0x00;
+    cpu.memory[0x00ff] = 0x00;
+    cpu.memory[0x0000] = 0x20;
+    cpu.memory[0x2000] = 0x7f;
+
+    executeBytes(cpu, [0xa1, 0xff]);
+
+    assert.equal(cpu.a, 0x7f);
+    assert.equal(cpu.pc, 0x0202);
+    assert.equal(cpu.cycles, 6);
+  });
+
+  test("STA (ind,X) writes through a zero-page pointer", function () {
+    const cpu = createCpu();
+    cpu.a = 0xaa;
+    cpu.x = 0x04;
+    cpu.memory[0x0014] = 0x00;
+    cpu.memory[0x0015] = 0x40;
+
+    executeBytes(cpu, [0x81, 0x10]);
+
+    assert.equal(cpu.memory[0x4000], 0xaa);
+    assert.equal(cpu.a, 0xaa);
+    assert.equal(cpu.cycles, 6);
+  });
+
+  test("LDA (ind),Y without a page cross costs five cycles", function () {
+    const cpu = createCpu();
+    cpu.y = 0x02;
+    cpu.memory[0x0010] = 0x00;
+    cpu.memory[0x0011] = 0x20;
+    cpu.memory[0x2002] = 0x42;
+
+    executeBytes(cpu, [0xb1, 0x10]);
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 5);
+  });
+
+  test("LDA (ind),Y page cross costs six cycles", function () {
+    const cpu = createCpu();
+    cpu.y = 0x01;
+    cpu.memory[0x0010] = 0xff;
+    cpu.memory[0x0011] = 0x20;
+    cpu.memory[0x2100] = 0x03;
+
+    executeBytes(cpu, [0xb1, 0x10]);
+
+    assert.equal(cpu.a, 0x03);
+    assert.equal(cpu.cycles, 6);
+  });
+
+  test("STA (ind),Y writes across a page in six cycles", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+    cpu.y = 0x01;
+    cpu.memory[0x0010] = 0xff;
+    cpu.memory[0x0011] = 0x20;
+
+    executeBytes(cpu, [0x91, 0x10]);
+
+    assert.equal(cpu.memory[0x2100], 0x11);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.cycles, 6);
+  });
+
+  test("leaves the processor unchanged when LDA (ind,X) has no operand", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+    cpu.pc = 0x0800;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xa1]);
+    }, /incomplete LDA \(indirect,X\)/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0x0800], 0);
+  });
+});
+
 describe("BRK", function () {
   test("steps one byte, charges seven cycles, and leaves the stack", function () {
     const cpu = createCpu();
