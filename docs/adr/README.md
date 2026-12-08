@@ -24,3 +24,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0018](0018-arithmetic-and-binary.md) | Arithmetic and binary instructions | Accepted |
 | [0019](0019-clear-set-and-transfers.md) | Clear, set, and register transfers | Accepted |
 | [0020](0020-jmp-jsr-stack-rti.md) | JMP, JSR, stack push/pull, and RTI | Accepted |
+| [0021](0021-character-memory.md) | Packed 80×24 character memory | Accepted |

@@ -37,10 +37,11 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, or an un
 | `monitor.js` | Hex-monitor commands |
 | `cpu.js` | Public processor: state, decode, execute, GO |
 | `cpu/` | Opcode families (registers, flags, branches, math, control) |
+| `text.js` | 80×24 packed glyph+color page at `$0400`–`$12FF` (text-aware programs load at `$1300`) |
 | `docs/missing-6502-opcodes.md` | Implemented vs still-missing official opcodes |
 | `docs/adr/` | Architecture decisions |
 
-Tests and step definitions import `cpu.js` and `monitor.js`; they do not spawn the session.
+Tests and step definitions import `cpu.js`, `monitor.js`, and `text.js`; they do not spawn the session.
 
 ## Tests
 

@@ -21,11 +21,11 @@ The README MUST name the monitor prompt and the main commands: examine, deposit,
 - **THEN** the README lists examine, deposit, registers, GO, save, load, and quit
 
 ### Requirement: README describes public layout
-The README MUST name `index.js`, `monitor.js`, `cpu.js`, and the `cpu/` instruction modules as the public layout.
+The README MUST name `index.js`, `monitor.js`, `cpu.js`, the `cpu/` instruction modules, and `text.js` as the public layout.
 
 #### Scenario: Layout
 - **WHEN** a reader looks for where code lives
-- **THEN** the README names the session, monitor, processor entry, and instruction modules
+- **THEN** the README names the session, monitor, processor entry, instruction modules, and text-page helpers
 
 ### Requirement: README points at opcode coverage without copying it
 The README MUST state that opcode coverage is partial and MUST point at `docs/missing-6502-opcodes.md`. It MUST NOT paste the full opcode catalog or the ADR bodies.
@@ -40,6 +40,13 @@ The README MUST say how to run unit tests and BDD tests.
 #### Scenario: Test commands
 - **WHEN** a reader wants to run checks
 - **THEN** the README names `npm test` and `npm run test:bdd`
+
+### Requirement: README names the text page
+The README MUST state that an 80×24 packed glyph-and-color page occupies `$0400`–`$12FF` and MUST name `text.js` as the host helpers for that page.
+
+#### Scenario: Text page in the README
+- **WHEN** a reader looks for where screen memory lives
+- **THEN** the README names `$0400`–`$12FF` and `text.js`
 
 ### Requirement: Package description matches the README
 `package.json` `description` MUST agree with the README that the program is a hex-monitor 6502 simulator, not a file-only executor.
