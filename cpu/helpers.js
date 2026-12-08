@@ -1,10 +1,21 @@
 /*jslint bitwise, indent2, long, node*/
 const STACK_PAGE = 0x0100;
 
+function loadRegister(cpu, name, value) {
+  const byte = value & 0xff;
+  if (name === "a") {
+    cpu.a = byte;
+  } else if (name === "x") {
+    cpu.x = byte;
+  } else {
+    cpu.y = byte;
+  }
+  cpu.n = (byte & 0x80) !== 0;
+  cpu.z = byte === 0;
+}
+
 function loadAccumulator(cpu, value) {
-  cpu.a = value & 0xff;
-  cpu.n = (cpu.a & 0x80) !== 0;
-  cpu.z = cpu.a === 0;
+  loadRegister(cpu, "a", value);
 }
 
 function adc(cpu, value) {
@@ -75,6 +86,7 @@ export {
   branch,
   compare,
   loadAccumulator,
+  loadRegister,
   opcodeRow,
   pull,
   sbc,

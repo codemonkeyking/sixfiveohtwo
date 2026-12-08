@@ -836,6 +836,212 @@ describe("stack and RTS", function () {
   });
 });
 
+describe("index registers", function () {
+  test("starts with X and Y clear", function () {
+    const cpu = createCpu();
+    assert.equal(cpu.x, 0);
+    assert.equal(cpu.y, 0);
+  });
+});
+
+describe("LDX and LDY", function () {
+  test("LDX immediate of $80 sets N", function () {
+    const cpu = createCpu();
+
+    executeBytes(cpu, [0xa2, 0x80]);
+
+    assert.equal(cpu.x, 0x80);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("LDX immediate of zero sets Z", function () {
+    const cpu = createCpu();
+
+    executeBytes(cpu, [0xa2, 0x00]);
+
+    assert.equal(cpu.x, 0x00);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.z, true);
+  });
+
+  test("LDY immediate of $42 clears N and Z", function () {
+    const cpu = createCpu();
+
+    executeBytes(cpu, [0xa0, 0x42]);
+
+    assert.equal(cpu.y, 0x42);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("LDX zero page loads $7F and leaves memory", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0010] = 0x7f;
+
+    executeBytes(cpu, [0xa6, 0x10]);
+
+    assert.equal(cpu.x, 0x7f);
+    assert.equal(cpu.memory[0x0010], 0x7f);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("LDY zero page of $00 from $00FF sets Z", function () {
+    const cpu = createCpu();
+    cpu.memory[0x00ff] = 0x00;
+
+    executeBytes(cpu, [0xa4, 0xff]);
+
+    assert.equal(cpu.y, 0x00);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.memory[0x00ff], 0x00);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("LDX absolute loads $80 from $2000", function () {
+    const cpu = createCpu();
+    cpu.memory[0x2000] = 0x80;
+
+    executeBytes(cpu, [0xae, 0x00, 0x20]);
+
+    assert.equal(cpu.x, 0x80);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.memory[0x2000], 0x80);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("LDY absolute loads $01 from $2000", function () {
+    const cpu = createCpu();
+    cpu.memory[0x2000] = 0x01;
+
+    executeBytes(cpu, [0xac, 0x00, 0x20]);
+
+    assert.equal(cpu.y, 0x01);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("LDX absolute wraps instruction bytes at the end of memory", function () {
+    const cpu = createCpu();
+    cpu.pc = 0xffff;
+    cpu.memory[0x2000] = 0x42;
+
+    executeBytes(cpu, [0xae, 0x00, 0x20]);
+
+    assert.equal(cpu.memory[0xffff], 0xae);
+    assert.equal(cpu.memory[0x0000], 0x00);
+    assert.equal(cpu.memory[0x0001], 0x20);
+    assert.equal(cpu.x, 0x42);
+    assert.equal(cpu.pc, 0x0002);
+  });
+
+  test("leaves the processor unchanged when LDX operands are missing", function () {
+    const none = createCpu();
+    none.x = 0x11;
+    none.pc = 0x0800;
+    none.cycles = 2;
+
+    assert.throws(function () {
+      executeBytes(none, [0xa2]);
+    }, /incomplete LDX #oper/);
+    assert.equal(none.x, 0x11);
+    assert.equal(none.pc, 0x0800);
+    assert.equal(none.cycles, 2);
+    assert.equal(none.memory[0x0800], 0);
+
+    const partial = createCpu();
+    partial.x = 0x11;
+    partial.pc = 0x0800;
+
+    assert.throws(function () {
+      executeBytes(partial, [0xae, 0x00]);
+    }, /incomplete LDX absolute/);
+    assert.equal(partial.x, 0x11);
+    assert.equal(partial.pc, 0x0800);
+    assert.equal(partial.cycles, 0);
+    assert.equal(partial.memory[0x0800], 0);
+  });
+});
+
+describe("STX and STY", function () {
+  test("STX zero page writes X and keeps flags", function () {
+    const cpu = createCpu();
+    cpu.x = 0x42;
+    cpu.n = false;
+    cpu.z = false;
+
+    executeBytes(cpu, [0x86, 0x10]);
+
+    assert.equal(cpu.memory[0x0010], 0x42);
+    assert.equal(cpu.x, 0x42);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.pc, 0x0002);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("STY zero page writes Y", function () {
+    const cpu = createCpu();
+    cpu.y = 0x99;
+    cpu.n = true;
+    cpu.z = false;
+
+    executeBytes(cpu, [0x84, 0x20]);
+
+    assert.equal(cpu.memory[0x0020], 0x99);
+    assert.equal(cpu.y, 0x99);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("STX absolute writes X to $2000", function () {
+    const cpu = createCpu();
+    cpu.x = 0x42;
+
+    executeBytes(cpu, [0x8e, 0x00, 0x20]);
+
+    assert.equal(cpu.memory[0x2000], 0x42);
+    assert.equal(cpu.x, 0x42);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("STY absolute writes Y to $2000", function () {
+    const cpu = createCpu();
+    cpu.y = 0x11;
+
+    executeBytes(cpu, [0x8c, 0x00, 0x20]);
+
+    assert.equal(cpu.memory[0x2000], 0x11);
+    assert.equal(cpu.y, 0x11);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("leaves the processor unchanged when STX absolute operands are missing", function () {
+    const cpu = createCpu();
+    cpu.x = 0x11;
+    cpu.pc = 0x0800;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0x8e, 0x00]);
+    }, /incomplete STX absolute/);
+    assert.equal(cpu.x, 0x11);
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0x0800], 0);
+  });
+});
+
 describe("BRK", function () {
   test("steps one byte, charges seven cycles, and leaves the stack", function () {
     const cpu = createCpu();

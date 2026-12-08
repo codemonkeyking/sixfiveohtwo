@@ -69,6 +69,8 @@ function createCpu() {
     pc: 0,
     s: 0xff,
     v: false,
+    x: 0,
+    y: 0,
     z: false
   };
 }

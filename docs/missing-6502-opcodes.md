@@ -19,12 +19,22 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$69` | ADC | `#` |
 | `$6D` | ADC | abs |
 | `$70` | BVS | rel |
+| `$84` | STY | zp |
 | `$85` | STA | zp |
+| `$86` | STX | zp |
+| `$8C` | STY | abs |
 | `$8D` | STA | abs |
+| `$8E` | STX | abs |
 | `$90` | BCC | rel |
+| `$A0` | LDY | `#` |
+| `$A2` | LDX | `#` |
+| `$A4` | LDY | zp |
 | `$A5` | LDA | zp |
+| `$A6` | LDX | zp |
 | `$A9` | LDA | `#` |
+| `$AC` | LDY | abs |
 | `$AD` | LDA | abs |
+| `$AE` | LDX | abs |
 | `$B0` | BCS | rel |
 | `$B8` | CLV | implied |
 | `$C5` | CMP | zp |
@@ -203,21 +213,19 @@ Remaining addressing modes only.
 
 ### LDX
 
+Remaining addressing modes only.
+
 | Opcode | Mode |
 | --- | --- |
-| `$A2` | `#` |
-| `$A6` | zp |
-| `$AE` | abs |
 | `$B6` | zp,Y |
 | `$BE` | abs,Y |
 
 ### LDY
 
+Remaining addressing modes only.
+
 | Opcode | Mode |
 | --- | --- |
-| `$A0` | `#` |
-| `$A4` | zp |
-| `$AC` | abs |
 | `$B4` | zp,X |
 | `$BC` | abs,X |
 
@@ -332,18 +340,18 @@ Remaining addressing modes only.
 
 ### STX
 
+Remaining addressing modes only.
+
 | Opcode | Mode |
 | --- | --- |
-| `$86` | zp |
-| `$8E` | abs |
 | `$96` | zp,Y |
 
 ### STY
 
+Remaining addressing modes only.
+
 | Opcode | Mode |
 | --- | --- |
-| `$84` | zp |
-| `$8C` | abs |
 | `$94` | zp,X |
 
 ### TAX

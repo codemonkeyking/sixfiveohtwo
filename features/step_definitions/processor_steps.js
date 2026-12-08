@@ -31,6 +31,14 @@ then(/^the accumulator is \$([0-9A-Fa-f]{2})$/, function (hex) {
   assert.equal(this.cpu.a, Number.parseInt(hex, 16));
 });
 
+then(/^X is \$([0-9A-Fa-f]{2})$/, function (hex) {
+  assert.equal(this.cpu.x, Number.parseInt(hex, 16));
+});
+
+then(/^Y is \$([0-9A-Fa-f]{2})$/, function (hex) {
+  assert.equal(this.cpu.y, Number.parseInt(hex, 16));
+});
+
 then(/^memory \$([0-9A-Fa-f]{4}) is \$([0-9A-Fa-f]{2})$/, function (address, value) {
   const memory = this.cpu.memory;
   assert.equal(
