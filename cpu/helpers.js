@@ -54,12 +54,122 @@ function sbc(cpu, value) {
   adc(cpu, (~value) & 0xff);
 }
 
-function compare(cpu, value) {
+function compare(cpu, left, value) {
+  const l = left & 0xff;
   const m = value & 0xff;
-  const result = (cpu.a - m) & 0xff;
-  cpu.c = cpu.a >= m;
+  const result = (l - m) & 0xff;
+  cpu.c = l >= m;
   cpu.n = (result & 0x80) !== 0;
   cpu.z = result === 0;
+}
+
+function aluAddress(cpu, operand, mode, extraOnCross) {
+  if (mode === "zp") {
+    return operand & 0xff;
+  }
+  if (mode === "zpx") {
+    return zeroPageIndexed(operand, cpu.x);
+  }
+  if (mode === "abs") {
+    return operand & 0xffff;
+  }
+  if (mode === "absx") {
+    return absoluteIndexed(cpu, operand, cpu.x, extraOnCross);
+  }
+  if (mode === "absy") {
+    return absoluteIndexed(cpu, operand, cpu.y, extraOnCross);
+  }
+  if (mode === "indx") {
+    return readWordZeroPage(cpu, zeroPageIndexed(operand, cpu.x));
+  }
+  return absoluteIndexed(
+    cpu,
+    readWordZeroPage(cpu, operand),
+    cpu.y,
+    extraOnCross
+  );
+}
+
+function readAlu(cpu, operand, mode, extraOnCross) {
+  if (mode === "imm") {
+    return operand & 0xff;
+  }
+  return cpu.memory[aluAddress(cpu, operand, mode, extraOnCross)];
+}
+
+function readModifyWrite(cpu, operand, mode, transform) {
+  const addr = aluAddress(cpu, operand, mode, false);
+  const result = transform(cpu, cpu.memory[addr]) & 0xff;
+  cpu.memory[addr] = result;
+  return result;
+}
+
+function setNZ(cpu, value) {
+  const byte = value & 0xff;
+  cpu.n = (byte & 0x80) !== 0;
+  cpu.z = byte === 0;
+  return byte;
+}
+
+function andOp(cpu, value) {
+  loadAccumulator(cpu, cpu.a & value);
+}
+
+function oraOp(cpu, value) {
+  loadAccumulator(cpu, cpu.a | value);
+}
+
+function eorOp(cpu, value) {
+  loadAccumulator(cpu, cpu.a ^ value);
+}
+
+function bitTest(cpu, value) {
+  const m = value & 0xff;
+  cpu.n = (m & 0x80) !== 0;
+  cpu.v = (m & 0x40) !== 0;
+  cpu.z = (cpu.a & m) === 0;
+}
+
+function aslByte(cpu, value) {
+  const m = value & 0xff;
+  cpu.c = (m & 0x80) !== 0;
+  return setNZ(cpu, m << 1);
+}
+
+function lsrByte(cpu, value) {
+  const m = value & 0xff;
+  cpu.c = (m & 0x01) !== 0;
+  return setNZ(cpu, m >> 1);
+}
+
+function rolByte(cpu, value) {
+  const m = value & 0xff;
+  const carryIn = (
+    cpu.c
+    ? 1
+    : 0
+  );
+  cpu.c = (m & 0x80) !== 0;
+  return setNZ(cpu, (m << 1) | carryIn);
+}
+
+function rorByte(cpu, value) {
+  const m = value & 0xff;
+  const carryIn = (
+    cpu.c
+    ? 0x80
+    : 0
+  );
+  cpu.c = (m & 0x01) !== 0;
+  return setNZ(cpu, (m >> 1) | carryIn);
+}
+
+function incByte(cpu, value) {
+  return setNZ(cpu, (value + 1) & 0xff);
+}
+
+function decByte(cpu, value) {
+  return setNZ(cpu, (value - 1) & 0xff);
 }
 
 function signedOffset(operand) {
@@ -103,13 +213,26 @@ export {
   STACK_PAGE,
   absoluteIndexed,
   adc,
+  aluAddress,
+  andOp,
+  aslByte,
+  bitTest,
   branch,
   compare,
+  decByte,
+  eorOp,
+  incByte,
   loadAccumulator,
   loadRegister,
+  lsrByte,
   opcodeRow,
+  oraOp,
   pull,
+  readAlu,
+  readModifyWrite,
   readWordZeroPage,
+  rolByte,
+  rorByte,
   sbc,
   signedOffset,
   zeroPageIndexed

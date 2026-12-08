@@ -547,6 +547,753 @@ describe("CMP", function () {
   });
 });
 
+describe("indexed ADC and SBC", function () {
+  test("ADC zp,X adds a table byte", function () {
+    const cpu = createCpu();
+    cpu.a = 0x01;
+    cpu.x = 0x01;
+    cpu.memory[0x11] = 0x02;
+
+    executeBytes(cpu, [0x75, 0x10]);
+
+    assert.equal(cpu.a, 0x03);
+    assert.equal(cpu.memory[0x11], 0x02);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("ADC abs,X page cross costs five cycles", function () {
+    const cpu = createCpu();
+    cpu.a = 0x01;
+    cpu.x = 0x01;
+    cpu.memory[0x2100] = 0x02;
+
+    executeBytes(cpu, [0x7d, 0xff, 0x20]);
+
+    assert.equal(cpu.a, 0x03);
+    assert.equal(cpu.cycles, 5);
+  });
+
+  test("ADC abs,Y and (ind,X) add memory", function () {
+    const absy = createCpu();
+    absy.a = 0x01;
+    absy.y = 0x01;
+    absy.memory[0x2001] = 0x02;
+    executeBytes(absy, [0x79, 0x00, 0x20]);
+    assert.equal(absy.a, 0x03);
+
+    const indx = createCpu();
+    indx.a = 0x01;
+    indx.x = 0x01;
+    indx.memory[0x11] = 0x00;
+    indx.memory[0x12] = 0x20;
+    indx.memory[0x2000] = 0x02;
+    executeBytes(indx, [0x61, 0x10]);
+    assert.equal(indx.a, 0x03);
+    assert.equal(indx.cycles, 6);
+  });
+
+  test("ADC (ind),Y adds a pointer offset", function () {
+    const cpu = createCpu();
+    cpu.a = 0x01;
+    cpu.y = 0x01;
+    cpu.memory[0x10] = 0x00;
+    cpu.memory[0x11] = 0x20;
+    cpu.memory[0x2001] = 0x02;
+
+    executeBytes(cpu, [0x71, 0x10]);
+
+    assert.equal(cpu.a, 0x03);
+  });
+
+  test("SBC zp,X subtracts a table byte", function () {
+    const cpu = createCpu();
+    cpu.a = 0x05;
+    cpu.c = true;
+    cpu.x = 0x01;
+    cpu.memory[0x11] = 0x02;
+
+    executeBytes(cpu, [0xf5, 0x10]);
+
+    assert.equal(cpu.a, 0x03);
+  });
+
+  test("SBC abs,X abs,Y (ind,X) and (ind),Y subtract memory", function () {
+    const absx = createCpu();
+    absx.a = 0x05;
+    absx.c = true;
+    absx.x = 0x01;
+    absx.memory[0x2001] = 0x02;
+    executeBytes(absx, [0xfd, 0x00, 0x20]);
+    assert.equal(absx.a, 0x03);
+
+    const absy = createCpu();
+    absy.a = 0x05;
+    absy.c = true;
+    absy.y = 0x01;
+    absy.memory[0x2001] = 0x02;
+    executeBytes(absy, [0xf9, 0x00, 0x20]);
+    assert.equal(absy.a, 0x03);
+
+    const indx = createCpu();
+    indx.a = 0x05;
+    indx.c = true;
+    indx.pc = 0x0200;
+    indx.memory[0x00] = 0x00;
+    indx.memory[0x01] = 0x20;
+    indx.memory[0x2000] = 0x02;
+    executeBytes(indx, [0xe1, 0x00]);
+    assert.equal(indx.a, 0x03);
+
+    const indy = createCpu();
+    indy.a = 0x05;
+    indy.c = true;
+    indy.y = 0x01;
+    indy.memory[0x10] = 0x00;
+    indy.memory[0x11] = 0x20;
+    indy.memory[0x2001] = 0x02;
+    executeBytes(indy, [0xf1, 0x10]);
+    assert.equal(indy.a, 0x03);
+  });
+
+  test("leaves the processor unchanged when ADC abs,X is incomplete", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0x7d, 0x00]);
+    }, /incomplete ADC absolute,X/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0);
+    assert.equal(cpu.cycles, 0);
+    assert.equal(cpu.memory[0], 0);
+  });
+});
+
+describe("indexed CMP CPX and CPY", function () {
+  test("CMP absolute equal leaves A", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.memory[0x2000] = 0x42;
+
+    executeBytes(cpu, [0xcd, 0x00, 0x20]);
+
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.pc, 0x0003);
+  });
+
+  test("CMP zp,X less than leaves A", function () {
+    const cpu = createCpu();
+    cpu.a = 0x01;
+    cpu.x = 0x01;
+    cpu.memory[0x11] = 0x02;
+
+    executeBytes(cpu, [0xd5, 0x10]);
+
+    assert.equal(cpu.a, 0x01);
+    assert.equal(cpu.c, false);
+  });
+
+  test("CMP abs,X abs,Y (ind,X) and (ind),Y compare A", function () {
+    const absx = createCpu();
+    absx.a = 0x42;
+    absx.x = 0x01;
+    absx.memory[0x2001] = 0x42;
+    executeBytes(absx, [0xdd, 0x00, 0x20]);
+    assert.equal(absx.z, true);
+
+    const absy = createCpu();
+    absy.a = 0x42;
+    absy.y = 0x01;
+    absy.memory[0x2001] = 0x42;
+    executeBytes(absy, [0xd9, 0x00, 0x20]);
+    assert.equal(absy.z, true);
+
+    const indx = createCpu();
+    indx.a = 0x42;
+    indx.pc = 0x0200;
+    indx.memory[0x00] = 0x00;
+    indx.memory[0x01] = 0x20;
+    indx.memory[0x2000] = 0x42;
+    executeBytes(indx, [0xc1, 0x00]);
+    assert.equal(indx.a, 0x42);
+    assert.equal(indx.z, true);
+
+    const indy = createCpu();
+    indy.a = 0x01;
+    indy.y = 0x01;
+    indy.memory[0x10] = 0x00;
+    indy.memory[0x11] = 0x20;
+    indy.memory[0x2001] = 0x02;
+    executeBytes(indy, [0xd1, 0x10]);
+    assert.equal(indy.a, 0x01);
+    assert.equal(indy.c, false);
+  });
+
+  test("CPX immediate equal leaves X", function () {
+    const cpu = createCpu();
+    cpu.x = 0x42;
+
+    executeBytes(cpu, [0xe0, 0x42]);
+
+    assert.equal(cpu.x, 0x42);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.c, true);
+  });
+
+  test("CPY zero page less than leaves Y", function () {
+    const cpu = createCpu();
+    cpu.y = 0x01;
+    cpu.memory[0x10] = 0x02;
+
+    executeBytes(cpu, [0xc4, 0x10]);
+
+    assert.equal(cpu.y, 0x01);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.n, true);
+  });
+
+  test("CPX zp abs and CPY immediate abs", function () {
+    const cpxZp = createCpu();
+    cpxZp.x = 0x42;
+    cpxZp.memory[0x10] = 0x42;
+    executeBytes(cpxZp, [0xe4, 0x10]);
+    assert.equal(cpxZp.z, true);
+
+    const cpxAbs = createCpu();
+    cpxAbs.x = 0x42;
+    cpxAbs.memory[0x2000] = 0x42;
+    executeBytes(cpxAbs, [0xec, 0x00, 0x20]);
+    assert.equal(cpxAbs.z, true);
+
+    const cpyImm = createCpu();
+    cpyImm.y = 0x42;
+    executeBytes(cpyImm, [0xc0, 0x42]);
+    assert.equal(cpyImm.z, true);
+
+    const cpyAbs = createCpu();
+    cpyAbs.y = 0x42;
+    cpyAbs.memory[0x2000] = 0x42;
+    executeBytes(cpyAbs, [0xcc, 0x00, 0x20]);
+    assert.equal(cpyAbs.y, 0x42);
+    assert.equal(cpyAbs.z, true);
+  });
+
+  test("leaves the processor unchanged when CPX has no operand", function () {
+    const cpu = createCpu();
+    cpu.x = 0x11;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xe0]);
+    }, /incomplete CPX #oper/);
+    assert.equal(cpu.x, 0x11);
+    assert.equal(cpu.pc, 0);
+    assert.equal(cpu.cycles, 0);
+  });
+});
+
+describe("AND ORA EOR and BIT", function () {
+  test("AND ORA and EOR immediate set N and Z without changing C or V", function () {
+    const andCpu = createCpu();
+    andCpu.a = 0xf0;
+    executeBytes(andCpu, [0x29, 0x0f]);
+    assert.equal(andCpu.a, 0x00);
+    assert.equal(andCpu.z, true);
+    assert.equal(andCpu.c, false);
+    assert.equal(andCpu.v, false);
+    assert.equal(andCpu.cycles, 2);
+
+    const ora = createCpu();
+    ora.a = 0x0f;
+    executeBytes(ora, [0x09, 0xf0]);
+    assert.equal(ora.a, 0xff);
+    assert.equal(ora.n, true);
+
+    const eor = createCpu();
+    eor.a = 0xff;
+    executeBytes(eor, [0x49, 0x0f]);
+    assert.equal(eor.a, 0xf0);
+    assert.equal(eor.n, true);
+  });
+
+  test("AND zero page leaves the source byte", function () {
+    const cpu = createCpu();
+    cpu.a = 0xff;
+    cpu.memory[0x10] = 0x0f;
+
+    executeBytes(cpu, [0x25, 0x10]);
+
+    assert.equal(cpu.a, 0x0f);
+    assert.equal(cpu.memory[0x10], 0x0f);
+  });
+
+  test("ORA (ind),Y and remaining AND EOR modes", function () {
+    const ora = createCpu();
+    ora.a = 0x00;
+    ora.y = 0x01;
+    ora.memory[0x10] = 0x00;
+    ora.memory[0x11] = 0x20;
+    ora.memory[0x2001] = 0x80;
+    executeBytes(ora, [0x11, 0x10]);
+    assert.equal(ora.a, 0x80);
+    assert.equal(ora.n, true);
+
+    const andZpx = createCpu();
+    andZpx.a = 0xff;
+    andZpx.x = 0x01;
+    andZpx.memory[0x11] = 0x0f;
+    executeBytes(andZpx, [0x35, 0x10]);
+    assert.equal(andZpx.a, 0x0f);
+
+    const andAbs = createCpu();
+    andAbs.a = 0xff;
+    andAbs.memory[0x2000] = 0x0f;
+    executeBytes(andAbs, [0x2d, 0x00, 0x20]);
+    assert.equal(andAbs.a, 0x0f);
+
+    const andAbsx = createCpu();
+    andAbsx.a = 0xff;
+    andAbsx.x = 0x01;
+    andAbsx.memory[0x2100] = 0x0f;
+    executeBytes(andAbsx, [0x3d, 0xff, 0x20]);
+    assert.equal(andAbsx.a, 0x0f);
+    assert.equal(andAbsx.cycles, 5);
+
+    const andAbsy = createCpu();
+    andAbsy.a = 0xff;
+    andAbsy.y = 0x01;
+    andAbsy.memory[0x2001] = 0x0f;
+    executeBytes(andAbsy, [0x39, 0x00, 0x20]);
+    assert.equal(andAbsy.a, 0x0f);
+
+    const andIndx = createCpu();
+    andIndx.a = 0xff;
+    andIndx.pc = 0x0200;
+    andIndx.memory[0x00] = 0x00;
+    andIndx.memory[0x01] = 0x20;
+    andIndx.memory[0x2000] = 0x0f;
+    executeBytes(andIndx, [0x21, 0x00]);
+    assert.equal(andIndx.a, 0x0f);
+
+    const andIndy = createCpu();
+    andIndy.a = 0xff;
+    andIndy.y = 0x01;
+    andIndy.memory[0x10] = 0x00;
+    andIndy.memory[0x11] = 0x20;
+    andIndy.memory[0x2001] = 0x0f;
+    executeBytes(andIndy, [0x31, 0x10]);
+    assert.equal(andIndy.a, 0x0f);
+
+    const eorZp = createCpu();
+    eorZp.a = 0xff;
+    eorZp.memory[0x10] = 0x0f;
+    executeBytes(eorZp, [0x45, 0x10]);
+    assert.equal(eorZp.a, 0xf0);
+
+    const eorZpx = createCpu();
+    eorZpx.a = 0xff;
+    eorZpx.x = 0x01;
+    eorZpx.memory[0x11] = 0x0f;
+    executeBytes(eorZpx, [0x55, 0x10]);
+    assert.equal(eorZpx.a, 0xf0);
+
+    const eorAbs = createCpu();
+    eorAbs.a = 0xff;
+    eorAbs.memory[0x2000] = 0x0f;
+    executeBytes(eorAbs, [0x4d, 0x00, 0x20]);
+    assert.equal(eorAbs.a, 0xf0);
+
+    const eorAbsx = createCpu();
+    eorAbsx.a = 0xff;
+    eorAbsx.x = 0x01;
+    eorAbsx.memory[0x2001] = 0x0f;
+    executeBytes(eorAbsx, [0x5d, 0x00, 0x20]);
+    assert.equal(eorAbsx.a, 0xf0);
+
+    const eorAbsy = createCpu();
+    eorAbsy.a = 0xff;
+    eorAbsy.y = 0x01;
+    eorAbsy.memory[0x2001] = 0x0f;
+    executeBytes(eorAbsy, [0x59, 0x00, 0x20]);
+    assert.equal(eorAbsy.a, 0xf0);
+
+    const eorIndx = createCpu();
+    eorIndx.a = 0xff;
+    eorIndx.pc = 0x0200;
+    eorIndx.memory[0x00] = 0x00;
+    eorIndx.memory[0x01] = 0x20;
+    eorIndx.memory[0x2000] = 0x0f;
+    executeBytes(eorIndx, [0x41, 0x00]);
+    assert.equal(eorIndx.a, 0xf0);
+
+    const eorIndy = createCpu();
+    eorIndy.a = 0xff;
+    eorIndy.y = 0x01;
+    eorIndy.memory[0x10] = 0x00;
+    eorIndy.memory[0x11] = 0x20;
+    eorIndy.memory[0x2001] = 0x0f;
+    executeBytes(eorIndy, [0x51, 0x10]);
+    assert.equal(eorIndy.a, 0xf0);
+
+    const oraZp = createCpu();
+    oraZp.a = 0x0f;
+    oraZp.memory[0x10] = 0xf0;
+    executeBytes(oraZp, [0x05, 0x10]);
+    assert.equal(oraZp.a, 0xff);
+
+    const oraZpx = createCpu();
+    oraZpx.a = 0x0f;
+    oraZpx.x = 0x01;
+    oraZpx.memory[0x11] = 0xf0;
+    executeBytes(oraZpx, [0x15, 0x10]);
+    assert.equal(oraZpx.a, 0xff);
+
+    const oraAbs = createCpu();
+    oraAbs.a = 0x0f;
+    oraAbs.memory[0x2000] = 0xf0;
+    executeBytes(oraAbs, [0x0d, 0x00, 0x20]);
+    assert.equal(oraAbs.a, 0xff);
+
+    const oraAbsx = createCpu();
+    oraAbsx.a = 0x0f;
+    oraAbsx.x = 0x01;
+    oraAbsx.memory[0x2001] = 0xf0;
+    executeBytes(oraAbsx, [0x1d, 0x00, 0x20]);
+    assert.equal(oraAbsx.a, 0xff);
+
+    const oraAbsy = createCpu();
+    oraAbsy.a = 0x0f;
+    oraAbsy.y = 0x01;
+    oraAbsy.memory[0x2001] = 0xf0;
+    executeBytes(oraAbsy, [0x19, 0x00, 0x20]);
+    assert.equal(oraAbsy.a, 0xff);
+
+    const oraIndx = createCpu();
+    oraIndx.a = 0x0f;
+    oraIndx.pc = 0x0200;
+    oraIndx.memory[0x00] = 0x00;
+    oraIndx.memory[0x01] = 0x20;
+    oraIndx.memory[0x2000] = 0xf0;
+    executeBytes(oraIndx, [0x01, 0x00]);
+    assert.equal(oraIndx.a, 0xff);
+  });
+
+  test("leaves the processor unchanged when AND has no operand", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0x29]);
+    }, /incomplete AND #oper/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0);
+  });
+
+  test("BIT zero page copies N and V and tests A and M", function () {
+    const cpu = createCpu();
+    cpu.a = 0x00;
+    cpu.memory[0x10] = 0xc0;
+
+    executeBytes(cpu, [0x24, 0x10]);
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.v, true);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("BIT absolute clears N V and Z when bit 0 matches", function () {
+    const cpu = createCpu();
+    cpu.a = 0x01;
+    cpu.memory[0x2000] = 0x01;
+
+    executeBytes(cpu, [0x2c, 0x00, 0x20]);
+
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.n, false);
+    assert.equal(cpu.v, false);
+    assert.equal(cpu.a, 0x01);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("leaves the processor unchanged when BIT has no operand", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0x24]);
+    }, /incomplete BIT zero page/);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0);
+  });
+});
+
+describe("shifts rotates and increment", function () {
+  test("ASL A shifts $80 to $00 and sets carry", function () {
+    const cpu = createCpu();
+    cpu.a = 0x80;
+
+    executeBytes(cpu, [0x0a]);
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("LSR ROL and ROR A through carry", function () {
+    const lsr = createCpu();
+    lsr.a = 0x01;
+    executeBytes(lsr, [0x4a]);
+    assert.equal(lsr.a, 0x00);
+    assert.equal(lsr.c, true);
+
+    const rol = createCpu();
+    rol.a = 0x80;
+    rol.c = true;
+    executeBytes(rol, [0x2a]);
+    assert.equal(rol.a, 0x01);
+    assert.equal(rol.c, true);
+
+    const ror = createCpu();
+    ror.a = 0x01;
+    ror.c = true;
+    executeBytes(ror, [0x6a]);
+    assert.equal(ror.a, 0x80);
+    assert.equal(ror.c, true);
+    assert.equal(ror.n, true);
+  });
+
+  test("ASL zero page writes back", function () {
+    const cpu = createCpu();
+    cpu.memory[0x10] = 0x40;
+
+    executeBytes(cpu, [0x06, 0x10]);
+
+    assert.equal(cpu.memory[0x10], 0x80);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.cycles, 5);
+  });
+
+  test("ROR abs,X writes across a page in seven cycles", function () {
+    const cpu = createCpu();
+    cpu.x = 0x01;
+    cpu.memory[0x2100] = 0x01;
+
+    executeBytes(cpu, [0x7e, 0xff, 0x20]);
+
+    assert.equal(cpu.memory[0x2100], 0x00);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.cycles, 7);
+    assert.equal(cpu.pc, 0x0003);
+  });
+
+  test("remaining memory shifts", function () {
+    const aslZpx = createCpu();
+    aslZpx.x = 0x01;
+    aslZpx.memory[0x11] = 0x01;
+    executeBytes(aslZpx, [0x16, 0x10]);
+    assert.equal(aslZpx.memory[0x11], 0x02);
+
+    const aslAbs = createCpu();
+    aslAbs.memory[0x2000] = 0x01;
+    executeBytes(aslAbs, [0x0e, 0x00, 0x20]);
+    assert.equal(aslAbs.memory[0x2000], 0x02);
+    assert.equal(aslAbs.cycles, 6);
+
+    const aslAbsx = createCpu();
+    aslAbsx.x = 0x01;
+    aslAbsx.memory[0x2100] = 0x01;
+    executeBytes(aslAbsx, [0x1e, 0xff, 0x20]);
+    assert.equal(aslAbsx.memory[0x2100], 0x02);
+    assert.equal(aslAbsx.cycles, 7);
+
+    const lsrZp = createCpu();
+    lsrZp.memory[0x10] = 0x02;
+    executeBytes(lsrZp, [0x46, 0x10]);
+    assert.equal(lsrZp.memory[0x10], 0x01);
+
+    const lsrZpx = createCpu();
+    lsrZpx.x = 0x01;
+    lsrZpx.memory[0x11] = 0x02;
+    executeBytes(lsrZpx, [0x56, 0x10]);
+    assert.equal(lsrZpx.memory[0x11], 0x01);
+
+    const lsrAbs = createCpu();
+    lsrAbs.memory[0x2000] = 0x02;
+    executeBytes(lsrAbs, [0x4e, 0x00, 0x20]);
+    assert.equal(lsrAbs.memory[0x2000], 0x01);
+
+    const lsrAbsx = createCpu();
+    lsrAbsx.x = 0x01;
+    lsrAbsx.memory[0x2001] = 0x02;
+    executeBytes(lsrAbsx, [0x5e, 0x00, 0x20]);
+    assert.equal(lsrAbsx.memory[0x2001], 0x01);
+
+    const rolZp = createCpu();
+    rolZp.memory[0x10] = 0x80;
+    rolZp.c = true;
+    executeBytes(rolZp, [0x26, 0x10]);
+    assert.equal(rolZp.memory[0x10], 0x01);
+
+    const rolZpx = createCpu();
+    rolZpx.x = 0x01;
+    rolZpx.memory[0x11] = 0x01;
+    executeBytes(rolZpx, [0x36, 0x10]);
+    assert.equal(rolZpx.memory[0x11], 0x02);
+
+    const rolAbs = createCpu();
+    rolAbs.memory[0x2000] = 0x01;
+    executeBytes(rolAbs, [0x2e, 0x00, 0x20]);
+    assert.equal(rolAbs.memory[0x2000], 0x02);
+
+    const rolAbsx = createCpu();
+    rolAbsx.x = 0x01;
+    rolAbsx.memory[0x2001] = 0x01;
+    executeBytes(rolAbsx, [0x3e, 0x00, 0x20]);
+    assert.equal(rolAbsx.memory[0x2001], 0x02);
+
+    const rorZp = createCpu();
+    rorZp.memory[0x10] = 0x02;
+    executeBytes(rorZp, [0x66, 0x10]);
+    assert.equal(rorZp.memory[0x10], 0x01);
+
+    const rorZpx = createCpu();
+    rorZpx.x = 0x01;
+    rorZpx.memory[0x11] = 0x02;
+    executeBytes(rorZpx, [0x76, 0x10]);
+    assert.equal(rorZpx.memory[0x11], 0x01);
+
+    const rorAbs = createCpu();
+    rorAbs.memory[0x2000] = 0x02;
+    executeBytes(rorAbs, [0x6e, 0x00, 0x20]);
+    assert.equal(rorAbs.memory[0x2000], 0x01);
+  });
+
+  test("leaves the processor unchanged when ASL zp has no operand", function () {
+    const cpu = createCpu();
+    cpu.memory[0x10] = 0x01;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0x06]);
+    }, /incomplete ASL zero page/);
+    assert.equal(cpu.memory[0x10], 0x01);
+    assert.equal(cpu.pc, 0);
+  });
+
+  test("INC zero page sets N without changing carry", function () {
+    const cpu = createCpu();
+    cpu.memory[0x10] = 0x7f;
+
+    executeBytes(cpu, [0xe6, 0x10]);
+
+    assert.equal(cpu.memory[0x10], 0x80);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.cycles, 5);
+  });
+
+  test("DEC abs,X wraps across a page", function () {
+    const cpu = createCpu();
+    cpu.x = 0x01;
+    cpu.memory[0x2100] = 0x00;
+
+    executeBytes(cpu, [0xde, 0xff, 0x20]);
+
+    assert.equal(cpu.memory[0x2100], 0xff);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.pc, 0x0003);
+    assert.equal(cpu.cycles, 7);
+  });
+
+  test("remaining INC and DEC modes", function () {
+    const incZpx = createCpu();
+    incZpx.x = 0x01;
+    incZpx.memory[0x11] = 0x01;
+    executeBytes(incZpx, [0xf6, 0x10]);
+    assert.equal(incZpx.memory[0x11], 0x02);
+
+    const incAbs = createCpu();
+    incAbs.memory[0x2000] = 0x01;
+    executeBytes(incAbs, [0xee, 0x00, 0x20]);
+    assert.equal(incAbs.memory[0x2000], 0x02);
+    assert.equal(incAbs.cycles, 6);
+
+    const incAbsx = createCpu();
+    incAbsx.x = 0x01;
+    incAbsx.memory[0x2001] = 0x01;
+    executeBytes(incAbsx, [0xfe, 0x00, 0x20]);
+    assert.equal(incAbsx.memory[0x2001], 0x02);
+
+    const decZp = createCpu();
+    decZp.memory[0x10] = 0x02;
+    executeBytes(decZp, [0xc6, 0x10]);
+    assert.equal(decZp.memory[0x10], 0x01);
+
+    const decZpx = createCpu();
+    decZpx.x = 0x01;
+    decZpx.memory[0x11] = 0x02;
+    executeBytes(decZpx, [0xd6, 0x10]);
+    assert.equal(decZpx.memory[0x11], 0x01);
+
+    const decAbs = createCpu();
+    decAbs.memory[0x2000] = 0x02;
+    executeBytes(decAbs, [0xce, 0x00, 0x20]);
+    assert.equal(decAbs.memory[0x2000], 0x01);
+  });
+
+  test("INX wraps and DEY INY DEX update index registers", function () {
+    const inx = createCpu();
+    inx.x = 0xff;
+    executeBytes(inx, [0xe8]);
+    assert.equal(inx.x, 0x00);
+    assert.equal(inx.z, true);
+    assert.equal(inx.pc, 0x0001);
+    assert.equal(inx.cycles, 2);
+
+    const dey = createCpu();
+    dey.y = 0x01;
+    executeBytes(dey, [0x88]);
+    assert.equal(dey.y, 0x00);
+    assert.equal(dey.z, true);
+
+    const iny = createCpu();
+    iny.y = 0xff;
+    executeBytes(iny, [0xc8]);
+    assert.equal(iny.y, 0x00);
+
+    const dex = createCpu();
+    dex.x = 0x01;
+    executeBytes(dex, [0xca]);
+    assert.equal(dex.x, 0x00);
+  });
+
+  test("leaves the processor unchanged when INC zp has no operand", function () {
+    const cpu = createCpu();
+    cpu.memory[0x10] = 0x01;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xe6]);
+    }, /incomplete INC zero page/);
+    assert.equal(cpu.memory[0x10], 0x01);
+    assert.equal(cpu.pc, 0);
+    assert.equal(cpu.cycles, 0);
+  });
+
+  test("incomplete INC abs,X adds no cycles", function () {
+    const cpu = createCpu();
+    cpu.cycles = 2;
+
+    assert.throws(function () {
+      executeBytes(cpu, [0xfe, 0x00]);
+    }, /incomplete INC absolute,X/);
+    assert.equal(cpu.cycles, 2);
+  });
+});
+
 describe("status flags and NOP", function () {
   test("starts with overflow clear", function () {
     assert.equal(createCpu().v, false);

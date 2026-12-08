@@ -9,20 +9,72 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | Opcode | Mnemonic | Mode |
 | --- | --- | --- |
 | `$00` | BRK | implied |
+| `$01` | ORA | `(ind,X)` |
+| `$05` | ORA | zp |
+| `$06` | ASL | zp |
+| `$09` | ORA | `#` |
+| `$0A` | ASL | A |
+| `$0D` | ORA | abs |
+| `$0E` | ASL | abs |
 | `$10` | BPL | rel |
+| `$11` | ORA | `(ind),Y` |
+| `$15` | ORA | zp,X |
+| `$16` | ASL | zp,X |
 | `$18` | CLC | implied |
+| `$19` | ORA | abs,Y |
+| `$1D` | ORA | abs,X |
+| `$1E` | ASL | abs,X |
+| `$21` | AND | `(ind,X)` |
+| `$24` | BIT | zp |
+| `$25` | AND | zp |
+| `$26` | ROL | zp |
+| `$29` | AND | `#` |
+| `$2A` | ROL | A |
+| `$2C` | BIT | abs |
+| `$2D` | AND | abs |
+| `$2E` | ROL | abs |
 | `$30` | BMI | rel |
+| `$31` | AND | `(ind),Y` |
+| `$35` | AND | zp,X |
+| `$36` | ROL | zp,X |
 | `$38` | SEC | implied |
+| `$39` | AND | abs,Y |
+| `$3D` | AND | abs,X |
+| `$3E` | ROL | abs,X |
+| `$41` | EOR | `(ind,X)` |
+| `$45` | EOR | zp |
+| `$46` | LSR | zp |
+| `$49` | EOR | `#` |
+| `$4A` | LSR | A |
+| `$4D` | EOR | abs |
+| `$4E` | LSR | abs |
 | `$50` | BVC | rel |
+| `$51` | EOR | `(ind),Y` |
+| `$55` | EOR | zp,X |
+| `$56` | LSR | zp,X |
+| `$59` | EOR | abs,Y |
+| `$5D` | EOR | abs,X |
+| `$5E` | LSR | abs,X |
 | `$60` | RTS | implied |
+| `$61` | ADC | `(ind,X)` |
 | `$65` | ADC | zp |
+| `$66` | ROR | zp |
 | `$69` | ADC | `#` |
+| `$6A` | ROR | A |
 | `$6D` | ADC | abs |
+| `$6E` | ROR | abs |
 | `$70` | BVS | rel |
+| `$71` | ADC | `(ind),Y` |
+| `$75` | ADC | zp,X |
+| `$76` | ROR | zp,X |
+| `$79` | ADC | abs,Y |
+| `$7D` | ADC | abs,X |
+| `$7E` | ROR | abs,X |
 | `$81` | STA | `(ind,X)` |
 | `$84` | STY | zp |
 | `$85` | STA | zp |
 | `$86` | STX | zp |
+| `$88` | DEY | implied |
 | `$8C` | STY | abs |
 | `$8D` | STA | abs |
 | `$8E` | STX | abs |
@@ -53,58 +105,44 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$BC` | LDY | abs,X |
 | `$BD` | LDA | abs,X |
 | `$BE` | LDX | abs,Y |
+| `$C0` | CPY | `#` |
+| `$C1` | CMP | `(ind,X)` |
+| `$C4` | CPY | zp |
 | `$C5` | CMP | zp |
+| `$C6` | DEC | zp |
+| `$C8` | INY | implied |
 | `$C9` | CMP | `#` |
+| `$CA` | DEX | implied |
+| `$CC` | CPY | abs |
+| `$CD` | CMP | abs |
+| `$CE` | DEC | abs |
 | `$D0` | BNE | rel |
+| `$D1` | CMP | `(ind),Y` |
+| `$D5` | CMP | zp,X |
+| `$D6` | DEC | zp,X |
+| `$D9` | CMP | abs,Y |
+| `$DD` | CMP | abs,X |
+| `$DE` | DEC | abs,X |
+| `$E0` | CPX | `#` |
+| `$E1` | SBC | `(ind,X)` |
+| `$E4` | CPX | zp |
 | `$E5` | SBC | zp |
+| `$E6` | INC | zp |
+| `$E8` | INX | implied |
 | `$E9` | SBC | `#` |
 | `$EA` | NOP | implied |
+| `$EC` | CPX | abs |
 | `$ED` | SBC | abs |
+| `$EE` | INC | abs |
 | `$F0` | BEQ | rel |
+| `$F1` | SBC | `(ind),Y` |
+| `$F5` | SBC | zp,X |
+| `$F6` | INC | zp,X |
+| `$F9` | SBC | abs,Y |
+| `$FD` | SBC | abs,X |
+| `$FE` | INC | abs,X |
 
 ## Missing
-
-### ADC
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$61` | `(ind,X)` |
-| `$71` | `(ind),Y` |
-| `$75` | zp,X |
-| `$79` | abs,Y |
-| `$7D` | abs,X |
-
-### AND
-
-| Opcode | Mode |
-| --- | --- |
-| `$21` | `(ind,X)` |
-| `$25` | zp |
-| `$29` | `#` |
-| `$2D` | abs |
-| `$31` | `(ind),Y` |
-| `$35` | zp,X |
-| `$39` | abs,Y |
-| `$3D` | abs,X |
-
-### ASL
-
-| Opcode | Mode |
-| --- | --- |
-| `$06` | zp |
-| `$0A` | A |
-| `$0E` | abs |
-| `$16` | zp,X |
-| `$1E` | abs,X |
-
-### BIT
-
-| Opcode | Mode |
-| --- | --- |
-| `$24` | zp |
-| `$2C` | abs |
 
 ### CLD
 
@@ -118,90 +156,6 @@ Remaining addressing modes only.
 | --- | --- |
 | `$58` | implied |
 
-### CMP
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$C1` | `(ind,X)` |
-| `$CD` | abs |
-| `$D1` | `(ind),Y` |
-| `$D5` | zp,X |
-| `$D9` | abs,Y |
-| `$DD` | abs,X |
-
-### CPX
-
-| Opcode | Mode |
-| --- | --- |
-| `$E0` | `#` |
-| `$E4` | zp |
-| `$EC` | abs |
-
-### CPY
-
-| Opcode | Mode |
-| --- | --- |
-| `$C0` | `#` |
-| `$C4` | zp |
-| `$CC` | abs |
-
-### DEC
-
-| Opcode | Mode |
-| --- | --- |
-| `$C6` | zp |
-| `$CE` | abs |
-| `$D6` | zp,X |
-| `$DE` | abs,X |
-
-### DEX
-
-| Opcode | Mode |
-| --- | --- |
-| `$CA` | implied |
-
-### DEY
-
-| Opcode | Mode |
-| --- | --- |
-| `$88` | implied |
-
-### EOR
-
-| Opcode | Mode |
-| --- | --- |
-| `$41` | `(ind,X)` |
-| `$45` | zp |
-| `$49` | `#` |
-| `$4D` | abs |
-| `$51` | `(ind),Y` |
-| `$55` | zp,X |
-| `$59` | abs,Y |
-| `$5D` | abs,X |
-
-### INC
-
-| Opcode | Mode |
-| --- | --- |
-| `$E6` | zp |
-| `$EE` | abs |
-| `$F6` | zp,X |
-| `$FE` | abs,X |
-
-### INX
-
-| Opcode | Mode |
-| --- | --- |
-| `$E8` | implied |
-
-### INY
-
-| Opcode | Mode |
-| --- | --- |
-| `$C8` | implied |
-
 ### JMP
 
 | Opcode | Mode |
@@ -214,29 +168,6 @@ Remaining addressing modes only.
 | Opcode | Mode |
 | --- | --- |
 | `$20` | abs |
-
-### LSR
-
-| Opcode | Mode |
-| --- | --- |
-| `$46` | zp |
-| `$4A` | A |
-| `$4E` | abs |
-| `$56` | zp,X |
-| `$5E` | abs,X |
-
-### ORA
-
-| Opcode | Mode |
-| --- | --- |
-| `$01` | `(ind,X)` |
-| `$05` | zp |
-| `$09` | `#` |
-| `$0D` | abs |
-| `$11` | `(ind),Y` |
-| `$15` | zp,X |
-| `$19` | abs,Y |
-| `$1D` | abs,X |
 
 ### PHA
 
@@ -262,43 +193,11 @@ Remaining addressing modes only.
 | --- | --- |
 | `$28` | implied |
 
-### ROL
-
-| Opcode | Mode |
-| --- | --- |
-| `$26` | zp |
-| `$2A` | A |
-| `$2E` | abs |
-| `$36` | zp,X |
-| `$3E` | abs,X |
-
-### ROR
-
-| Opcode | Mode |
-| --- | --- |
-| `$66` | zp |
-| `$6A` | A |
-| `$6E` | abs |
-| `$76` | zp,X |
-| `$7E` | abs,X |
-
 ### RTI
 
 | Opcode | Mode |
 | --- | --- |
 | `$40` | implied |
-
-### SBC
-
-Remaining addressing modes only.
-
-| Opcode | Mode |
-| --- | --- |
-| `$E1` | `(ind,X)` |
-| `$F1` | `(ind),Y` |
-| `$F5` | zp,X |
-| `$F9` | abs,Y |
-| `$FD` | abs,X |
 
 ### SED
 
