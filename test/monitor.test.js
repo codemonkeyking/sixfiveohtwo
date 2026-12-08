@@ -26,6 +26,8 @@ describe("handleLine", function () {
     assert.equal(result.error, undefined);
     assert.deepEqual(result.lines, ["$0010: 42"]);
     assert.equal(result.quit, false);
+    assert.equal(cpu.memory[0x0200], 0x31);
+    assert.equal(cpu.memory[0x0201], 0x30);
   });
 
   test("examines with a dollar prefix", function () {

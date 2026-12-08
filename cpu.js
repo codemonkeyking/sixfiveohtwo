@@ -154,19 +154,25 @@ function executeBytes(cpu, bytes) {
   });
 }
 
-function callFromMemory(cpu, addr) {
+function callFromMemory(cpu, addr, options) {
   const resume = cpu.pc;
   const ret = (resume - 1) & 0xffff;
   push(cpu, (ret >> 8) & 0xff);
   push(cpu, ret & 0xff);
   cpu.pc = addr & 0xffff;
-  return runFromMemory(cpu, resume);
+  return runFromMemory(cpu, resume, options);
 }
 
-function runFromMemory(cpu, resume) {
+function runFromMemory(cpu, resume, options) {
+  const settings = options || {};
+  const limit = (
+    settings.limit === undefined
+    ? GO_LIMIT
+    : settings.limit
+  );
   const start = cpu.pc;
   let steps = 0;
-  while (steps < GO_LIMIT) {
+  while (steps < limit) {
     if (steps > 0 && cpu.pc === resume) {
       return {
         opcode: undefined,
@@ -174,6 +180,12 @@ function runFromMemory(cpu, resume) {
       };
     }
     const pc = cpu.pc;
+    if (settings.pause && settings.pause(cpu)) {
+      return {
+        opcode: cpu.memory[pc],
+        stop: "pause"
+      };
+    }
     const opcode = cpu.memory[pc];
     const row = opcodes.get(opcode);
     if (!row) {

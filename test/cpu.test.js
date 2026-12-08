@@ -2248,6 +2248,24 @@ describe("runFromMemory", function () {
     assert.equal(cpu.cycles, 2);
     assert.equal(cpu.memory[0x0802], 0x02);
   });
+
+  test("pause returns before executing the opcode at PC", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.pc = 0x0800;
+
+    const result = runFromMemory(cpu, 0x0000, {
+      pause: function (state) {
+        return state.pc === 0x0800;
+      }
+    });
+
+    assert.equal(result.stop, "pause");
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.a, 0);
+    assert.equal(cpu.memory[0x0800], 0xa9);
+  });
 });
 
 describe("parseHexBytes", function () {

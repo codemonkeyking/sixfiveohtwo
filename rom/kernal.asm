@@ -1,5 +1,5 @@
 ; Text kernal: CHROUT at $FFD2, RSCROLL at $FFD5, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED.
-; Cursor col $24, row $25, packed color $26. Scratch $00-$09.
+; RDKEY at $FD0C. Cursor col $24, row $25, packed color $26. Key latch $27. Scratch $00-$09.
 ; RGBA slots $E000-$E03F are video firmware (host default); CHROUT does not write them.
 
 * = $F800
@@ -285,6 +285,14 @@ plot:
   STX $24
   STY $25
 plot_out:
+  RTS
+
+* = $FD0C
+rdkey:
+  LDA $27
+  AND #$7F
+  LDX #0
+  STX $27
   RTS
 
 * = $FFD2

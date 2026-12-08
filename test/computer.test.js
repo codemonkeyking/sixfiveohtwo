@@ -1,14 +1,17 @@
 /*jslint indent2, long, node*/
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {describe, test} from "node:test";
 import {assemble} from "../assemble.js";
-import {createComputer} from "../computer.js";
-import {callFromMemory} from "../cpu.js";
+import {createComputer, jsrHosted} from "../computer.js";
+import {callFromMemory, createCpu} from "../cpu.js";
 
 describe("createComputer", function () {
   test("loads CHROUT and leaves hardware vectors", function () {
     const cpu = createComputer();
     assert.equal(cpu.memory[0xffd2], 0x4c);
+    assert.notEqual(cpu.memory[0xf000], 0);
+    assert.notEqual(cpu.memory[0xfd0c], 0);
     assert.equal(cpu.memory[0xfffa], 0);
     assert.equal(cpu.memory[0x0c00], 0);
     assert.equal(cpu.memory[0xe000], 0);
@@ -127,5 +130,58 @@ describe("createComputer", function () {
     );
     assert.equal(cpu.memory[0xffd2], 0x60);
     assert.equal(cpu.memory[0xfffa], 0);
+  });
+
+  test("RDKEY returns the latched key and clears $27", function () {
+    const cpu = createComputer();
+    cpu.memory[0x27] = 0xc1;
+    cpu.memory[0x0400] = 0x2e;
+    assemble(cpu, "* = $0C00\nJSR $FD0C\nRTS\n");
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.a, 0x41);
+    assert.equal(cpu.memory[0x27], 0);
+    assert.equal(cpu.memory[0x0400], 0x2e);
+  });
+
+  test("RDKEY reads two host keys in order", function () {
+    const cpu = createComputer();
+    const keys = [0x41, 0x42];
+    assemble(
+      cpu,
+      "* = $0C00\nJSR $FD0C\nSTA $0C10\nJSR $FD0C\nSTA $0C11\nRTS\n"
+    );
+    jsrHosted(cpu, 0x0c00, {
+      readKey: function () {
+        return keys.shift();
+      }
+    });
+    assert.equal(cpu.memory[0x0c10], 0x41);
+    assert.equal(cpu.memory[0x0c11], 0x42);
+  });
+
+  test("leaves preset vectors when kernal loads", function () {
+    const cpu = createCpu();
+    cpu.memory[0xfffa] = 0xaa;
+    assemble(
+      cpu,
+      readFileSync(new URL("../rom/kernal.asm", import.meta.url), "utf8")
+    );
+    assert.notEqual(cpu.memory[0xfd0c], 0);
+    assert.equal(cpu.memory[0xfffa], 0xaa);
+  });
+
+  test("monitor image ends before the kernal", function () {
+    const cpu = createComputer();
+    assert.equal(cpu.memory[0xf7f0], 0x60);
+    assert.equal(cpu.memory[0xf800], 0x48);
+    let last = 0xf000;
+    let addr = 0xf000;
+    while (addr < 0xf7f0) {
+      if (cpu.memory[addr] !== 0) {
+        last = addr;
+      }
+      addr += 1;
+    }
+    assert.equal(last <= 0xf7ef, true);
   });
 });

@@ -11,7 +11,7 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0005](0005-track-instruction-cycles.md) | Track a cumulative instruction cycle total | Accepted |
 | [0006](0006-require-pull-request-checks.md) | Require pull-request checks, and lint with JSLint | Accepted |
 | [0007](0007-husky-and-coverage.md) | Enforce local checks with Husky, and require unit-test coverage | Accepted |
-| [0008](0008-javascript-hex-monitor.md) | Replace the execute REPL with a JavaScript hex monitor | Accepted |
+| [0008](0008-javascript-hex-monitor.md) | Replace the execute REPL with a JavaScript hex monitor | Superseded by ADR 0033 |
 | [0009](0009-stack-rts-brk-and-go.md) | Stack, RTS, BRK, and in-memory GO | Accepted |
 | [0010](0010-host-file-memory-images.md) | Host-file memory images | Accepted |
 | [0011](0011-carry-and-relative-branches.md) | Carry flag and relative branches | Accepted |
@@ -36,3 +36,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0030](0030-kernal-cls.md) | Kernal CLS and host terminal erase | Accepted |
 | [0031](0031-kernal-plot.md) | Kernal PLOT sets the write cursor | Accepted |
 | [0032](0032-kernal-rscroll.md) | Kernal RSCROLL moves the page down | Accepted |
+| [0033](0033-resident-hex-monitor.md) | Resident hex monitor in upper memory | Accepted |
