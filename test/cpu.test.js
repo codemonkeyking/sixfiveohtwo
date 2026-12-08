@@ -2264,6 +2264,153 @@ describe("parseHexBytes", function () {
   });
 });
 
+describe("JMP", function () {
+  test("absolute jump sets PC and costs three cycles", function () {
+    const cpu = createCpu();
+    executeBytes(cpu, [0x4c, 0x00, 0x20]);
+    assert.equal(cpu.pc, 0x2000);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("leaves the processor unchanged when JMP absolute is incomplete", function () {
+    const cpu = createCpu();
+    cpu.cycles = 2;
+    assert.throws(function () {
+      executeBytes(cpu, [0x4c, 0x00]);
+    }, /incomplete JMP absolute/);
+    assert.equal(cpu.pc, 0);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("indirect jump follows a pointer", function () {
+    const cpu = createCpu();
+    cpu.memory[0x3000] = 0x00;
+    cpu.memory[0x3001] = 0x40;
+    executeBytes(cpu, [0x6c, 0x00, 0x30]);
+    assert.equal(cpu.pc, 0x4000);
+    assert.equal(cpu.cycles, 5);
+  });
+
+  test("indirect jump wraps the pointer inside the page", function () {
+    const cpu = createCpu();
+    cpu.memory[0x30ff] = 0x00;
+    cpu.memory[0x3000] = 0x40;
+    cpu.memory[0x3100] = 0x99;
+    executeBytes(cpu, [0x6c, 0xff, 0x30]);
+    assert.equal(cpu.pc, 0x4000);
+  });
+});
+
+describe("JSR", function () {
+  test("pushes the last instruction byte and jumps", function () {
+    const cpu = createCpu();
+    cpu.pc = 0x0800;
+    executeBytes(cpu, [0x20, 0x00, 0x20]);
+    assert.equal(cpu.pc, 0x2000);
+    assert.equal(cpu.s, 0xfd);
+    assert.equal(cpu.memory[0x01ff], 0x08);
+    assert.equal(cpu.memory[0x01fe], 0x02);
+    assert.equal(cpu.cycles, 6);
+  });
+
+  test("RTS after JSR returns to the next instruction", function () {
+    const cpu = createCpu();
+    cpu.pc = 0x0800;
+    executeBytes(cpu, [0x20, 0x00, 0x20]);
+    executeBytes(cpu, [0x60]);
+    assert.equal(cpu.pc, 0x0803);
+    assert.equal(cpu.s, 0xff);
+  });
+
+  test("leaves the stack unchanged when JSR is incomplete", function () {
+    const cpu = createCpu();
+    assert.throws(function () {
+      executeBytes(cpu, [0x20, 0x00]);
+    }, /incomplete JSR/);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.pc, 0);
+  });
+});
+
+describe("PHA and PLA", function () {
+  test("PHA pushes A", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    executeBytes(cpu, [0x48]);
+    assert.equal(cpu.memory[0x01ff], 0x42);
+    assert.equal(cpu.s, 0xfe);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.cycles, 3);
+  });
+
+  test("PLA restores A and N Z", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    executeBytes(cpu, [0x48, 0xa9, 0x00, 0x68]);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.z, false);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.cycles, 9);
+  });
+
+  test("PLA costs four cycles", function () {
+    const cpu = createCpu();
+    cpu.s = 0xfe;
+    cpu.memory[0x01ff] = 0x42;
+    executeBytes(cpu, [0x68]);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.cycles, 4);
+  });
+});
+
+describe("PHP and PLP", function () {
+  test("PHP packs N and C with B and unused set", function () {
+    const cpu = createCpu();
+    executeBytes(cpu, [0x38, 0xa9, 0x80, 0x08]);
+    assert.equal(cpu.memory[0x01ff], 0xb1);
+    assert.equal(cpu.s, 0xfe);
+    assert.equal(cpu.cycles, 7);
+  });
+
+  test("PLP restores C and I and ignores B", function () {
+    const cpu = createCpu();
+    cpu.s = 0xfe;
+    cpu.memory[0x01ff] = 0x05;
+    executeBytes(cpu, [0x28]);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.i, true);
+    assert.equal(cpu.d, false);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.cycles, 4);
+  });
+});
+
+describe("RTI", function () {
+  test("pulls status then PC without adding one", function () {
+    const cpu = createCpu();
+    cpu.s = 0xfc;
+    cpu.memory[0x01fd] = 0x01;
+    cpu.memory[0x01fe] = 0x00;
+    cpu.memory[0x01ff] = 0x20;
+    executeBytes(cpu, [0x40]);
+    assert.equal(cpu.pc, 0x2000);
+    assert.equal(cpu.c, true);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.cycles, 6);
+  });
+
+  test("does not add one like RTS", function () {
+    const cpu = createCpu();
+    cpu.s = 0xfc;
+    cpu.memory[0x01fd] = 0x00;
+    cpu.memory[0x01fe] = 0xff;
+    cpu.memory[0x01ff] = 0x07;
+    executeBytes(cpu, [0x40]);
+    assert.equal(cpu.pc, 0x07ff);
+  });
+});
+
 describe("formatState", function () {
   test("prints the accumulator, flags, and program counter", function () {
     const cpu = createCpu();

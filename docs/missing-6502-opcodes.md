@@ -12,6 +12,7 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$01` | ORA | `(ind,X)` |
 | `$05` | ORA | zp |
 | `$06` | ASL | zp |
+| `$08` | PHP | implied |
 | `$09` | ORA | `#` |
 | `$0A` | ASL | A |
 | `$0D` | ORA | abs |
@@ -24,10 +25,12 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$19` | ORA | abs,Y |
 | `$1D` | ORA | abs,X |
 | `$1E` | ASL | abs,X |
+| `$20` | JSR | abs |
 | `$21` | AND | `(ind,X)` |
 | `$24` | BIT | zp |
 | `$25` | AND | zp |
 | `$26` | ROL | zp |
+| `$28` | PLP | implied |
 | `$29` | AND | `#` |
 | `$2A` | ROL | A |
 | `$2C` | BIT | abs |
@@ -41,11 +44,14 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$39` | AND | abs,Y |
 | `$3D` | AND | abs,X |
 | `$3E` | ROL | abs,X |
+| `$40` | RTI | implied |
 | `$41` | EOR | `(ind,X)` |
 | `$45` | EOR | zp |
 | `$46` | LSR | zp |
+| `$48` | PHA | implied |
 | `$49` | EOR | `#` |
 | `$4A` | LSR | A |
+| `$4C` | JMP | abs |
 | `$4D` | EOR | abs |
 | `$4E` | LSR | abs |
 | `$50` | BVC | rel |
@@ -60,8 +66,10 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$61` | ADC | `(ind,X)` |
 | `$65` | ADC | zp |
 | `$66` | ROR | zp |
+| `$68` | PLA | implied |
 | `$69` | ADC | `#` |
 | `$6A` | ROR | A |
+| `$6C` | JMP | ind |
 | `$6D` | ADC | abs |
 | `$6E` | ROR | abs |
 | `$70` | BVS | rel |
@@ -154,45 +162,4 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 
 ## Missing
 
-### JMP
-
-| Opcode | Mode |
-| --- | --- |
-| `$4C` | abs |
-| `$6C` | ind |
-
-### JSR
-
-| Opcode | Mode |
-| --- | --- |
-| `$20` | abs |
-
-### PHA
-
-| Opcode | Mode |
-| --- | --- |
-| `$48` | implied |
-
-### PHP
-
-| Opcode | Mode |
-| --- | --- |
-| `$08` | implied |
-
-### PLA
-
-| Opcode | Mode |
-| --- | --- |
-| `$68` | implied |
-
-### PLP
-
-| Opcode | Mode |
-| --- | --- |
-| `$28` | implied |
-
-### RTI
-
-| Opcode | Mode |
-| --- | --- |
-| `$40` | implied |
+There are no remaining official NMOS 6502 opcodes.

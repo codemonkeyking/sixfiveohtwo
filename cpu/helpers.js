@@ -194,9 +194,53 @@ function branch(cpu, operand, taken) {
   }
 }
 
+function push(cpu, value) {
+  cpu.memory[STACK_PAGE + cpu.s] = value & 0xff;
+  cpu.s = (cpu.s - 1) & 0xff;
+}
+
 function pull(cpu) {
   cpu.s = (cpu.s + 1) & 0xff;
   return cpu.memory[STACK_PAGE + cpu.s];
+}
+
+function packStatus(cpu) {
+  let status = 0x30;
+  if (cpu.c) {
+    status |= 0x01;
+  }
+  if (cpu.z) {
+    status |= 0x02;
+  }
+  if (cpu.i) {
+    status |= 0x04;
+  }
+  if (cpu.d) {
+    status |= 0x08;
+  }
+  if (cpu.v) {
+    status |= 0x40;
+  }
+  if (cpu.n) {
+    status |= 0x80;
+  }
+  return status;
+}
+
+function unpackStatus(cpu, value) {
+  const byte = value & 0xff;
+  cpu.c = (byte & 0x01) !== 0;
+  cpu.z = (byte & 0x02) !== 0;
+  cpu.i = (byte & 0x04) !== 0;
+  cpu.d = (byte & 0x08) !== 0;
+  cpu.v = (byte & 0x40) !== 0;
+  cpu.n = (byte & 0x80) !== 0;
+}
+
+function readWordSamePage(cpu, addr) {
+  const start = addr & 0xffff;
+  const highAddr = (start & 0xff00) | ((start + 1) & 0xff);
+  return cpu.memory[start] | (cpu.memory[highAddr] << 8);
 }
 
 function opcodeRow(bytes, cycles, execute, missing, flow) {
@@ -227,13 +271,17 @@ export {
   lsrByte,
   opcodeRow,
   oraOp,
+  packStatus,
   pull,
+  push,
   readAlu,
   readModifyWrite,
+  readWordSamePage,
   readWordZeroPage,
   rolByte,
   rorByte,
   sbc,
   signedOffset,
+  unpackStatus,
   zeroPageIndexed
 };

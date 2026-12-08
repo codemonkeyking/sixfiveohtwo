@@ -23,3 +23,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0017](0017-indexed-load-store.md) | Indexed and indirect load/store | Accepted |
 | [0018](0018-arithmetic-and-binary.md) | Arithmetic and binary instructions | Accepted |
 | [0019](0019-clear-set-and-transfers.md) | Clear, set, and register transfers | Accepted |
+| [0020](0020-jmp-jsr-stack-rti.md) | JMP, JSR, stack push/pull, and RTI | Accepted |

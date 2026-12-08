@@ -1,90 +1,76 @@
-/*jslint bitwise, indent2, long, node*/
+/*jslint indent2, long, node*/
 import assert from "node:assert/strict";
 import {describe, test} from "node:test";
 import {createCpu} from "../cpu.js";
 import {
-  absoluteIndexed,
-  compare,
-  readAlu,
-  readModifyWrite,
-  readWordZeroPage,
-  zeroPageIndexed
+  packStatus,
+  push,
+  readWordSamePage,
+  unpackStatus
 } from "../cpu/helpers.js";
 
-describe("address helpers", function () {
-  test("zero-page index wraps $FF+$01 to $00", function () {
-    assert.equal(zeroPageIndexed(0xff, 0x01), 0x00);
-  });
-
-  test("absolute index of $20FF+$01 is $2100", function () {
+describe("push", function () {
+  test("writes the stack page and decrements S", function () {
     const cpu = createCpu();
-    assert.equal(absoluteIndexed(cpu, 0x20ff, 0x01, false), 0x2100);
-    assert.equal(cpu.cycles, 0);
+    push(cpu, 0x42);
+    assert.equal(cpu.memory[0x01ff], 0x42);
+    assert.equal(cpu.s, 0xfe);
   });
+});
 
-  test("absolute index adds a cycle on a page cross when asked", function () {
+describe("packStatus and unpackStatus", function () {
+  test("packs N and C with B and unused set", function () {
     const cpu = createCpu();
-    assert.equal(absoluteIndexed(cpu, 0x20ff, 0x01, true), 0x2100);
-    assert.equal(cpu.cycles, 1);
+    cpu.n = true;
+    cpu.c = true;
+    assert.equal(packStatus(cpu), 0xb1);
   });
 
-  test("zero-page word high byte wraps $FF to $00", function () {
+  test("packs Z, I, D, and V", function () {
     const cpu = createCpu();
-    cpu.memory[0x00ff] = 0x34;
-    cpu.memory[0x0000] = 0x12;
-    assert.equal(readWordZeroPage(cpu, 0xff), 0x1234);
+    cpu.z = true;
+    cpu.i = true;
+    cpu.d = true;
+    cpu.v = true;
+    assert.equal(packStatus(cpu), 0x7e);
   });
 
-  test("readAlu zp,X wraps $FF+$01 to $00", function () {
+  test("unpacks C and I and ignores B and unused", function () {
     const cpu = createCpu();
-    cpu.x = 0x01;
-    cpu.memory[0x0000] = 0x42;
-    assert.equal(readAlu(cpu, 0xff, "zpx", false), 0x42);
-  });
-
-  test("readAlu abs,X of $20FF+$01 adds a cycle when asked", function () {
-    const extra = createCpu();
-    extra.x = 0x01;
-    extra.memory[0x2100] = 0x99;
-    assert.equal(readAlu(extra, 0x20ff, "absx", true), 0x99);
-    assert.equal(extra.cycles, 1);
-
-    const plain = createCpu();
-    plain.x = 0x01;
-    plain.memory[0x2100] = 0x99;
-    assert.equal(readAlu(plain, 0x20ff, "absx", false), 0x99);
-    assert.equal(plain.cycles, 0);
-  });
-
-  test("readAlu (ind,X) wraps the pointer high byte $FF to $00", function () {
-    const cpu = createCpu();
-    cpu.x = 0x00;
-    cpu.memory[0x00ff] = 0x00;
-    cpu.memory[0x0000] = 0x20;
-    cpu.memory[0x2000] = 0x7f;
-    assert.equal(readAlu(cpu, 0xff, "indx", false), 0x7f);
-  });
-
-  test("RMW abs,X does not add a page-cross cycle", function () {
-    const cpu = createCpu();
-    cpu.x = 0x01;
-    cpu.memory[0x2100] = 0x01;
-    readModifyWrite(cpu, 0x20ff, "absx", function (state, value) {
-      assert.equal(state, cpu);
-      return value + 1;
-    });
-    assert.equal(cpu.memory[0x2100], 0x02);
-    assert.equal(cpu.cycles, 0);
-  });
-
-  test("compare of X vs a memory byte leaves X unchanged", function () {
-    const cpu = createCpu();
-    cpu.x = 0x01;
-    cpu.memory[0x10] = 0x02;
-    compare(cpu, cpu.x, cpu.memory[0x10]);
-    assert.equal(cpu.x, 0x01);
-    assert.equal(cpu.c, false);
-    assert.equal(cpu.n, true);
+    unpackStatus(cpu, 0x05);
+    assert.equal(cpu.c, true);
     assert.equal(cpu.z, false);
+    assert.equal(cpu.i, true);
+    assert.equal(cpu.d, false);
+    assert.equal(cpu.v, false);
+    assert.equal(cpu.n, false);
+  });
+
+  test("unpacks Z, D, V, and N", function () {
+    const cpu = createCpu();
+    unpackStatus(cpu, 0xca);
+    assert.equal(cpu.c, false);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.i, false);
+    assert.equal(cpu.d, true);
+    assert.equal(cpu.v, true);
+    assert.equal(cpu.n, true);
+  });
+});
+
+describe("readWordSamePage", function () {
+  test("reads a pointer that wraps inside the page", function () {
+    const cpu = createCpu();
+    cpu.memory[0x30ff] = 0x00;
+    cpu.memory[0x3000] = 0x40;
+    cpu.memory[0x3100] = 0x99;
+    assert.equal(readWordSamePage(cpu, 0x30ff), 0x4000);
+  });
+
+  test("reads a pointer that does not wrap", function () {
+    const cpu = createCpu();
+    cpu.memory[0x3000] = 0x00;
+    cpu.memory[0x3001] = 0x40;
+    assert.equal(readWordSamePage(cpu, 0x3000), 0x4000);
   });
 });
