@@ -35,3 +35,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0029](0029-kernal-scroll.md) | Kernal SCROLL versus host copyRows | Accepted |
 | [0030](0030-kernal-cls.md) | Kernal CLS and host terminal erase | Accepted |
 | [0031](0031-kernal-plot.md) | Kernal PLOT sets the write cursor | Accepted |
+| [0032](0032-kernal-rscroll.md) | Kernal RSCROLL moves the page down | Accepted |

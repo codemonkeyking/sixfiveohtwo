@@ -64,6 +64,24 @@ describe("createComputer", function () {
     assert.equal(cpu.memory[0x0b80], 0xaa);
   });
 
+  test("RSCROLL copies home to row 1 and blanks the first row", function () {
+    const cpu = createComputer();
+    cpu.memory[0x0b80] = 0xaa;
+    cpu.memory[0x0400] = 0x41;
+    cpu.memory[0xd800] = 0x70;
+    cpu.memory[0x0ae0] = 0x42;
+    cpu.memory[0xdde0] = 0x12;
+    cpu.memory[0x26] = 0x07;
+    assemble(cpu, "* = $0C00\nJSR $FFD5\nRTS\n");
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0x0450], 0x41);
+    assert.equal(cpu.memory[0xd850], 0x70);
+    assert.equal(cpu.memory[0x0b30], 0x42);
+    assert.equal(cpu.memory[0x0400], 0x20);
+    assert.equal(cpu.memory[0xd800], 0x07);
+    assert.equal(cpu.memory[0x0b80], 0xaa);
+  });
+
   test("PLOT sets column and row", function () {
     const cpu = createComputer();
     assemble(

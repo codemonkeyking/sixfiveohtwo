@@ -1,4 +1,4 @@
-; Text kernal: CHROUT at $FFD2, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED.
+; Text kernal: CHROUT at $FFD2, RSCROLL at $FFD5, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED.
 ; Cursor col $24, row $25, packed color $26. Scratch $00-$09.
 ; RGBA slots $E000-$E03F are video firmware (host default); CHROUT does not write them.
 
@@ -153,6 +153,90 @@ scroll_c:
   BNE scroll_blank
   RTS
 
+rscroll:
+  LDA #$2F
+  STA $00
+  LDA #$0B
+  STA $01
+  LDA #$7F
+  STA $02
+  LDA #$0B
+  STA $03
+  LDA #$2F
+  STA $04
+  LDA #$DF
+  STA $05
+  LDA #$7F
+  STA $06
+  LDA #$DF
+  STA $07
+  LDA #$30
+  STA $08
+  LDA #$07
+  STA $09
+rscroll_copy:
+  LDA $08
+  ORA $09
+  BEQ rscroll_fill
+  LDY #0
+  LDA ($00),Y
+  STA ($02),Y
+  LDA ($04),Y
+  STA ($06),Y
+  LDA $00
+  BNE rscroll_s1
+  DEC $01
+rscroll_s1:
+  DEC $00
+  LDA $02
+  BNE rscroll_s2
+  DEC $03
+rscroll_s2:
+  DEC $02
+  LDA $04
+  BNE rscroll_s3
+  DEC $05
+rscroll_s3:
+  DEC $04
+  LDA $06
+  BNE rscroll_s4
+  DEC $07
+rscroll_s4:
+  DEC $06
+  LDA $08
+  BNE rscroll_dec
+  DEC $09
+rscroll_dec:
+  DEC $08
+  JMP rscroll_copy
+rscroll_fill:
+  LDA #0
+  STA $00
+  LDA #$04
+  STA $01
+  LDA #0
+  STA $02
+  LDA #$D8
+  STA $03
+  LDX #80
+rscroll_blank:
+  LDA #$20
+  LDY #0
+  STA ($00),Y
+  LDA $26
+  STA ($02),Y
+  INC $00
+  BNE rscroll_g
+  INC $01
+rscroll_g:
+  INC $02
+  BNE rscroll_c
+  INC $03
+rscroll_c:
+  DEX
+  BNE rscroll_blank
+  RTS
+
 cls:
   LDA #0
   STA $24
@@ -205,6 +289,9 @@ plot_out:
 
 * = $FFD2
   JMP chrout
+
+* = $FFD5
+  JMP rscroll
 
 * = $FDED
   JMP chrout

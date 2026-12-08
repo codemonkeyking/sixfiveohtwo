@@ -150,6 +150,17 @@ describe("scroll example", function () {
   });
 });
 
+describe("rscroll example", function () {
+  test("uses CLS and RSCROLL", function () {
+    const source = readFileSync(
+      new URL("../examples/rscroll.asm", import.meta.url),
+      "utf8"
+    );
+    assert.match(source, /JSR \$FFE7/);
+    assert.match(source, /JSR \$FFD5/);
+  });
+});
+
 describe("hello example", function () {
   test("scrolls Lorem off then writes Hello, World!", function () {
     const source = readFileSync(
@@ -162,5 +173,7 @@ describe("hello example", function () {
     assert.match(source, /LDY #11/);
     assert.match(source, /JSR \$FFED/);
     assert.match(source, /Hello, World!/);
+    assert.match(source, /LDA #12/);
+    assert.match(source, /JSR \$FFD5/);
   });
 });

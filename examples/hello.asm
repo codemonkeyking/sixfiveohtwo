@@ -70,6 +70,13 @@ hello_char:
   INC $11
   JMP hello_char
 hello_done:
+  LDA #12
+  STA $34
+down:
+  JSR $FFD5
+  BRK
+  DEC $34
+  BNE down
   RTS
 
 putc:

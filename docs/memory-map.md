@@ -19,7 +19,7 @@ $DF80 ─┼─ $DFFF   free
 $E000 ─┤          16 × RGBA (64 bytes)
 $E03F ─┤
 $E040 ─┼─ $F7FF   free RAM
-$F800 ─┤          kernal text I/O (CHROUT `$FFD2`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
+$F800 ─┤          kernal text I/O (CHROUT `$FFD2`, RSCROLL `$FFD5`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
 $FFEF ─┤
 $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ```
