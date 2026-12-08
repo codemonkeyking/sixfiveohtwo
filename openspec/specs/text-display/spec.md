@@ -18,8 +18,8 @@ Formatting the text page MUST return 24 lines of 80 characters, joined by newlin
 - **AND** the accumulator is `$00`
 
 ### Requirement: Lorem example writes colored body text
-The repository MUST include a runnable example that writes the Lorem Ipsum paragraph into the text page until every cell is filled, using a different foreground/background palette per copy, cycling foregrounds only on the black-background copy, then prints the formatted page.
+The repository MUST include a runnable example that assembles 6502 source, loads kernal text, fills the text page with Lorem Ipsum (distinct palettes per copy, per-glyph foregrounds only on black background) via CHROUT, then prints the formatted page.
 
 #### Scenario: Example names Lorem
-- **WHEN** a reader opens `examples/lorem.js`
-- **THEN** it writes Lorem Ipsum until the 80×24 page is full, with distinct palettes and per-glyph foregrounds only when the background is black
+- **WHEN** a reader opens `examples/lorem.asm`
+- **THEN** it contains Lorem Ipsum and JSR to the kernal glyph routine

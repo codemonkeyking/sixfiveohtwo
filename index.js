@@ -1,14 +1,14 @@
 /*jslint devel, indent2, long, node*/
 import readline from "node:readline";
 import {pathToFileURL} from "node:url";
-import {createCpu} from "./cpu.js";
+import {createComputer} from "./computer.js";
 import {handleLine} from "./monitor.js";
 
 function main(options) {
   const settings = options || {};
   const input = settings.input || process.stdin;
   const output = settings.output || process.stdout;
-  const cpu = createCpu();
+  const cpu = createComputer();
   const rl = readline.createInterface({
     input,
     output,

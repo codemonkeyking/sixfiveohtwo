@@ -16,6 +16,6 @@ Keep 16 foreground and 16 background indices in the `$D800` color byte. Those in
 
 ## Consequences
 
-- Programs poke `$E000+(n×4)` to recolor every cell that uses index `n`.
+- Programs or later kernal routines poke `$E000+(n×4)` to recolor every cell that uses index `n`. Boot load is `createComputer` (ADR 0028).
 - ANSI 16-color SGR (`37;40`) is no longer the display encoding.
 - Host helpers must not write `$E040`.

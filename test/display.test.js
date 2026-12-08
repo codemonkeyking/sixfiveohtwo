@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {describe, test} from "node:test";
+import {createComputer} from "../computer.js";
 import {createCpu} from "../cpu.js";
 import {formatTextPage} from "../display.js";
-import {LOREM, PALETTES, writeLorem} from "../examples/lorem.js";
+import {writeLorem} from "../examples/lorem.js";
 import {
   COLOR_BASE,
   TEXT_BASE,
@@ -15,6 +16,44 @@ import {
   writePalette,
   writeString
 } from "../text.js";
+
+function loremAsm() {
+  return readFileSync(new URL("../examples/lorem.asm", import.meta.url), "utf8");
+}
+
+function loremParagraph(source) {
+  const parts = [];
+  source.split("\n").forEach(function (line) {
+    const quoted = line.match(/^\s*\.text\s+"(.+)"\s*$/);
+    if (quoted) {
+      parts.push(quoted[1]);
+    }
+  });
+  return parts.join("");
+}
+
+function loremPalettes(source) {
+  const palettes = [];
+  let inTable = false;
+  source.split("\n").forEach(function (line) {
+    if (/^palettes:/.test(line)) {
+      inTable = true;
+      return;
+    }
+    if (inTable && (/^\w+:/).test(line)) {
+      inTable = false;
+      return;
+    }
+    const row = line.match(/^\s*\.byte\s+(\d+),\s*(\d+),\s*(\d+)\s*$/);
+    if (inTable && row) {
+      palettes.push({
+        bg: Number(row[2]),
+        fgBase: Number(row[1])
+      });
+    }
+  });
+  return palettes;
+}
 
 describe("formatTextPage", function () {
   test("shows written letters with palette RGBA SGR", function () {
@@ -40,43 +79,48 @@ describe("formatTextPage", function () {
 
 describe("lorem example", function () {
   test("writes Lorem Ipsum with cycling foregrounds", function () {
-    const source = readFileSync(
-      new URL("../examples/lorem.js", import.meta.url),
-      "utf8"
-    );
+    const source = loremAsm();
     assert.match(source, /Lorem ipsum/);
-    assert.match(source, /palette\.bg === 0/);
-    assert.match(source, /fgBase \+ \(i % 7\)/);
+    assert.match(source, /JSR \$FFD2/);
   });
 
   test("repeats the paragraph and fills the text page", function () {
-    const cpu = createCpu();
+    const source = loremAsm();
+    const paragraph = loremParagraph(source);
+    const palettes = loremPalettes(source);
+    const cpu = createComputer();
     cpu.memory[0x0b80] = 0xaa;
     cpu.memory[0xdf80] = 0xaa;
     writeLorem(cpu);
-    assert.equal(PALETTES.length, 6);
-    PALETTES.slice(0, 5).forEach(function (palette, copy) {
-      const index = copy * LOREM.length;
+    assert.equal(palettes.length, 6);
+    palettes.slice(0, 5).forEach(function (palette, copy) {
+      const index = copy * paragraph.length;
       assert.equal(cpu.memory[TEXT_BASE + index], 0x4c);
       assert.equal(
         cpu.memory[COLOR_BASE + index],
         packColor(palette.fgBase, palette.bg)
       );
     });
-    const blackCopy = PALETTES.findIndex(function (palette) {
+    const blackCopy = palettes.findIndex(function (palette) {
       return palette.bg === 0;
     });
-    const black = blackCopy * LOREM.length;
-    const blackFg = PALETTES[blackCopy].fgBase;
+    const black = blackCopy * paragraph.length;
+    const blackFg = palettes[blackCopy].fgBase;
     assert.equal(cpu.memory[COLOR_BASE + black], packColor(blackFg, 0));
     assert.equal(cpu.memory[COLOR_BASE + black + 1], packColor(blackFg + 1, 0));
-    assert.equal(cpu.memory[COLOR_BASE + 1], packColor(PALETTES[0].fgBase, PALETTES[0].bg));
+    assert.equal(
+      cpu.memory[COLOR_BASE + 1],
+      packColor(palettes[0].fgBase, palettes[0].bg)
+    );
     const pageCells = TEXT_COLUMNS * TEXT_ROWS;
-    const lastIndex = pageCells - (5 * LOREM.length) - 1;
-    assert.equal(cpu.memory[TEXT_BASE + pageCells - 1], LOREM.charCodeAt(lastIndex));
+    const lastIndex = pageCells - (5 * paragraph.length) - 1;
+    assert.equal(
+      cpu.memory[TEXT_BASE + pageCells - 1],
+      paragraph.charCodeAt(lastIndex)
+    );
     assert.equal(
       cpu.memory[COLOR_BASE + pageCells - 1],
-      packColor(PALETTES[5].fgBase, PALETTES[5].bg)
+      packColor(palettes[5].fgBase, palettes[5].bg)
     );
     assert.equal(cpu.memory[0x0b80], 0xaa);
     assert.equal(cpu.memory[0xdf80], 0xaa);

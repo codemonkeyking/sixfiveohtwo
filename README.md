@@ -2,7 +2,7 @@
 
 A MOS NMOS 6502 simulator with an Apple IIe–style hex monitor. You deposit bytes into a 64KiB address space, inspect memory and registers, and GO until RTS, BRK, or an unimplemented opcode.
 
-It is a partial NMOS 6502: legal documented opcodes only, not 65C02 and not undocumented encodings. Decimal mode is not implemented.
+Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not execute undocumented encodings. Decimal mode is not implemented.
 
 ## Run
 
@@ -31,15 +31,15 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, or an un
 
 ## Memory
 
-64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Details: [docs/memory-map.md](docs/memory-map.md).
+64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Kernal text I/O `$F800`–`$FFEF` (CHROUT `$FFD2`). Details: [docs/memory-map.md](docs/memory-map.md).
 
 ```
-$0000 ZP  $0100 stack  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA
+$0000 ZP  $0100 stack  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA  $F800 kernal
 ```
 
 ```mermaid
 flowchart LR
-  zp["$0000 ZP"] --> st["$0100 stack"] --> glyphs["$0400 glyphs"] --> load["$0C00+"] --> colors["$D800 indices"] --> pal["$E000 RGBA"]
+  zp["$0000 ZP"] --> st["$0100 stack"] --> glyphs["$0400 glyphs"] --> load["$0C00+"] --> colors["$D800 indices"] --> pal["$E000 RGBA"] --> kern["$F800 kernal"]
 ```
 
 ## Layout
@@ -50,14 +50,18 @@ flowchart LR
 | `monitor.js` | Hex-monitor commands |
 | `cpu.js` | Public processor: state, decode, execute, GO |
 | `cpu/` | Opcode families (registers, flags, branches, math, control) |
+| `computer.js` | Machine: CPU, kernal ROM, and default `$E000` palette |
+| `assemble.js` | Two-pass host assembler (labels, origin, macros) |
+| `load.js` | Load an assembly file into a computer and GO from `$0C00` |
 | `text.js` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
 | `display.js` | Formats that page as 24 ANSI lines (not used by the `*` monitor) |
-| `examples/lorem.js` | Fills the 80×24 page with Lorem Ipsum in different palettes and prints `formatTextPage` |
+| `rom/kernal.asm` | CHROUT at `$FFD2`; assembled into `$F800`–`$FFEF` at computer create |
+| `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT |
+| `examples/lorem.js` | Loads `lorem.asm`, GO, prints `formatTextPage` |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
-| `docs/missing-6502-opcodes.md` | Implemented vs still-missing official opcodes |
 | `docs/adr/` | Architecture decisions |
 
-Tests and step definitions import `cpu.js`, `monitor.js`, and `text.js`; they do not spawn the session.
+Tests and step definitions import `cpu.js`, `monitor.js`, `computer.js`, and `text.js`; they do not spawn the session.
 
 ## Tests
 

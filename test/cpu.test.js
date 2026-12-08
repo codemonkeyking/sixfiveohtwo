@@ -1,7 +1,7 @@
 /*jslint indent2, long, node*/
 import assert from "node:assert/strict";
 import {describe, test} from "node:test";
-import {createCpu, executeBytes, formatState, parseHexBytes, runFromMemory} from "../cpu.js";
+import {callFromMemory, createCpu, executeBytes, formatState, parseHexBytes, runFromMemory} from "../cpu.js";
 
 describe("LDA #oper", function () {
   test("loads the operand and clears N and Z", function () {
@@ -2208,12 +2208,8 @@ describe("runFromMemory", function () {
     cpu.memory[0x0800] = 0xa9;
     cpu.memory[0x0801] = 0x42;
     cpu.memory[0x0802] = 0x60;
-    cpu.memory[0x01ff] = 0xff;
-    cpu.memory[0x01fe] = 0xff;
-    cpu.s = 0xfd;
-    cpu.pc = 0x0800;
 
-    const result = runFromMemory(cpu, 0x0000);
+    const result = callFromMemory(cpu, 0x0800);
 
     assert.equal(result.stop, "rts");
     assert.equal(cpu.a, 0x42);

@@ -28,3 +28,7 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0022](0022-foreground-background-nibbles.md) | Foreground and background color nibbles | Superseded by ADR 0023 for packing; nibbles remain |
 | [0023](0023-split-glyph-and-color-planes.md) | Split glyph and color planes | Accepted |
 | [0024](0024-rgba-palette-table.md) | Sixteen-entry RGBA palette | Accepted |
+| [0025](0025-host-assembler-and-kernal.md) | Host assembler and high-memory text kernal | Accepted |
+| [0026](0026-call-from-memory.md) | Call into memory as a subroutine | Accepted |
+| [0027](0027-computer-loads-kernal.md) | Computer owns kernal ROM; CPU stays blank RAM | Accepted |
+| [0028](0028-computer-default-palette.md) | Computer owns the default RGBA palette | Accepted |

@@ -2,11 +2,12 @@
 import {opcodes as branchOpcodes} from "./cpu/branches.js";
 import {opcodes as controlOpcodes} from "./cpu/control.js";
 import {opcodes as flagOpcodes} from "./cpu/flags.js";
+import {push} from "./cpu/helpers.js";
 import {opcodes as mathOpcodes} from "./cpu/math.js";
 import {opcodes as registerOpcodes} from "./cpu/registers.js";
 
 const MEMORY_SIZE = 0x10000;
-const GO_LIMIT = 65536;
+const GO_LIMIT = 1048576;
 
 function hexByte(value) {
   return value.toString(16).toUpperCase().padStart(2, "0");
@@ -153,6 +154,15 @@ function executeBytes(cpu, bytes) {
   });
 }
 
+function callFromMemory(cpu, addr) {
+  const resume = cpu.pc;
+  const ret = (resume - 1) & 0xffff;
+  push(cpu, (ret >> 8) & 0xff);
+  push(cpu, ret & 0xff);
+  cpu.pc = addr & 0xffff;
+  return runFromMemory(cpu, resume);
+}
+
 function runFromMemory(cpu, resume) {
   const start = cpu.pc;
   let steps = 0;
@@ -186,6 +196,7 @@ function runFromMemory(cpu, resume) {
 }
 
 export {
+  callFromMemory,
   createCpu,
   executeBytes,
   formatState,

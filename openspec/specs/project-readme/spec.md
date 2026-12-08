@@ -21,18 +21,18 @@ The README MUST name the monitor prompt and the main commands: examine, deposit,
 - **THEN** the README lists examine, deposit, registers, GO, save, load, and quit
 
 ### Requirement: README describes public layout
-The README MUST name `index.js`, `monitor.js`, `cpu.js`, the `cpu/` instruction modules, `text.js`, and `display.js` as the public layout.
+The README MUST name `index.js`, `monitor.js`, `cpu.js`, the `cpu/` instruction modules, `text.js`, `display.js`, and the assembler as the public layout.
 
 #### Scenario: Layout
 - **WHEN** a reader looks for where code lives
-- **THEN** the README names the session, monitor, processor entry, instruction modules, text-page helpers, and display formatter
+- **THEN** the README names the session, monitor, processor, instruction modules, text-page helpers, display formatter, and assembler
 
-### Requirement: README points at opcode coverage without copying it
-The README MUST state that opcode coverage is partial and MUST point at `docs/missing-6502-opcodes.md`. It MUST NOT paste the full opcode catalog or the ADR bodies.
+### Requirement: README states NMOS opcode coverage
+The README MUST state that legal documented NMOS opcodes are implemented, and that the simulator is not a 65C02 and does not execute undocumented encodings. It MUST NOT paste the full opcode catalog or the ADR bodies.
 
-#### Scenario: Catalog link
-- **WHEN** a reader wants the implemented versus missing opcode list
-- **THEN** the README links to `docs/missing-6502-opcodes.md` instead of embedding that catalog
+#### Scenario: Coverage statement
+- **WHEN** a reader wants to know which opcodes run
+- **THEN** the README says the legal NMOS set is implemented without embedding that catalog
 
 ### Requirement: README says how to test
 The README MUST say how to run unit tests and BDD tests.
@@ -61,6 +61,13 @@ The project MUST document the 64KiB layout, glyphs `$0400`–`$0B7F`, color indi
 #### Scenario: Memory map is documented
 - **WHEN** a reader looks for where RAM regions live
 - **THEN** `docs/memory-map.md` names `$0400`–`$0B7F`, `$D800`–`$DF7F`, and `$E000`
+
+### Requirement: README names the assembler and kernal
+The README MUST name the host assembler, kernal text source, and `examples/lorem.asm`.
+
+#### Scenario: Assembler in the README
+- **WHEN** a reader looks for how to assemble a program
+- **THEN** the README names the assembler and `examples/lorem.asm`
 
 ### Requirement: Package description matches the README
 `package.json` `description` MUST agree with the README that the program is a hex-monitor 6502 simulator, not a file-only executor.

@@ -18,7 +18,10 @@ $DF7F ─┤          last color index
 $DF80 ─┼─ $DFFF   free
 $E000 ─┤          16 × RGBA (64 bytes)
 $E03F ─┤
-$E040 ─┼─ $FFFF   free RAM
+$E040 ─┼─ $F7FF   free RAM
+$F800 ─┤          kernal text I/O (CHROUT `$FFD2`, COUT `$FDED`)
+$FFEF ─┤
+$FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ```
 
 ```mermaid
@@ -31,7 +34,8 @@ flowchart TB
     load["$0C00–$D7FF programs"]
     colors["$D800–$DF7F fg/bg indices"]
     pal["$E000–$E03F RGBA palette"]
-    zp --> st --> glyphs --> load --> colors --> pal
+    kern["$F800–$FFEF kernal"]
+    zp --> st --> glyphs --> load --> colors --> pal --> kern
   end
 ```
 
@@ -53,4 +57,4 @@ flowchart LR
   bg --> pal
 ```
 
-`writeString` and `fillCells` throw before writing if the run would pass row 23 column 79. `initPalette` fills `$E000`–`$E03F` with CGA-like defaults and must leave `$E040` unchanged.
+`writeString` and `fillCells` throw before writing if the run would pass row 23 column 79. `createComputer` fills `$E000`–`$E03F` with CGA-like defaults and must leave `$E040` unchanged. Kernal text does not write the table; later kernal routines may.

@@ -1,6 +1,6 @@
 /*jslint bitwise, indent2, long, node*/
 import {readFileSync, writeFileSync} from "node:fs";
-import {formatState, parseHexBytes, runFromMemory} from "./cpu.js";
+import {callFromMemory, formatState, parseHexBytes} from "./cpu.js";
 
 const ROW_BYTES = 8;
 
@@ -121,18 +121,8 @@ function ok(lines, quit) {
   };
 }
 
-function pushByte(cpu, value) {
-  cpu.memory[0x0100 + cpu.s] = value & 0xff;
-  cpu.s = (cpu.s - 1) & 0xff;
-}
-
 function go(cpu, addr) {
-  const resume = cpu.pc;
-  const ret = (resume - 1) & 0xffff;
-  pushByte(cpu, (ret >> 8) & 0xff);
-  pushByte(cpu, ret & 0xff);
-  cpu.pc = addr;
-  const result = runFromMemory(cpu, resume);
+  const result = callFromMemory(cpu, addr);
   const lines = [formatState(cpu)];
   if (result.stop === "brk") {
     return {

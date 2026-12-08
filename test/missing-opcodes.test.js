@@ -1,6 +1,5 @@
 /*jslint indent2, long, node*/
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {describe, test} from "node:test";
 import {createCpu, executeBytes} from "../cpu.js";
 
@@ -40,57 +39,24 @@ function isImplemented(opcode) {
   }
 }
 
-function catalogBytes(section) {
-  return [...section.matchAll(/\$([0-9A-F]{2})\b/g)].map(function (match) {
-    return Number.parseInt(match[1], 16);
-  });
-}
-
-function uniqueSorted(values) {
-  const unique = [];
-  values.forEach(function (value) {
-    if (!unique.includes(value)) {
-      unique.push(value);
-    }
-  });
-  unique.sort(function (left, right) {
-    return left - right;
-  });
-  return unique;
-}
-
-const catalog = readFileSync(
-  new URL("../docs/missing-6502-opcodes.md", import.meta.url),
-  "utf8"
-);
-const missingHeading = catalog.indexOf("\n## Missing");
-
-describe("missing 6502 opcode catalog", function () {
-  test("the frozen legal set has 151 NMOS opcodes", function () {
+describe("NMOS legal opcodes", function () {
+  test("the frozen legal set has 151 opcodes and all execute", function () {
     assert.equal(LEGAL_NMOS.length, 151);
-  });
-
-  test("documented missing opcodes match unimplemented legal opcodes", function () {
-    assert.ok(missingHeading >= 0);
-    const documentedMissing = uniqueSorted(
-      catalogBytes(catalog.slice(missingHeading))
-    );
-    const unimplementedLegal = LEGAL_NMOS.filter(function (opcode) {
+    const unimplemented = LEGAL_NMOS.filter(function (opcode) {
       return !isImplemented(opcode);
     });
-    assert.deepEqual(documentedMissing, unimplementedLegal);
+    assert.deepEqual(unimplemented, []);
   });
 
-  test("undocumented encodings are not listed as missing coverage", function () {
-    const documentedMissing = new Set(catalogBytes(catalog.slice(missingHeading)));
-    const illegal = [];
+  test("undocumented encodings stay unimplemented", function () {
+    const extra = [];
     let opcode = 0;
     while (opcode < 256) {
-      if (!LEGAL_NMOS.includes(opcode) && documentedMissing.has(opcode)) {
-        illegal.push(opcode);
+      if (!LEGAL_NMOS.includes(opcode) && isImplemented(opcode)) {
+        extra.push(opcode);
       }
       opcode += 1;
     }
-    assert.deepEqual(illegal, []);
+    assert.deepEqual(extra, []);
   });
 });

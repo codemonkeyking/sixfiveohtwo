@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the readline session. `monitor.js` is the hex monitor. `cpu.js` is the public processor (state, decode, execute, GO). Opcode handlers live in `cpu/*.js`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
+Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the readline session. `monitor.js` is the hex monitor. `cpu.js` is the public processor (state, decode, execute, GO). `computer.js` is the machine (CPU plus kernal ROM). Opcode handlers live in `cpu/*.js`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
 
 ## Node.js
 
@@ -32,8 +32,8 @@ Apply these to the simulator, not as layers for their own sake.
   ```
 
 - **Liskov substitution.** Anything that stands in for the processor accepts the same `createCpu` state and `executeBytes(cpu, bytes)` contract, including flags and program-counter wrap.
-- **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `runFromMemory`, `parseHexBytes`, `formatState`, `handleLine`). Keep decode tables and flag updates internal.
-- **Dependency inversion.** The session and monitor depend on the processor functions. The processor does not import the monitor, readline, or the test runner.
+- **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `callFromMemory`, `runFromMemory`, `parseHexBytes`, `formatState`, `handleLine`). Keep decode tables and flag updates internal.
+- **Dependency inversion.** The session and monitor depend on the processor functions. The processor does not import the monitor, assembler, readline, or the test runner. `computer.js` loads kernal ROM and the default `$E000` palette onto a `createCpu` machine.
 
 ## Tests
 
@@ -106,7 +106,7 @@ Accepted
 
 Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
 
-Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md), [0010](docs/adr/0010-host-file-memory-images.md), [0011](docs/adr/0011-carry-and-relative-branches.md), [0012](docs/adr/0012-overflow-flag-branches-and-nop.md), [0013](docs/adr/0013-absolute-addressing-and-binary-adc-sbc.md), [0014](docs/adr/0014-split-cpu-instruction-modules.md), [0015](docs/adr/0015-commitlint-commit-messages.md), [0016](docs/adr/0016-index-register-load-store.md), [0017](docs/adr/0017-indexed-load-store.md), [0018](docs/adr/0018-arithmetic-and-binary.md), [0019](docs/adr/0019-clear-set-and-transfers.md), [0020](docs/adr/0020-jmp-jsr-stack-rti.md), [0021](docs/adr/0021-character-memory.md), [0022](docs/adr/0022-foreground-background-nibbles.md), [0023](docs/adr/0023-split-glyph-and-color-planes.md), [0024](docs/adr/0024-rgba-palette-table.md).
+Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md), [0010](docs/adr/0010-host-file-memory-images.md), [0011](docs/adr/0011-carry-and-relative-branches.md), [0012](docs/adr/0012-overflow-flag-branches-and-nop.md), [0013](docs/adr/0013-absolute-addressing-and-binary-adc-sbc.md), [0014](docs/adr/0014-split-cpu-instruction-modules.md), [0015](docs/adr/0015-commitlint-commit-messages.md), [0016](docs/adr/0016-index-register-load-store.md), [0017](docs/adr/0017-indexed-load-store.md), [0018](docs/adr/0018-arithmetic-and-binary.md), [0019](docs/adr/0019-clear-set-and-transfers.md), [0020](docs/adr/0020-jmp-jsr-stack-rti.md), [0021](docs/adr/0021-character-memory.md), [0022](docs/adr/0022-foreground-background-nibbles.md), [0023](docs/adr/0023-split-glyph-and-color-planes.md), [0024](docs/adr/0024-rgba-palette-table.md), [0025](docs/adr/0025-host-assembler-and-kernal.md), [0026](docs/adr/0026-call-from-memory.md), [0027](docs/adr/0027-computer-loads-kernal.md), [0028](docs/adr/0028-computer-default-palette.md).
 
 ## OpenSpec token cost
 

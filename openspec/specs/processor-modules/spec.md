@@ -7,7 +7,7 @@ The processor stays a stable import surface while opcode families live in separa
 ## Requirements
 
 ### Requirement: Callers import the processor from cpu.js
-`createCpu`, `executeBytes`, `runFromMemory`, `parseHexBytes`, and `formatState` MUST remain the public processor operations and MUST be imported from `cpu.js`. Instruction category modules MUST NOT become the session or test entry point.
+`createCpu`, `executeBytes`, `callFromMemory`, `runFromMemory`, `parseHexBytes`, and `formatState` MUST remain the public processor operations and MUST be imported from `cpu.js`. Instruction category modules MUST NOT become the session or test entry point.
 
 #### Scenario: Existing imports
 - **WHEN** the session, monitor, unit tests, or step definitions create a processor or execute bytes
