@@ -29,6 +29,19 @@ On a terminal the session prints `6502 monitor` and prompts with `*`.
 
 GO returns to the `*` prompt on RTS (as if the call had returned), BRK, or an unknown opcode.
 
+## Memory
+
+64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Details: [docs/memory-map.md](docs/memory-map.md).
+
+```
+$0000 ZP  $0100 stack  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA
+```
+
+```mermaid
+flowchart LR
+  zp["$0000 ZP"] --> st["$0100 stack"] --> glyphs["$0400 glyphs"] --> load["$0C00+"] --> colors["$D800 indices"] --> pal["$E000 RGBA"]
+```
+
 ## Layout
 
 | Path | Role |
@@ -37,7 +50,10 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, or an un
 | `monitor.js` | Hex-monitor commands |
 | `cpu.js` | Public processor: state, decode, execute, GO |
 | `cpu/` | Opcode families (registers, flags, branches, math, control) |
-| `text.js` | 80×24 packed glyph+color page at `$0400`–`$12FF` (text-aware programs load at `$1300`) |
+| `text.js` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
+| `display.js` | Formats that page as 24 ANSI lines (not used by the `*` monitor) |
+| `examples/lorem.js` | Fills the 80×24 page with Lorem Ipsum in different palettes and prints `formatTextPage` |
+| `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/missing-6502-opcodes.md` | Implemented vs still-missing official opcodes |
 | `docs/adr/` | Architecture decisions |
 

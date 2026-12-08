@@ -4,7 +4,7 @@ Date: 2026-12-07
 
 ## Status
 
-Accepted
+Superseded by ADR 0023 for layout (split glyph and color planes). Color-byte meaning is ADR 0022 as revised by 0023.
 
 ## Context
 
