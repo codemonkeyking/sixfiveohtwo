@@ -52,6 +52,7 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$51` | EOR | `(ind),Y` |
 | `$55` | EOR | zp,X |
 | `$56` | LSR | zp,X |
+| `$58` | CLI | implied |
 | `$59` | EOR | abs,Y |
 | `$5D` | EOR | abs,X |
 | `$5E` | LSR | abs,X |
@@ -67,6 +68,7 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$71` | ADC | `(ind),Y` |
 | `$75` | ADC | zp,X |
 | `$76` | ROR | zp,X |
+| `$78` | SEI | implied |
 | `$79` | ADC | abs,Y |
 | `$7D` | ADC | abs,X |
 | `$7E` | ROR | abs,X |
@@ -75,6 +77,7 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$85` | STA | zp |
 | `$86` | STX | zp |
 | `$88` | DEY | implied |
+| `$8A` | TXA | implied |
 | `$8C` | STY | abs |
 | `$8D` | STA | abs |
 | `$8E` | STX | abs |
@@ -83,7 +86,9 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$94` | STY | zp,X |
 | `$95` | STA | zp,X |
 | `$96` | STX | zp,Y |
+| `$98` | TYA | implied |
 | `$99` | STA | abs,Y |
+| `$9A` | TXS | implied |
 | `$9D` | STA | abs,X |
 | `$A0` | LDY | `#` |
 | `$A1` | LDA | `(ind,X)` |
@@ -91,7 +96,9 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$A4` | LDY | zp |
 | `$A5` | LDA | zp |
 | `$A6` | LDX | zp |
+| `$A8` | TAY | implied |
 | `$A9` | LDA | `#` |
+| `$AA` | TAX | implied |
 | `$AC` | LDY | abs |
 | `$AD` | LDA | abs |
 | `$AE` | LDX | abs |
@@ -102,6 +109,7 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$B6` | LDX | zp,Y |
 | `$B8` | CLV | implied |
 | `$B9` | LDA | abs,Y |
+| `$BA` | TSX | implied |
 | `$BC` | LDY | abs,X |
 | `$BD` | LDA | abs,X |
 | `$BE` | LDX | abs,Y |
@@ -120,6 +128,7 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$D1` | CMP | `(ind),Y` |
 | `$D5` | CMP | zp,X |
 | `$D6` | DEC | zp,X |
+| `$D8` | CLD | implied |
 | `$D9` | CMP | abs,Y |
 | `$DD` | CMP | abs,X |
 | `$DE` | DEC | abs,X |
@@ -138,23 +147,12 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | `$F1` | SBC | `(ind),Y` |
 | `$F5` | SBC | zp,X |
 | `$F6` | INC | zp,X |
+| `$F8` | SED | implied |
 | `$F9` | SBC | abs,Y |
 | `$FD` | SBC | abs,X |
 | `$FE` | INC | abs,X |
 
 ## Missing
-
-### CLD
-
-| Opcode | Mode |
-| --- | --- |
-| `$D8` | implied |
-
-### CLI
-
-| Opcode | Mode |
-| --- | --- |
-| `$58` | implied |
 
 ### JMP
 
@@ -198,51 +196,3 @@ When an opcode is added to `cpu.js`, move it from **Missing** to **Implemented**
 | Opcode | Mode |
 | --- | --- |
 | `$40` | implied |
-
-### SED
-
-| Opcode | Mode |
-| --- | --- |
-| `$F8` | implied |
-
-### SEI
-
-| Opcode | Mode |
-| --- | --- |
-| `$78` | implied |
-
-### TAX
-
-| Opcode | Mode |
-| --- | --- |
-| `$AA` | implied |
-
-### TAY
-
-| Opcode | Mode |
-| --- | --- |
-| `$A8` | implied |
-
-### TSX
-
-| Opcode | Mode |
-| --- | --- |
-| `$BA` | implied |
-
-### TXA
-
-| Opcode | Mode |
-| --- | --- |
-| `$8A` | implied |
-
-### TXS
-
-| Opcode | Mode |
-| --- | --- |
-| `$9A` | implied |
-
-### TYA
-
-| Opcode | Mode |
-| --- | --- |
-| `$98` | implied |

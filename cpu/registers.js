@@ -386,6 +386,72 @@ const opcodes = new Map([
       },
       "incomplete STA (indirect),Y (91 needs an operand byte)"
     )
+  ],
+  [
+    0x8a,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        loadRegister(cpu, "a", cpu.x);
+      },
+      "incomplete TXA"
+    )
+  ],
+  [
+    0x98,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        loadRegister(cpu, "a", cpu.y);
+      },
+      "incomplete TYA"
+    )
+  ],
+  [
+    0x9a,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.s = cpu.x & 0xff;
+      },
+      "incomplete TXS"
+    )
+  ],
+  [
+    0xa8,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        loadRegister(cpu, "y", cpu.a);
+      },
+      "incomplete TAY"
+    )
+  ],
+  [
+    0xaa,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        loadRegister(cpu, "x", cpu.a);
+      },
+      "incomplete TAX"
+    )
+  ],
+  [
+    0xba,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        loadRegister(cpu, "x", cpu.s);
+      },
+      "incomplete TSX"
+    )
   ]
 ]);
 

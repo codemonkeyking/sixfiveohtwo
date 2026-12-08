@@ -25,6 +25,28 @@ const opcodes = new Map([
     )
   ],
   [
+    0x58,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.i = false;
+      },
+      "incomplete CLI"
+    )
+  ],
+  [
+    0x78,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.i = true;
+      },
+      "incomplete SEI"
+    )
+  ],
+  [
     0xb8,
     opcodeRow(
       1,
@@ -33,6 +55,28 @@ const opcodes = new Map([
         cpu.v = false;
       },
       "incomplete CLV"
+    )
+  ],
+  [
+    0xd8,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.d = false;
+      },
+      "incomplete CLD"
+    )
+  ],
+  [
+    0xf8,
+    opcodeRow(
+      1,
+      2,
+      function (cpu) {
+        cpu.d = true;
+      },
+      "incomplete SED"
     )
   ]
 ]);

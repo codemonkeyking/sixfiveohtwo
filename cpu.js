@@ -64,6 +64,8 @@ function createCpu() {
     a: 0,
     c: false,
     cycles: 0,
+    d: false,
+    i: false,
     memory: new Uint8Array(MEMORY_SIZE),
     n: false,
     pc: 0,

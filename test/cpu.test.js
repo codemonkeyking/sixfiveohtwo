@@ -1295,8 +1295,11 @@ describe("shifts rotates and increment", function () {
 });
 
 describe("status flags and NOP", function () {
-  test("starts with overflow clear", function () {
-    assert.equal(createCpu().v, false);
+  test("starts with overflow, D, and I clear", function () {
+    const cpu = createCpu();
+    assert.equal(cpu.v, false);
+    assert.equal(cpu.d, false);
+    assert.equal(cpu.i, false);
   });
 
   test("SEC then CLC toggles carry without changing A, N, Z, or V", function () {
@@ -1588,6 +1591,120 @@ describe("index registers", function () {
     const cpu = createCpu();
     assert.equal(cpu.x, 0);
     assert.equal(cpu.y, 0);
+  });
+});
+
+describe("CLD SED CLI and SEI", function () {
+  test("SED then CLD toggles D without changing A flags or I", function () {
+    const cpu = createCpu();
+    cpu.a = 0x42;
+    cpu.n = true;
+    cpu.i = true;
+
+    executeBytes(cpu, [0xf8]);
+    assert.equal(cpu.d, true);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.i, true);
+    assert.equal(cpu.pc, 0x0001);
+    assert.equal(cpu.cycles, 2);
+
+    executeBytes(cpu, [0xd8]);
+    assert.equal(cpu.d, false);
+    assert.equal(cpu.a, 0x42);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("SEI then CLI toggles I without changing D", function () {
+    const cpu = createCpu();
+
+    executeBytes(cpu, [0x78]);
+    assert.equal(cpu.i, true);
+    assert.equal(cpu.d, false);
+    assert.equal(cpu.pc, 0x0001);
+
+    executeBytes(cpu, [0x58]);
+    assert.equal(cpu.i, false);
+  });
+
+  test("ADC stays binary after SED", function () {
+    const cpu = createCpu();
+    cpu.a = 0x09;
+
+    executeBytes(cpu, [0xf8, 0x69, 0x01]);
+
+    assert.equal(cpu.a, 0x0a);
+    assert.equal(cpu.d, true);
+    assert.equal(cpu.c, false);
+  });
+});
+
+describe("register transfers", function () {
+  test("TAX copies A to X and sets N", function () {
+    const cpu = createCpu();
+    cpu.a = 0x80;
+
+    executeBytes(cpu, [0xaa]);
+
+    assert.equal(cpu.x, 0x80);
+    assert.equal(cpu.a, 0x80);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.pc, 0x0001);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("TXA of zero sets Z and leaves X", function () {
+    const cpu = createCpu();
+    cpu.x = 0x00;
+    cpu.a = 0x01;
+
+    executeBytes(cpu, [0x8a]);
+
+    assert.equal(cpu.a, 0x00);
+    assert.equal(cpu.z, true);
+    assert.equal(cpu.x, 0x00);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("TAY and TYA copy A and Y", function () {
+    const tay = createCpu();
+    tay.a = 0x42;
+    executeBytes(tay, [0xa8]);
+    assert.equal(tay.y, 0x42);
+    assert.equal(tay.a, 0x42);
+
+    const tya = createCpu();
+    tya.y = 0x80;
+    executeBytes(tya, [0x98]);
+    assert.equal(tya.a, 0x80);
+    assert.equal(tya.n, true);
+  });
+
+  test("TSX copies S to X and sets N", function () {
+    const cpu = createCpu();
+
+    executeBytes(cpu, [0xba]);
+
+    assert.equal(cpu.x, 0xff);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.s, 0xff);
+    assert.equal(cpu.pc, 0x0001);
+    assert.equal(cpu.cycles, 2);
+  });
+
+  test("TXS copies X to S without changing flags", function () {
+    const cpu = createCpu();
+    cpu.x = 0x10;
+    cpu.a = 0x80;
+    cpu.n = true;
+
+    executeBytes(cpu, [0x9a]);
+
+    assert.equal(cpu.s, 0x10);
+    assert.equal(cpu.x, 0x10);
+    assert.equal(cpu.a, 0x80);
+    assert.equal(cpu.n, true);
+    assert.equal(cpu.cycles, 2);
   });
 });
 
