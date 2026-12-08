@@ -12,7 +12,7 @@ Needs [mise](https://mise.jdx.dev/) for Node 26.14.0 and npm 12.2.3 (`mise.toml`
 mise exec -- node index.js
 ```
 
-On a terminal the session prints `6502 monitor` and prompts with `*`.
+`node index.js` creates the computer and launches the resident monitor at `$F000`. It is not a JavaScript REPL: typed bytes go to RDKEY, and the ROM prints `*`. On a TTY the host also prints `6502 monitor`.
 
 ## Monitor
 
@@ -27,7 +27,7 @@ On a terminal the session prints `6502 monitor` and prompts with `*`.
 | `L 800 image.bin` | Load a host file into memory |
 | `X` or `Q` | Quit |
 
-GO returns to the `*` prompt on RTS (as if the call had returned), BRK, or an unknown opcode.
+GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unknown opcode, or Ctrl+C (`SIGINT`). Ctrl+C at the `*` prompt ends the session.
 
 ## Memory
 
@@ -46,7 +46,7 @@ flowchart LR
 
 | Path | Role |
 | --- | --- |
-| `index.js` | Readline session |
+| `index.js` | Creates the computer and launches `$F000` |
 | `monitor.js` | Host adapter for the resident monitor |
 | `cpu.js` | Public processor: state, decode, execute, GO |
 | `cpu/` | Opcode families (registers, flags, branches, math, control) |

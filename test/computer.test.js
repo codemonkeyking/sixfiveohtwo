@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {describe, test} from "node:test";
 import {assemble} from "../assemble.js";
-import {createComputer, jsrHosted} from "../computer.js";
+import {createComputer, jsrHosted, runHosted} from "../computer.js";
 import {callFromMemory, createCpu} from "../cpu.js";
 
 describe("createComputer", function () {
@@ -168,6 +168,56 @@ describe("createComputer", function () {
     );
     assert.notEqual(cpu.memory[0xfd0c], 0);
     assert.equal(cpu.memory[0xfffa], 0xaa);
+  });
+
+  test("monitor prompt and examine leave the line buffer", function () {
+    const cpu = createComputer();
+    cpu.memory[0x0010] = 0x42;
+    const keys = [0x31, 0x30, 0x0d];
+    cpu.pc = 0xf000;
+    runHosted(cpu, 0xffff, {
+      readKey: function () {
+        return keys.shift();
+      }
+    });
+    assert.equal(cpu.memory[0x0400], 0x2a);
+    assert.equal(cpu.memory[0x0200], 0x31);
+    assert.equal(cpu.memory[0x0201], 0x30);
+  });
+
+  test("a second command is read without resetting PC", function () {
+    const cpu = createComputer();
+    cpu.memory[0x0010] = 0x42;
+    cpu.memory[0x0011] = 0x43;
+    const keys = [0x31, 0x30, 0x0d, 0x31, 0x31, 0x0d];
+    cpu.pc = 0xf000;
+    const result = runHosted(cpu, 0xffff, {
+      readKey: function () {
+        return keys.shift();
+      }
+    });
+    assert.equal(result.stop, "pause");
+    assert.equal(cpu.pc, 0xfd0c);
+    assert.equal(cpu.memory[0x0200], 0x31);
+    assert.equal(cpu.memory[0x0201], 0x31);
+  });
+
+  test("empty RDKEY pause resumes without moving PC", function () {
+    const cpu = createComputer();
+    cpu.pc = 0xf000;
+    const first = runHosted(cpu, 0xffff, {});
+    assert.equal(first.stop, "pause");
+    assert.equal(cpu.pc, 0xfd0c);
+    const paused = cpu.pc;
+    const keys = [0x31];
+    const second = runHosted(cpu, 0xffff, {
+      readKey: function () {
+        return keys.shift();
+      }
+    });
+    assert.equal(cpu.pc, paused);
+    assert.equal(second.stop, "pause");
+    assert.equal(cpu.memory[0x0200], 0x31);
   });
 
   test("monitor image ends before the kernal", function () {

@@ -12,7 +12,7 @@ ADR 0008 put command parsing in `monitor.js` as a host stand-in until a 6502 mon
 
 ## Decision
 
-Assemble `rom/monitor.asm` at `$F000`–`$F7EF` with a yield `RTS` at `$F7F0`. `createComputer` loads it after the kernal. Commands are parsed on the 6502. The line is read through kernal `RDKEY` at `$FD0C` (latch `$27`) into `$0200`. Dumps and `R` print through `COUT`. `monitor.js` is the host adapter: it queues keys, pauses `runFromMemory` at `$FD0C` and `$F7F0`, performs GO with `callFromMemory`, and performs save/load/quit. The session split from ADR 0008 stays: `index.js` owns readline.
+Assemble `rom/monitor.asm` at `$F000`–`$F7EF` with a yield `RTS` at `$F7F0`. `createComputer` loads it after the kernal. Commands are parsed on the 6502. The line is read through kernal `RDKEY` at `$FD0C` (latch `$27`) into `$0200`. Dumps and `R` print through `COUT`. `monitor.js` is the host adapter: it queues keys, pauses `runFromMemory` at `$FD0C` and `$F7F0`, performs GO with `callFromMemory`, and performs save/load/quit. Process entry is firmware-owned (ADR 0034); `index.js` does not own readline.
 
 ## Consequences
 

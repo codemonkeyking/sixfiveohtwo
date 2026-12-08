@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the readline session. `rom/monitor.asm` is the hex monitor in upper memory. `monitor.js` is the host adapter (keys, files, GO). `cpu.js` is the public processor (state, decode, execute, GO). `computer.js` is the machine (CPU, kernal ROM, monitor ROM). Opcode handlers live in `cpu/*.js`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
+Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` creates the computer and launches the resident monitor at `$F000`. `rom/monitor.asm` is the hex monitor in upper memory. `monitor.js` is the host adapter (keys, files, GO, session pump). `cpu.js` is the public processor (state, decode, execute, GO). `computer.js` is the machine (CPU, kernal ROM, monitor ROM). Opcode handlers live in `cpu/*.js`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
 
 ## Node.js
 
 - Stay on the toolchain in `mise.toml`: Node 26.14.0 and npm 12.2.3. Run commands with `mise exec` when the shell is not already activated.
 - This package is an ES module (`"type": "module"`). Use `import` and include the `.js` extension on relative imports.
-- Keep stdin, stdout, and the readline loop in `index.js`. Command parsing lives in `rom/monitor.asm`. `monitor.js` feeds keys, files, and GO. Processor behavior stays in pure functions that tests can call without starting the session.
+- Keep stdin and stdout in `index.js` only as launch: create the computer and start `$F000`. Command parsing lives in `rom/monitor.asm`. `monitor.js` feeds keys, files, GO, and the session pump. Processor behavior stays in pure functions that tests can call without starting the session.
 - Memory is a 64KiB `Uint8Array`. Addresses are 16-bit and wrap.
 - Throw `Error` with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - Prefer `node:` built-ins. Add a dependency only when the standard library cannot do the job, and record that choice in an ADR.
@@ -17,7 +17,7 @@ Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` is the re
 
 Apply these to the simulator, not as layers for their own sake.
 
-- **Single responsibility.** One module owns one reason to change. Decode and execute live in `cpu.js`. Instruction families live in `cpu/` (registers, flags, branches, math, control). Monitor commands live in `rom/monitor.asm`. The host adapter lives in `monitor.js`. The session only reads lines and prints results.
+- **Single responsibility.** One module owns one reason to change. Decode and execute live in `cpu.js`. Instruction families live in `cpu/` (registers, flags, branches, math, control). Monitor commands live in `rom/monitor.asm`. The host adapter lives in `monitor.js`. `index.js` only creates the computer and launches the monitor.
 - **Open/closed.** Add an opcode by registering a handler in the matching `cpu/` module. Keep `executeBytes` as the stable entry point.
 
   ```js
@@ -33,7 +33,7 @@ Apply these to the simulator, not as layers for their own sake.
 
 - **Liskov substitution.** Anything that stands in for the processor accepts the same `createCpu` state and `executeBytes(cpu, bytes)` contract, including flags and program-counter wrap.
 - **Interface segregation.** Export the operations callers use (`createCpu`, `executeBytes`, `callFromMemory`, `runFromMemory`, `parseHexBytes`, `formatState`, `handleLine`). Keep decode tables and flag updates internal.
-- **Dependency inversion.** The session and host adapter depend on the processor functions. The processor does not import the monitor, assembler, readline, or the test runner. `computer.js` loads kernal ROM, the monitor image, and the default `$E000` palette onto a `createCpu` machine.
+- **Dependency inversion.** The launch entry and host adapter depend on the processor functions. The processor does not import the monitor, assembler, stdin, or the test runner. `computer.js` loads kernal ROM, the monitor image, and the default `$E000` palette onto a `createCpu` machine.
 
 ## Tests
 
@@ -106,7 +106,7 @@ Accepted
 
 Status is `Proposed`, `Accepted`, `Superseded by ADR NNNN`, or `Deprecated`. Supersede a decision by adding a new ADR and changing the old status. Do not delete or rewrite history.
 
-Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md), [0010](docs/adr/0010-host-file-memory-images.md), [0011](docs/adr/0011-carry-and-relative-branches.md), [0012](docs/adr/0012-overflow-flag-branches-and-nop.md), [0013](docs/adr/0013-absolute-addressing-and-binary-adc-sbc.md), [0014](docs/adr/0014-split-cpu-instruction-modules.md), [0015](docs/adr/0015-commitlint-commit-messages.md), [0016](docs/adr/0016-index-register-load-store.md), [0017](docs/adr/0017-indexed-load-store.md), [0018](docs/adr/0018-arithmetic-and-binary.md), [0019](docs/adr/0019-clear-set-and-transfers.md), [0020](docs/adr/0020-jmp-jsr-stack-rti.md), [0021](docs/adr/0021-character-memory.md), [0022](docs/adr/0022-foreground-background-nibbles.md), [0023](docs/adr/0023-split-glyph-and-color-planes.md), [0024](docs/adr/0024-rgba-palette-table.md), [0025](docs/adr/0025-host-assembler-and-kernal.md), [0026](docs/adr/0026-call-from-memory.md), [0027](docs/adr/0027-computer-loads-kernal.md), [0028](docs/adr/0028-computer-default-palette.md), [0029](docs/adr/0029-kernal-scroll.md), [0030](docs/adr/0030-kernal-cls.md), [0031](docs/adr/0031-kernal-plot.md), [0032](docs/adr/0032-kernal-rscroll.md), [0033](docs/adr/0033-resident-hex-monitor.md).
+Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](docs/adr/0002-use-es-modules.md), [0003](docs/adr/0003-separate-the-processor-from-the-repl.md), [0004](docs/adr/0004-node-test-and-cucumber.md), [0005](docs/adr/0005-track-instruction-cycles.md), [0006](docs/adr/0006-require-pull-request-checks.md), [0007](docs/adr/0007-husky-and-coverage.md), [0008](docs/adr/0008-javascript-hex-monitor.md), [0009](docs/adr/0009-stack-rts-brk-and-go.md), [0010](docs/adr/0010-host-file-memory-images.md), [0011](docs/adr/0011-carry-and-relative-branches.md), [0012](docs/adr/0012-overflow-flag-branches-and-nop.md), [0013](docs/adr/0013-absolute-addressing-and-binary-adc-sbc.md), [0014](docs/adr/0014-split-cpu-instruction-modules.md), [0015](docs/adr/0015-commitlint-commit-messages.md), [0016](docs/adr/0016-index-register-load-store.md), [0017](docs/adr/0017-indexed-load-store.md), [0018](docs/adr/0018-arithmetic-and-binary.md), [0019](docs/adr/0019-clear-set-and-transfers.md), [0020](docs/adr/0020-jmp-jsr-stack-rti.md), [0021](docs/adr/0021-character-memory.md), [0022](docs/adr/0022-foreground-background-nibbles.md), [0023](docs/adr/0023-split-glyph-and-color-planes.md), [0024](docs/adr/0024-rgba-palette-table.md), [0025](docs/adr/0025-host-assembler-and-kernal.md), [0026](docs/adr/0026-call-from-memory.md), [0027](docs/adr/0027-computer-loads-kernal.md), [0028](docs/adr/0028-computer-default-palette.md), [0029](docs/adr/0029-kernal-scroll.md), [0030](docs/adr/0030-kernal-cls.md), [0031](docs/adr/0031-kernal-plot.md), [0032](docs/adr/0032-kernal-rscroll.md), [0033](docs/adr/0033-resident-hex-monitor.md), [0034](docs/adr/0034-firmware-owned-monitor-session.md), [0035](docs/adr/0035-break-from-go.md).
 
 ## OpenSpec token cost
 

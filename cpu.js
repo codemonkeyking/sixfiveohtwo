@@ -180,6 +180,12 @@ function runFromMemory(cpu, resume, options) {
       };
     }
     const pc = cpu.pc;
+    if (settings.break && settings.break(cpu)) {
+      return {
+        opcode: cpu.memory[pc],
+        stop: "break"
+      };
+    }
     if (settings.pause && settings.pause(cpu)) {
       return {
         opcode: cpu.memory[pc],
@@ -203,6 +209,12 @@ function runFromMemory(cpu, resume, options) {
       };
     }
     steps += 1;
+    if (settings.slice !== undefined && steps >= settings.slice) {
+      return {
+        opcode: undefined,
+        stop: "slice"
+      };
+    }
   }
   throw new Error(`GO did not return: $${hexWord(start)}`);
 }

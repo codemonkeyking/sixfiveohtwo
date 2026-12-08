@@ -37,3 +37,5 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0031](0031-kernal-plot.md) | Kernal PLOT sets the write cursor | Accepted |
 | [0032](0032-kernal-rscroll.md) | Kernal RSCROLL moves the page down | Accepted |
 | [0033](0033-resident-hex-monitor.md) | Resident hex monitor in upper memory | Accepted |
+| [0034](0034-firmware-owned-monitor-session.md) | Firmware-owned monitor session | Accepted |
+| [0035](0035-break-from-go.md) | Break from GO back to the monitor | Accepted |

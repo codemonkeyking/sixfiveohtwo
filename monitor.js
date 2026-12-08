@@ -1,14 +1,18 @@
 /*jslint bitwise, indent2, long, node*/
+import {EventEmitter} from "node:events";
 import {readFileSync, writeFileSync} from "node:fs";
 import {loadFirmware, runHosted} from "./computer.js";
-import {callFromMemory, formatState} from "./cpu.js";
+import {callFromMemory, formatState, runFromMemory} from "./cpu.js";
 import {initPalette} from "./text.js";
 
 const MON = 0xf000;
 const YIELD = 0xf7f0;
+const RDKEY = 0xfd0c;
 const COUT = 0xfded;
 const CHROUT = 0xffd2;
 const HOST_LIMIT = 16777216;
+const GO_LIMIT = 1048576;
+const GO_SLICE = 8192;
 
 function hexByte(value) {
   return value.toString(16).toUpperCase().padStart(2, "0");
@@ -142,6 +146,26 @@ function ensureFirmware(cpu) {
   loadFirmware(cpu);
 }
 
+function commandFromBuffer(cpu) {
+  const length = cpu.memory[0x3b];
+  let text = "";
+  let i = 0;
+  while (i < length) {
+    text += String.fromCharCode(cpu.memory[0x0200 + i]);
+    i += 1;
+  }
+  return text;
+}
+
+function writeCout(output, value) {
+  const code = value & 0xff;
+  if (code === 0x0d) {
+    output.write("\n");
+    return;
+  }
+  output.write(String.fromCharCode(code));
+}
+
 function queueKeys(line) {
   const keys = [];
   const text = String(line);
@@ -175,7 +199,7 @@ function classifyOutput(raw, command) {
   const kept = [];
   let skippedEcho = command === "";
   raw.forEach(function (line) {
-    if (line === "*") {
+    if (line.startsWith("*")) {
       return;
     }
     if (!skippedEcho && line === command) {
@@ -213,19 +237,26 @@ function wordAt(cpu, addr) {
   return cpu.memory[addr] | (cpu.memory[addr + 1] << 8);
 }
 
-function pullWord(cpu) {
-  cpu.s = (cpu.s + 1) & 0xff;
-  const low = cpu.memory[0x0100 + cpu.s];
-  cpu.s = (cpu.s + 1) & 0xff;
-  const high = cpu.memory[0x0100 + cpu.s];
-  return ((high << 8) | low) & 0xffff;
-}
-
-function serviceGo(cpu, shadow) {
+function captureGo(cpu, shadow) {
   const addr = wordAt(cpu, 0x29);
   const monS = cpu.s;
+  const retLow = cpu.memory[0x0100 + ((monS + 1) & 0xff)];
+  const retHigh = cpu.memory[0x0100 + ((monS + 2) & 0xff)];
+  const afterYield = ((retLow | (retHigh << 8)) + 1) & 0xffff;
+  const stackSave = cpu.memory.slice(0x0100, 0x0200);
   restore(cpu, shadow);
-  const result = callFromMemory(cpu, addr);
+  return {
+    addr,
+    afterYield,
+    monS,
+    resume: cpu.pc,
+    shadow,
+    stackSave
+  };
+}
+
+function applyGoStop(cpu, ctx, result) {
+  const shadow = ctx.shadow;
   shadow.a = cpu.a;
   shadow.c = cpu.c;
   shadow.cycles = cpu.cycles;
@@ -238,8 +269,9 @@ function serviceGo(cpu, shadow) {
   shadow.x = cpu.x;
   shadow.y = cpu.y;
   shadow.z = cpu.z;
-  cpu.s = monS;
-  cpu.pc = (pullWord(cpu) + 1) & 0xffff;
+  cpu.memory.set(ctx.stackSave, 0x0100);
+  cpu.s = (ctx.monS + 2) & 0xff;
+  cpu.pc = ctx.afterYield;
   cpu.memory[0x28] = 0;
   let goStop = 0;
   if (result.stop === "brk") {
@@ -247,6 +279,9 @@ function serviceGo(cpu, shadow) {
   }
   if (result.stop === "unknown") {
     goStop = 2;
+  }
+  if (result.stop === "break") {
+    goStop = 3;
   }
   cpu.memory[0x2d] = goStop;
   cpu.memory[0x2e] = (
@@ -256,6 +291,12 @@ function serviceGo(cpu, shadow) {
   );
   writeShadow(cpu, shadow);
   return result;
+}
+
+function serviceGo(cpu, shadow) {
+  const ctx = captureGo(cpu, shadow);
+  const result = callFromMemory(cpu, ctx.addr);
+  return applyGoStop(cpu, ctx, result);
 }
 
 function serviceSave(cpu, line) {
@@ -355,6 +396,8 @@ function handleLine(cpu, line) {
       error = new Error("BRK stopped execution");
     } else if (goResult.stop === "unknown") {
       error = new Error(`unimplemented opcode $${hexByte(goResult.opcode)}`);
+    } else if (goResult.stop === "break") {
+      error = new Error("break");
     }
     return {
       error,
@@ -370,4 +413,182 @@ function handleLine(cpu, line) {
   };
 }
 
-export {handleLine};
+function startSession(cpu, options) {
+  const settings = options || {};
+  const input = settings.input;
+  const output = settings.output;
+  const session = new EventEmitter();
+  const keys = [];
+  const shadow = snapshot(cpu);
+  let ended = false;
+  let closed = false;
+  let interrupted = false;
+  let scheduled = false;
+  let goCtx;
+  ensureFirmware(cpu);
+  writeShadow(cpu, shadow);
+  cpu.pc = MON;
+
+  function requestBreak() {
+    interrupted = true;
+    scheduleTick();
+  }
+
+  function scheduleTick() {
+    if (closed || scheduled) {
+      return;
+    }
+    scheduled = true;
+    setImmediate(function () {
+      scheduled = false;
+      tick();
+    });
+  }
+
+  function goOptions() {
+    return {
+      break: function () {
+        return interrupted;
+      },
+      limit: GO_LIMIT,
+      slice: GO_SLICE
+    };
+  }
+
+  function finish() {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    process.removeListener("SIGINT", requestBreak);
+    if (input.isTTY && typeof input.setRawMode === "function") {
+      input.setRawMode(false);
+    }
+    if (typeof input.pause === "function") {
+      input.pause();
+    }
+    session.emit("close");
+  }
+
+  function tick() {
+    if (closed) {
+      return;
+    }
+    const hosted = {
+      limit: HOST_LIMIT,
+      readKey: function () {
+        if (keys.length === 0) {
+          return undefined;
+        }
+        return keys.shift();
+      },
+      trace: function (state) {
+        if (state.pc === COUT || state.pc === CHROUT) {
+          writeCout(output, state.a);
+        }
+      }
+    };
+    let spinning = true;
+    while (spinning) {
+      spinning = false;
+      if (goCtx) {
+        const goResult = runFromMemory(cpu, goCtx.resume, goOptions());
+        if (goResult.stop === "slice") {
+          scheduleTick();
+          return;
+        }
+        applyGoStop(cpu, goCtx, goResult);
+        goCtx = undefined;
+        interrupted = false;
+        spinning = true;
+      } else {
+        const result = runHosted(cpu, 0xffff, hosted);
+        if (result.stop === "pause" && cpu.pc === RDKEY) {
+          if (interrupted) {
+            interrupted = false;
+            finish();
+            return;
+          }
+          if (ended) {
+            finish();
+          }
+          return;
+        }
+        if (result.stop !== "pause" || cpu.pc !== YIELD || cpu.memory[0x28] === 0) {
+          finish();
+          return;
+        }
+        const req = cpu.memory[0x28];
+        const line = commandFromBuffer(cpu);
+        if (req === 4) {
+          cpu.memory[0x28] = 0;
+          finish();
+          return;
+        }
+        if (req === 1) {
+          goCtx = captureGo(cpu, shadow);
+          const goResult = callFromMemory(cpu, goCtx.addr, goOptions());
+          if (goResult.stop === "slice") {
+            scheduleTick();
+            return;
+          }
+          applyGoStop(cpu, goCtx, goResult);
+          goCtx = undefined;
+          interrupted = false;
+          spinning = true;
+        }
+        if (req === 2) {
+          serviceSave(cpu, line);
+          cpu.memory[0x28] = 0;
+          spinning = true;
+        }
+        if (req === 3) {
+          serviceLoad(cpu, line);
+          cpu.memory[0x28] = 0;
+          spinning = true;
+        }
+        if (req !== 1 && req !== 2 && req !== 3 && req !== 4) {
+          cpu.memory[0x28] = 0;
+          spinning = true;
+        }
+      }
+    }
+  }
+
+  if (input === process.stdin) {
+    process.on("SIGINT", requestBreak);
+  }
+  session.interrupt = requestBreak;
+  input.on("data", function (chunk) {
+    const text = String(chunk);
+    let i = 0;
+    while (i < text.length) {
+      let code = text.charCodeAt(i) & 0x7f;
+      if (code === 0x03) {
+        requestBreak();
+        i += 1;
+      } else {
+        if (code === 0x0a) {
+          code = 0x0d;
+        }
+        keys.push(code);
+        i += 1;
+      }
+    }
+    tick();
+  });
+  input.on("end", function () {
+    ended = true;
+    tick();
+  });
+  if (input.isTTY && typeof input.setRawMode === "function") {
+    input.setRawMode(true);
+  }
+  if (typeof input.resume === "function") {
+    input.resume();
+  }
+  tick();
+  return session;
+}
+
+export {handleLine, startSession};

@@ -9,9 +9,16 @@ YIELD = $F7F0
 
 * = $F000
 monitor:
+  JSR prompt
   JSR get_line
   JSR dispatch
   JMP monitor
+
+prompt:
+  LDA #$2A
+  JSR COUT
+  LDA #$20
+  JMP COUT
 
 get_line:
   LDA #0
@@ -29,14 +36,18 @@ gl_rd:
   BEQ gl_rd
   STA buffer,Y
   INC $3B
+  JSR COUT
   JMP gl_rd
 gl_bs:
   LDA $3B
   BEQ gl_rd
   DEC $3B
+  LDA #$08
+  JSR COUT
   JMP gl_rd
 gl_done:
-  RTS
+  LDA #$0D
+  JMP COUT
 
 dispatch:
   LDA #0
@@ -576,9 +587,19 @@ do_go:
   LDA $2D
   BEQ cg_out
   CMP #1
-  BNE cg_unk
+  BEQ cg_brk
+  CMP #3
+  BEQ cg_int
+  JMP cg_unk
+cg_brk:
   LDA #<s_brk
   LDX #>s_brk
+  JSR print_ax
+  LDA #$0D
+  JMP COUT
+cg_int:
+  LDA #<s_int
+  LDX #>s_int
   JSR print_ax
   LDA #$0D
   JMP COUT
@@ -835,6 +856,8 @@ pc_div:
   ORA $3E
   ORA $3F
   BEQ pc_done
+  CPX #8
+  BCS pc_done
   JSR div10
   STA $40,X
   INX
@@ -846,10 +869,12 @@ pc_done:
   JMP COUT
 pc_pr:
   DEX
+  STX $38
   LDA $40,X
   CLC
   ADC #$30
   JSR COUT
+  LDX $38
   CPX #0
   BNE pc_pr
   RTS
@@ -913,6 +938,9 @@ s_invalid:
   .byte 0
 s_brk:
   .text "BRK stopped execution"
+  .byte 0
+s_int:
+  .text "break"
   .byte 0
 s_unk:
   .text "unimplemented opcode $"

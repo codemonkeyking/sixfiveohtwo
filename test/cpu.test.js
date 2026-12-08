@@ -2266,6 +2266,39 @@ describe("runFromMemory", function () {
     assert.equal(cpu.a, 0);
     assert.equal(cpu.memory[0x0800], 0xa9);
   });
+
+  test("break returns before executing the opcode at PC", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.pc = 0x0800;
+
+    const result = runFromMemory(cpu, 0x0000, {
+      break: function (state) {
+        return state.pc === 0x0800;
+      }
+    });
+
+    assert.equal(result.stop, "break");
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.a, 0);
+  });
+
+  test("slice returns after that many instructions", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0x4c;
+    cpu.memory[0x0801] = 0x00;
+    cpu.memory[0x0802] = 0x08;
+    cpu.pc = 0x0800;
+
+    const result = runFromMemory(cpu, 0x0000, {
+      slice: 3
+    });
+
+    assert.equal(result.stop, "slice");
+    assert.equal(cpu.pc, 0x0800);
+    assert.equal(cpu.cycles, 9);
+  });
 });
 
 describe("parseHexBytes", function () {
