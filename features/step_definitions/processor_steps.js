@@ -55,6 +55,18 @@ when("I enter the monitor command {string}", function (line) {
   this.monitor = handleLine(this.cpu, line);
 });
 
+given("the operator entered {string}", function (line) {
+  this.monitor = handleLine(this.cpu, line);
+});
+
+when("the operator enters an empty line", function () {
+  this.monitor = handleLine(this.cpu, "");
+});
+
+then("the monitor is at the * prompt", function () {
+  assert.equal(this.cpu.memory[0x1f], 0);
+});
+
 then("the monitor output is {string}", function (text) {
   assert.equal(this.monitor.lines.join("\n"), text.split("\\n").join("\n"));
 });

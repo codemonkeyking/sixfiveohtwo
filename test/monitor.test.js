@@ -94,6 +94,103 @@ describe("handleLine", function () {
     assert.equal(cpu.memory[0x0000], 0xbb);
   });
 
+  test("assembles immediate LDA without a dollar", function () {
+    const cpu = createCpu();
+    cpu.a = 0x11;
+    cpu.cycles = 4;
+
+    const result = handleLine(cpu, "800: LDA #01");
+
+    assert.equal(result.error, undefined);
+    assert.equal(cpu.memory[0x0800], 0xa9);
+    assert.equal(cpu.memory[0x0801], 0x01);
+    assert.deepEqual(result.lines, ["$0800: A9 01", "$0802: "]);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.cycles, 4);
+  });
+
+  test("assembles immediate LDA with a dollar", function () {
+    const cpu = createCpu();
+
+    const result = handleLine(cpu, "800: LDA #$00");
+
+    assert.equal(result.error, undefined);
+    assert.equal(cpu.memory[0x0800], 0xa9);
+    assert.equal(cpu.memory[0x0801], 0x00);
+    assert.deepEqual(result.lines, ["$0800: A9 00", "$0802: "]);
+  });
+
+  test("assemble line-entry continues at the next address", function () {
+    const cpu = createCpu();
+
+    const first = handleLine(cpu, "800: LDA #$42");
+
+    assert.equal(first.error, undefined);
+    assert.equal(cpu.memory[0x0800], 0xa9);
+    assert.equal(cpu.memory[0x0801], 0x42);
+    assert.deepEqual(first.lines, ["$0800: A9 42", "$0802: "]);
+
+    const second = handleLine(cpu, "RTS");
+
+    assert.equal(second.error, undefined);
+    assert.equal(cpu.memory[0x0802], 0x60);
+    assert.deepEqual(second.lines, ["$0802: 60", "$0803: "]);
+  });
+
+  test("empty line leaves assemble line-entry", function () {
+    const cpu = createCpu();
+    handleLine(cpu, "800: LDA #$42");
+
+    const result = handleLine(cpu, "");
+
+    assert.equal(result.error, undefined);
+    assert.equal(cpu.memory[0x0802], 0);
+    assert.equal(cpu.memory[0x1f], 0);
+  });
+
+  test("bad continue closes line-entry", function () {
+    const cpu = createCpu();
+    handleLine(cpu, "800: LDA #$42");
+
+    const result = handleLine(cpu, "ZZZ");
+
+    assert.equal(result.error.message, "invalid command: ZZZ");
+    assert.equal(cpu.memory[0x0802], 0);
+    assert.equal(cpu.memory[0x1f], 0);
+  });
+
+  test("hex deposit does not print a listing", function () {
+    const cpu = createCpu();
+
+    const result = handleLine(cpu, "800: A9 42");
+
+    assert.equal(result.error, undefined);
+    assert.equal(cpu.memory[0x0800], 0xa9);
+    assert.equal(cpu.memory[0x0801], 0x42);
+    assert.deepEqual(result.lines, []);
+    assert.equal(cpu.a, 0);
+    assert.equal(cpu.cycles, 0);
+  });
+
+  test("rejects a mnemonic without an address", function () {
+    const cpu = createCpu();
+
+    const result = handleLine(cpu, "LDA #01");
+
+    assert.equal(result.error.message, "invalid command: LDA #01");
+    assert.equal(cpu.memory[0x0800], 0);
+    assert.equal(cpu.a, 0);
+  });
+
+  test("rejects an unknown mnemonic without writing", function () {
+    const cpu = createCpu();
+
+    const result = handleLine(cpu, "800: ZZZ");
+
+    assert.equal(result.error.message, "invalid command: 800: ZZZ");
+    assert.equal(cpu.memory[0x0800], 0);
+  });
+
   test("prints processor state for R", function () {
     const cpu = createCpu();
 

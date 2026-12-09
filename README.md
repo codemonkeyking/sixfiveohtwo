@@ -21,6 +21,7 @@ mise exec -- node index.js
 | `800` | Examine one address |
 | `800.80F` | Dump a range |
 | `800: A9 42 60` | Deposit bytes (does not run them) |
+| `800: LDA #01` | Assemble one instruction (hex operands; optional `$`); stays at the next address until an empty line |
 | `R` | Print A, N, Z, PC, and cycle total |
 | `G 800` or `800G` | Run from that address |
 | `S 800.801 image.bin` | Save a memory range to a host file |
@@ -32,7 +33,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 
 ## Memory
 
-64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Monitor `$F000`–`$F7FF`. Kernal text I/O `$F800`–`$FFEF` (CHROUT `$FFD2`, RSCROLL `$FFD5`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Line buffer `$0200`. Key latch `$27`. Details: [docs/memory-map.md](docs/memory-map.md).
+64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Monitor `$F000`–`$F7FF`. Kernal text I/O `$F800`–`$FFEF` (CHROUT `$FFD2`, RSCROLL `$FFD5`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
 $0000 ZP  $0100 stack  $0200 line  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA  $F000 monitor  $F800 kernal
@@ -67,6 +68,7 @@ flowchart LR
 | `examples/hello.asm` | Lorem fill, SCROLL off, then `Hello, World!` |
 | `examples/hello.js` | Plays hello.asm with terminal erase between frames |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
+| `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |
 | `docs/adr/` | Architecture decisions |
 
 Tests and step definitions import `cpu.js`, `monitor.js`, `computer.js`, and `text.js`; they do not spawn the session.

@@ -40,3 +40,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0034](0034-firmware-owned-monitor-session.md) | Firmware-owned monitor session | Accepted |
 | [0035](0035-break-from-go.md) | Break from GO back to the monitor | Accepted |
 | [0036](0036-monitor-disassemble.md) | Monitor disassemble through host listing | Accepted |
+| [0037](0037-monitor-assemble.md) | Monitor assemble through host encode | Accepted |

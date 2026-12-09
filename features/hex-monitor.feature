@@ -21,6 +21,63 @@ Feature: Hex monitor
     And the accumulator is $00
     And the cycle total is 0
 
+  Scenario: Immediate LDA without dollar
+    Given a reset processor
+    When I enter the monitor command "800: LDA #01"
+    Then memory $0800 is $A9
+    And memory $0801 is $01
+    And the monitor output is "$0800: A9 01\n$0802: "
+    And the accumulator is $00
+    And the cycle total is 0
+
+  Scenario: Immediate LDA with dollar
+    Given a reset processor
+    When I enter the monitor command "800: LDA #$00"
+    Then memory $0800 is $A9
+    And memory $0801 is $00
+    And the monitor output is "$0800: A9 00\n$0802: "
+
+  Scenario: LDA #$42 opens the next address
+    Given a reset processor
+    When I enter the monitor command "800: LDA #$42"
+    Then memory $0800 is $A9
+    And memory $0801 is $42
+    And the monitor output is "$0800: A9 42\n$0802: "
+
+  Scenario: The next line assembles at the continued address
+    Given a reset processor
+    And the operator entered "800: LDA #$42"
+    When I enter the monitor command "RTS"
+    Then memory $0802 is $60
+    And the monitor output is "$0802: 60\n$0803: "
+
+  Scenario: Return with no payload
+    Given a reset processor
+    And the operator entered "800: LDA #$42"
+    When the operator enters an empty line
+    Then memory $0802 is $00
+    And the monitor is at the * prompt
+
+  Scenario: Mnemonic without an address
+    Given a reset processor
+    When I enter the monitor command "LDA #01"
+    Then the monitor reports an error
+    And memory $0800 is $00
+    And the accumulator is $00
+
+  Scenario: Unknown mnemonic
+    Given a reset processor
+    When I enter the monitor command "800: ZZZ"
+    Then the monitor reports an error
+    And memory $0800 is $00
+
+  Scenario: Bad continue closes line-entry
+    Given a reset processor
+    And the operator entered "800: LDA #$42"
+    When I enter the monitor command "ZZZ"
+    Then the monitor reports an error
+    And memory $0802 is $00
+
   Scenario: Deposit wraps the address space
     Given a reset processor
     When I enter the monitor command "FFFF: AA BB"

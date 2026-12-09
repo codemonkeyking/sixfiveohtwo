@@ -1,8 +1,9 @@
 /*jslint bitwise, indent2, long, node*/
 import {EventEmitter} from "node:events";
 import {readFileSync, writeFileSync} from "node:fs";
+import {assemble} from "./assemble.js";
 import {jsrHosted, loadFirmware, runHosted} from "./computer.js";
-import {callFromMemory, disassemble, formatState, runFromMemory} from "./cpu.js";
+import {callFromMemory, disassemble, formatState, parseHexBytes, runFromMemory} from "./cpu.js";
 import {initPalette} from "./text.js";
 
 const MON = 0xf000;
@@ -16,6 +17,10 @@ const GO_SLICE = 8192;
 
 function hexByte(value) {
   return value.toString(16).toUpperCase().padStart(2, "0");
+}
+
+function hexWord(value) {
+  return (value & 0xffff).toString(16).toUpperCase().padStart(4, "0");
 }
 
 function parseAddress(text) {
@@ -337,6 +342,117 @@ function serviceDisassemble(cpu, options) {
   });
 }
 
+function hexifyAsmOperand(operand) {
+  const hexDigit = /[0-9A-Fa-f]/;
+  const hexRun = /[0-9A-Fa-f$]/;
+  let out = "";
+  let i = 0;
+  while (i < operand.length) {
+    const ch = operand.charAt(i);
+    if (ch === "$") {
+      out += ch;
+      i += 1;
+      while (i < operand.length && hexDigit.test(operand.charAt(i))) {
+        out += operand.charAt(i);
+        i += 1;
+      }
+    } else if (
+      hexDigit.test(ch)
+      && (i === 0 || !hexRun.test(operand.charAt(i - 1)))
+    ) {
+      out += "$";
+      while (i < operand.length && hexDigit.test(operand.charAt(i))) {
+        out += operand.charAt(i);
+        i += 1;
+      }
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function printInvalid(cpu, line, options) {
+  printChars(cpu, "invalid command: " + line, options);
+  cpu.a = 0x0d;
+  jsrHosted(cpu, COUT, options);
+}
+
+function payloadFromLine(line) {
+  const colon = line.indexOf(":");
+  if (colon === -1) {
+    return line.trim();
+  }
+  return line.slice(colon + 1).trim();
+}
+
+function pokeBytesAt(cpu, start, bytes) {
+  let i = 0;
+  while (i < bytes.length) {
+    cpu.memory[(start + i) & 0xffff] = bytes[i] & 0xff;
+    i += 1;
+  }
+}
+
+function encodeAssemblePayload(cpu, start, payload) {
+  const inst = payload.match(/^([A-Za-z]{3})(?:\s+(.*))?$/);
+  if (inst) {
+    const operand = (
+      inst[2]
+      ? hexifyAsmOperand(inst[2])
+      : ""
+    );
+    const origin = start.toString(16).toUpperCase().padStart(4, "0");
+    const source = "* = $" + origin + "\n" + inst[1].toUpperCase() + (
+      operand === ""
+      ? ""
+      : " " + operand
+    );
+    assemble(cpu, source);
+    const listing = disassemble(cpu, start, start)[0];
+    const hexPart = listing.slice(7, 17).trim();
+    return hexPart.split(/\s+/).map(function (token) {
+      return Number.parseInt(token, 16);
+    });
+  }
+  const bytes = parseHexBytes(payload);
+  if (bytes.length === 0) {
+    throw new Error("invalid command: " + payload);
+  }
+  pokeBytesAt(cpu, start, bytes);
+  return bytes;
+}
+
+function printAssembleEcho(cpu, start, bytes, options) {
+  const next = (start + bytes.length) & 0xffff;
+  printChars(
+    cpu,
+    "$" + hexWord(start) + ": " + bytes.map(hexByte).join(" "),
+    options
+  );
+  cpu.a = 0x0d;
+  jsrHosted(cpu, COUT, options);
+  printChars(cpu, "$" + hexWord(next) + ": ", options);
+  cpu.memory[0x20] = next & 0xff;
+  cpu.memory[0x21] = (next >> 8) & 0xff;
+  cpu.memory[0x1f] = 1;
+}
+
+function serviceAssemble(cpu, line, options) {
+  const start = wordAt(cpu, 0x29);
+  const payload = payloadFromLine(line);
+  let bytes;
+  try {
+    bytes = encodeAssemblePayload(cpu, start, payload);
+  } catch (ignore) {
+    cpu.memory[0x1f] = 0;
+    printInvalid(cpu, line, options);
+    return;
+  }
+  printAssembleEcho(cpu, start, bytes, options);
+}
+
 function handleLine(cpu, line) {
   const trimmed = String(line).trim();
   const shadow = snapshot(cpu);
@@ -397,7 +513,12 @@ function handleLine(cpu, line) {
           cpu.memory[0x28] = 0;
           more = true;
         }
-        if (req !== 1 && req !== 2 && req !== 3 && req !== 4 && req !== 5) {
+        if (req === 6) {
+          serviceAssemble(cpu, trimmed, options);
+          cpu.memory[0x28] = 0;
+          more = true;
+        }
+        if (req !== 1 && req !== 2 && req !== 3 && req !== 4 && req !== 5 && req !== 6) {
           cpu.memory[0x28] = 0;
           more = true;
         }
@@ -577,7 +698,12 @@ function startSession(cpu, options) {
           cpu.memory[0x28] = 0;
           spinning = true;
         }
-        if (req !== 1 && req !== 2 && req !== 3 && req !== 4 && req !== 5) {
+        if (req === 6) {
+          serviceAssemble(cpu, line, hosted);
+          cpu.memory[0x28] = 0;
+          spinning = true;
+        }
+        if (req !== 1 && req !== 2 && req !== 3 && req !== 4 && req !== 5 && req !== 6) {
           cpu.memory[0x28] = 0;
           spinning = true;
         }

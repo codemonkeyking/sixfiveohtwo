@@ -1,6 +1,7 @@
 ; Resident hex monitor at $F000. Yield RTS at $F7F0.
 ; Line $0200 length $3B. Latch $27. Request $28. Addrs $29-$2C.
 ; Stop $2D opcode $2E. Operator shadow $2F-$36.
+; Assemble continue $1F; next PC $20/$21.
 
 buffer = $0200
 KERNOUT = $FDED
@@ -9,7 +10,10 @@ YIELD = $F7F0
 
 * = $F000
 monitor:
+  LDA $1F
+  BNE mon_line
   JSR prompt
+mon_line:
   JSR get_line
   JSR dispatch
   JMP monitor
@@ -56,6 +60,8 @@ dispatch:
   LDA $3C
   CMP $3B
   BNE ds_go
+  LDA #0
+  STA $1F
   RTS
 ds_go:
   JSR is_quit
@@ -96,6 +102,16 @@ ds_notag:
   BCS ds_notd
   RTS
 ds_notd:
+  LDA $1F
+  BEQ ds_nocont
+  LDA $20
+  STA $29
+  LDA $21
+  STA $2A
+  LDA #6
+  STA $28
+  JMP YIELD
+ds_nocont:
   JSR try_range
   BCS ds_notrng
   JMP dump
@@ -532,6 +548,19 @@ try_deposit:
   LDA $3C
   CMP $3B
   BEQ td_no
+  LDA $3C
+  PHA
+td_scan:
+  JSR skipsp
+  LDA $3C
+  CMP $3B
+  BEQ td_hex
+  JSR parse_byte
+  BCS td_asm
+  JMP td_scan
+td_hex:
+  PLA
+  STA $3C
 td_lp:
   JSR skipsp
   LDA $3C
@@ -546,6 +575,13 @@ td_lp:
   INC $2A
   JMP td_lp
 td_ok:
+  CLC
+  RTS
+td_asm:
+  PLA
+  LDA #6
+  STA $28
+  JSR YIELD
   CLC
   RTS
 td_no:
