@@ -1,25 +1,97 @@
-; Tic-tac-toe: human X, computer O. RND picks who starts. Keys 1-9.
+; Tic-tac-toe: human X, computer O. RANDOM picks who starts. Keys 1-9.
 ; JMP start $0C00, JMP move_o $0C03, JMP finish $0C06.
-; Board $10-$18: 0 empty, 1 X, 2 O. Wins $0E X / $0F O. Hint $22.
+; Board cells: EMPTY, MARK_X, MARK_O. Three-letter names cannot EQU.
+
+CHROUT = $FFD2
+SETCOL = $FFD8
+PLOT = $FFED
+RDKEY = $FD0C
+RANDOM = $FFE4
+SCRCLS = $FFE7
+
+wins_x = $0E
+wins_o = $0F
+board = $10
+tmp_y = $19
+slot = $1A
+glyph = $1B
+strlo = $1C
+want = $1C
+strhi = $1D
+matches = $1D
+hole = $1E
+num_y = $21
+hint = $22
+num_x = $23
+
+EMPTY = 0
+MARK_X = 1
+MARK_O = 2
+CELLS = 9
+LAST = 8
+GOODS = 5
+BARS = 6
+WBYTES = 24
+NONE = $FF
+GOOD_MASK = 7
+UPPER = $DF
+
+COL_BLACK = 0
+COL_GRAY = $70
+COL_RED = $10
+COL_YELLOW = $B0
+
+GLYPH_X = $58
+GLYPH_O = $4F
+GLYPH_BAR = $7C
+ASCII_0 = $30
+KEY_1 = $31
+KEY_COLON = $3A
+KEY_Y = $59
+KEY_N = $4E
+
+TITLE_X = 31
+TITLE_Y = 1
+HINT_X = 36
+HINT_Y = 3
+SEP_X = 34
+SEP_Y1 = 10
+SEP_Y2 = 12
+MSG_X = 36
+MSG_Y = 16
+AGAIN_Y = 18
+LABX_X = 66
+NUMX_X = 68
+LABO_X = 71
+NUMO_X = 73
+SCORE_Y = 1
+
+.macro ldptr addr
+  LDA #<addr
+  STA strlo
+  LDA #>addr
+  STA strhi
+.endmacro
 
 * = $0C00
   JMP start
   JMP move_o
   JMP finish
 
+; Clear the board, pick who opens, then play until a line or a full grid.
 start:
-  LDX #8
-  LDA #0
+  LDX #LAST
+  LDA #EMPTY
 start_clr:
-  STA $10,X
+  STA board,X
   DEX
   BPL start_clr
-  STA $22
-  JSR $FFE4
+  STA hint
+  JSR RANDOM
   LSR A
   BCC o_opens
-  LDA #1
-  STA $22
+  LDA #MARK_X
+  STA hint
   JMP main_loop
 o_opens:
   JSR move_o
@@ -29,18 +101,18 @@ main_loop:
   BNE ended
   JSR board_full
   BNE is_draw
-  JSR $FD0C
-  CMP #$31
+  JSR RDKEY
+  CMP #KEY_1
   BCC main_loop
-  CMP #$3A
+  CMP #KEY_COLON
   BCS main_loop
   SEC
-  SBC #$31
+  SBC #KEY_1
   TAX
-  LDA $10,X
+  LDA board,X
   BNE main_loop
-  LDA #1
-  STA $10,X
+  LDA #MARK_X
+  STA board,X
   JSR draw
   JSR winner
   BNE ended
@@ -59,193 +131,173 @@ is_draw:
   JSR draw
   JMP print_draw
 
+; Host test entry: draw the current board and name the result.
 finish:
   JSR draw
   JSR winner
   BNE print_result
   JMP print_draw
 
+; A is MARK_X or MARK_O. Bump that score, print the line, then ask Y/N.
 print_result:
-  CMP #1
+  CMP #MARK_X
   BEQ print_x
-  INC $0F
-  LDA #<msg_o
-  STA $1C
-  LDA #>msg_o
-  STA $1D
+  INC wins_o
+  ldptr msg_o
   JMP print_msg
 print_x:
-  INC $0E
-  LDA #<msg_x
-  STA $1C
-  LDA #>msg_x
-  STA $1D
+  INC wins_x
+  ldptr msg_x
   JMP print_msg
 
 print_draw:
-  LDA #<msg_draw
-  STA $1C
-  LDA #>msg_draw
-  STA $1D
+  ldptr msg_draw
 print_msg:
-  LDX #36
-  LDY #16
+  LDX #MSG_X
+  LDY #MSG_Y
   JSR puts_xy
   JMP ask
 
+; strlo/strhi is a NUL-terminated string. X,Y is the PLOT origin.
 puts_xy:
-  JSR $FFED
+  JSR PLOT
   LDY #0
 puts_ch:
-  LDA ($1C),Y
+  LDA (strlo),Y
   BEQ puts_done
   INY
-  STY $19
-  JSR $FFD2
-  LDY $19
+  STY tmp_y
+  JSR CHROUT
+  LDY tmp_y
   JMP puts_ch
 puts_done:
   RTS
 
+; A is the glyph. X,Y is the cell.
 print_at:
   PHA
-  JSR $FFED
+  JSR PLOT
   PLA
-  JSR $FFD2
+  JSR CHROUT
   RTS
 
+; CLS, title, scores, optional X STARTS hint, numbered grid, prompt.
 draw:
-  LDA #0
-  JSR $FFD8
-  JSR $FFE7
-  LDA #$70
-  JSR $FFD8
-  LDA #<title
-  STA $1C
-  LDA #>title
-  STA $1D
-  LDX #31
-  LDY #1
+  LDA #COL_BLACK
+  JSR SETCOL
+  JSR SCRCLS
+  LDA #COL_GRAY
+  JSR SETCOL
+  ldptr title
+  LDX #TITLE_X
+  LDY #TITLE_Y
   JSR puts_xy
   JSR draw_score
-  LDA $22
+  LDA hint
   BEQ draw_board
-  LDA #<msg_hint
-  STA $1C
-  LDA #>msg_hint
-  STA $1D
-  LDX #36
-  LDY #3
+  ldptr msg_hint
+  LDX #HINT_X
+  LDY #HINT_Y
   JSR puts_xy
 draw_board:
   LDA #0
-  STA $1A
+  STA slot
 draw_cells:
-  LDX $1A
-  LDA $10,X
+  LDX slot
+  LDA board,X
   BNE draw_mark
-  LDA #$70
-  JSR $FFD8
+  LDA #COL_GRAY
+  JSR SETCOL
   TXA
   CLC
-  ADC #$31
+  ADC #KEY_1
   JMP draw_put
 draw_mark:
-  CMP #1
+  CMP #MARK_X
   BNE draw_o
-  LDA #$10
-  JSR $FFD8
-  LDA #$58
+  LDA #COL_RED
+  JSR SETCOL
+  LDA #GLYPH_X
   JMP draw_put
 draw_o:
-  LDA #$B0
-  JSR $FFD8
-  LDA #$4F
+  LDA #COL_YELLOW
+  JSR SETCOL
+  LDA #GLYPH_O
 draw_put:
-  STA $1B
+  STA glyph
   LDA cell_col,X
   PHA
   LDA cell_row,X
   TAY
   PLA
   TAX
-  LDA $1B
+  LDA glyph
   JSR print_at
-  LDX $1A
+  LDX slot
   INX
-  STX $1A
-  CPX #9
+  STX slot
+  CPX #CELLS
   BCC draw_cells
-  LDA #$70
-  JSR $FFD8
-  LDA #<sep
-  STA $1C
-  LDA #>sep
-  STA $1D
-  LDX #34
-  LDY #10
+  LDA #COL_GRAY
+  JSR SETCOL
+  ldptr sep
+  LDX #SEP_X
+  LDY #SEP_Y1
   JSR puts_xy
-  LDX #34
-  LDY #12
+  LDX #SEP_X
+  LDY #SEP_Y2
   JSR puts_xy
-  LDA #<prompt
-  STA $1C
-  LDA #>prompt
-  STA $1D
-  LDX #36
-  LDY #16
+  ldptr prompt
+  LDX #MSG_X
+  LDY #MSG_Y
   JSR puts_xy
   LDA #0
-  STA $1A
+  STA slot
 draw_bars:
-  LDX $1A
+  LDX slot
   LDA bar_col,X
   PHA
   LDA bar_row,X
   TAY
   PLA
   TAX
-  LDA #$7C
+  LDA #GLYPH_BAR
   JSR print_at
-  LDX $1A
+  LDX slot
   INX
-  STX $1A
-  CPX #6
+  STX slot
+  CPX #BARS
   BCC draw_bars
   RTS
 
+; Upper-right running totals. Two digits, cap at 99.
 draw_score:
-  LDA #$70
-  JSR $FFD8
-  LDA #<lab_x
-  STA $1C
-  LDA #>lab_x
-  STA $1D
-  LDX #66
-  LDY #1
+  LDA #COL_GRAY
+  JSR SETCOL
+  ldptr lab_x
+  LDX #LABX_X
+  LDY #SCORE_Y
   JSR puts_xy
-  LDA $0E
-  LDX #68
-  LDY #1
+  LDA wins_x
+  LDX #NUMX_X
+  LDY #SCORE_Y
   JSR put_num
-  LDA #<lab_o
-  STA $1C
-  LDA #>lab_o
-  STA $1D
-  LDX #71
-  LDY #1
+  ldptr lab_o
+  LDX #LABO_X
+  LDY #SCORE_Y
   JSR puts_xy
-  LDA $0F
-  LDX #73
-  LDY #1
+  LDA wins_o
+  LDX #NUMO_X
+  LDY #SCORE_Y
   JSR put_num
   RTS
 
+; A is the count. X,Y is the tens digit cell; ones is the next column.
 put_num:
-  STA $1B
-  STX $23
-  STY $21
-  LDA $1B
+  STA glyph
+  STX num_x
+  STY num_y
+  LDA glyph
   CMP #100
   BCC pn_ok
   LDA #99
@@ -262,181 +314,182 @@ pn_ones:
   PHA
   TXA
   CLC
-  ADC #$30
-  LDX $23
-  LDY $21
+  ADC #ASCII_0
+  LDX num_x
+  LDY num_y
   JSR print_at
-  INC $23
+  INC num_x
   PLA
   CLC
-  ADC #$30
-  LDX $23
-  LDY $21
+  ADC #ASCII_0
+  LDX num_x
+  LDY num_y
   JSR print_at
   RTS
 
+; A = MARK_X, MARK_O, or EMPTY if no line.
 winner:
   LDA #0
-  STA $1A
+  STA slot
 win_line:
-  LDX $1A
+  LDX slot
   LDA wdat,X
   TAY
-  LDA $10,Y
-  STA $1B
+  LDA board,Y
+  STA glyph
   BEQ win_skip
   INX
   LDA wdat,X
   TAY
-  LDA $10,Y
-  CMP $1B
+  LDA board,Y
+  CMP glyph
   BNE win_skip
   INX
   LDA wdat,X
   TAY
-  LDA $10,Y
-  CMP $1B
+  LDA board,Y
+  CMP glyph
   BNE win_skip
-  LDA $1B
+  LDA glyph
   RTS
 win_skip:
-  LDA $1A
+  LDA slot
   CLC
   ADC #3
-  STA $1A
-  CMP #24
+  STA slot
+  CMP #WBYTES
   BCC win_line
-  LDA #0
+  LDA #EMPTY
   RTS
 
 board_full:
-  LDX #8
+  LDX #LAST
 full_ck:
-  LDA $10,X
+  LDA board,X
   BEQ full_no
   DEX
   BPL full_ck
-  LDA #1
+  LDA #MARK_X
   RTS
 full_no:
-  LDA #0
+  LDA #EMPTY
   RTS
 
+; Win, then block, then a random corner/center, then any empty cell.
 move_o:
-  LDA #2
+  LDA #MARK_O
   JSR find_two
-  CPX #$FF
+  CPX #NONE
   BNE o_place
-  LDA #1
+  LDA #MARK_X
   JSR find_two
-  CPX #$FF
+  CPX #NONE
   BNE o_place
-  JSR $FFE4
-  AND #7
+  JSR RANDOM
+  AND #GOOD_MASK
 o_gmod:
-  CMP #5
+  CMP #GOODS
   BCC o_gok
   SEC
-  SBC #5
+  SBC #GOODS
   JMP o_gmod
 o_gok:
-  STA $1A
-  LDA #5
-  STA $1B
+  STA slot
+  LDA #GOODS
+  STA glyph
 o_gloop:
-  LDX $1A
+  LDX slot
   LDA goods,X
   TAX
-  LDA $10,X
+  LDA board,X
   BEQ o_place
-  INC $1A
-  LDA $1A
-  CMP #5
+  INC slot
+  LDA slot
+  CMP #GOODS
   BCC o_gn
   LDA #0
-  STA $1A
+  STA slot
 o_gn:
-  DEC $1B
+  DEC glyph
   BNE o_gloop
 o_rnd:
-  JSR $FFE4
+  JSR RANDOM
 o_mod:
-  CMP #9
-  BCC o_idx
+  CMP #CELLS
+  BCC o_cell
   SEC
-  SBC #9
+  SBC #CELLS
   JMP o_mod
-o_idx:
+o_cell:
   TAX
-  LDA $10,X
+  LDA board,X
   BNE o_rnd
 o_place:
-  LDA #2
-  STA $10,X
+  LDA #MARK_O
+  STA board,X
   RTS
 
+; A is the mark to count. X = empty cell of a line with two of that mark, or NONE.
 find_two:
-  STA $1C
+  STA want
   LDA #0
-  STA $1A
+  STA slot
 ft_line:
   LDA #0
-  STA $1D
-  LDA #$FF
-  STA $1E
-  LDX $1A
+  STA matches
+  LDA #NONE
+  STA hole
+  LDX slot
   JSR acc_one
   INX
   JSR acc_one
   INX
   JSR acc_one
-  LDA $1D
+  LDA matches
   CMP #2
   BNE ft_skip
-  LDX $1E
-  CPX #$FF
+  LDX hole
+  CPX #NONE
   BEQ ft_skip
   RTS
 ft_skip:
-  LDA $1A
+  LDA slot
   CLC
   ADC #3
-  STA $1A
-  CMP #24
+  STA slot
+  CMP #WBYTES
   BCC ft_line
-  LDX #$FF
+  LDX #NONE
   RTS
 
 acc_one:
   LDA wdat,X
   TAY
-  LDA $10,Y
+  LDA board,Y
   BNE acc_fill
-  STY $1E
+  STY hole
   RTS
 acc_fill:
-  CMP $1C
+  CMP want
   BNE acc_out
-  INC $1D
+  INC matches
 acc_out:
   RTS
 
+; Y restarts; N RTS. Other keys stay here.
 ask:
-  LDA #<msg_again
-  STA $1C
-  LDA #>msg_again
-  STA $1D
-  LDX #36
-  LDY #18
+  ldptr msg_again
+  LDX #MSG_X
+  LDY #AGAIN_Y
   JSR puts_xy
 ask_key:
-  JSR $FD0C
-  AND #$DF
-  CMP #$59
+  JSR RDKEY
+  AND #UPPER
+  CMP #KEY_Y
   BNE ask_n
   JMP start
 ask_n:
-  CMP #$4E
+  CMP #KEY_N
   BNE ask_key
   RTS
 

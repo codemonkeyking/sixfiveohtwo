@@ -384,7 +384,10 @@ function encodeOp(mnem, operand, labels, pc, resolve) {
   }
   const expr = parts.expr;
   if (!resolve) {
-    const peek = parseNumber(expr);
+    let peek = parseNumber(expr);
+    if (peek === undefined) {
+      peek = parseValue(expr, labels);
+    }
     if (parts.mode === "x") {
       if (isZp(peek) && Object.prototype.hasOwnProperty.call(ZPX, name)) {
         return {size: 2};

@@ -167,8 +167,10 @@ describe("tic-tac-toe example", function () {
       new URL("../examples/ttt.asm", import.meta.url),
       "utf8"
     );
-    assert.match(source, /JSR \$FD0C/);
-    assert.match(source, /JSR \$FFE4/);
+    assert.match(source, /RDKEY = \$FD0C/);
+    assert.match(source, /RANDOM = \$FFE4/);
+    assert.match(source, /JSR RDKEY/);
+    assert.match(source, /JSR RANDOM/);
     assert.match(source, /X/);
     assert.match(source, /O/);
   });

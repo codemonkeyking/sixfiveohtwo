@@ -36,6 +36,13 @@ describe("assemble", function () {
     assert.equal(cpu.a, 0);
   });
 
+  test("EQU zero-page names encode as zp,X", function () {
+    const cpu = createCpu();
+    assemble(cpu, "board = $10\n* = $0C00\nSTA board,X\nBNE done\ndone:\nRTS\n");
+    assert.equal(cpu.memory[0x0c00], 0x95);
+    assert.equal(cpu.memory[0x0c01], 0x10);
+  });
+
   test("macro expands LDA immediate", function () {
     const cpu = createCpu();
     assemble(
