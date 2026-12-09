@@ -16,6 +16,6 @@ Add `assemble.js` as a two-pass host assembler (origin, labels, macros, implemen
 
 ## Consequences
 
-- Palette `$E000` is unchanged.
+- Palette `$E000` stayed unused by that first kernal image; SETPAL in ADR 0038 writes one slot.
 - Vectors `$FFFA`–`$FFFF` are not kernal code.
 - The `*` monitor still does not assemble source.

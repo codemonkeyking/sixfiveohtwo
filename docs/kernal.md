@@ -2,7 +2,7 @@
 
 `createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFEF`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
-The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM `$E000`–`$E03F` is video firmware (host default). Kernal code does not write it. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
+The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM `$E000`–`$E03F` is video firmware (host default). SETPAL writes one slot; GETPAL reads one. Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
 Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map.md](memory-map.md).
 
@@ -13,24 +13,29 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | RDKEY | `$FD0C` | Return one host key in A |
 | CHROUT | `$FFD2` | Write A at the cursor and advance |
 | RSCROLL | `$FFD5` | Move the page down one row |
+| SETCOL | `$FFD8` | Store A in packed color `$26` |
+| GETCOL | `$FFDB` | Load packed color `$26` into A |
+| SETPAL | `$FFDE` | Copy four RGBA bytes into palette slot X |
+| GETPAL | `$FFE1` | Copy four RGBA bytes from palette slot X |
 | COUT | `$FDED` | Same as CHROUT |
 | CLS | `$FFE7` | Blank the page and home the cursor |
 | SCROLL | `$FFEA` | Move the page up one row |
 | PLOT | `$FFED` | Set cursor from X, Y |
 
-`$FFD2`, `$FFD5`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
+`$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
 
 ## Zero page
 
 | Address | Name | Meaning |
 | --- | --- | --- |
+| `$0A`/`$0B` | palette pointer | Source for SETPAL, destination for GETPAL |
 | `$24` | column | 0–79 |
 | `$25` | row | 0–23 in range; CHROUT treats 24 as “scroll then write on row 23” |
 | `$26` | packed color | `(fg << 4) \| bg`; each nibble 0–15 names an `$E000` palette slot |
 | `$27` | key latch | `$00` empty; otherwise bit 7 set and the key in bits 0–6 |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, and CLS |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, and GETPAL |
 
-Do not keep live pointers in `$00`–`$09` across those calls.
+Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
 ## Screen cells
 
@@ -134,11 +139,66 @@ JSR $FFED
 
 `examples/hello.asm` uses that pair before CHROUT of `Hello, World!`.
 
+## SETCOL — `$FFD8`
+
+Stores A in `$26`. Does not write glyph RAM, color RAM, or palette RAM.
+
+| | |
+| --- | --- |
+| In | A = packed color |
+| Out | `$26` = A |
+| Clobbers | none of A, X, Y |
+
+```
+LDA #$70
+JSR $FFD8
+```
+
+## GETCOL — `$FFDB`
+
+Loads `$26` into A. Does not write `$26`, glyph RAM, color RAM, or palette RAM.
+
+| | |
+| --- | --- |
+| In | `$26` packed color |
+| Out | A = `$26` |
+| Clobbers | A |
+
+## SETPAL — `$FFDE`
+
+Copies four bytes from (`$0A`, `$0B`) into `$E000 + (X × 4)` when X is 0–15. Does not write `$E040`. When X is 16 or more, palette RAM is unchanged.
+
+| | |
+| --- | --- |
+| In | X = slot 0–15; `$0A`/`$0B` source pointer |
+| Out | One RGBA slot replaced when in range |
+| Clobbers | A, Y, `$08`–`$09` |
+
+```
+LDA #<rgba
+STA $0A
+LDA #>rgba
+STA $0B
+LDX #1
+JSR $FFDE
+```
+
+## GETPAL — `$FFE1`
+
+Copies four bytes from `$E000 + (X × 4)` to (`$0A`, `$0B`) when X is 0–15. When X is 16 or more, the destination is unchanged.
+
+| | |
+| --- | --- |
+| In | X = slot 0–15; `$0A`/`$0B` destination pointer |
+| Out | Four RGBA bytes at the pointer when in range |
+| Clobbers | A, Y, `$08`–`$09` |
+
 ## Host versus 6502
 
 | Job | Where |
 | --- | --- |
 | Screen write from a program | JSR CHROUT / SCROLL / RSCROLL / CLS / PLOT |
+| Packed color or palette slot | JSR SETCOL / GETCOL / SETPAL / GETPAL |
 | Key from stdin | JSR RDKEY; host fills `$27` |
 | Assemble the image | `assemble.js` via `createComputer` |
 | Format the page for a terminal | `display.js` `formatTextPage` |
@@ -148,4 +208,4 @@ JSR $FFED
 
 ## Not in this image
 
-There is no kernal GETIN distinct from RDKEY, no CHRIN line editor, no file I/O (save and load are monitor host requests), and no palette writer. Decimal CHROUT of numbers is a program concern.
+There is no kernal GETIN distinct from RDKEY, no CHRIN line editor, and no file I/O (save and load are monitor host requests). Decimal CHROUT of numbers is a program concern.

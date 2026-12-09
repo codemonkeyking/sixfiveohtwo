@@ -98,6 +98,69 @@ describe("createComputer", function () {
     assert.equal(cpu.memory[0x0400], 0);
   });
 
+  test("SETCOL stores packed color", function () {
+    const cpu = createComputer();
+    cpu.memory[0x26] = 0;
+    assemble(cpu, "* = $0C00\nLDA #$70\nJSR $FFD8\nRTS\n");
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0x26], 0x70);
+    assert.equal(cpu.memory[0x0400], 0);
+  });
+
+  test("GETCOL returns packed color", function () {
+    const cpu = createComputer();
+    cpu.memory[0x26] = 0x12;
+    assemble(cpu, "* = $0C00\nJSR $FFDB\nRTS\n");
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.a, 0x12);
+    assert.equal(cpu.memory[0x26], 0x12);
+  });
+
+  test("SETPAL writes one RGBA slot", function () {
+    const cpu = createComputer();
+    cpu.memory[0x0c00] = 0x11;
+    cpu.memory[0x0c01] = 0x22;
+    cpu.memory[0x0c02] = 0x33;
+    cpu.memory[0x0c03] = 0x44;
+    assemble(
+      cpu,
+      "* = $0C10\nLDA #0\nSTA $0A\nLDA #$0C\nSTA $0B\nLDX #1\n" +
+      "JSR $FFDE\nRTS\n"
+    );
+    callFromMemory(cpu, 0x0c10);
+    assert.equal(cpu.memory[0xe004], 0x11);
+    assert.equal(cpu.memory[0xe005], 0x22);
+    assert.equal(cpu.memory[0xe006], 0x33);
+    assert.equal(cpu.memory[0xe007], 0x44);
+    assert.equal(cpu.memory[0xe040], 0);
+  });
+
+  test("SETPAL leaves the table when the slot is 16", function () {
+    const cpu = createComputer();
+    cpu.memory[0xe000] = 0xaa;
+    assemble(cpu, "* = $0C00\nLDX #$10\nJSR $FFDE\nRTS\n");
+    callFromMemory(cpu, 0x0c00);
+    assert.equal(cpu.memory[0xe000], 0xaa);
+  });
+
+  test("GETPAL copies one RGBA slot", function () {
+    const cpu = createComputer();
+    cpu.memory[0xe000] = 0x01;
+    cpu.memory[0xe001] = 0x02;
+    cpu.memory[0xe002] = 0x03;
+    cpu.memory[0xe003] = 0x04;
+    assemble(
+      cpu,
+      "* = $0C20\nLDA #$10\nSTA $0A\nLDA #$0C\nSTA $0B\nLDX #0\n" +
+      "JSR $FFE1\nRTS\n"
+    );
+    callFromMemory(cpu, 0x0c20);
+    assert.equal(cpu.memory[0x0c10], 0x01);
+    assert.equal(cpu.memory[0x0c11], 0x02);
+    assert.equal(cpu.memory[0x0c12], 0x03);
+    assert.equal(cpu.memory[0x0c13], 0x04);
+  });
+
   test("PLOT leaves the cursor when the column is 80", function () {
     const cpu = createComputer();
     assemble(

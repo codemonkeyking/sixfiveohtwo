@@ -1,6 +1,7 @@
-; Text kernal: CHROUT at $FFD2, RSCROLL at $FFD5, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED.
+; Text kernal: CHROUT at $FFD2, RSCROLL at $FFD5, SETCOL at $FFD8, GETCOL at $FFDB,
+; SETPAL at $FFDE, GETPAL at $FFE1, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED.
 ; RDKEY at $FD0C. Cursor col $24, row $25, packed color $26. Key latch $27. Scratch $00-$09.
-; RGBA slots $E000-$E03F are video firmware (host default); CHROUT does not write them.
+; Palette pointer $0A/$0B. SETPAL writes one $E000 slot; GETPAL reads one.
 
 * = $F800
 chrout:
@@ -287,6 +288,51 @@ plot:
 plot_out:
   RTS
 
+setcol:
+  STA $26
+  RTS
+
+getcol:
+  LDA $26
+  RTS
+
+setpal:
+  CPX #16
+  BCS pal_out
+  TXA
+  ASL A
+  ASL A
+  STA $08
+  LDA #$E0
+  STA $09
+  LDY #0
+setpal_copy:
+  LDA ($0A),Y
+  STA ($08),Y
+  INY
+  CPY #4
+  BNE setpal_copy
+pal_out:
+  RTS
+
+getpal:
+  CPX #16
+  BCS pal_out
+  TXA
+  ASL A
+  ASL A
+  STA $08
+  LDA #$E0
+  STA $09
+  LDY #0
+getpal_copy:
+  LDA ($08),Y
+  STA ($0A),Y
+  INY
+  CPY #4
+  BNE getpal_copy
+  RTS
+
 * = $FD0C
 rdkey:
   LDA $27
@@ -300,6 +346,18 @@ rdkey:
 
 * = $FFD5
   JMP rscroll
+
+* = $FFD8
+  JMP setcol
+
+* = $FFDB
+  JMP getcol
+
+* = $FFDE
+  JMP setpal
+
+* = $FFE1
+  JMP getpal
 
 * = $FDED
   JMP chrout

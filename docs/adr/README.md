@@ -28,7 +28,7 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0022](0022-foreground-background-nibbles.md) | Foreground and background color nibbles | Superseded by ADR 0023 for packing; nibbles remain |
 | [0023](0023-split-glyph-and-color-planes.md) | Split glyph and color planes | Accepted |
 | [0024](0024-rgba-palette-table.md) | Sixteen-entry RGBA palette | Accepted |
-| [0025](0025-host-assembler-and-kernal.md) | Host assembler and high-memory text kernal | Accepted |
+| [0025](0025-host-assembler-and-kernal.md) | Host assembler and high-memory text kernal | Accepted; palette write superseded by ADR 0038 |
 | [0026](0026-call-from-memory.md) | Call into memory as a subroutine | Accepted |
 | [0027](0027-computer-loads-kernal.md) | Computer owns kernal ROM; CPU stays blank RAM | Accepted |
 | [0028](0028-computer-default-palette.md) | Computer owns the default RGBA palette | Accepted |
@@ -41,3 +41,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0035](0035-break-from-go.md) | Break from GO back to the monitor | Accepted |
 | [0036](0036-monitor-disassemble.md) | Monitor disassemble through host listing | Accepted |
 | [0037](0037-monitor-assemble.md) | Monitor assemble through host encode | Accepted |
+| [0038](0038-kernal-color-and-palette.md) | Kernal SETCOL, GETCOL, SETPAL, GETPAL | Accepted |
