@@ -10,7 +10,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.c = false;
       },
-      "incomplete CLC"
+      "incomplete CLC",
+      false,
+      "CLC",
+      "imp"
     )
   ],
   [
@@ -21,7 +24,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.c = true;
       },
-      "incomplete SEC"
+      "incomplete SEC",
+      false,
+      "SEC",
+      "imp"
     )
   ],
   [
@@ -32,7 +38,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.i = false;
       },
-      "incomplete CLI"
+      "incomplete CLI",
+      false,
+      "CLI",
+      "imp"
     )
   ],
   [
@@ -43,7 +52,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.i = true;
       },
-      "incomplete SEI"
+      "incomplete SEI",
+      false,
+      "SEI",
+      "imp"
     )
   ],
   [
@@ -54,7 +66,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.v = false;
       },
-      "incomplete CLV"
+      "incomplete CLV",
+      false,
+      "CLV",
+      "imp"
     )
   ],
   [
@@ -65,7 +80,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.d = false;
       },
-      "incomplete CLD"
+      "incomplete CLD",
+      false,
+      "CLD",
+      "imp"
     )
   ],
   [
@@ -76,7 +94,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.d = true;
       },
-      "incomplete SED"
+      "incomplete SED",
+      false,
+      "SED",
+      "imp"
     )
   ]
 ]);

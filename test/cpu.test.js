@@ -1,7 +1,12 @@
 /*jslint indent2, long, node*/
 import assert from "node:assert/strict";
 import {describe, test} from "node:test";
-import {callFromMemory, createCpu, executeBytes, formatState, parseHexBytes, runFromMemory} from "../cpu.js";
+import {opcodes as branchOpcodes} from "../cpu/branches.js";
+import {opcodes as controlOpcodes} from "../cpu/control.js";
+import {opcodes as flagOpcodes} from "../cpu/flags.js";
+import {opcodes as mathOpcodes} from "../cpu/math.js";
+import {opcodes as registerOpcodes} from "../cpu/registers.js";
+import {callFromMemory, createCpu, disassemble, executeBytes, formatState, parseHexBytes, runFromMemory} from "../cpu.js";
 
 describe("LDA #oper", function () {
   test("loads the operand and clears N and Z", function () {
@@ -2464,5 +2469,75 @@ describe("formatState", function () {
     executeBytes(cpu, [0xa9, 0x00]);
 
     assert.equal(formatState(cpu), "A=$00 N=0 Z=1 PC=$0002 CYC=2");
+  });
+});
+
+describe("opcode listing metadata", function () {
+  test("every decode-table opcode has a mnemonic and mode", function () {
+    const maps = [
+      registerOpcodes,
+      flagOpcodes,
+      branchOpcodes,
+      mathOpcodes,
+      controlOpcodes
+    ];
+    maps.forEach(function (part) {
+      part.forEach(function (row, opcode) {
+        assert.equal(typeof row.mnemonic, "string", hexOpcode(opcode));
+        assert.notEqual(row.mnemonic, "", hexOpcode(opcode));
+        assert.equal(typeof row.mode, "string", hexOpcode(opcode));
+        assert.notEqual(row.mode, "", hexOpcode(opcode));
+      });
+    });
+  });
+});
+
+function hexOpcode(opcode) {
+  return `$${opcode.toString(16).toUpperCase().padStart(2, "0")}`;
+}
+
+describe("disassemble", function () {
+  test("lists immediate LDA without executing", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.a = 0x11;
+    cpu.pc = 0x0200;
+    cpu.cycles = 7;
+
+    const lines = disassemble(cpu, 0x0800, 0x0801);
+
+    assert.deepEqual(lines, ["$0800: A9 42     LDA #$42"]);
+    assert.equal(cpu.a, 0x11);
+    assert.equal(cpu.pc, 0x0200);
+    assert.equal(cpu.cycles, 7);
+  });
+
+  test("wraps from $FFFF to $0000", function () {
+    const cpu = createCpu();
+    cpu.memory[0xffff] = 0xea;
+    cpu.memory[0x0000] = 0x60;
+
+    assert.deepEqual(
+      disassemble(cpu, 0xffff, 0x0000),
+      ["$FFFF: EA        NOP", "$0000: 60        RTS"]
+    );
+  });
+
+  test("lists an unknown opcode as .BYTE", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.memory[0x0802] = 0x02;
+    cpu.memory[0x0803] = 0x60;
+
+    assert.deepEqual(
+      disassemble(cpu, 0x0800, 0x0803),
+      [
+        "$0800: A9 42     LDA #$42",
+        "$0802: 02        .BYTE $02",
+        "$0803: 60        RTS"
+      ]
+    );
   });
 });

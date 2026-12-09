@@ -25,6 +25,7 @@ mise exec -- node index.js
 | `G 800` or `800G` | Run from that address |
 | `S 800.801 image.bin` | Save a memory range to a host file |
 | `L 800 image.bin` | Load a host file into memory |
+| `D 800` or `D 800.80F` | List instructions at an address or range |
 | `X` or `Q` | Quit |
 
 GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unknown opcode, or Ctrl+C (`SIGINT`). Ctrl+C at the `*` prompt ends the session.
@@ -48,7 +49,7 @@ flowchart LR
 | --- | --- |
 | `index.js` | Creates the computer and launches `$F000` |
 | `monitor.js` | Host adapter for the resident monitor |
-| `cpu.js` | Public processor: state, decode, execute, GO |
+| `cpu.js` | Public processor: state, decode, execute, GO, disassemble |
 | `cpu/` | Opcode families (registers, flags, branches, math, control) |
 | `computer.js` | Machine: CPU, kernal, monitor ROM, and default `$E000` palette |
 | `assemble.js` | Two-pass host assembler (labels, origin, macros) |

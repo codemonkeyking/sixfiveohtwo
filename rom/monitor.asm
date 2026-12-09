@@ -76,6 +76,10 @@ ds_nots:
   BCS ds_notl
   JMP cmd_l
 ds_notl:
+  JSR is_d
+  BCS ds_notdcmd
+  JMP cmd_d
+ds_notdcmd:
   JSR is_g_only
   BCS ds_notge
   JMP bad
@@ -449,6 +453,22 @@ is_lcmd:
   CLC
   RTS
 
+is_d:
+  JSR peek
+  JSR toupper
+  CMP #$44
+  BNE flag_no
+  LDY $3C
+  INY
+  CPY $3B
+  BEQ s_yes
+  LDA buffer,Y
+  CMP #$20
+  BNE flag_no
+  STY $3C
+  CLC
+  RTS
+
 is_g_space:
   JSR peek
   JSR toupper
@@ -642,6 +662,30 @@ cmd_l:
   CMP $3B
   BEQ bad_jmp
   LDA #3
+  STA $28
+  JMP YIELD
+
+cmd_d:
+  JSR parse_addr
+  BCS bad_jmp
+  JSR peek
+  CMP #$2E
+  BNE d_one
+  INC $3C
+  JSR parse_end
+  BCS bad_jmp
+  JSR rest_empty
+  BNE bad_jmp
+  JMP d_go
+d_one:
+  JSR rest_empty
+  BNE bad_jmp
+  LDA $29
+  STA $2B
+  LDA $2A
+  STA $2C
+d_go:
+  LDA #5
   STA $28
   JMP YIELD
 

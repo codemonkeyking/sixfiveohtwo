@@ -293,6 +293,75 @@ describe("handleLine", function () {
     assert.equal(cpu.cycles, 0);
   });
 
+  test("D lists one instruction without executing", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+
+    const result = handleLine(cpu, "D 800");
+
+    assert.equal(result.error, undefined);
+    assert.deepEqual(result.lines, ["$0800: A9 42     LDA #$42"]);
+    assert.equal(cpu.a, 0);
+    assert.equal(cpu.cycles, 0);
+  });
+
+  test("D lists a range and wraps", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.memory[0x0802] = 0x60;
+
+    assert.deepEqual(
+      handleLine(cpu, "D 800.802").lines,
+      ["$0800: A9 42     LDA #$42", "$0802: 60        RTS"]
+    );
+
+    cpu.memory[0xffff] = 0xea;
+    cpu.memory[0x0000] = 0x60;
+    assert.deepEqual(
+      handleLine(cpu, "D FFFF.0000").lines,
+      ["$FFFF: EA        NOP", "$0000: 60        RTS"]
+    );
+  });
+
+  test("D lists an unknown opcode as .BYTE", function () {
+    const cpu = createCpu();
+    cpu.memory[0x0800] = 0xa9;
+    cpu.memory[0x0801] = 0x42;
+    cpu.memory[0x0802] = 0x02;
+    cpu.memory[0x0803] = 0x60;
+
+    assert.deepEqual(
+      handleLine(cpu, "D 800.803").lines,
+      [
+        "$0800: A9 42     LDA #$42",
+        "$0802: 02        .BYTE $02",
+        "$0803: 60        RTS"
+      ]
+    );
+    assert.equal(cpu.a, 0);
+  });
+
+  test("rejects D without an address", function () {
+    const cpu = createCpu();
+
+    const result = handleLine(cpu, "D");
+
+    assert.equal(result.error.message, "invalid command: D");
+    assert.equal(cpu.a, 0);
+    assert.equal(cpu.cycles, 0);
+  });
+
+  test("800D still examines that address", function () {
+    const cpu = createCpu();
+    cpu.memory[0x800d] = 0xea;
+
+    const result = handleLine(cpu, "800D");
+
+    assert.deepEqual(result.lines, ["$800D: EA"]);
+  });
+
   test("quits on X, q, quit, and exit", function () {
     const cpu = createCpu();
 

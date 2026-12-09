@@ -56,7 +56,7 @@ when("I enter the monitor command {string}", function (line) {
 });
 
 then("the monitor output is {string}", function (text) {
-  assert.equal(this.monitor.lines.join("\n"), text);
+  assert.equal(this.monitor.lines.join("\n"), text.split("\\n").join("\n"));
 });
 
 then(/^the program counter is \$([0-9A-Fa-f]{4})$/, function (hex) {

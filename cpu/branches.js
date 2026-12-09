@@ -11,7 +11,9 @@ const opcodes = new Map([
         branch(cpu, operand, !cpu.n);
       },
       "incomplete BPL (10 needs an operand byte)",
-      true
+      true,
+      "BPL",
+      "rel"
     )
   ],
   [
@@ -23,7 +25,9 @@ const opcodes = new Map([
         branch(cpu, operand, cpu.n);
       },
       "incomplete BMI (30 needs an operand byte)",
-      true
+      true,
+      "BMI",
+      "rel"
     )
   ],
   [
@@ -35,7 +39,9 @@ const opcodes = new Map([
         branch(cpu, operand, !cpu.v);
       },
       "incomplete BVC (50 needs an operand byte)",
-      true
+      true,
+      "BVC",
+      "rel"
     )
   ],
   [
@@ -47,7 +53,9 @@ const opcodes = new Map([
         branch(cpu, operand, cpu.v);
       },
       "incomplete BVS (70 needs an operand byte)",
-      true
+      true,
+      "BVS",
+      "rel"
     )
   ],
   [
@@ -59,7 +67,9 @@ const opcodes = new Map([
         branch(cpu, operand, !cpu.c);
       },
       "incomplete BCC (90 needs an operand byte)",
-      true
+      true,
+      "BCC",
+      "rel"
     )
   ],
   [
@@ -71,7 +81,9 @@ const opcodes = new Map([
         branch(cpu, operand, cpu.c);
       },
       "incomplete BCS (B0 needs an operand byte)",
-      true
+      true,
+      "BCS",
+      "rel"
     )
   ],
   [
@@ -83,7 +95,9 @@ const opcodes = new Map([
         branch(cpu, operand, !cpu.z);
       },
       "incomplete BNE (D0 needs an operand byte)",
-      true
+      true,
+      "BNE",
+      "rel"
     )
   ],
   [
@@ -95,7 +109,9 @@ const opcodes = new Map([
         branch(cpu, operand, cpu.z);
       },
       "incomplete BEQ (F0 needs an operand byte)",
-      true
+      true,
+      "BEQ",
+      "rel"
     )
   ]
 ]);

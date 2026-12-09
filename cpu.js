@@ -95,6 +95,119 @@ function formatState(cpu) {
   );
 }
 
+function hexOperand(value, width) {
+  const hex = (
+    width > 2
+    ? hexWord(value)
+    : hexByte(value)
+  );
+  return `$${hex}`;
+}
+
+function formatOperand(mode, operand, pc, bytes) {
+  if (mode === "imp") {
+    return "";
+  }
+  if (mode === "acc") {
+    return " A";
+  }
+  if (mode === "imm") {
+    return ` #${hexOperand(operand, 2)}`;
+  }
+  if (mode === "zp") {
+    return ` ${hexOperand(operand, 2)}`;
+  }
+  if (mode === "zpx") {
+    return ` ${hexOperand(operand, 2)},X`;
+  }
+  if (mode === "zpy") {
+    return ` ${hexOperand(operand, 2)},Y`;
+  }
+  if (mode === "abs") {
+    return ` ${hexOperand(operand, 4)}`;
+  }
+  if (mode === "absx") {
+    return ` ${hexOperand(operand, 4)},X`;
+  }
+  if (mode === "absy") {
+    return ` ${hexOperand(operand, 4)},Y`;
+  }
+  if (mode === "indx") {
+    return ` (${hexOperand(operand, 2)},X)`;
+  }
+  if (mode === "indy") {
+    return ` (${hexOperand(operand, 2)}),Y`;
+  }
+  if (mode === "ind") {
+    return ` (${hexOperand(operand, 4)})`;
+  }
+  if (mode === "rel") {
+    const offset = (
+      operand < 0x80
+      ? operand
+      : operand - 256
+    );
+    const target = (pc + bytes + offset) & 0xffff;
+    return ` ${hexOperand(target, 4)}`;
+  }
+  return "";
+}
+
+function listingBytes(copies) {
+  const hex = copies.map(function (value) {
+    return hexByte(value);
+  }).join(" ");
+  return hex.padEnd(10, " ");
+}
+
+function listingLine(addr, copies, text) {
+  return `$${hexWord(addr)}: ${listingBytes(copies)}${text}`;
+}
+
+function dataLine(cpu, addr) {
+  const value = cpu.memory[addr];
+  return listingLine(addr, [value], `.BYTE $${hexByte(value)}`);
+}
+
+function inListingRange(addr, start, end) {
+  if (start <= end) {
+    return addr >= start && addr <= end;
+  }
+  return addr >= start || addr <= end;
+}
+
+function disassemble(cpu, start, end) {
+  const origin = start & 0xffff;
+  const last = end & 0xffff;
+  const lines = [];
+  let addr = origin;
+  let steps = 0;
+  while (inListingRange(addr, origin, last) && steps < MEMORY_SIZE) {
+    const opcode = cpu.memory[addr];
+    const row = opcodes.get(opcode);
+    if (!row || !row.mnemonic || !row.mode) {
+      lines.push(dataLine(cpu, addr));
+      addr = (addr + 1) & 0xffff;
+    } else {
+      const copies = [];
+      let i = 0;
+      while (i < row.bytes) {
+        copies.push(cpu.memory[(addr + i) & 0xffff]);
+        i += 1;
+      }
+      const operand = operandFromCopies(copies);
+      const text = row.mnemonic + formatOperand(row.mode, operand, addr, row.bytes);
+      lines.push(listingLine(addr, copies, text));
+      addr = (addr + row.bytes) & 0xffff;
+    }
+    steps += 1;
+    if (addr === origin) {
+      break;
+    }
+  }
+  return lines;
+}
+
 function parseHexBytes(line) {
   const tokens = line.trim().split(/[\s,]+/).filter(Boolean);
   return tokens.map(function (token) {
@@ -222,6 +335,7 @@ function runFromMemory(cpu, resume, options) {
 export {
   callFromMemory,
   createCpu,
+  disassemble,
   executeBytes,
   formatState,
   parseHexBytes,

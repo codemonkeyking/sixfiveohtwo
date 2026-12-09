@@ -17,7 +17,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadAccumulator(cpu, operand);
       },
-      "incomplete LDA #oper (A9 needs an operand byte)"
+      "incomplete LDA #oper (A9 needs an operand byte)",
+      false,
+      "LDA",
+      "imm"
     )
   ],
   [
@@ -28,7 +31,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadAccumulator(cpu, cpu.memory[operand]);
       },
-      "incomplete LDA zero page (A5 needs an operand byte)"
+      "incomplete LDA zero page (A5 needs an operand byte)",
+      false,
+      "LDA",
+      "zp"
     )
   ],
   [
@@ -39,7 +45,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadAccumulator(cpu, cpu.memory[operand & 0xffff]);
       },
-      "incomplete LDA absolute (AD needs two operand bytes)"
+      "incomplete LDA absolute (AD needs two operand bytes)",
+      false,
+      "LDA",
+      "abs"
     )
   ],
   [
@@ -50,7 +59,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[operand] = cpu.a;
       },
-      "incomplete STA zero page (85 needs an operand byte)"
+      "incomplete STA zero page (85 needs an operand byte)",
+      false,
+      "STA",
+      "zp"
     )
   ],
   [
@@ -61,7 +73,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[operand & 0xffff] = cpu.a;
       },
-      "incomplete STA absolute (8D needs two operand bytes)"
+      "incomplete STA absolute (8D needs two operand bytes)",
+      false,
+      "STA",
+      "abs"
     )
   ],
   [
@@ -72,7 +87,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadRegister(cpu, "x", operand);
       },
-      "incomplete LDX #oper (A2 needs an operand byte)"
+      "incomplete LDX #oper (A2 needs an operand byte)",
+      false,
+      "LDX",
+      "imm"
     )
   ],
   [
@@ -83,7 +101,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadRegister(cpu, "x", cpu.memory[operand]);
       },
-      "incomplete LDX zero page (A6 needs an operand byte)"
+      "incomplete LDX zero page (A6 needs an operand byte)",
+      false,
+      "LDX",
+      "zp"
     )
   ],
   [
@@ -94,7 +115,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadRegister(cpu, "x", cpu.memory[operand & 0xffff]);
       },
-      "incomplete LDX absolute (AE needs two operand bytes)"
+      "incomplete LDX absolute (AE needs two operand bytes)",
+      false,
+      "LDX",
+      "abs"
     )
   ],
   [
@@ -105,7 +129,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadRegister(cpu, "y", operand);
       },
-      "incomplete LDY #oper (A0 needs an operand byte)"
+      "incomplete LDY #oper (A0 needs an operand byte)",
+      false,
+      "LDY",
+      "imm"
     )
   ],
   [
@@ -116,7 +143,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadRegister(cpu, "y", cpu.memory[operand]);
       },
-      "incomplete LDY zero page (A4 needs an operand byte)"
+      "incomplete LDY zero page (A4 needs an operand byte)",
+      false,
+      "LDY",
+      "zp"
     )
   ],
   [
@@ -127,7 +157,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         loadRegister(cpu, "y", cpu.memory[operand & 0xffff]);
       },
-      "incomplete LDY absolute (AC needs two operand bytes)"
+      "incomplete LDY absolute (AC needs two operand bytes)",
+      false,
+      "LDY",
+      "abs"
     )
   ],
   [
@@ -138,7 +171,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[operand] = cpu.x;
       },
-      "incomplete STX zero page (86 needs an operand byte)"
+      "incomplete STX zero page (86 needs an operand byte)",
+      false,
+      "STX",
+      "zp"
     )
   ],
   [
@@ -149,7 +185,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[operand & 0xffff] = cpu.x;
       },
-      "incomplete STX absolute (8E needs two operand bytes)"
+      "incomplete STX absolute (8E needs two operand bytes)",
+      false,
+      "STX",
+      "abs"
     )
   ],
   [
@@ -160,7 +199,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[operand] = cpu.y;
       },
-      "incomplete STY zero page (84 needs an operand byte)"
+      "incomplete STY zero page (84 needs an operand byte)",
+      false,
+      "STY",
+      "zp"
     )
   ],
   [
@@ -171,7 +213,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[operand & 0xffff] = cpu.y;
       },
-      "incomplete STY absolute (8C needs two operand bytes)"
+      "incomplete STY absolute (8C needs two operand bytes)",
+      false,
+      "STY",
+      "abs"
     )
   ],
   [
@@ -185,7 +230,10 @@ const opcodes = new Map([
           cpu.memory[zeroPageIndexed(operand, cpu.x)]
         );
       },
-      "incomplete LDA zero page,X (B5 needs an operand byte)"
+      "incomplete LDA zero page,X (B5 needs an operand byte)",
+      false,
+      "LDA",
+      "zpx"
     )
   ],
   [
@@ -196,7 +244,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[zeroPageIndexed(operand, cpu.x)] = cpu.a;
       },
-      "incomplete STA zero page,X (95 needs an operand byte)"
+      "incomplete STA zero page,X (95 needs an operand byte)",
+      false,
+      "STA",
+      "zpx"
     )
   ],
   [
@@ -211,7 +262,10 @@ const opcodes = new Map([
           cpu.memory[zeroPageIndexed(operand, cpu.x)]
         );
       },
-      "incomplete LDY zero page,X (B4 needs an operand byte)"
+      "incomplete LDY zero page,X (B4 needs an operand byte)",
+      false,
+      "LDY",
+      "zpx"
     )
   ],
   [
@@ -222,7 +276,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[zeroPageIndexed(operand, cpu.x)] = cpu.y;
       },
-      "incomplete STY zero page,X (94 needs an operand byte)"
+      "incomplete STY zero page,X (94 needs an operand byte)",
+      false,
+      "STY",
+      "zpx"
     )
   ],
   [
@@ -237,7 +294,10 @@ const opcodes = new Map([
           cpu.memory[zeroPageIndexed(operand, cpu.y)]
         );
       },
-      "incomplete LDX zero page,Y (B6 needs an operand byte)"
+      "incomplete LDX zero page,Y (B6 needs an operand byte)",
+      false,
+      "LDX",
+      "zpy"
     )
   ],
   [
@@ -248,7 +308,10 @@ const opcodes = new Map([
       function (cpu, operand) {
         cpu.memory[zeroPageIndexed(operand, cpu.y)] = cpu.x;
       },
-      "incomplete STX zero page,Y (96 needs an operand byte)"
+      "incomplete STX zero page,Y (96 needs an operand byte)",
+      false,
+      "STX",
+      "zpy"
     )
   ],
   [
@@ -260,7 +323,10 @@ const opcodes = new Map([
         const addr = absoluteIndexed(cpu, operand, cpu.x, true);
         loadAccumulator(cpu, cpu.memory[addr]);
       },
-      "incomplete LDA absolute,X (BD needs two operand bytes)"
+      "incomplete LDA absolute,X (BD needs two operand bytes)",
+      false,
+      "LDA",
+      "absx"
     )
   ],
   [
@@ -272,7 +338,10 @@ const opcodes = new Map([
         const addr = absoluteIndexed(cpu, operand, cpu.y, true);
         loadAccumulator(cpu, cpu.memory[addr]);
       },
-      "incomplete LDA absolute,Y (B9 needs two operand bytes)"
+      "incomplete LDA absolute,Y (B9 needs two operand bytes)",
+      false,
+      "LDA",
+      "absy"
     )
   ],
   [
@@ -284,7 +353,10 @@ const opcodes = new Map([
         const addr = absoluteIndexed(cpu, operand, cpu.y, true);
         loadRegister(cpu, "x", cpu.memory[addr]);
       },
-      "incomplete LDX absolute,Y (BE needs two operand bytes)"
+      "incomplete LDX absolute,Y (BE needs two operand bytes)",
+      false,
+      "LDX",
+      "absy"
     )
   ],
   [
@@ -296,7 +368,10 @@ const opcodes = new Map([
         const addr = absoluteIndexed(cpu, operand, cpu.x, true);
         loadRegister(cpu, "y", cpu.memory[addr]);
       },
-      "incomplete LDY absolute,X (BC needs two operand bytes)"
+      "incomplete LDY absolute,X (BC needs two operand bytes)",
+      false,
+      "LDY",
+      "absx"
     )
   ],
   [
@@ -308,7 +383,10 @@ const opcodes = new Map([
         const addr = absoluteIndexed(cpu, operand, cpu.x, false);
         cpu.memory[addr] = cpu.a;
       },
-      "incomplete STA absolute,X (9D needs two operand bytes)"
+      "incomplete STA absolute,X (9D needs two operand bytes)",
+      false,
+      "STA",
+      "absx"
     )
   ],
   [
@@ -320,7 +398,10 @@ const opcodes = new Map([
         const addr = absoluteIndexed(cpu, operand, cpu.y, false);
         cpu.memory[addr] = cpu.a;
       },
-      "incomplete STA absolute,Y (99 needs two operand bytes)"
+      "incomplete STA absolute,Y (99 needs two operand bytes)",
+      false,
+      "STA",
+      "absy"
     )
   ],
   [
@@ -335,7 +416,10 @@ const opcodes = new Map([
         );
         loadAccumulator(cpu, cpu.memory[addr]);
       },
-      "incomplete LDA (indirect,X) (A1 needs an operand byte)"
+      "incomplete LDA (indirect,X) (A1 needs an operand byte)",
+      false,
+      "LDA",
+      "indx"
     )
   ],
   [
@@ -350,7 +434,10 @@ const opcodes = new Map([
         );
         cpu.memory[addr] = cpu.a;
       },
-      "incomplete STA (indirect,X) (81 needs an operand byte)"
+      "incomplete STA (indirect,X) (81 needs an operand byte)",
+      false,
+      "STA",
+      "indx"
     )
   ],
   [
@@ -367,7 +454,10 @@ const opcodes = new Map([
         );
         loadAccumulator(cpu, cpu.memory[addr]);
       },
-      "incomplete LDA (indirect),Y (B1 needs an operand byte)"
+      "incomplete LDA (indirect),Y (B1 needs an operand byte)",
+      false,
+      "LDA",
+      "indy"
     )
   ],
   [
@@ -384,7 +474,10 @@ const opcodes = new Map([
         );
         cpu.memory[addr] = cpu.a;
       },
-      "incomplete STA (indirect),Y (91 needs an operand byte)"
+      "incomplete STA (indirect),Y (91 needs an operand byte)",
+      false,
+      "STA",
+      "indy"
     )
   ],
   [
@@ -395,7 +488,10 @@ const opcodes = new Map([
       function (cpu) {
         loadRegister(cpu, "a", cpu.x);
       },
-      "incomplete TXA"
+      "incomplete TXA",
+      false,
+      "TXA",
+      "imp"
     )
   ],
   [
@@ -406,7 +502,10 @@ const opcodes = new Map([
       function (cpu) {
         loadRegister(cpu, "a", cpu.y);
       },
-      "incomplete TYA"
+      "incomplete TYA",
+      false,
+      "TYA",
+      "imp"
     )
   ],
   [
@@ -417,7 +516,10 @@ const opcodes = new Map([
       function (cpu) {
         cpu.s = cpu.x & 0xff;
       },
-      "incomplete TXS"
+      "incomplete TXS",
+      false,
+      "TXS",
+      "imp"
     )
   ],
   [
@@ -428,7 +530,10 @@ const opcodes = new Map([
       function (cpu) {
         loadRegister(cpu, "y", cpu.a);
       },
-      "incomplete TAY"
+      "incomplete TAY",
+      false,
+      "TAY",
+      "imp"
     )
   ],
   [
@@ -439,7 +544,10 @@ const opcodes = new Map([
       function (cpu) {
         loadRegister(cpu, "x", cpu.a);
       },
-      "incomplete TAX"
+      "incomplete TAX",
+      false,
+      "TAX",
+      "imp"
     )
   ],
   [
@@ -450,7 +558,10 @@ const opcodes = new Map([
       function (cpu) {
         loadRegister(cpu, "x", cpu.s);
       },
-      "incomplete TSX"
+      "incomplete TSX",
+      false,
+      "TSX",
+      "imp"
     )
   ]
 ]);

@@ -1,8 +1,8 @@
 /*jslint bitwise, indent2, long, node*/
 import {EventEmitter} from "node:events";
 import {readFileSync, writeFileSync} from "node:fs";
-import {loadFirmware, runHosted} from "./computer.js";
-import {callFromMemory, formatState, runFromMemory} from "./cpu.js";
+import {jsrHosted, loadFirmware, runHosted} from "./computer.js";
+import {callFromMemory, disassemble, formatState, runFromMemory} from "./cpu.js";
 import {initPalette} from "./text.js";
 
 const MON = 0xf000;
@@ -317,6 +317,26 @@ function serviceLoad(cpu, line) {
   pokeBytes(cpu, address, bytes);
 }
 
+function printChars(cpu, text, options) {
+  let i = 0;
+  while (i < text.length) {
+    cpu.a = text.charCodeAt(i) & 0x7f;
+    jsrHosted(cpu, COUT, options);
+    i += 1;
+  }
+}
+
+function serviceDisassemble(cpu, options) {
+  const start = wordAt(cpu, 0x29);
+  const end = wordAt(cpu, 0x2b);
+  const lines = disassemble(cpu, start, end);
+  lines.forEach(function (line) {
+    printChars(cpu, line, options);
+    cpu.a = 0x0d;
+    jsrHosted(cpu, COUT, options);
+  });
+}
+
 function handleLine(cpu, line) {
   const trimmed = String(line).trim();
   const shadow = snapshot(cpu);
@@ -372,7 +392,12 @@ function handleLine(cpu, line) {
           cpu.memory[0x28] = 0;
           more = true;
         }
-        if (req !== 1 && req !== 2 && req !== 3 && req !== 4) {
+        if (req === 5) {
+          serviceDisassemble(cpu, options);
+          cpu.memory[0x28] = 0;
+          more = true;
+        }
+        if (req !== 1 && req !== 2 && req !== 3 && req !== 4 && req !== 5) {
           cpu.memory[0x28] = 0;
           more = true;
         }
@@ -547,7 +572,12 @@ function startSession(cpu, options) {
           cpu.memory[0x28] = 0;
           spinning = true;
         }
-        if (req !== 1 && req !== 2 && req !== 3 && req !== 4) {
+        if (req === 5) {
+          serviceDisassemble(cpu, hosted);
+          cpu.memory[0x28] = 0;
+          spinning = true;
+        }
+        if (req !== 1 && req !== 2 && req !== 3 && req !== 4 && req !== 5) {
           cpu.memory[0x28] = 0;
           spinning = true;
         }

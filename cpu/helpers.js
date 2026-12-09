@@ -243,13 +243,15 @@ function readWordSamePage(cpu, addr) {
   return cpu.memory[start] | (cpu.memory[highAddr] << 8);
 }
 
-function opcodeRow(bytes, cycles, execute, missing, flow) {
+function opcodeRow(bytes, cycles, execute, missing, flow, mnemonic, mode) {
   return {
     bytes,
     cycles,
     execute,
     flow: Boolean(flow),
-    missing
+    missing,
+    mnemonic,
+    mode
   };
 }
 

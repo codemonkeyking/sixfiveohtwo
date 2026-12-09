@@ -133,6 +133,47 @@ Feature: Hex monitor
     And memory $0800 is $00
     And the accumulator is $00
 
+  Scenario: D lists one instruction
+    Given a reset processor
+    And I poke $A9 into memory $0800
+    And I poke $42 into memory $0801
+    When I enter the monitor command "D 800"
+    Then the monitor output is "$0800: A9 42     LDA #$42"
+    And the accumulator is $00
+    And the cycle total is 0
+
+  Scenario: D lists a range of instructions
+    Given a reset processor
+    And I poke $A9 into memory $0800
+    And I poke $42 into memory $0801
+    And I poke $60 into memory $0802
+    When I enter the monitor command "D 800.802"
+    Then the monitor output is "$0800: A9 42     LDA #$42\n$0802: 60        RTS"
+
+  Scenario: A listing wraps the address space
+    Given a reset processor
+    And I poke $EA into memory $FFFF
+    And I poke $60 into memory $0000
+    When I enter the monitor command "D FFFF.0000"
+    Then the monitor output is "$FFFF: EA        NOP\n$0000: 60        RTS"
+
+  Scenario: D lists an unknown opcode as data
+    Given a reset processor
+    And I poke $A9 into memory $0800
+    And I poke $42 into memory $0801
+    And I poke $02 into memory $0802
+    And I poke $60 into memory $0803
+    When I enter the monitor command "D 800.803"
+    Then the monitor output is "$0800: A9 42     LDA #$42\n$0802: 02        .BYTE $02\n$0803: 60        RTS"
+    And the accumulator is $00
+
+  Scenario: Incomplete D is rejected
+    Given a reset processor
+    When I enter the monitor command "D"
+    Then the monitor reports an error
+    And the accumulator is $00
+    And the cycle total is 0
+
   Scenario: GO CMP then BEQ to RTS
     Given a reset processor
     And I poke $A9 into memory $0800

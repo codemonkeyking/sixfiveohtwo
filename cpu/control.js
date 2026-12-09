@@ -18,7 +18,10 @@ const opcodes = new Map([
       function () {
         return;
       },
-      "incomplete BRK"
+      "incomplete BRK",
+      false,
+      "BRK",
+      "imp"
     )
   ],
   [
@@ -29,7 +32,10 @@ const opcodes = new Map([
       function (cpu) {
         push(cpu, packStatus(cpu));
       },
-      "incomplete PHP"
+      "incomplete PHP",
+      false,
+      "PHP",
+      "imp"
     )
   ],
   [
@@ -44,7 +50,9 @@ const opcodes = new Map([
         cpu.pc = operand & 0xffff;
       },
       "incomplete JSR",
-      true
+      true,
+      "JSR",
+      "abs"
     )
   ],
   [
@@ -55,7 +63,10 @@ const opcodes = new Map([
       function (cpu) {
         unpackStatus(cpu, pull(cpu));
       },
-      "incomplete PLP"
+      "incomplete PLP",
+      false,
+      "PLP",
+      "imp"
     )
   ],
   [
@@ -70,7 +81,9 @@ const opcodes = new Map([
         cpu.pc = ((high << 8) | low) & 0xffff;
       },
       "incomplete RTI",
-      true
+      true,
+      "RTI",
+      "imp"
     )
   ],
   [
@@ -81,7 +94,10 @@ const opcodes = new Map([
       function (cpu) {
         push(cpu, cpu.a);
       },
-      "incomplete PHA"
+      "incomplete PHA",
+      false,
+      "PHA",
+      "imp"
     )
   ],
   [
@@ -93,7 +109,9 @@ const opcodes = new Map([
         cpu.pc = operand & 0xffff;
       },
       "incomplete JMP absolute",
-      true
+      true,
+      "JMP",
+      "abs"
     )
   ],
   [
@@ -107,7 +125,9 @@ const opcodes = new Map([
         cpu.pc = (((high << 8) | low) + 1) & 0xffff;
       },
       "incomplete RTS",
-      true
+      true,
+      "RTS",
+      "imp"
     )
   ],
   [
@@ -118,7 +138,10 @@ const opcodes = new Map([
       function (cpu) {
         loadAccumulator(cpu, pull(cpu));
       },
-      "incomplete PLA"
+      "incomplete PLA",
+      false,
+      "PLA",
+      "imp"
     )
   ],
   [
@@ -130,7 +153,9 @@ const opcodes = new Map([
         cpu.pc = readWordSamePage(cpu, operand);
       },
       "incomplete JMP indirect",
-      true
+      true,
+      "JMP",
+      "ind"
     )
   ],
   [
@@ -141,7 +166,10 @@ const opcodes = new Map([
       function () {
         return;
       },
-      "incomplete NOP"
+      "incomplete NOP",
+      false,
+      "NOP",
+      "imp"
     )
   ]
 ]);

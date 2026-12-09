@@ -39,3 +39,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0033](0033-resident-hex-monitor.md) | Resident hex monitor in upper memory | Accepted |
 | [0034](0034-firmware-owned-monitor-session.md) | Firmware-owned monitor session | Accepted |
 | [0035](0035-break-from-go.md) | Break from GO back to the monitor | Accepted |
+| [0036](0036-monitor-disassemble.md) | Monitor disassemble through host listing | Accepted |
