@@ -42,3 +42,4 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0036](0036-monitor-disassemble.md) | Monitor disassemble through host listing | Accepted |
 | [0037](0037-monitor-assemble.md) | Monitor assemble through host encode | Accepted |
 | [0038](0038-kernal-color-and-palette.md) | Kernal SETCOL, GETCOL, SETPAL, GETPAL | Accepted |
+| [0039](0039-kernal-rnd.md) | Kernal RND from a zero-page seed | Accepted |

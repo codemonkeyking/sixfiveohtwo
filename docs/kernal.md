@@ -17,23 +17,25 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | GETCOL | `$FFDB` | Load packed color `$26` into A |
 | SETPAL | `$FFDE` | Copy four RGBA bytes into palette slot X |
 | GETPAL | `$FFE1` | Copy four RGBA bytes from palette slot X |
+| RND | `$FFE4` | Next 8-bit value in A from seed `$0C`/`$0D` |
 | COUT | `$FDED` | Same as CHROUT |
 | CLS | `$FFE7` | Blank the page and home the cursor |
 | SCROLL | `$FFEA` | Move the page up one row |
 | PLOT | `$FFED` | Set cursor from X, Y |
 
-`$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
+`$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
 
 ## Zero page
 
 | Address | Name | Meaning |
 | --- | --- | --- |
 | `$0A`/`$0B` | palette pointer | Source for SETPAL, destination for GETPAL |
+| `$0C`/`$0D` | RND seed | 16-bit xorshift state; a zero seed becomes 1 |
 | `$24` | column | 0–79 |
 | `$25` | row | 0–23 in range; CHROUT treats 24 as “scroll then write on row 23” |
 | `$26` | packed color | `(fg << 4) \| bg`; each nibble 0–15 names an `$E000` palette slot |
 | `$27` | key latch | `$00` empty; otherwise bit 7 set and the key in bits 0–6 |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, and GETPAL |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, and RND |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -193,18 +195,29 @@ Copies four bytes from `$E000 + (X × 4)` to (`$0A`, `$0B`) when X is 0–15. Wh
 | Out | Four RGBA bytes at the pointer when in range |
 | Clobbers | A, Y, `$08`–`$09` |
 
+## RND — `$FFE4`
+
+Updates the 16-bit seed at `$0C`/`$0D` (xorshift) and returns the low byte in A. A zero seed is bumped to 1 before the shift so the generator cannot stick at zero. Does not write glyph, color, or palette RAM.
+
+| | |
+| --- | --- |
+| In | Seed `$0C`/`$0D` |
+| Out | A = next byte; seed advanced |
+| Clobbers | A, Y, `$08`–`$09` |
+
 ## Host versus 6502
 
 | Job | Where |
 | --- | --- |
 | Screen write from a program | JSR CHROUT / SCROLL / RSCROLL / CLS / PLOT |
 | Packed color or palette slot | JSR SETCOL / GETCOL / SETPAL / GETPAL |
+| Random byte | JSR RND |
 | Key from stdin | JSR RDKEY; host fills `$27` |
 | Assemble the image | `assemble.js` via `createComputer` |
 | Format the page for a terminal | `display.js` `formatTextPage` |
 | Host fill or copy without JSR | `text.js` (`writeString`, `fillCells`, `copyRows`) |
 
-`examples/lorem.asm` fills the page through CHROUT. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, then RSCROLLs.
+`examples/lorem.asm` fills the page through CHROUT. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, then RSCROLLs. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first).
 
 ## Not in this image
 

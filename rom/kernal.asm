@@ -1,7 +1,7 @@
 ; Text kernal: CHROUT at $FFD2, RSCROLL at $FFD5, SETCOL at $FFD8, GETCOL at $FFDB,
-; SETPAL at $FFDE, GETPAL at $FFE1, COUT at $FDED, CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED.
-; RDKEY at $FD0C. Cursor col $24, row $25, packed color $26. Key latch $27. Scratch $00-$09.
-; Palette pointer $0A/$0B. SETPAL writes one $E000 slot; GETPAL reads one.
+; SETPAL at $FFDE, GETPAL at $FFE1, RND at $FFE4, COUT at $FDED, CLS at $FFE7,
+; SCROLL at $FFEA, PLOT at $FFED. RDKEY at $FD0C. Cursor col $24, row $25, packed color $26.
+; Key latch $27. Scratch $00-$09. Palette pointer $0A/$0B. RND seed $0C/$0D.
 
 * = $F800
 chrout:
@@ -333,6 +333,50 @@ getpal_copy:
   BNE getpal_copy
   RTS
 
+rnd:
+  LDA $0C
+  ORA $0D
+  BNE rnd_xs
+  INC $0C
+rnd_xs:
+  LDA $0C
+  STA $08
+  LDA $0D
+  STA $09
+  LDY #7
+rnd_l7:
+  ASL $08
+  ROL $09
+  DEY
+  BNE rnd_l7
+  LDA $0C
+  EOR $08
+  STA $0C
+  LDA $0D
+  EOR $09
+  STA $0D
+  LDA $0C
+  STA $08
+  LDA $0D
+  STA $09
+  LDY #9
+rnd_r9:
+  LSR $09
+  ROR $08
+  DEY
+  BNE rnd_r9
+  LDA $0C
+  EOR $08
+  STA $0C
+  LDA $0D
+  EOR $09
+  STA $0D
+  LDA $0C
+  EOR $0D
+  STA $0D
+  LDA $0C
+  RTS
+
 * = $FD0C
 rdkey:
   LDA $27
@@ -358,6 +402,9 @@ rdkey:
 
 * = $FFE1
   JMP getpal
+
+* = $FFE4
+  JMP rnd
 
 * = $FDED
   JMP chrout

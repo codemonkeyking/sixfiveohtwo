@@ -3,7 +3,7 @@
 The processor owns one 64KiB `Uint8Array`. Every address is 16-bit and wraps. Glyphs live at `$0400`–`$0B7F` (80×24). Per-cell color indices live at `$D800`–`$DF7F`. Sixteen RGBA palette entries live at `$E000`–`$E03F`. Host helpers must not write `$0B80`, `$DF80`, or `$E040`.
 
 ```
-$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, cursor `$24`/`$25`/`$26`, key latch `$27`)
+$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`)
 $0100 ─┼─ $01FF   hardware stack (S)
 $0200 ─┼─ $02FF   monitor line buffer
 $0300 ─┼─ $03FF   free RAM
@@ -21,7 +21,7 @@ $E000 ─┤          16 × RGBA (64 bytes)
 $E03F ─┤
 $E040 ─┼─ $EFFF   free RAM
 $F000 ─┼─ $F7FF   resident hex monitor (yield `$F7F0`)
-$F800 ─┤          kernal text I/O (see [kernal.md](kernal.md): CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RDKEY `$FD0C`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
+$F800 ─┤          kernal text I/O (see [kernal.md](kernal.md): CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
 $FFEF ─┤
 $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ```

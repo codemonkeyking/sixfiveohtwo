@@ -161,6 +161,19 @@ describe("rscroll example", function () {
   });
 });
 
+describe("tic-tac-toe example", function () {
+  test("uses RDKEY and RND", function () {
+    const source = readFileSync(
+      new URL("../examples/ttt.asm", import.meta.url),
+      "utf8"
+    );
+    assert.match(source, /JSR \$FD0C/);
+    assert.match(source, /JSR \$FFE4/);
+    assert.match(source, /X/);
+    assert.match(source, /O/);
+  });
+});
+
 describe("hello example", function () {
   test("scrolls Lorem off then writes Hello, World!", function () {
     const source = readFileSync(
