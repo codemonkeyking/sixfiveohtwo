@@ -33,7 +33,7 @@ Apply these to the simulator, not as layers for their own sake.
 
 Unit tests pin branches and edge cases. Keep tests next to packages as `*_test.go`. Import `internal/cpu`, not opcode family packages. Call processor functions directly. Do not spawn the session. Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged.
 
-Run `make test` (90% statements on `internal/cpu`, `internal/computer`, `internal/assemble`, `internal/load`, `cmd/go65`), `make lint`, and `make bdd` (Godog on `features/`). `make help` lists targets. Example runners are `go run ./examples lorem|scroll|rscroll|hello|ttt` (or `make lorem` and the matching targets).
+Run `make test` (90% statements on `internal/cpu`, `internal/computer`, `internal/assemble`, `internal/load`, `internal/display`, `internal/clock`, `internal/keyboard`, `cmd/go65`), `make lint`, and `make bdd` (Godog on `features/`). `make help` lists targets. Examples run as `go run ./cmd/go65 examples/hello.asm` or `examples/ttt.asm` (or `make hello` / `make ttt`).
 
 ```go
 func TestLDAZeroSetsZ(t *testing.T) {

@@ -11,8 +11,10 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/keyboard"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/load"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
 )
 
 var (
@@ -30,6 +32,8 @@ var (
 )
 
 var newComputer = computer.New
+
+var rawStdin = tty.Raw
 
 var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
 	monitor.Start(c, in, out)
@@ -73,6 +77,10 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		screen = display.NewDevice(machine.CPU, out)
 	}
 	if len(files) > 0 {
+		if tty {
+			restore := rawStdin(in)
+			defer restore()
+		}
 		var origin uint16
 		for i, path := range files {
 			fileOrigin, err := load.File(machine.CPU, path)
@@ -83,6 +91,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 				origin = fileOrigin
 			}
 		}
+		keys := keyboard.NewDevice(machine.CPU, in)
 		hosted := computer.HostedOptions{}
 		clk.Start(machine.CPU.Cycles)
 		result := computer.CallFromMemory(machine.CPU, origin, hosted)
@@ -91,15 +100,23 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 			if screen != nil {
 				screen.Flush()
 			}
-			if result.Stop == "rts" || result.Stop == "unknown" || result.Stop == "pause" {
-				break
-			}
-			if result.Stop != "brk" {
+			switch result.Stop {
+			case "rts", "unknown":
+				return nil
+			case "pause":
+				if machine.CPU.PC != computer.RDKEY {
+					return fmt.Errorf("program stopped: pause")
+				}
+				if !keys.Fill() {
+					return nil
+				}
+				result = computer.RunHosted(machine.CPU, 0, hosted)
+			case "brk":
+				result = computer.RunHosted(machine.CPU, 0, hosted)
+			default:
 				return fmt.Errorf("program stopped: %s", result.Stop)
 			}
-			result = computer.RunHosted(machine.CPU, 0, hosted)
 		}
-		return nil
 	}
 	machine.CPU.PC = 0xf000
 	if tty {

@@ -13,10 +13,10 @@ mise exec -- go run ./cmd/go65
 mise exec -- go run ./cmd/go65 -h
 mise exec -- go run ./cmd/go65 examples/hello.asm
 mise exec -- go run ./cmd/go65 -hz 1000 examples/hello.asm
-mise exec -- go run ./examples lorem
+mise exec -- go run ./cmd/go65 examples/ttt.asm
 ```
 
-`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a TTY the display device paints glyph RAM when it changes, and `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a TTY the display device paints glyph RAM when it changes, RDKEY pauses wait for keys, and `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
 
 ## Monitor
 

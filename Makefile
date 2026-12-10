@@ -89,6 +89,7 @@ test: ## Run unit tests with 90% statement coverage
 		"./internal/load ./internal/load" \
 		"./internal/display ./internal/display" \
 		"./internal/clock ./internal/clock" \
+		"./internal/keyboard ./internal/keyboard" \
 		"./cmd/go65 ./cmd/go65"; do \
 		set -- $$spec; \
 		pkg=$$1; coverpkg=$$2; \
@@ -164,26 +165,25 @@ run: ## Run the Go monitor (cmd/go65)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 < /dev/tty
 
-lorem: ## Run examples/lorem.asm (Go text page)
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./examples lorem$(C_RESET)\n'
-	@$(GO) run ./examples lorem
+lorem: ## Run examples/lorem.asm
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/lorem.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/lorem.asm
 
-scroll: ## Run examples/scroll.asm (Go, BRK frames)
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./examples scroll$(C_RESET)\n'
-	@$(GO) run ./examples scroll
+scroll: ## Run examples/scroll.asm
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/scroll.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/scroll.asm
 
-rscroll: ## Run examples/rscroll.asm (Go, BRK frames)
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./examples rscroll$(C_RESET)\n'
-	@$(GO) run ./examples rscroll
+rscroll: ## Run examples/rscroll.asm
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/rscroll.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/rscroll.asm
 
-hello: ## Run examples/hello.asm (Go, BRK frames)
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./examples hello$(C_RESET)\n'
-	@$(GO) run ./examples hello
+hello: ## Run examples/hello.asm
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/hello.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/hello.asm
 
-ttt: ## Run examples/ttt.asm (Go, keys 1–9)
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./examples ttt$(C_RESET)\n'
-	@$(GO) run ./examples ttt < /dev/tty
+ttt: ## Run examples/ttt.asm (keys 1–9)
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/ttt.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/ttt.asm
 
 check: test lint bdd ## Run tests, lint, and Godog
-	@$(GO) test ./examples
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  all checks passed\n'

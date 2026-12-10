@@ -27,6 +27,9 @@ func TestMainDoesNotParseCommands(t *testing.T) {
 	if !strings.Contains(src, "computer.New") || !strings.Contains(src, "monitor.Start") {
 		t.Fatal("main should create computer and start session")
 	}
+	if !strings.Contains(src, "tty.Raw") {
+		t.Fatal("TTY file runs should use raw stdin")
+	}
 	if strings.Contains(src, "showPage") || strings.Contains(src, "framePause") {
 		t.Fatal("launch must not poll the text page or sleep a fixed BRK delay")
 	}
@@ -111,6 +114,63 @@ func TestFilesTTYBanner(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "6502 monitor") {
 		t.Fatalf("%q", out.String())
+	}
+}
+
+func TestRdkeyKeyThenRts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var last *computer.Computer
+	origNew := newComputer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := origNew()
+		last = m
+		return m, err
+	}
+	started := false
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+		started = true
+	}
+	t.Cleanup(func() {
+		startSession = origStart
+		newComputer = origNew
+	})
+	stdin = strings.NewReader("\x31")
+	stdout = io.Discard
+	statStdin = func() (os.FileInfo, error) { return nil, io.EOF }
+	if err := run([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+	if started {
+		t.Fatal("started monitor")
+	}
+	if last == nil || last.CPU.A != 0x31 {
+		t.Fatalf("A %v", last)
+	}
+}
+
+func TestTTYFileRunUsesRaw(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prog.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	origRaw := rawStdin
+	rawStdin = func(in io.Reader) func() {
+		called = true
+		return func() {}
+	}
+	t.Cleanup(func() { rawStdin = origRaw })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	if err := startWithFiles(in, io.Discard, true, []string{path}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !called {
+		t.Fatal("expected raw stdin")
 	}
 }
 
