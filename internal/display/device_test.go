@@ -17,8 +17,12 @@ func TestGlyphStoreDirtiesAndPaints(t *testing.T) {
 	dev := display.NewDevice(c, &out)
 	cpu.Store(c, 0x0400, 'A')
 	dev.Flush()
-	if !strings.Contains(out.String(), "A") {
-		t.Fatalf("%q", out.String())
+	got := out.String()
+	if !strings.Contains(got, "\x1b[H") || !strings.Contains(got, "A") {
+		t.Fatalf("%q", got)
+	}
+	if strings.Contains(got, "\x1b[2J") {
+		t.Fatalf("erase-display %q", got)
 	}
 	out.Reset()
 	dev.Flush()

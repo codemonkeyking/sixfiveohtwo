@@ -94,8 +94,11 @@ func TestFilesTTYBanner(t *testing.T) {
 	if err := os.WriteFile(path, []byte("* = $0C00\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {}
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+		started = true
+	}
 	t.Cleanup(func() { startSession = origStart })
 	in, writer := io.Pipe()
 	_ = writer.Close()
@@ -103,7 +106,10 @@ func TestFilesTTYBanner(t *testing.T) {
 	if err := startWithFiles(in, &out, true, []string{path}, 0); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "6502 monitor") {
+	if started {
+		t.Fatal("started monitor")
+	}
+	if strings.Contains(out.String(), "6502 monitor") {
 		t.Fatalf("%q", out.String())
 	}
 }
@@ -149,11 +155,14 @@ func TestHelpFlags(t *testing.T) {
 
 func TestBrkFrameShowsTextPage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brk.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$20\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {}
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+		started = true
+	}
 	t.Cleanup(func() { startSession = origStart })
 	in, writer := io.Pipe()
 	_ = writer.Close()
@@ -161,27 +170,39 @@ func TestBrkFrameShowsTextPage(t *testing.T) {
 	if err := startWithFiles(in, &out, true, []string{path}, 0); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "\x1b[2J\x1b[H") {
-		t.Fatal("expected text page frames")
+	if started {
+		t.Fatal("started monitor")
+	}
+	got := out.String()
+	if strings.Contains(got, "\x1b[2J") {
+		t.Fatal("erase-display")
+	}
+	if !strings.Contains(got, "\x1b[H") || !strings.Contains(got, "A") {
+		t.Fatalf("expected home plus glyph %q", got)
 	}
 }
 
-func TestLoadAsmThenMonitor(t *testing.T) {
+func TestLoadAsmDoesNotStartMonitor(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "prog.asm")
 	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$42\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	var gotA byte
-	var gotPC uint16
+	var last *computer.Computer
+	origNew := newComputer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := origNew()
+		last = m
+		return m, err
+	}
 	started := false
 	origStart := startSession
 	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
 		started = true
-		gotA = c.A
-		gotPC = c.PC
-		origStart(c, in, out)
 	}
-	t.Cleanup(func() { startSession = origStart })
+	t.Cleanup(func() {
+		startSession = origStart
+		newComputer = origNew
+	})
 	in, writer := io.Pipe()
 	_ = writer.Close()
 	stdin = in
@@ -190,14 +211,11 @@ func TestLoadAsmThenMonitor(t *testing.T) {
 	if err := run([]string{path}); err != nil {
 		t.Fatal(err)
 	}
-	if !started {
-		t.Fatal("expected monitor start")
+	if started {
+		t.Fatal("started monitor")
 	}
-	if gotA != 0x42 {
-		t.Fatalf("A %02X", gotA)
-	}
-	if gotPC == 0xf000 {
-		t.Fatal("PC was forced to $F000")
+	if last == nil || last.CPU.A != 0x42 {
+		t.Fatalf("A %v", last)
 	}
 }
 
@@ -214,12 +232,22 @@ func TestLoadBrkThenRts(t *testing.T) {
 	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$07\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	var gotA byte
+	var last *computer.Computer
+	origNew := newComputer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := origNew()
+		last = m
+		return m, err
+	}
+	started := false
 	origStart := startSession
 	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
-		gotA = c.A
+		started = true
 	}
-	t.Cleanup(func() { startSession = origStart })
+	t.Cleanup(func() {
+		startSession = origStart
+		newComputer = origNew
+	})
 	in, writer := io.Pipe()
 	_ = writer.Close()
 	stdin = in
@@ -228,8 +256,11 @@ func TestLoadBrkThenRts(t *testing.T) {
 	if err := run([]string{path}); err != nil {
 		t.Fatal(err)
 	}
-	if gotA != 0x07 {
-		t.Fatalf("A %02X", gotA)
+	if started {
+		t.Fatal("started monitor")
+	}
+	if last == nil || last.CPU.A != 0x07 {
+		t.Fatalf("A %v", last)
 	}
 }
 
@@ -238,11 +269,17 @@ func TestUnknownOpcodeStop(t *testing.T) {
 	if err := os.WriteFile(path, []byte("* = $0C00\n.byte $02\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {}
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+		started = true
+	}
 	t.Cleanup(func() { startSession = origStart })
 	if err := run([]string{path}); err != nil {
 		t.Fatal(err)
+	}
+	if started {
+		t.Fatal("started monitor")
 	}
 }
 

@@ -41,7 +41,7 @@ func parseArgs(args []string, out io.Writer) (files []string, hz int, help bool,
 	hzFlag := fs.Int("hz", 0, "CPU clock Hertz (default 1023000)")
 	fs.Usage = func() {
 		fmt.Fprint(out, "Usage: go65 [-hz n] [file.asm ...]\n")
-		fmt.Fprint(out, "Assemble and run .asm files, then enter the monitor.\n")
+		fmt.Fprint(out, "Assemble and run .asm files, then exit. With no files, enter the monitor.\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -99,9 +99,9 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 			}
 			result = computer.RunHosted(machine.CPU, 0, hosted)
 		}
-	} else {
-		machine.CPU.PC = 0xf000
+		return nil
 	}
+	machine.CPU.PC = 0xf000
 	if tty {
 		fmt.Fprintln(out, "6502 monitor")
 	}

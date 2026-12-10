@@ -63,14 +63,13 @@ When `go65` is given one or more paths, it MUST assemble each file in order into
 - **THEN** `go65` reports the error
 - **AND** it does not start the resident monitor
 
-### Requirement: go65 executes loaded files then enters the monitor at the stop PC
-After successful loads, `go65` MUST execute from the first file origin, or from `$0C00` when no origin was set. When that run stops, it MUST start the resident monitor. The monitor register display MUST show the program counter where execution stopped, not a forced `$F000` unless that is where it stopped.
+### Requirement: go65 executes loaded files then exits
+After successful loads, `go65` MUST execute from the first file origin, or from `$0C00` when no origin was set. When that run stops, it MUST exit without starting the resident monitor.
 
-#### Scenario: hello.asm then monitor
+#### Scenario: hello.asm then exit
 - **WHEN** `go65` is given `examples/hello.asm`
 - **THEN** it executes the loaded program
-- **AND** when that run completes it starts the resident monitor
-- **AND** the register PC is the address where execution stopped
+- **AND** when that run completes it does not start the resident monitor
 
 ### Requirement: go65 uses the display device and clock instead of BRK polling
 When `go65` runs `.asm` files on a TTY, it MUST attach the display device and pace GO with the CPU clock. It MUST NOT repaint the text page from a launch `showPage` helper on `BRK`, and MUST NOT sleep a fixed frame delay on `BRK`.

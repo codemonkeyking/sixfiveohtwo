@@ -45,7 +45,7 @@ func (d *Device) Flush() {
 	if !d.dirty {
 		return
 	}
-	ClearTerminal(d.Out)
+	_, _ = io.WriteString(d.Out, "\x1b[H")
 	_, _ = fmt.Fprintln(d.Out, FormatTextPage(d.CPU))
 	d.dirty = false
 }

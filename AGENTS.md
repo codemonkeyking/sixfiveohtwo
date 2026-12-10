@@ -5,7 +5,7 @@ Guardrails for working on sixfiveohtwo, a 6502 simulator. `cmd/go65` creates the
 ## Go
 
 - Stay on the toolchain in `mise.toml`: Go 1.27.5 and golangci-lint. Run commands with `mise exec` when the shell is not already activated.
-- Keep stdin and stdout in `cmd/go65` only as launch: parse `-h`/`-help` and optional `.asm` paths, create the computer, GO loaded files, then start the monitor. Command parsing lives in `rom/monitor.asm`. `internal/monitor` feeds keys, files, GO, and the session pump. Processor behavior stays in functions that tests can call without starting the session.
+- Keep stdin and stdout in `cmd/go65` only as launch: parse `-h`/`-help` and optional `.asm` paths, create the computer, GO loaded files and exit, or start the monitor when no files are given. Command parsing lives in `rom/monitor.asm`. `internal/monitor` feeds keys, files, GO, and the session pump. Processor behavior stays in functions that tests can call without starting the session.
 - Memory is a 64KiB `[65536]byte`. Addresses are 16-bit and wrap.
 - Return an error with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - Prefer the Go standard library. Add a module dependency only when it cannot do the job, and record that choice in an ADR.
