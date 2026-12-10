@@ -8,11 +8,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/computer"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/display"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/load"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/tty"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/load"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
 )
 
 //go:embed lorem.asm scroll.asm rscroll.asm hello.asm ttt.asm

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/computer"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 )
 
 func TestFillKeySetsBit7(t *testing.T) {

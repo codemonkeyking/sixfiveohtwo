@@ -1,6 +1,6 @@
 package registers
 
-import "github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu/opcode"
+import "github.com/codemonkeyking/sixfiveohtwo/internal/cpu/opcode"
 
 func init() {
 	r := opcode.Register

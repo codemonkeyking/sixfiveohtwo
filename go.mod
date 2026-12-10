@@ -1,4 +1,4 @@
-module github.com/codemonkeyking/sixtyfiveohtwo
+module github.com/codemonkeyking/sixfiveohtwo
 
 go 1.27
 

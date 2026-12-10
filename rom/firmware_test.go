@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/rom"
+	"github.com/codemonkeyking/sixfiveohtwo/rom"
 )
 
 func TestEmbedsFirmware(t *testing.T) {

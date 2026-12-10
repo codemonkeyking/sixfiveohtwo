@@ -3,8 +3,8 @@ package text_test
 import (
 	"testing"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/text"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
 func TestPackColorErrors(t *testing.T) {

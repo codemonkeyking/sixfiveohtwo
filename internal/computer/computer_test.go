@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/computer"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/display"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/text"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/video"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 )
 
 func TestNewLoadsMonitorAndPalette(t *testing.T) {

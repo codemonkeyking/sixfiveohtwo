@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/tty"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
 )
 
 func TestRawNonFileIsNoop(t *testing.T) {

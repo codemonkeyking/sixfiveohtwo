@@ -23,7 +23,7 @@ See proposal.md for why. Node already splits launch (`index.js`), computer, moni
 
 ### 1. Module and package layout
 
-`go.mod` module `github.com/codemonkeyking/sixtyfiveohtwo`, `go 1.27`.
+`go.mod` module `github.com/codemonkeyking/sixfiveohtwo`, `go 1.27`.
 
 | Path | Role |
 | --- | --- |

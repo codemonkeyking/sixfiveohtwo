@@ -1,13 +1,13 @@
 package cpu
 
 import (
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu/opcode"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu/opcode"
 
-	_ "github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu/branches"
-	_ "github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu/control"
-	_ "github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu/flags"
-	_ "github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu/math"
-	_ "github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu/registers"
+	_ "github.com/codemonkeyking/sixfiveohtwo/internal/cpu/branches"
+	_ "github.com/codemonkeyking/sixfiveohtwo/internal/cpu/control"
+	_ "github.com/codemonkeyking/sixfiveohtwo/internal/cpu/flags"
+	_ "github.com/codemonkeyking/sixfiveohtwo/internal/cpu/math"
+	_ "github.com/codemonkeyking/sixfiveohtwo/internal/cpu/registers"
 )
 
 // CPU is the public processor.

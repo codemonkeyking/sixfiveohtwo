@@ -2,7 +2,7 @@
 
 ## 1. Toolchain and module
 
-- [x] 1.1 Pin `go = "1.27.5"` and `golangci-lint` in `mise.toml`, add `go.mod` (`github.com/codemonkeyking/sixtyfiveohtwo`, `go 1.27`), `.golangci.yml` (`gofmt`, `govet`, `staticcheck`, `errcheck`), and ADR 0040 (mise Go pin) plus an ADR index row; verify `mise exec -- go version` reports `go1.27.5`
+- [x] 1.1 Pin `go = "1.27.5"` and `golangci-lint` in `mise.toml`, add `go.mod` (`github.com/codemonkeyking/sixfiveohtwo`, `go 1.27`), `.golangci.yml` (`gofmt`, `govet`, `staticcheck`, `errcheck`), and ADR 0040 (mise Go pin) plus an ADR index row; verify `mise exec -- go version` reports `go1.27.5`
 - [x] 1.2 Add a documented Go test/coverage command (90% statements on `internal/cpu`, `internal/computer`, `internal/assemble`, `cmd/go65`) and a lint command (`gofmt -l` empty, `golangci-lint run`); verify both commands exist and the coverage gate fails a stub under 90%
 
 ## 2. Processor

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `cmd/go65` creates the computer and launches the resident monitor at `$F000`. `rom/monitor.asm` is the hex monitor in upper memory. `internal/monitor` is the host adapter. `internal/cpu` is the public processor. `internal/computer` is the machine. Opcode handlers live in `internal/cpu/{registers,flags,branches,math,control}`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
+Guardrails for working on sixfiveohtwo, a 6502 simulator. `cmd/go65` creates the computer and launches the resident monitor at `$F000`. `rom/monitor.asm` is the hex monitor in upper memory. `internal/monitor` is the host adapter. `internal/cpu` is the public processor. `internal/computer` is the machine. Opcode handlers live in `internal/cpu/{registers,flags,branches,math,control}`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
 
 ## Go
 

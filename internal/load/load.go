@@ -3,8 +3,8 @@ package load
 import (
 	"os"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/assemble"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 )
 
 const Program = 0x0c00

@@ -4,7 +4,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 )
 
 func TestNewErrors(t *testing.T) {

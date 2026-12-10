@@ -1,11 +1,11 @@
 package computer
 
 import (
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/assemble"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/text"
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/video"
-	"github.com/codemonkeyking/sixtyfiveohtwo/rom"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
+	"github.com/codemonkeyking/sixfiveohtwo/rom"
 )
 
 const (

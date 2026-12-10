@@ -1,4 +1,4 @@
-# sixtyfiveohtwo — Go 6502 simulator
+# sixfiveohtwo — Go 6502 simulator
 # Run `make` or `make help` for targets.
 
 SHELL := /bin/bash
@@ -70,7 +70,7 @@ export COVER_PY
 .PHONY: help test lint fmt bdd run lorem scroll rscroll hello ttt check
 
 help: ## Show available targets
-	@printf '\n$(C_BOLD)$(ICON_HELP)  sixtyfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
+	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
 	@awk 'BEGIN {FS = ":.*##"} \
 		/^[a-zA-Z0-9_-]+:.*##/ { \
 			printf "  $(C_CYAN)%-12s$(C_RESET) %s\n", $$1, $$2 \

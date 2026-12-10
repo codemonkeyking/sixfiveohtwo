@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 )
 
 func TestMainDoesNotParseCommands(t *testing.T) {

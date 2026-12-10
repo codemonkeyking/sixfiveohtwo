@@ -2,7 +2,7 @@
 
 ## Context
 
-`package.json` has `npm test` (`node --test`) and `npm run test:bdd` (`cucumber-js --format pretty`). There is no lint script, no audit script, and no `.github` workflow. The repo is on GitHub at `codemonkeyking/sixtyfiveohtwo`, with Node `26.14.0` pinned in `mise.toml`. See proposal.md for why the gate exists. The contract is `specs/pull-request-checks/spec.md`.
+`package.json` has `npm test` (`node --test`) and `npm run test:bdd` (`cucumber-js --format pretty`). There is no lint script, no audit script, and no `.github` workflow. The repo is on GitHub at `codemonkeyking/sixfiveohtwo`, with Node `26.14.0` pinned in `mise.toml`. See proposal.md for why the gate exists. The contract is `specs/pull-request-checks/spec.md`.
 
 ## Goals / Non-Goals
 

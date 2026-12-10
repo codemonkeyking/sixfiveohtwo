@@ -1,4 +1,4 @@
-# sixtyfiveohtwo
+# sixfiveohtwo
 
 A MOS NMOS 6502 simulator with an Apple IIe–style hex monitor. You deposit bytes into a 64KiB address space, inspect memory and registers, and GO until RTS, BRK, or an unimplemented opcode.
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A new reader can learn what sixtyfiveohtwo is, how to start the monitor, and where to look next without reading the source first.
+A new reader can learn what sixfiveohtwo is, how to start the monitor, and where to look next without reading the source first.
 
 ## Requirements
 

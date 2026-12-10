@@ -3,7 +3,7 @@ package text
 import (
 	"fmt"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 )
 
 const (

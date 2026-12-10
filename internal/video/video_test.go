@@ -3,7 +3,7 @@ package video_test
 import (
 	"testing"
 
-	"github.com/codemonkeyking/sixtyfiveohtwo/internal/video"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 )
 
 func TestContract(t *testing.T) {

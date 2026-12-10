@@ -1,6 +1,6 @@
 # Architecture decision records
 
-This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a record. `AGENTS.md` says when a change needs one.
+This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a record. `AGENTS.md` says when a change needs one.
 
 | Number | Title | Status |
 | --- | --- | --- |
