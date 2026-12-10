@@ -4,13 +4,13 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 
 | Number | Title | Status |
 | --- | --- | --- |
-| [0001](0001-pin-the-toolchain-with-mise.md) | Pin the toolchain with mise | Accepted |
-| [0002](0002-use-es-modules.md) | Use ES modules | Accepted |
+| [0001](0001-pin-the-toolchain-with-mise.md) | Pin the toolchain with mise | Superseded by ADR 0042 |
+| [0002](0002-use-es-modules.md) | Use ES modules | Superseded by ADR 0042 |
 | [0003](0003-separate-the-processor-from-the-repl.md) | Separate the processor from the REPL | Accepted |
-| [0004](0004-node-test-and-cucumber.md) | Use node:test for units and Cucumber for behavior | Accepted |
+| [0004](0004-node-test-and-cucumber.md) | Use node:test for units and Cucumber for behavior | Superseded by ADR 0042 |
 | [0005](0005-track-instruction-cycles.md) | Track a cumulative instruction cycle total | Accepted |
-| [0006](0006-require-pull-request-checks.md) | Require pull-request checks, and lint with JSLint | Accepted |
-| [0007](0007-husky-and-coverage.md) | Enforce local checks with Husky, and require unit-test coverage | Accepted |
+| [0006](0006-require-pull-request-checks.md) | Require pull-request checks, and lint with JSLint | Superseded by ADR 0042 |
+| [0007](0007-husky-and-coverage.md) | Enforce local checks with Husky, and require unit-test coverage | Superseded by ADR 0042 |
 | [0008](0008-javascript-hex-monitor.md) | Replace the execute REPL with a JavaScript hex monitor | Superseded by ADR 0033 |
 | [0009](0009-stack-rts-brk-and-go.md) | Stack, RTS, BRK, and in-memory GO | Accepted |
 | [0010](0010-host-file-memory-images.md) | Host-file memory images | Accepted |
@@ -18,7 +18,7 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0012](0012-overflow-flag-branches-and-nop.md) | Overflow, remaining flag branches, and NOP | Accepted |
 | [0013](0013-absolute-addressing-and-binary-adc-sbc.md) | Absolute addressing and binary ADC/SBC | Accepted |
 | [0014](0014-split-cpu-instruction-modules.md) | Split CPU instruction modules | Accepted |
-| [0015](0015-commitlint-commit-messages.md) | Lint commit messages with commitlint | Accepted |
+| [0015](0015-commitlint-commit-messages.md) | Lint commit messages with commitlint | Superseded by ADR 0042 |
 | [0016](0016-index-register-load-store.md) | Index registers and LDX/LDY/STX/STY | Accepted |
 | [0017](0017-indexed-load-store.md) | Indexed and indirect load/store | Accepted |
 | [0018](0018-arithmetic-and-binary.md) | Arithmetic and binary instructions | Accepted |
@@ -43,4 +43,7 @@ This is the complete list of ADRs for sixtyfiveohtwo. Add a row when you add a r
 | [0037](0037-monitor-assemble.md) | Monitor assemble through host encode | Accepted |
 | [0038](0038-kernal-color-and-palette.md) | Kernal SETCOL, GETCOL, SETPAL, GETPAL | Accepted |
 | [0039](0039-kernal-rnd.md) | Kernal RND from a zero-page seed | Accepted |
-| [0040](0040-pin-go-with-mise.md) | Pin Go with mise | Accepted |
+| [0040](0040-pin-go-with-mise.md) | Pin Go with mise | Superseded by ADR 0042 |
+| [0041](0041-assembler-go.md) | Assembler GO after encode | Accepted; Node assembler superseded by ADR 0042 |
+| [0042](0042-go-only-host.md) | Go is the only host | Accepted |
+| [0043](0043-godog-features.md) | Godog runs restored Gherkin features | Accepted |

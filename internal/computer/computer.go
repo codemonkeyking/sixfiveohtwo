@@ -1,11 +1,11 @@
 package computer
 
 import (
-	firmware "github.com/codemonkeyking/sixtyfiveohtwo"
 	"github.com/codemonkeyking/sixtyfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixtyfiveohtwo/internal/text"
 	"github.com/codemonkeyking/sixtyfiveohtwo/internal/video"
+	"github.com/codemonkeyking/sixtyfiveohtwo/rom"
 )
 
 const (
@@ -20,8 +20,8 @@ type Computer struct {
 }
 
 var (
-	kernalSource  = firmware.Kernal
-	monitorSource = firmware.Monitor
+	kernalSource  = rom.Kernal
+	monitorSource = rom.Monitor
 	assembleMem   = assemble.Assemble
 )
 

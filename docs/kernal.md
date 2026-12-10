@@ -121,7 +121,7 @@ Fills glyphs `$0400`–`$0B7F` with `$20` and color RAM `$D800`–`$DF7F` with `
 | Out | Blank page; cursor at 0, 0 |
 | Clobbers | A, X, Y, `$00`–`$03`, `$08`–`$09` |
 
-This is a RAM clear. It does not erase the host terminal. `clearTerminal` in `display.js` is the ANSI erase used by the scroll examples.
+This is a RAM clear. It does not erase the host terminal. `ClearTerminal` in `internal/display` is the ANSI erase used by the scroll examples.
 
 ## PLOT — `$FFED`
 
@@ -213,9 +213,9 @@ Updates the 16-bit seed at `$0C`/`$0D` (xorshift) and returns the low byte in A.
 | Packed color or palette slot | JSR SETCOL / GETCOL / SETPAL / GETPAL |
 | Random byte | JSR RND |
 | Key from stdin | JSR RDKEY; host fills `$27` |
-| Assemble the image | `assemble.js` via `createComputer` |
-| Format the page for a terminal | `display.js` `formatTextPage` |
-| Host fill or copy without JSR | `text.js` (`writeString`, `fillCells`, `copyRows`) |
+| Assemble the image | `internal/assemble` via `computer.New` |
+| Format the page for a terminal | `internal/display` `FormatTextPage` |
+| Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
 
 `examples/lorem.asm` fills the page through CHROUT. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, then RSCROLLs. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first).
 

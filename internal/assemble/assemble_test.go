@@ -117,3 +117,43 @@ func TestAssembleErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestGOAfterLDA(t *testing.T) {
+	c := cpu.New()
+	if err := assemble.Assemble(c, "* = $0C00\nLDA #$42\nRTS\nGO\n"); err != nil {
+		t.Fatal(err)
+	}
+	if c.A != 0x42 {
+		t.Fatalf("A %02X", c.A)
+	}
+}
+
+func TestGOWithAddress(t *testing.T) {
+	c := cpu.New()
+	if err := assemble.Assemble(c, "* = $2000\nLDA #$07\nRTS\nGO $2000\n"); err != nil {
+		t.Fatal(err)
+	}
+	if c.A != 0x07 {
+		t.Fatalf("A %02X", c.A)
+	}
+}
+
+func TestFailedAssembleWithGODoesNotExecute(t *testing.T) {
+	c := cpu.New()
+	if err := assemble.Assemble(c, "* = $0C00\nZZZ\nGO\n"); err == nil {
+		t.Fatal("expected error")
+	}
+	if c.A != 0 || c.Memory[0x0c00] != 0 {
+		t.Fatalf("A %02X mem %02X", c.A, c.Memory[0x0c00])
+	}
+}
+
+func TestNoGOLineDoesNotExecute(t *testing.T) {
+	c := cpu.New()
+	if err := assemble.Assemble(c, "* = $0C00\nLDA #$42\nRTS\n"); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0c00] != 0xa9 || c.A != 0 {
+		t.Fatalf("mem %02X A %02X", c.Memory[0x0c00], c.A)
+	}
+}

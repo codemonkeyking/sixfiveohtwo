@@ -1,4 +1,4 @@
-# sixtyfiveohtwo — Node + Go 6502 simulator
+# sixtyfiveohtwo — Go 6502 simulator
 # Run `make` or `make help` for targets.
 
 SHELL := /bin/bash
@@ -67,7 +67,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: help test-go lint-go fmt-go run lorem scroll rscroll hello ttt test-node test-bdd lint-js audit check
+.PHONY: help test lint fmt bdd run lorem scroll rscroll hello ttt check
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixtyfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -77,7 +77,7 @@ help: ## Show available targets
 		}' $(MAKEFILE_LIST)
 	@printf '\n'
 
-test-go: ## Run Go unit tests with 90% statement coverage
+test: ## Run unit tests with 90% statement coverage
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Go tests (≥$(COVER_FLOOR)%% statements)$(C_RESET)\n'
 	@fail=0; \
 	tmpdir="$${TMPDIR:-/tmp}"; \
@@ -110,8 +110,9 @@ test-go: ## Run Go unit tests with 90% statement coverage
 		exit 1; \
 	fi; \
 	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Go tests passed\n'
+	@$(GO) test ./rom
 
-lint-go: ## Format-check, go vet, and golangci-lint
+lint: ## Format-check, go vet, and golangci-lint
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_LINT)  Go lint$(C_RESET)\n'
 	@unformatted="$$($(GOFMT) -l .)"; \
 	if [ -n "$$unformatted" ]; then \
@@ -147,10 +148,15 @@ lint-go: ## Format-check, go vet, and golangci-lint
 	printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  golangci-lint failed\n'; \
 	exit "$$status"
 
-fmt-go: ## Write gofmt across the module
+fmt: ## Write gofmt across the module
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_FMT)  gofmt -w$(C_RESET)\n'
 	@$(GOFMT) -w .
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  formatted\n'
+
+bdd: ## Run Gherkin features with Godog
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Godog features$(C_RESET)\n'
+	@$(GO) test ./features
+	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Godog passed\n'
 
 run: ## Run the Go monitor (cmd/go65)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65$(C_RESET)\n'
@@ -176,25 +182,6 @@ ttt: ## Run examples/ttt.asm (Go, keys 1–9)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./examples ttt$(C_RESET)\n'
 	@$(GO) run ./examples ttt < /dev/tty
 
-test-node: ## Run Node unit tests with coverage
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  npm test$(C_RESET)\n'
-	@npm test
-	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Node unit tests passed\n'
-
-test-bdd: ## Run Cucumber scenarios
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  npm run test:bdd$(C_RESET)\n'
-	@npm run test:bdd
-	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  BDD passed\n'
-
-lint-js: ## Run JSLint
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_LINT)  npm run lint$(C_RESET)\n'
-	@npm run lint
-	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  JSLint passed\n'
-
-audit: ## Run npm audit
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)npm audit$(C_RESET)\n'
-	@npm audit
-	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  audit passed\n'
-
-check: test-node lint-js test-bdd audit test-go lint-go ## Run Node and Go checks
+check: test lint bdd ## Run tests, lint, and Godog
+	@$(GO) test ./examples
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  all checks passed\n'

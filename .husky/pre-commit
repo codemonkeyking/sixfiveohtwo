@@ -1,6 +1,5 @@
-npm test
-npm run lint
-npm run test:bdd
-npm run audit
-make test-go
-make lint-go
+#!/bin/sh
+set -e
+make test
+make lint
+make bdd

@@ -439,6 +439,16 @@ func normalizeLines(source string) []string {
 	return lines
 }
 
+func parseGo(line string) (expr string, ok bool) {
+	if m := regexp.MustCompile(`(?i)^GO(?:\s+(.+))?$`).FindStringSubmatch(line); m != nil {
+		if len(m) > 1 {
+			return strings.TrimSpace(m[1]), true
+		}
+		return "", true
+	}
+	return "", false
+}
+
 func parseOrg(line string) string {
 	if m := regexp.MustCompile(`^\*\s*=\s*(.+)$`).FindStringSubmatch(line); m != nil {
 		return m[1]
@@ -450,11 +460,27 @@ func parseOrg(line string) string {
 }
 
 type emit struct {
-	bytes []byte
-	pc    uint16
+	bytes    []byte
+	pc       uint16
+	goOrigin bool
+	goAddr   *uint16
 }
 
 func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emit, error) {
+	if expr, isGo := parseGo(line); isGo {
+		if !resolve {
+			return emit{pc: pc}, nil
+		}
+		if expr == "" {
+			return emit{pc: pc, goOrigin: true}, nil
+		}
+		addr, err := mustParseValue(expr, labels)
+		if err != nil {
+			return emit{}, err
+		}
+		a := uint16(addr)
+		return emit{pc: pc, goAddr: &a}, nil
+	}
 	if orgExpr := parseOrg(line); orgExpr != "" {
 		addr, err, ok := parseValue(orgExpr, labels)
 		if err != nil {
@@ -528,6 +554,8 @@ func Assemble(c *cpu.CPU, source string) error {
 	}
 	labels := map[string]int{}
 	pc := uint16(0)
+	lastOrg := uint16(0x0c00)
+	var goAddr *uint16
 	for _, line := range lines {
 		if equ := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`).FindStringSubmatch(line); equ != nil && parseOrg(line) == "" && !regexp.MustCompile(`^[A-Za-z]{3}$`).MatchString(equ[1]) {
 			value, err := mustParseValue(equ[2], labels)
@@ -553,6 +581,11 @@ func Assemble(c *cpu.CPU, source string) error {
 	}
 	var writes []write
 	for _, line := range lines {
+		if orgExpr := parseOrg(line); orgExpr != "" {
+			if origin, err, ok := parseValue(orgExpr, labels); err == nil && ok {
+				lastOrg = uint16(origin)
+			}
+		}
 		step, err := emitBytes(line, labels, pc, true)
 		if err != nil {
 			c.Memory = snapshot
@@ -560,6 +593,12 @@ func Assemble(c *cpu.CPU, source string) error {
 		}
 		if len(step.bytes) > 0 {
 			writes = append(writes, write{addr: pc, bytes: step.bytes})
+		}
+		if step.goOrigin {
+			addr := lastOrg
+			goAddr = &addr
+		} else if step.goAddr != nil {
+			goAddr = step.goAddr
 		}
 		pc = step.pc
 	}
@@ -569,5 +608,8 @@ func Assemble(c *cpu.CPU, source string) error {
 		}
 	}
 	c.Memory = snapshot
+	if goAddr != nil {
+		cpu.CallFromMemory(c, *goAddr, cpu.RunOptions{})
+	}
 	return nil
 }

@@ -99,7 +99,7 @@ func captureGo(c *cpu.CPU, shadow cpu.CPU) goCtx {
 	return goCtx{addr: addr, afterYield: afterYield, monS: monS, resume: c.PC, shadow: shadow, stackSave: stackSave}
 }
 
-func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) cpu.Result {
+func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) (cpu.CPU, cpu.Result) {
 	shadow := ctx.shadow
 	shadow.A, shadow.C, shadow.Cycles = c.A, c.C, c.Cycles
 	shadow.D, shadow.I, shadow.N = c.D, c.I, c.N
@@ -122,7 +122,7 @@ func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) cpu.Result {
 	c.Memory[0x2d] = goStop
 	c.Memory[0x2e] = result.Opcode
 	writeShadow(c, shadow)
-	return result
+	return shadow, result
 }
 
 func restAfterCommand(trimmed string) string {
@@ -348,13 +348,132 @@ func (s *Session) Close() {
 	s.closed = true
 }
 
+// Host types keys into the resident monitor without a TTY.
+type Host struct {
+	CPU    *cpu.CPU
+	Out    io.Writer
+	shadow cpu.CPU
+	keys   []byte
+	closed bool
+}
+
+func Attach(c *cpu.CPU, out io.Writer) *Host {
+	shadow := snapshot(c)
+	writeShadow(c, shadow)
+	c.PC = MON
+	return &Host{CPU: c, Out: out, shadow: shadow}
+}
+
+func normalizeKey(b byte) byte {
+	code := b & 0x7f
+	if code == 0x0a {
+		return 0x0d
+	}
+	return code
+}
+
+func (h *Host) Type(line string) {
+	for i := 0; i < len(line); i++ {
+		h.keys = append(h.keys, normalizeKey(line[i]))
+	}
+	if len(line) == 0 || line[len(line)-1] != '\n' && line[len(line)-1] != '\r' {
+		h.keys = append(h.keys, 0x0d)
+	}
+	h.pump(false, nil)
+}
+
+func (h *Host) A() byte        { return h.shadow.A }
+func (h *Host) X() byte        { return h.shadow.X }
+func (h *Host) Y() byte        { return h.shadow.Y }
+func (h *Host) PC() uint16     { return h.shadow.PC }
+func (h *Host) Cycles() uint64 { return h.shadow.Cycles }
+
+func (h *Host) takeKey() (byte, bool) {
+	if len(h.keys) == 0 {
+		return 0, false
+	}
+	k := h.keys[0]
+	h.keys = h.keys[1:]
+	return k, true
+}
+
+func (h *Host) hosted() computer.HostedOptions {
+	return computer.HostedOptions{
+		Limit: computer.HostLimit,
+		ReadKey: func() (byte, bool) {
+			return h.takeKey()
+		},
+		Trace: func(state *cpu.CPU) {
+			if state.PC == COUT || state.PC == CHROUT {
+				writeCout(h.Out, state.A)
+			}
+		},
+	}
+}
+
+func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
+	hosted := h.hosted()
+	for !h.closed {
+		result := computer.RunHosted(h.CPU, 0xffff, hosted)
+		if result.Stop == "pause" && h.CPU.PC == RDKEY {
+			k, ok := h.takeKey()
+			if !ok {
+				if !wait {
+					return
+				}
+				k, ok = waitKey()
+				if !ok {
+					return
+				}
+			}
+			FillKey(h.CPU, k)
+			continue
+		}
+		if result.Stop != "pause" || h.CPU.PC != YIELD || h.CPU.Memory[0x28] == 0 {
+			h.closed = true
+			return
+		}
+		req := h.CPU.Memory[0x28]
+		line := commandFromBuffer(h.CPU)
+		switch req {
+		case 4:
+			h.closed = true
+			return
+		case 1:
+			ctx := captureGo(h.CPU, h.shadow)
+			goResult := cpu.CallFromMemory(h.CPU, ctx.addr, cpu.RunOptions{Limit: GOLimit})
+			h.shadow, _ = applyGoStop(h.CPU, ctx, goResult)
+		case 2:
+			if err := serviceSave(h.CPU, line); err != nil {
+				printChars(h.CPU, err.Error(), hosted)
+				h.CPU.A = 0x0d
+				computer.CallFromMemory(h.CPU, COUT, hosted)
+			}
+			h.CPU.Memory[0x28] = 0
+		case 3:
+			if err := serviceLoad(h.CPU, line); err != nil {
+				printChars(h.CPU, err.Error(), hosted)
+				h.CPU.A = 0x0d
+				computer.CallFromMemory(h.CPU, COUT, hosted)
+			}
+			h.CPU.Memory[0x28] = 0
+		case 5:
+			serviceDisassemble(h.CPU, hosted)
+			h.CPU.Memory[0x28] = 0
+		case 6:
+			serviceAssemble(h.CPU, line, hosted)
+			h.CPU.Memory[0x28] = 0
+		default:
+			h.CPU.Memory[0x28] = 0
+		}
+	}
+}
+
 func Start(c *cpu.CPU, in io.Reader, out io.Writer) *Session {
 	session := &Session{}
 	restore := tty.Raw(in)
 	defer restore()
-	shadow := snapshot(c)
-	writeShadow(c, shadow)
-	c.PC = MON
+	host := Attach(c, out)
 	keys := make(chan byte, 256)
 	go func() {
 		reader := bufio.NewReader(in)
@@ -364,68 +483,16 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer) *Session {
 				close(keys)
 				return
 			}
-			code := b & 0x7f
-			if code == 0x0a {
-				code = 0x0d
-			}
-			keys <- code
+			keys <- normalizeKey(b)
 		}
 	}()
-	hosted := computer.HostedOptions{
-		Limit: computer.HostLimit,
-		ReadKey: func() (byte, bool) {
-			select {
-			case k, ok := <-keys:
-				return k, ok
-			default:
-				return 0, false
-			}
-		},
-		Trace: func(state *cpu.CPU) {
-			if state.PC == COUT || state.PC == CHROUT {
-				writeCout(out, state.A)
-			}
-		},
-	}
-	for !session.closed {
-		result := computer.RunHosted(c, 0xffff, hosted)
-		if result.Stop == "pause" && c.PC == RDKEY {
-			k, ok := <-keys
-			if !ok {
-				return session
-			}
-			FillKey(c, k)
-			continue
-		}
-		if result.Stop != "pause" || c.PC != YIELD || c.Memory[0x28] == 0 {
+	host.pump(true, func() (byte, bool) {
+		k, ok := <-keys
+		if !ok {
 			session.closed = true
-			return session
 		}
-		req := c.Memory[0x28]
-		line := commandFromBuffer(c)
-		switch req {
-		case 4:
-			session.closed = true
-			return session
-		case 1:
-			ctx := captureGo(c, shadow)
-			goResult := cpu.CallFromMemory(c, ctx.addr, cpu.RunOptions{Limit: GOLimit})
-			applyGoStop(c, ctx, goResult)
-		case 2:
-			_ = serviceSave(c, line)
-			c.Memory[0x28] = 0
-		case 3:
-			_ = serviceLoad(c, line)
-			c.Memory[0x28] = 0
-		case 5:
-			serviceDisassemble(c, hosted)
-			c.Memory[0x28] = 0
-		case 6:
-			serviceAssemble(c, line, hosted)
-			c.Memory[0x28] = 0
-		default:
-			c.Memory[0x28] = 0
-		}
-	}
+		return k, ok
+	})
+	session.closed = host.closed
 	return session
 }

@@ -7,7 +7,7 @@ Lets a Go process create the same firmware machine as Node and start the residen
 ## Requirements
 
 ### Requirement: Go computer loads shared firmware
-Creating a Go computer MUST assemble `rom/kernal.asm` and `rom/monitor.asm` into the 64KiB map and MUST load the default `$E000` palette. It MUST NOT require running Node.
+Creating a computer MUST assemble `rom/kernal.asm` and `rom/monitor.asm` into the 64KiB map and MUST load the default `$E000` palette.
 
 #### Scenario: Monitor sits at $F000
 - **WHEN** a Go computer is created
