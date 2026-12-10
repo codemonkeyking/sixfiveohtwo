@@ -294,7 +294,7 @@ func serviceAssemble(c *cpu.CPU, line string, options computer.HostedOptions) {
 			if operand != "" {
 				source += " " + operand
 			}
-			if err := assemble.Assemble(c, source); err != nil {
+			if _, err := assemble.Assemble(c, source); err != nil {
 				c.Memory[0x1f] = 0
 				printChars(c, "invalid command: "+line, options)
 				c.A = 0x0d

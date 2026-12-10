@@ -49,7 +49,7 @@ func TestPlayFramesBRKThenRTS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := load.Source(machine.CPU, "* = $0C00\nBRK\nRTS\n"); err != nil {
+	if _, err := load.Source(machine.CPU, "* = $0C00\nBRK\nRTS\n"); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -87,7 +87,7 @@ func TestPlayTttInterrupt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := load.Source(machine.CPU, string(mustRead("ttt.asm"))); err != nil {
+	if _, err := load.Source(machine.CPU, string(mustRead("ttt.asm"))); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

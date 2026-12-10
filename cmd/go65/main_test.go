@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 )
+
+var defaultGetArgs = getArgs
 
 func TestMainDoesNotParseCommands(t *testing.T) {
 	data, err := os.ReadFile("main.go")
@@ -65,7 +69,191 @@ func TestStartWaitsAtPromptUntilEOF(t *testing.T) {
 	}
 }
 
+func TestGetArgs(t *testing.T) {
+	old := os.Args
+	t.Cleanup(func() {
+		os.Args = old
+		getArgs = defaultGetArgs
+	})
+	os.Args = []string{"go65"}
+	if defaultGetArgs() != nil {
+		t.Fatal("expected no args")
+	}
+	os.Args = []string{"go65", "prog.asm"}
+	got := defaultGetArgs()
+	if len(got) != 1 || got[0] != "prog.asm" {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestFilesTTYBanner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prog.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {}
+	t.Cleanup(func() { startSession = origStart })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	var out bytes.Buffer
+	if err := startWithFiles(in, &out, true, []string{path}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "6502 monitor") {
+		t.Fatalf("%q", out.String())
+	}
+}
+
+func TestHelpFlags(t *testing.T) {
+	origNew := newComputer
+	created := 0
+	newComputer = func() (*computer.Computer, error) {
+		created++
+		return origNew()
+	}
+	t.Cleanup(func() { newComputer = origNew })
+	for _, flag := range []string{"-h", "-help"} {
+		created = 0
+		var out bytes.Buffer
+		stdout = &out
+		if err := run([]string{flag}); err != nil {
+			t.Fatal(err)
+		}
+		if created != 0 {
+			t.Fatalf("%s created a computer", flag)
+		}
+		if !strings.Contains(out.String(), ".asm") {
+			t.Fatalf("%s usage %q", flag, out.String())
+		}
+	}
+}
+
+func TestBrkFrameShowsTextPage(t *testing.T) {
+	origPause := framePause
+	framePause = func() {}
+	t.Cleanup(func() { framePause = origPause })
+	path := filepath.Join(t.TempDir(), "brk.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$20\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {}
+	t.Cleanup(func() { startSession = origStart })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	var out bytes.Buffer
+	if err := startWithFiles(in, &out, true, []string{path}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "\x1b[2J\x1b[H") {
+		t.Fatal("expected text page frames")
+	}
+}
+
+func TestLoadAsmThenMonitor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prog.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$42\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var gotA byte
+	var gotPC uint16
+	started := false
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+		started = true
+		gotA = c.A
+		gotPC = c.PC
+		origStart(c, in, out)
+	}
+	t.Cleanup(func() { startSession = origStart })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	stdin = in
+	stdout = io.Discard
+	statStdin = func() (os.FileInfo, error) { return nil, io.EOF }
+	if err := run([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+	if !started {
+		t.Fatal("expected monitor start")
+	}
+	if gotA != 0x42 {
+		t.Fatalf("A %02X", gotA)
+	}
+	if gotPC == 0xf000 {
+		t.Fatal("PC was forced to $F000")
+	}
+}
+
+func TestUnknownFlag(t *testing.T) {
+	var out bytes.Buffer
+	stdout = &out
+	if err := run([]string{"-nope"}); err == nil {
+		t.Fatal("expected flag error")
+	}
+}
+
+func TestLoadBrkThenRts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "brk.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$07\nBRK\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var gotA byte
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+		gotA = c.A
+	}
+	t.Cleanup(func() { startSession = origStart })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	stdin = in
+	stdout = io.Discard
+	statStdin = func() (os.FileInfo, error) { return nil, io.EOF }
+	if err := run([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+	if gotA != 0x07 {
+		t.Fatalf("A %02X", gotA)
+	}
+}
+
+func TestUnknownOpcodeStop(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "badop.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\n.byte $02\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {}
+	t.Cleanup(func() { startSession = origStart })
+	if err := run([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBadAsmDoesNotStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bad.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nZZZ\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+		started = true
+		origStart(c, in, out)
+	}
+	t.Cleanup(func() { startSession = origStart })
+	if err := run([]string{path}); err == nil {
+		t.Fatal("expected assemble error")
+	}
+	if started {
+		t.Fatal("started monitor")
+	}
+}
+
 func TestRunAppAndMain(t *testing.T) {
+	getArgs = func() []string { return nil }
+	t.Cleanup(func() { getArgs = defaultGetArgs })
 	in, writer := io.Pipe()
 	_ = writer.Close()
 	stdin = in

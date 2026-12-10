@@ -546,21 +546,24 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 }
 
 // Assemble writes source into cpu memory. On error memory is unchanged.
-func Assemble(c *cpu.CPU, source string) error {
+// The returned origin is the first `* =` / `.org`, or $0C00 if none was set.
+func Assemble(c *cpu.CPU, source string) (uint16, error) {
 	snapshot := c.Memory
 	lines, err := expandMacros(normalizeLines(source))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	labels := map[string]int{}
 	pc := uint16(0)
 	lastOrg := uint16(0x0c00)
+	firstOrg := uint16(0x0c00)
+	sawOrg := false
 	var goAddr *uint16
 	for _, line := range lines {
 		if equ := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`).FindStringSubmatch(line); equ != nil && parseOrg(line) == "" && !regexp.MustCompile(`^[A-Za-z]{3}$`).MatchString(equ[1]) {
 			value, err := mustParseValue(equ[2], labels)
 			if err != nil {
-				return fail("invalid constant: " + line)
+				return 0, fail("invalid constant: " + line)
 			}
 			labels[equ[1]] = value
 			continue
@@ -570,7 +573,7 @@ func Assemble(c *cpu.CPU, source string) error {
 		}
 		step, err := emitBytes(line, labels, pc, false)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		pc = step.pc
 	}
@@ -584,12 +587,16 @@ func Assemble(c *cpu.CPU, source string) error {
 		if orgExpr := parseOrg(line); orgExpr != "" {
 			if origin, err, ok := parseValue(orgExpr, labels); err == nil && ok {
 				lastOrg = uint16(origin)
+				if !sawOrg {
+					firstOrg = lastOrg
+					sawOrg = true
+				}
 			}
 		}
 		step, err := emitBytes(line, labels, pc, true)
 		if err != nil {
 			c.Memory = snapshot
-			return err
+			return 0, err
 		}
 		if len(step.bytes) > 0 {
 			writes = append(writes, write{addr: pc, bytes: step.bytes})
@@ -611,5 +618,5 @@ func Assemble(c *cpu.CPU, source string) error {
 	if goAddr != nil {
 		cpu.CallFromMemory(c, *goAddr, cpu.RunOptions{})
 	}
-	return nil
+	return firstOrg, nil
 }

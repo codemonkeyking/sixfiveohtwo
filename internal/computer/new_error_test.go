@@ -22,13 +22,13 @@ func TestNewErrors(t *testing.T) {
 		t.Fatal("monitor")
 	}
 	monitorSource = origM
-	assembleMem = func(*cpu.CPU, string) error { return io.EOF }
+	assembleMem = func(*cpu.CPU, string) (uint16, error) { return 0, io.EOF }
 	if _, err := New(); err == nil {
 		t.Fatal("assemble")
 	}
-	assembleMem = func(c *cpu.CPU, source string) error {
+	assembleMem = func(c *cpu.CPU, source string) (uint16, error) {
 		if source == "NOP" {
-			return io.EOF
+			return 0, io.EOF
 		}
 		return origA(c, source)
 	}

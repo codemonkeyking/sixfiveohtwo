@@ -38,7 +38,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := load.Source(machine.CPU, string(source)); err != nil {
+	if _, err := load.Source(machine.CPU, string(source)); err != nil {
 		return err
 	}
 	switch name {

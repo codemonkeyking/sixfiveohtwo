@@ -36,10 +36,10 @@ func New() (*Computer, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := assembleMem(c, kernal); err != nil {
+	if _, err := assembleMem(c, kernal); err != nil {
 		return nil, err
 	}
-	if err := assembleMem(c, monitor); err != nil {
+	if _, err := assembleMem(c, monitor); err != nil {
 		return nil, err
 	}
 	return &Computer{CPU: c, Video: video.New()}, nil

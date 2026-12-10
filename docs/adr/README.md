@@ -47,3 +47,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0041](0041-assembler-go.md) | Assembler GO after encode | Accepted; Node assembler superseded by ADR 0042 |
 | [0042](0042-go-only-host.md) | Go is the only host | Accepted |
 | [0043](0043-godog-features.md) | Godog runs restored Gherkin features | Accepted |
+| [0044](0044-go65-argv.md) | go65 parses help flags and assembly files | Accepted |

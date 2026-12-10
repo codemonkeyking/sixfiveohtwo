@@ -52,8 +52,12 @@ func TestFileRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := cpu.New()
-	if err := load.File(c, path); err != nil {
+	origin, err := load.File(c, path)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if origin != load.Program {
+		t.Fatalf("origin %04X", origin)
 	}
 	result := cpu.CallFromMemory(c, load.Program, cpu.RunOptions{})
 	if result.Stop != "rts" || c.Y != 0x11 {
@@ -63,7 +67,18 @@ func TestFileRoundTrip(t *testing.T) {
 
 func TestFileMissing(t *testing.T) {
 	c := cpu.New()
-	if err := load.File(c, filepath.Join(t.TempDir(), "missing.asm")); err == nil {
+	if _, err := load.File(c, filepath.Join(t.TempDir(), "missing.asm")); err == nil {
 		t.Fatal("expected read error")
+	}
+}
+
+func TestSourceDefaultOrigin(t *testing.T) {
+	c := cpu.New()
+	origin, err := load.Source(c, "LDA #$01\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if origin != load.Program {
+		t.Fatalf("origin %04X", origin)
 	}
 }
