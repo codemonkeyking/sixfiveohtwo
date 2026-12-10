@@ -12,10 +12,11 @@ Needs [mise](https://mise.jdx.dev/) for Go 1.27.5 (`mise.toml`).
 mise exec -- go run ./cmd/go65
 mise exec -- go run ./cmd/go65 -h
 mise exec -- go run ./cmd/go65 examples/hello.asm
+mise exec -- go run ./cmd/go65 -hz 1000 examples/hello.asm
 mise exec -- go run ./examples lorem
 ```
 
-`go65` creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the monitor starts at the stop PC. Typed bytes go to RDKEY, and the ROM prints `*`. On a TTY the host also prints `6502 monitor`.
+`go65` creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the monitor starts at the stop PC. On a TTY the display device paints glyph RAM when it changes, and `-hz` sets CPU cycles per second (default 1,023,000). Typed bytes go to RDKEY, and the ROM prints `*`. On a TTY the host also prints `6502 monitor`.
 
 ## Monitor
 

@@ -35,6 +35,38 @@ func TestMemoryWrapOnStore(t *testing.T) {
 	}
 }
 
+func TestStoreNotifiesOnSTA(t *testing.T) {
+	c := cpu.New()
+	var gotAddr uint16
+	var gotValue byte
+	var n int
+	c.OnStore = func(addr uint16, value byte) {
+		n++
+		gotAddr = addr
+		gotValue = value
+	}
+	c.A = 0x41
+	if err := cpu.ExecuteBytes(c, []byte{0x8d, 0x00, 0x04}); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || gotAddr != 0x0400 || gotValue != 0x41 {
+		t.Fatalf("n=%d addr=%04X val=%02X", n, gotAddr, gotValue)
+	}
+}
+
+func TestLDADoesNotNotifyStore(t *testing.T) {
+	c := cpu.New()
+	n := 0
+	c.OnStore = func(uint16, byte) { n++ }
+	c.Memory[0x0400] = 0x42
+	if err := cpu.ExecuteBytes(c, []byte{0xad, 0x00, 0x04}); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 || c.A != 0x42 {
+		t.Fatalf("n=%d A=%02X", n, c.A)
+	}
+}
+
 func TestLDAImmediate(t *testing.T) {
 	c := cpu.New()
 	if err := cpu.ExecuteBytes(c, []byte{0xa9, 0x42}); err != nil {

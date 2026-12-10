@@ -27,6 +27,9 @@ func TestMainDoesNotParseCommands(t *testing.T) {
 	if !strings.Contains(src, "computer.New") || !strings.Contains(src, "monitor.Start") {
 		t.Fatal("main should create computer and start session")
 	}
+	if strings.Contains(src, "showPage") || strings.Contains(src, "framePause") {
+		t.Fatal("launch must not poll the text page or sleep a fixed BRK delay")
+	}
 }
 
 func TestStartTTYAndEOF(t *testing.T) {
@@ -97,11 +100,26 @@ func TestFilesTTYBanner(t *testing.T) {
 	in, writer := io.Pipe()
 	_ = writer.Close()
 	var out bytes.Buffer
-	if err := startWithFiles(in, &out, true, []string{path}); err != nil {
+	if err := startWithFiles(in, &out, true, []string{path}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "6502 monitor") {
 		t.Fatalf("%q", out.String())
+	}
+}
+
+func TestHzFlag(t *testing.T) {
+	var out bytes.Buffer
+	files, hz, help, err := parseArgs([]string{"-hz", "1000", "prog.asm"}, &out)
+	if err != nil || help {
+		t.Fatalf("err %v help %v", err, help)
+	}
+	if hz != 1000 || len(files) != 1 || files[0] != "prog.asm" {
+		t.Fatalf("hz=%d files=%v", hz, files)
+	}
+	_, hz, _, err = parseArgs([]string{"x.asm"}, &out)
+	if err != nil || hz != 0 {
+		t.Fatalf("default hz %d err %v", hz, err)
 	}
 }
 
@@ -130,9 +148,6 @@ func TestHelpFlags(t *testing.T) {
 }
 
 func TestBrkFrameShowsTextPage(t *testing.T) {
-	origPause := framePause
-	framePause = func() {}
-	t.Cleanup(func() { framePause = origPause })
 	path := filepath.Join(t.TempDir(), "brk.asm")
 	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$20\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -143,7 +158,7 @@ func TestBrkFrameShowsTextPage(t *testing.T) {
 	in, writer := io.Pipe()
 	_ = writer.Close()
 	var out bytes.Buffer
-	if err := startWithFiles(in, &out, true, []string{path}); err != nil {
+	if err := startWithFiles(in, &out, true, []string{path}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "\x1b[2J\x1b[H") {

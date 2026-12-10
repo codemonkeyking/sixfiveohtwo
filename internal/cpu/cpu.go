@@ -50,3 +50,7 @@ func ParseHexBytes(line string) ([]byte, error) {
 func OpcodeCount() int {
 	return opcode.Count()
 }
+
+func Store(c *CPU, addr uint16, value byte) {
+	opcode.Store(c, addr, value)
+}

@@ -88,7 +88,7 @@ func ReadAlu(c *CPU, operand uint16, mode string, extraOnCross bool) byte {
 func ReadModifyWrite(c *CPU, operand uint16, mode string, transform func(*CPU, byte) byte) byte {
 	addr := ALUAddress(c, operand, mode, false)
 	result := transform(c, c.Memory[addr])
-	c.Memory[addr] = result
+	Store(c, addr, result)
 	return result
 }
 

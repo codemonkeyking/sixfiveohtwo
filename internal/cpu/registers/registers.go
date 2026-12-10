@@ -14,10 +14,10 @@ func init() {
 		opcode.LoadAccumulator(c, c.Memory[operand])
 	}, Missing: "incomplete LDA absolute (AD needs two operand bytes)", Mnemonic: "LDA", Mode: "abs"})
 	r(0x85, opcode.Row{Bytes: 2, Cycles: 3, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[byte(operand)] = c.A
+		opcode.Store(c, uint16(byte(operand)), c.A)
 	}, Missing: "incomplete STA zero page (85 needs an operand byte)", Mnemonic: "STA", Mode: "zp"})
 	r(0x8d, opcode.Row{Bytes: 3, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[operand] = c.A
+		opcode.Store(c, operand, c.A)
 	}, Missing: "incomplete STA absolute (8D needs two operand bytes)", Mnemonic: "STA", Mode: "abs"})
 	r(0xa2, opcode.Row{Bytes: 2, Cycles: 2, Execute: func(c *opcode.CPU, operand uint16) {
 		opcode.LoadRegister(c, "x", byte(operand))
@@ -38,34 +38,34 @@ func init() {
 		opcode.LoadRegister(c, "y", c.Memory[operand])
 	}, Missing: "incomplete LDY absolute (AC needs two operand bytes)", Mnemonic: "LDY", Mode: "abs"})
 	r(0x86, opcode.Row{Bytes: 2, Cycles: 3, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[byte(operand)] = c.X
+		opcode.Store(c, uint16(byte(operand)), c.X)
 	}, Missing: "incomplete STX zero page (86 needs an operand byte)", Mnemonic: "STX", Mode: "zp"})
 	r(0x8e, opcode.Row{Bytes: 3, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[operand] = c.X
+		opcode.Store(c, operand, c.X)
 	}, Missing: "incomplete STX absolute (8E needs two operand bytes)", Mnemonic: "STX", Mode: "abs"})
 	r(0x84, opcode.Row{Bytes: 2, Cycles: 3, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[byte(operand)] = c.Y
+		opcode.Store(c, uint16(byte(operand)), c.Y)
 	}, Missing: "incomplete STY zero page (84 needs an operand byte)", Mnemonic: "STY", Mode: "zp"})
 	r(0x8c, opcode.Row{Bytes: 3, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[operand] = c.Y
+		opcode.Store(c, operand, c.Y)
 	}, Missing: "incomplete STY absolute (8C needs two operand bytes)", Mnemonic: "STY", Mode: "abs"})
 	r(0xb5, opcode.Row{Bytes: 2, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
 		opcode.LoadAccumulator(c, c.Memory[opcode.ZeroPageIndexed(operand, c.X)])
 	}, Missing: "incomplete LDA zero page,X (B5 needs an operand byte)", Mnemonic: "LDA", Mode: "zpx"})
 	r(0x95, opcode.Row{Bytes: 2, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[opcode.ZeroPageIndexed(operand, c.X)] = c.A
+		opcode.Store(c, uint16(opcode.ZeroPageIndexed(operand, c.X)), c.A)
 	}, Missing: "incomplete STA zero page,X (95 needs an operand byte)", Mnemonic: "STA", Mode: "zpx"})
 	r(0xb4, opcode.Row{Bytes: 2, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
 		opcode.LoadRegister(c, "y", c.Memory[opcode.ZeroPageIndexed(operand, c.X)])
 	}, Missing: "incomplete LDY zero page,X (B4 needs an operand byte)", Mnemonic: "LDY", Mode: "zpx"})
 	r(0x94, opcode.Row{Bytes: 2, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[opcode.ZeroPageIndexed(operand, c.X)] = c.Y
+		opcode.Store(c, uint16(opcode.ZeroPageIndexed(operand, c.X)), c.Y)
 	}, Missing: "incomplete STY zero page,X (94 needs an operand byte)", Mnemonic: "STY", Mode: "zpx"})
 	r(0xb6, opcode.Row{Bytes: 2, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
 		opcode.LoadRegister(c, "x", c.Memory[opcode.ZeroPageIndexed(operand, c.Y)])
 	}, Missing: "incomplete LDX zero page,Y (B6 needs an operand byte)", Mnemonic: "LDX", Mode: "zpy"})
 	r(0x96, opcode.Row{Bytes: 2, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
-		c.Memory[opcode.ZeroPageIndexed(operand, c.Y)] = c.X
+		opcode.Store(c, uint16(opcode.ZeroPageIndexed(operand, c.Y)), c.X)
 	}, Missing: "incomplete STX zero page,Y (96 needs an operand byte)", Mnemonic: "STX", Mode: "zpy"})
 	r(0xbd, opcode.Row{Bytes: 3, Cycles: 4, Execute: func(c *opcode.CPU, operand uint16) {
 		addr := opcode.AbsoluteIndexed(c, operand, c.X, true)
@@ -85,11 +85,11 @@ func init() {
 	}, Missing: "incomplete LDY absolute,X (BC needs two operand bytes)", Mnemonic: "LDY", Mode: "absx"})
 	r(0x9d, opcode.Row{Bytes: 3, Cycles: 5, Execute: func(c *opcode.CPU, operand uint16) {
 		addr := opcode.AbsoluteIndexed(c, operand, c.X, false)
-		c.Memory[addr] = c.A
+		opcode.Store(c, addr, c.A)
 	}, Missing: "incomplete STA absolute,X (9D needs two operand bytes)", Mnemonic: "STA", Mode: "absx"})
 	r(0x99, opcode.Row{Bytes: 3, Cycles: 5, Execute: func(c *opcode.CPU, operand uint16) {
 		addr := opcode.AbsoluteIndexed(c, operand, c.Y, false)
-		c.Memory[addr] = c.A
+		opcode.Store(c, addr, c.A)
 	}, Missing: "incomplete STA absolute,Y (99 needs two operand bytes)", Mnemonic: "STA", Mode: "absy"})
 	r(0xa1, opcode.Row{Bytes: 2, Cycles: 6, Execute: func(c *opcode.CPU, operand uint16) {
 		addr := opcode.ReadWordZeroPage(c, opcode.ZeroPageIndexed(operand, c.X))
@@ -97,7 +97,7 @@ func init() {
 	}, Missing: "incomplete LDA (indirect,X) (A1 needs an operand byte)", Mnemonic: "LDA", Mode: "indx"})
 	r(0x81, opcode.Row{Bytes: 2, Cycles: 6, Execute: func(c *opcode.CPU, operand uint16) {
 		addr := opcode.ReadWordZeroPage(c, opcode.ZeroPageIndexed(operand, c.X))
-		c.Memory[addr] = c.A
+		opcode.Store(c, addr, c.A)
 	}, Missing: "incomplete STA (indirect,X) (81 needs an operand byte)", Mnemonic: "STA", Mode: "indx"})
 	r(0xb1, opcode.Row{Bytes: 2, Cycles: 5, Execute: func(c *opcode.CPU, operand uint16) {
 		addr := opcode.AbsoluteIndexed(c, opcode.ReadWordZeroPage(c, byte(operand)), c.Y, true)
@@ -105,7 +105,7 @@ func init() {
 	}, Missing: "incomplete LDA (indirect),Y (B1 needs an operand byte)", Mnemonic: "LDA", Mode: "indy"})
 	r(0x91, opcode.Row{Bytes: 2, Cycles: 6, Execute: func(c *opcode.CPU, operand uint16) {
 		addr := opcode.AbsoluteIndexed(c, opcode.ReadWordZeroPage(c, byte(operand)), c.Y, false)
-		c.Memory[addr] = c.A
+		opcode.Store(c, addr, c.A)
 	}, Missing: "incomplete STA (indirect),Y (91 needs an operand byte)", Mnemonic: "STA", Mode: "indy"})
 	r(0x8a, opcode.Row{Bytes: 1, Cycles: 2, Execute: func(c *opcode.CPU, _ uint16) {
 		opcode.LoadRegister(c, "a", c.X)

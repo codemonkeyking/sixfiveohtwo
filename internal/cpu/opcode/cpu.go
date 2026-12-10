@@ -13,6 +13,15 @@ type CPU struct {
 	C, Z, I, D, V, N bool
 	Cycles           uint64
 	Memory           [MemorySize]byte
+	OnStore          func(addr uint16, value byte)
+}
+
+// Store writes value at addr and notifies OnStore when set.
+func Store(c *CPU, addr uint16, value byte) {
+	c.Memory[addr] = value
+	if c.OnStore != nil {
+		c.OnStore(addr, value)
+	}
 }
 
 // Row is one decode-table entry.

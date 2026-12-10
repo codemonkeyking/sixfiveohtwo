@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"time"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
@@ -35,37 +35,42 @@ var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
 	monitor.Start(c, in, out)
 }
 
-var framePause = func() { time.Sleep(50 * time.Millisecond) }
-
-func showPage(c *cpu.CPU, out io.Writer) {
-	display.ClearTerminal(out)
-	_, _ = fmt.Fprintln(out, display.FormatTextPage(c))
-}
-
-func parseArgs(args []string, out io.Writer) (files []string, help bool, err error) {
+func parseArgs(args []string, out io.Writer) (files []string, hz int, help bool, err error) {
 	fs := flag.NewFlagSet("go65", flag.ContinueOnError)
 	fs.SetOutput(out)
+	hzFlag := fs.Int("hz", 0, "CPU clock Hertz (default 1023000)")
 	fs.Usage = func() {
-		fmt.Fprint(out, "Usage: go65 [file.asm ...]\n")
+		fmt.Fprint(out, "Usage: go65 [-hz n] [file.asm ...]\n")
 		fmt.Fprint(out, "Assemble and run .asm files, then enter the monitor.\n")
+		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return nil, true, nil
+			return nil, 0, true, nil
 		}
-		return nil, false, err
+		return nil, 0, false, err
 	}
-	return fs.Args(), false, nil
+	return fs.Args(), *hzFlag, false, nil
 }
 
 func start(in io.Reader, out io.Writer, tty bool) error {
-	return startWithFiles(in, out, tty, nil)
+	return startWithFiles(in, out, tty, nil, 0)
 }
 
-func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string) error {
+func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz int) error {
 	machine, err := newComputer()
 	if err != nil {
 		return err
+	}
+	clk := clock.New()
+	if hz != 0 {
+		if err := clk.SetHz(hz); err != nil {
+			return err
+		}
+	}
+	var screen *display.Device
+	if tty {
+		screen = display.NewDevice(machine.CPU, out)
 	}
 	if len(files) > 0 {
 		var origin uint16
@@ -79,19 +84,18 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string) error
 			}
 		}
 		hosted := computer.HostedOptions{}
+		clk.Start(machine.CPU.Cycles)
 		result := computer.CallFromMemory(machine.CPU, origin, hosted)
 		for {
-			if tty {
-				showPage(machine.CPU, out)
+			clk.Sync(machine.CPU.Cycles)
+			if screen != nil {
+				screen.Flush()
 			}
 			if result.Stop == "rts" || result.Stop == "unknown" || result.Stop == "pause" {
 				break
 			}
 			if result.Stop != "brk" {
 				return fmt.Errorf("program stopped: %s", result.Stop)
-			}
-			if tty {
-				framePause()
 			}
 			result = computer.RunHosted(machine.CPU, 0, hosted)
 		}
@@ -106,7 +110,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string) error
 }
 
 func run(args []string) error {
-	files, help, err := parseArgs(args, stdout)
+	files, hz, help, err := parseArgs(args, stdout)
 	if err != nil {
 		return err
 	}
@@ -115,7 +119,7 @@ func run(args []string) error {
 	}
 	fi, err := statStdin()
 	tty := err == nil && fi != nil && fi.Mode()&os.ModeCharDevice != 0
-	return startWithFiles(stdin, stdout, tty, files)
+	return startWithFiles(stdin, stdout, tty, files, hz)
 }
 
 func runApp() error {

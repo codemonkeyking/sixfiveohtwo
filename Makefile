@@ -87,6 +87,8 @@ test: ## Run unit tests with 90% statement coverage
 		"./internal/computer ./internal/computer" \
 		"./internal/assemble ./internal/assemble" \
 		"./internal/load ./internal/load" \
+		"./internal/display ./internal/display" \
+		"./internal/clock ./internal/clock" \
 		"./cmd/go65 ./cmd/go65"; do \
 		set -- $$spec; \
 		pkg=$$1; coverpkg=$$2; \
