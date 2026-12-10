@@ -17,6 +17,8 @@ Pin the tools in `mise.toml`:
 - Node `26.14.0`
 - npm `12.2.3`
 
+Go and golangci-lint are pinned in ADR 0040.
+
 Change either version only by editing `mise.toml` and adding an ADR.
 
 ## Consequences

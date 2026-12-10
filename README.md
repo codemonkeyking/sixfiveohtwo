@@ -6,13 +6,15 @@ Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not
 
 ## Run
 
-Needs [mise](https://mise.jdx.dev/) for Node 26.14.0 and npm 12.2.3 (`mise.toml`).
+Needs [mise](https://mise.jdx.dev/) for Node 26.14.0, npm 12.2.3, and Go 1.27.5 (`mise.toml`).
 
 ```sh
 mise exec -- node index.js
+mise exec -- go run ./cmd/go65
+mise exec -- go run ./examples lorem
 ```
 
-`node index.js` creates the computer and launches the resident monitor at `$F000`. It is not a JavaScript REPL: typed bytes go to RDKEY, and the ROM prints `*`. On a TTY the host also prints `6502 monitor`.
+`node index.js` and `go65` each create the computer and launch the resident monitor at `$F000`. They are not a JavaScript REPL: typed bytes go to RDKEY, and the ROM prints `*`. On a TTY the host also prints `6502 monitor`. Node remains until the Go host replaces it.
 
 ## Monitor
 
@@ -48,19 +50,23 @@ flowchart LR
 
 | Path | Role |
 | --- | --- |
-| `index.js` | Creates the computer and launches `$F000` |
+| `Makefile` | `make help` — tests, lint, and `go run ./cmd/go65` |
+| `cmd/go65` | Go launch: creates the computer and starts `$F000` |
+| `internal/cpu` | Go processor (tests import this package, not opcode families) |
+| `index.js` | Node process that creates the computer and launches `$F000` |
 | `monitor.js` | Host adapter for the resident monitor |
 | `cpu.js` | Public processor: state, decode, execute, GO, disassemble |
 | `cpu/` | Opcode families (registers, flags, branches, math, control) |
 | `computer.js` | Machine: CPU, kernal, monitor ROM, and default `$E000` palette |
 | `assemble.js` | Two-pass host assembler (labels, origin, macros) |
-| `load.js` | Load an assembly file into a computer and GO from `$0C00` |
+| `load.js` / `internal/load` | Load an assembly file into a computer and GO from `$0C00` |
 | `text.js` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
 | `display.js` | Formats that page as 24 ANSI lines; `clearTerminal` erases the host screen |
+| `examples/` | `go run ./examples lorem` (also `scroll`, `rscroll`, `hello`, `ttt`) |
 | `rom/kernal.asm` | CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`; assembled at computer create |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
 | `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT |
-| `examples/lorem.js` | Loads `lorem.asm`, GO, prints `formatTextPage` |
+| `examples/lorem.js` | Loads `lorem.asm`, GO, prints `formatTextPage` (Go: `make lorem`) |
 | `examples/scroll.asm` | Numbered rows, then SCROLL; BRK between frames |
 | `examples/scroll.js` | Reprints the page after each BRK so SCROLL is visible |
 | `examples/rscroll.asm` | Numbered rows, then RSCROLL; BRK between frames |
@@ -78,8 +84,10 @@ Tests and step definitions import `cpu.js`, `monitor.js`, `computer.js`, and `te
 ## Tests
 
 ```sh
-mise exec -- npm test
-mise exec -- npm run test:bdd
+make help
+mise exec -- make test-node
+mise exec -- make test-bdd
+mise exec -- make test-go
 ```
 
-Unit tests use `node:test` (with coverage on `cpu.js`, `cpu/*.js`, and `index.js`). Cucumber covers monitor and instruction behavior a programmer would recognize at the prompt.
+Unit tests use `node:test` (with coverage on `cpu.js`, `cpu/*.js`, and `index.js`). Cucumber covers monitor and instruction behavior a programmer would recognize at the prompt. Go tests use `testing` with a 90% statement floor (`make test-go`).

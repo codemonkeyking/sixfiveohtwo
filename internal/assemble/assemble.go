@@ -1,0 +1,573 @@
+package assemble
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
+)
+
+var implied = map[string]byte{
+	"BRK": 0x00, "CLC": 0x18, "CLD": 0xd8, "CLI": 0x58, "CLV": 0xb8,
+	"DEX": 0xca, "DEY": 0x88, "INX": 0xe8, "INY": 0xc8, "NOP": 0xea,
+	"PHA": 0x48, "PHP": 0x08, "PLA": 0x68, "PLP": 0x28, "RTI": 0x40,
+	"RTS": 0x60, "SEC": 0x38, "SED": 0xf8, "SEI": 0x78, "TAX": 0xaa,
+	"TAY": 0xa8, "TSX": 0xba, "TXA": 0x8a, "TXS": 0x9a, "TYA": 0x98,
+}
+
+var acc = map[string]byte{"ASL": 0x0a, "LSR": 0x4a, "ROL": 0x2a, "ROR": 0x6a}
+
+var imm = map[string]byte{
+	"ADC": 0x69, "AND": 0x29, "CMP": 0xc9, "CPX": 0xe0, "CPY": 0xc0,
+	"EOR": 0x49, "LDA": 0xa9, "LDX": 0xa2, "LDY": 0xa0, "ORA": 0x09, "SBC": 0xe9,
+}
+
+var zp = map[string]byte{
+	"ADC": 0x65, "AND": 0x25, "ASL": 0x06, "BIT": 0x24, "CMP": 0xc5, "CPX": 0xe4,
+	"CPY": 0xc4, "DEC": 0xc6, "EOR": 0x45, "INC": 0xe6, "LDA": 0xa5, "LDX": 0xa6,
+	"LDY": 0xa4, "LSR": 0x46, "ORA": 0x05, "ROL": 0x26, "ROR": 0x66, "SBC": 0xe5,
+	"STA": 0x85, "STX": 0x86, "STY": 0x84,
+}
+
+var zpx = map[string]byte{
+	"ADC": 0x75, "AND": 0x35, "ASL": 0x16, "CMP": 0xd5, "DEC": 0xd6, "EOR": 0x55,
+	"INC": 0xf6, "LDA": 0xb5, "LDY": 0xb4, "LSR": 0x56, "ORA": 0x15, "ROL": 0x36,
+	"ROR": 0x76, "SBC": 0xf5, "STA": 0x95, "STY": 0x94,
+}
+
+var zpy = map[string]byte{"LDX": 0xb6, "STX": 0x96}
+
+var abs = map[string]byte{
+	"ADC": 0x6d, "AND": 0x2d, "ASL": 0x0e, "BIT": 0x2c, "CMP": 0xcd, "CPX": 0xec,
+	"CPY": 0xcc, "DEC": 0xce, "EOR": 0x4d, "INC": 0xee, "JMP": 0x4c, "JSR": 0x20,
+	"LDA": 0xad, "LDX": 0xae, "LDY": 0xac, "LSR": 0x4e, "ORA": 0x0d, "ROL": 0x2e,
+	"ROR": 0x6e, "SBC": 0xed, "STA": 0x8d, "STX": 0x8e, "STY": 0x8c,
+}
+
+var absx = map[string]byte{
+	"ADC": 0x7d, "AND": 0x3d, "ASL": 0x1e, "CMP": 0xdd, "DEC": 0xde, "EOR": 0x5d,
+	"INC": 0xfe, "LDA": 0xbd, "LDY": 0xbc, "LSR": 0x5e, "ORA": 0x1d, "ROL": 0x3e,
+	"ROR": 0x7e, "SBC": 0xfd, "STA": 0x9d,
+}
+
+var absy = map[string]byte{
+	"ADC": 0x79, "AND": 0x39, "CMP": 0xd9, "EOR": 0x59, "LDA": 0xb9, "LDX": 0xbe,
+	"ORA": 0x19, "SBC": 0xf9, "STA": 0x99,
+}
+
+var indx = map[string]byte{
+	"ADC": 0x61, "AND": 0x21, "CMP": 0xc1, "EOR": 0x41, "LDA": 0xa1, "ORA": 0x01,
+	"SBC": 0xe1, "STA": 0x81,
+}
+
+var indy = map[string]byte{
+	"ADC": 0x71, "AND": 0x31, "CMP": 0xd1, "EOR": 0x51, "LDA": 0xb1, "ORA": 0x11,
+	"SBC": 0xf1, "STA": 0x91,
+}
+
+var rel = map[string]byte{
+	"BCC": 0x90, "BCS": 0xb0, "BEQ": 0xf0, "BMI": 0x30, "BNE": 0xd0, "BPL": 0x10,
+	"BVC": 0x50, "BVS": 0x70,
+}
+
+func fail(message string) error {
+	return fmt.Errorf("%s", message)
+}
+
+func stripComment(line string) string {
+	inQuote := false
+	for i, ch := range line {
+		if ch == '"' {
+			inQuote = !inQuote
+		} else if ch == ';' && !inQuote {
+			return line[:i]
+		}
+	}
+	return line
+}
+
+func parseNumber(text string) (int, bool) {
+	if strings.HasPrefix(text, "$") {
+		v, err := strconv.ParseInt(text[1:], 16, 32)
+		if err != nil {
+			return 0, false
+		}
+		return int(v), true
+	}
+	if regexp.MustCompile(`^[0-9]+$`).MatchString(text) {
+		v, err := strconv.Atoi(text)
+		if err != nil {
+			return 0, false
+		}
+		return v, true
+	}
+	return 0, false
+}
+
+func parseValue(text string, labels map[string]int) (int, error, bool) {
+	raw := strings.TrimSpace(text)
+	mask := 0xffff
+	if strings.HasPrefix(raw, "<") {
+		mask = 0xff
+		raw = raw[1:]
+	} else if strings.HasPrefix(raw, ">") {
+		mask = 0xff00
+		raw = raw[1:]
+	}
+	base := raw
+	extra := 0
+	if plus := strings.Index(raw, "+"); plus > 0 {
+		base = raw[:plus]
+		n, ok := parseNumber(raw[plus+1:])
+		if !ok {
+			return 0, fail("invalid offset: " + raw), true
+		}
+		extra = n
+	}
+	value, ok := parseNumber(base)
+	if !ok {
+		v, found := labels[base]
+		if !found {
+			return 0, nil, false
+		}
+		value = v
+	}
+	value = (value + extra) & 0xffff
+	if mask == 0xff {
+		return value & 0xff, nil, true
+	}
+	if mask == 0xff00 {
+		return (value >> 8) & 0xff, nil, true
+	}
+	return value, nil, true
+}
+
+func mustParseValue(text string, labels map[string]int) (int, error) {
+	v, err, ok := parseValue(text, labels)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, fail("undefined label: " + text)
+	}
+	return v, nil
+}
+
+func decodeQuoted(text string) (string, error) {
+	trimmed := strings.TrimSpace(text)
+	if len(trimmed) < 2 || trimmed[0] != '"' || trimmed[len(trimmed)-1] != '"' {
+		return "", fail("invalid text: " + text)
+	}
+	return trimmed[1 : len(trimmed)-1], nil
+}
+
+type classified struct {
+	mode string
+	expr string
+}
+
+func classifyOperand(operand string) classified {
+	if operand == "" {
+		return classified{mode: "implied"}
+	}
+	t := regexp.MustCompile(`\s+`).ReplaceAllString(operand, "")
+	if t == "A" {
+		return classified{mode: "acc"}
+	}
+	if strings.HasPrefix(t, "#") {
+		return classified{expr: t[1:], mode: "imm"}
+	}
+	if m := regexp.MustCompile(`(?i)^\((.+)\),Y$`).FindStringSubmatch(t); m != nil {
+		return classified{expr: m[1], mode: "indy"}
+	}
+	if m := regexp.MustCompile(`(?i)^\((.+),X\)$`).FindStringSubmatch(t); m != nil {
+		return classified{expr: m[1], mode: "indx"}
+	}
+	if m := regexp.MustCompile(`^\((.+)\)$`).FindStringSubmatch(t); m != nil {
+		return classified{expr: m[1], mode: "ind"}
+	}
+	if m := regexp.MustCompile(`(?i)^(.+),X$`).FindStringSubmatch(t); m != nil {
+		return classified{expr: m[1], mode: "x"}
+	}
+	if m := regexp.MustCompile(`(?i)^(.+),Y$`).FindStringSubmatch(t); m != nil {
+		return classified{expr: m[1], mode: "y"}
+	}
+	return classified{expr: t, mode: "addr"}
+}
+
+func isZp(value int) bool {
+	return value >= 0 && value <= 0xff
+}
+
+type encoded struct {
+	size  int
+	bytes []byte
+}
+
+func encodeOp(mnem, operand string, labels map[string]int, pc uint16, resolve bool) (encoded, error) {
+	name := strings.ToUpper(mnem)
+	parts := classifyOperand(operand)
+	if _, ok := rel[name]; ok {
+		if !resolve {
+			return encoded{size: 2}, nil
+		}
+		target, err := mustParseValue(parts.expr, labels)
+		if parts.expr == "" {
+			target, err = mustParseValue(operand, labels)
+		}
+		if err != nil {
+			return encoded{}, err
+		}
+		offset := target - int(pc+2)
+		if offset < -128 || offset > 127 {
+			return encoded{}, fail("branch out of range: " + operand)
+		}
+		return encoded{bytes: []byte{rel[name], byte(offset)}}, nil
+	}
+	if parts.mode == "implied" {
+		op, ok := implied[name]
+		if !ok {
+			return encoded{}, fail("unknown mnemonic: " + mnem)
+		}
+		if !resolve {
+			return encoded{size: 1}, nil
+		}
+		return encoded{bytes: []byte{op}}, nil
+	}
+	if parts.mode == "acc" {
+		op, ok := acc[name]
+		if !ok {
+			return encoded{}, fail("unknown mnemonic: " + mnem)
+		}
+		if !resolve {
+			return encoded{size: 1}, nil
+		}
+		return encoded{bytes: []byte{op}}, nil
+	}
+	if parts.mode == "imm" {
+		op, ok := imm[name]
+		if !ok {
+			return encoded{}, fail("unknown mnemonic: " + mnem)
+		}
+		if !resolve {
+			return encoded{size: 2}, nil
+		}
+		value, err := mustParseValue(parts.expr, labels)
+		if err != nil {
+			return encoded{}, err
+		}
+		return encoded{bytes: []byte{op, byte(value)}}, nil
+	}
+	if parts.mode == "indx" {
+		if !resolve {
+			return encoded{size: 2}, nil
+		}
+		value, err := mustParseValue(parts.expr, labels)
+		if err != nil {
+			return encoded{}, err
+		}
+		return encoded{bytes: []byte{indx[name], byte(value)}}, nil
+	}
+	if parts.mode == "indy" {
+		if !resolve {
+			return encoded{size: 2}, nil
+		}
+		value, err := mustParseValue(parts.expr, labels)
+		if err != nil {
+			return encoded{}, err
+		}
+		return encoded{bytes: []byte{indy[name], byte(value)}}, nil
+	}
+	if parts.mode == "ind" {
+		if name != "JMP" {
+			return encoded{}, fail("unknown mnemonic: " + mnem)
+		}
+		if !resolve {
+			return encoded{size: 3}, nil
+		}
+		value, err := mustParseValue(parts.expr, labels)
+		if err != nil {
+			return encoded{}, err
+		}
+		return encoded{bytes: []byte{0x6c, byte(value), byte(value >> 8)}}, nil
+	}
+	expr := parts.expr
+	if !resolve {
+		peek, ok := parseNumber(expr)
+		if !ok {
+			if v, err, found := parseValue(expr, labels); found && err == nil {
+				peek = v
+			} else {
+				peek = -1
+			}
+		}
+		if parts.mode == "x" {
+			if _, has := zpx[name]; has && isZp(peek) {
+				return encoded{size: 2}, nil
+			}
+			return encoded{size: 3}, nil
+		}
+		if parts.mode == "y" {
+			if _, has := zpy[name]; has && isZp(peek) {
+				return encoded{size: 2}, nil
+			}
+			return encoded{size: 3}, nil
+		}
+		if isZp(peek) {
+			if _, has := zp[name]; has && name != "JMP" && name != "JSR" {
+				return encoded{size: 2}, nil
+			}
+		}
+		return encoded{size: 3}, nil
+	}
+	value, err := mustParseValue(expr, labels)
+	if err != nil {
+		return encoded{}, err
+	}
+	if parts.mode == "x" {
+		if op, has := zpx[name]; has && isZp(value) {
+			return encoded{bytes: []byte{op, byte(value)}}, nil
+		}
+		return encoded{bytes: []byte{absx[name], byte(value), byte(value >> 8)}}, nil
+	}
+	if parts.mode == "y" {
+		if op, has := zpy[name]; has && isZp(value) {
+			return encoded{bytes: []byte{op, byte(value)}}, nil
+		}
+		return encoded{bytes: []byte{absy[name], byte(value), byte(value >> 8)}}, nil
+	}
+	if op, has := zp[name]; has && isZp(value) && name != "JMP" && name != "JSR" {
+		return encoded{bytes: []byte{op, byte(value)}}, nil
+	}
+	op, has := abs[name]
+	if !has {
+		return encoded{}, fail("unknown mnemonic: " + mnem)
+	}
+	return encoded{bytes: []byte{op, byte(value), byte(value >> 8)}}, nil
+}
+
+func splitArgs(text string) []string {
+	if text == "" {
+		return nil
+	}
+	parts := strings.Split(text, ",")
+	out := make([]string, len(parts))
+	for i, part := range parts {
+		out[i] = strings.TrimSpace(part)
+	}
+	return out
+}
+
+func substitute(line string, names, values []string) string {
+	tokens := regexp.MustCompile(`([^A-Za-z0-9_]+)`).Split(line, -1)
+	// JS split keeps separators via capturing group. Recreate with FindAll.
+	parts := regexp.MustCompile(`([^A-Za-z0-9_]+)|([A-Za-z0-9_]+)`).FindAllString(line, -1)
+	if len(parts) == 0 {
+		parts = tokens
+	}
+	var b strings.Builder
+	for _, token := range parts {
+		replaced := false
+		for i, name := range names {
+			if token == name {
+				b.WriteString(values[i])
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			b.WriteString(token)
+		}
+	}
+	return b.String()
+}
+
+type macro struct {
+	body   []string
+	params []string
+}
+
+var endMacro = regexp.MustCompile(`(?i)^\s*\.endmacro\b`)
+
+func expandMacros(lines []string) ([]string, error) {
+	macros := map[string]macro{}
+	var out []string
+	for i := 0; i < len(lines); i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		macroHdr := regexp.MustCompile(`(?i)^\.macro\s+(\w+)(.*)$`).FindStringSubmatch(trimmed)
+		if macroHdr != nil {
+			name := macroHdr[1]
+			params := splitArgs(strings.TrimSpace(macroHdr[2]))
+			var body []string
+			i++
+			for i < len(lines) && !endMacro.MatchString(lines[i]) {
+				body = append(body, lines[i])
+				i++
+			}
+			if i >= len(lines) {
+				return nil, fail("missing .endmacro")
+			}
+			macros[name] = macro{body: body, params: params}
+			continue
+		}
+		invoke := regexp.MustCompile(`^(\w+)(?:\s+(.*))?$`).FindStringSubmatch(trimmed)
+		if invoke != nil {
+			if m, ok := macros[invoke[1]]; ok {
+				values := splitArgs(invoke[2])
+				for _, bodyLine := range m.body {
+					out = append(out, substitute(bodyLine, m.params, values))
+				}
+				continue
+			}
+		}
+		out = append(out, lines[i])
+	}
+	return out, nil
+}
+
+func normalizeLines(source string) []string {
+	raw := strings.Split(source, "\n")
+	var lines []string
+	for _, line := range raw {
+		trimmed := strings.TrimSpace(stripComment(line))
+		if trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	return lines
+}
+
+func parseOrg(line string) string {
+	if m := regexp.MustCompile(`^\*\s*=\s*(.+)$`).FindStringSubmatch(line); m != nil {
+		return m[1]
+	}
+	if m := regexp.MustCompile(`(?i)^\.org\s+(.+)$`).FindStringSubmatch(line); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+type emit struct {
+	bytes []byte
+	pc    uint16
+}
+
+func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emit, error) {
+	if orgExpr := parseOrg(line); orgExpr != "" {
+		addr, err, ok := parseValue(orgExpr, labels)
+		if err != nil {
+			return emit{}, err
+		}
+		if !ok {
+			return emit{}, fail("invalid origin: " + line)
+		}
+		return emit{pc: uint16(addr)}, nil
+	}
+	if equ := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`).FindStringSubmatch(line); equ != nil && !regexp.MustCompile(`^[A-Za-z]{3}$`).MatchString(equ[1]) {
+		return emit{pc: pc}, nil
+	}
+	if byt := regexp.MustCompile(`(?i)^\.byte\s+(.+)$`).FindStringSubmatch(line); byt != nil {
+		parts := splitArgs(byt[1])
+		if !resolve {
+			return emit{pc: pc + uint16(len(parts))}, nil
+		}
+		bytes := make([]byte, len(parts))
+		for i, part := range parts {
+			value, err := mustParseValue(part, labels)
+			if err != nil {
+				return emit{}, err
+			}
+			bytes[i] = byte(value)
+		}
+		return emit{bytes: bytes, pc: pc + uint16(len(bytes))}, nil
+	}
+	if textDir := regexp.MustCompile(`(?i)^\.text\s+(.+)$`).FindStringSubmatch(line); textDir != nil {
+		chars, err := decodeQuoted(textDir[1])
+		if err != nil {
+			return emit{}, err
+		}
+		if !resolve {
+			return emit{pc: pc + uint16(len(chars))}, nil
+		}
+		bytes := []byte(chars)
+		return emit{bytes: bytes, pc: pc + uint16(len(bytes))}, nil
+	}
+	rest := line
+	if labeled := regexp.MustCompile(`^(\w+):\s*(.*)$`).FindStringSubmatch(rest); labeled != nil {
+		rest = strings.TrimSpace(labeled[2])
+		if rest == "" {
+			return emit{pc: pc}, nil
+		}
+	}
+	inst := regexp.MustCompile(`^([A-Za-z]{3})(?:\s+(.*))?$`).FindStringSubmatch(rest)
+	if inst == nil {
+		return emit{}, fail("unknown mnemonic: " + line)
+	}
+	operand := ""
+	if len(inst) > 2 {
+		operand = inst[2]
+	}
+	encoded, err := encodeOp(inst[1], operand, labels, pc, resolve)
+	if err != nil {
+		return emit{}, err
+	}
+	if !resolve {
+		return emit{pc: pc + uint16(encoded.size)}, nil
+	}
+	return emit{bytes: encoded.bytes, pc: pc + uint16(len(encoded.bytes))}, nil
+}
+
+// Assemble writes source into cpu memory. On error memory is unchanged.
+func Assemble(c *cpu.CPU, source string) error {
+	snapshot := c.Memory
+	lines, err := expandMacros(normalizeLines(source))
+	if err != nil {
+		return err
+	}
+	labels := map[string]int{}
+	pc := uint16(0)
+	for _, line := range lines {
+		if equ := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`).FindStringSubmatch(line); equ != nil && parseOrg(line) == "" && !regexp.MustCompile(`^[A-Za-z]{3}$`).MatchString(equ[1]) {
+			value, err := mustParseValue(equ[2], labels)
+			if err != nil {
+				return fail("invalid constant: " + line)
+			}
+			labels[equ[1]] = value
+			continue
+		}
+		if labeled := regexp.MustCompile(`^(\w+):`).FindStringSubmatch(line); labeled != nil {
+			labels[labeled[1]] = int(pc)
+		}
+		step, err := emitBytes(line, labels, pc, false)
+		if err != nil {
+			return err
+		}
+		pc = step.pc
+	}
+	pc = 0
+	type write struct {
+		addr  uint16
+		bytes []byte
+	}
+	var writes []write
+	for _, line := range lines {
+		step, err := emitBytes(line, labels, pc, true)
+		if err != nil {
+			c.Memory = snapshot
+			return err
+		}
+		if len(step.bytes) > 0 {
+			writes = append(writes, write{addr: pc, bytes: step.bytes})
+		}
+		pc = step.pc
+	}
+	for _, w := range writes {
+		for i, b := range w.bytes {
+			snapshot[uint16(int(w.addr)+i)] = b
+		}
+	}
+	c.Memory = snapshot
+	return nil
+}

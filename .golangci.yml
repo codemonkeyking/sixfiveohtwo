@@ -1,0 +1,17 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+  exclusions:
+    rules:
+      - linters:
+          - typecheck
+        path: .*
+
+formatters:
+  enable:
+    - gofmt

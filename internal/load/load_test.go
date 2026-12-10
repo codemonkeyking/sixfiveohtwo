@@ -1,0 +1,69 @@
+package load_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixtyfiveohtwo/internal/load"
+)
+
+func TestRunImmediateRTS(t *testing.T) {
+	c := cpu.New()
+	result, err := load.Run(c, "* = $0C00\nLDA #$42\nRTS\n", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Stop != "rts" {
+		t.Fatalf("stop %q", result.Stop)
+	}
+	if c.A != 0x42 {
+		t.Fatalf("A %02X", c.A)
+	}
+}
+
+func TestRunExplicitOrigin(t *testing.T) {
+	c := cpu.New()
+	result, err := load.Run(c, "* = $2000\nLDX #$03\nRTS\n", 0x2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Stop != "rts" {
+		t.Fatalf("stop %q", result.Stop)
+	}
+	if c.X != 0x03 {
+		t.Fatalf("X %02X", c.X)
+	}
+}
+
+func TestRunAssembleError(t *testing.T) {
+	c := cpu.New()
+	_, err := load.Run(c, "* = $0C00\nZZZ\n", 0)
+	if err == nil {
+		t.Fatal("expected assemble error")
+	}
+}
+
+func TestFileRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "prog.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nLDY #$11\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if err := load.File(c, path); err != nil {
+		t.Fatal(err)
+	}
+	result := cpu.CallFromMemory(c, load.Program, cpu.RunOptions{})
+	if result.Stop != "rts" || c.Y != 0x11 {
+		t.Fatalf("stop %q Y %02X", result.Stop, c.Y)
+	}
+}
+
+func TestFileMissing(t *testing.T) {
+	c := cpu.New()
+	if err := load.File(c, filepath.Join(t.TempDir(), "missing.asm")); err == nil {
+		t.Fatal("expected read error")
+	}
+}

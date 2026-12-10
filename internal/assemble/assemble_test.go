@@ -1,0 +1,119 @@
+package assemble_test
+
+import (
+	"testing"
+
+	"github.com/codemonkeyking/sixtyfiveohtwo/internal/assemble"
+	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
+)
+
+func TestImmediateLDA(t *testing.T) {
+	c := cpu.New()
+	if err := assemble.Assemble(c, "* = $0800\nLDA #$42\n"); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0800] != 0xa9 || c.Memory[0x0801] != 0x42 {
+		t.Fatalf("%02X %02X", c.Memory[0x0800], c.Memory[0x0801])
+	}
+}
+
+func TestForwardLabel(t *testing.T) {
+	c := cpu.New()
+	src := "* = $0800\nBEQ done\nNOP\ndone: RTS\n"
+	if err := assemble.Assemble(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0800] != 0xf0 || c.Memory[0x0801] != 0x01 {
+		t.Fatalf("%02X %02X", c.Memory[0x0800], c.Memory[0x0801])
+	}
+}
+
+func TestMacroAndBadSource(t *testing.T) {
+	c := cpu.New()
+	src := ".macro ldimm val\nLDA #val\n.endmacro\n* = $0200\nldimm $07\n"
+	if err := assemble.Assemble(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0200] != 0xa9 || c.Memory[0x0201] != 0x07 {
+		t.Fatalf("%02X %02X", c.Memory[0x0200], c.Memory[0x0201])
+	}
+	c.Memory[0x0001] = 0xff
+	err := assemble.Assemble(c, "QQQ\n")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if c.Memory[0x0001] != 0xff {
+		t.Fatal("memory changed")
+	}
+}
+
+func TestOrgDotAndByteText(t *testing.T) {
+	c := cpu.New()
+	src := ".org $1000\nCONST = $02\n.byte $01, CONST\n.text \"Hi\"\n"
+	if err := assemble.Assemble(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x1000] != 1 || c.Memory[0x1001] != 2 || c.Memory[0x1002] != 'H' {
+		t.Fatalf("%v", c.Memory[0x1000:0x1004])
+	}
+}
+
+func TestAddressingModes(t *testing.T) {
+	c := cpu.New()
+	src := "* = $2000\nLDA $10\nSTA $10,X\nLDX $10,Y\nLDA $1234\nLDA $1234,X\nLDA $1234,Y\nLDA ($10,X)\nLDA ($10),Y\nASL A\nJMP ($1234)\nJSR $3000\nBEQ there\nthere: NOP\nLOWVAL = $80\nLDA #<LOWVAL\nLDA #>$1234\n"
+	if err := assemble.Assemble(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x2000] != 0xa5 {
+		t.Fatalf("%02X", c.Memory[0x2000])
+	}
+}
+
+func TestAssembleErrors(t *testing.T) {
+	c := cpu.New()
+	if err := assemble.Assemble(c, ".macro x\nLDA #$01\n"); err == nil {
+		t.Fatal("endmacro")
+	}
+	if err := assemble.Assemble(c, "* = $0800\nBEQ far\n* = $0900\nfar: NOP\n"); err == nil {
+		t.Fatal("range")
+	}
+	if err := assemble.Assemble(c, "XYZ\n"); err == nil {
+		t.Fatal("mnem")
+	}
+	if err := assemble.Assemble(c, "* = $0400\nJMP ($1234)\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assemble.Assemble(c, "* = $0500\nADC ($20,X)\nSBC ($20),Y\nBIT $20\nBIT $1234\nDEC $20,X\nINC $1234,X\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assemble.Assemble(c, "\n; only comment\n* = $0600\nNOP\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assemble.Assemble(c, ".text Hi\n"); err == nil {
+		t.Fatal("quoted")
+	}
+	if err := assemble.Assemble(c, "* = nope\n"); err == nil {
+		t.Fatal("origin")
+	}
+	if err := assemble.Assemble(c, "* = $0700\nLDA #missing\n"); err == nil {
+		t.Fatal("label")
+	}
+	if err := assemble.Assemble(c, "* = $0700\n.byte missing\n"); err == nil {
+		t.Fatal("byte")
+	}
+	if err := assemble.Assemble(c, "* = $0700\nTAX #$01\n"); err == nil {
+		t.Fatal("imm")
+	}
+	if err := assemble.Assemble(c, "* = $0700\nLDA A\n"); err == nil {
+		t.Fatal("acc")
+	}
+	if err := assemble.Assemble(c, "* = $0800\nLDA 10\nSTA $10,X\nLDX $10,Y\nASL $1234,X\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assemble.Assemble(c, "* = $0900\nVALUE = 16\nLDA #VALUE+1\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := assemble.Assemble(c, "* = $0A00\nLDA $10+1\n"); err != nil {
+		t.Fatal(err)
+	}
+}

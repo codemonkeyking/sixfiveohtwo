@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` creates the computer and launches the resident monitor at `$F000`. `rom/monitor.asm` is the hex monitor in upper memory. `monitor.js` is the host adapter (keys, files, GO, session pump). `cpu.js` is the public processor (state, decode, execute, GO). `computer.js` is the machine (CPU, kernal ROM, monitor ROM). Opcode handlers live in `cpu/*.js`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
+Guardrails for working on sixtyfiveohtwo, a 6502 simulator. `index.js` creates the Node computer and launches the resident monitor at `$F000`. `cmd/go65` is the Go launch. `rom/monitor.asm` is the hex monitor in upper memory. `monitor.js` / `internal/monitor` are host adapters. `cpu.js` / `internal/cpu` are the public processors. `computer.js` / `internal/computer` are the machines. Opcode handlers live in `cpu/*.js` and `internal/cpu/{registers,flags,branches,math,control}`. Read `docs/adr/README.md` before changing the runtime, module system, test stack, memory model, or public CPU API.
 
 ## Node.js
 
-- Stay on the toolchain in `mise.toml`: Node 26.14.0 and npm 12.2.3. Run commands with `mise exec` when the shell is not already activated.
+- Stay on the toolchain in `mise.toml`: Node 26.14.0, npm 12.2.3, Go 1.27.5, and golangci-lint. Run commands with `mise exec` when the shell is not already activated.
 - This package is an ES module (`"type": "module"`). Use `import` and include the `.js` extension on relative imports.
-- Keep stdin and stdout in `index.js` only as launch: create the computer and start `$F000`. Command parsing lives in `rom/monitor.asm`. `monitor.js` feeds keys, files, GO, and the session pump. Processor behavior stays in pure functions that tests can call without starting the session.
+- Keep stdin and stdout in `index.js` and `cmd/go65` only as launch: create the computer and start `$F000`. Command parsing lives in `rom/monitor.asm`. `monitor.js` / `internal/monitor` feed keys, files, GO, and the session pump. Processor behavior stays in pure functions that tests can call without starting the session.
 - Memory is a 64KiB `Uint8Array`. Addresses are 16-bit and wrap.
 - Throw `Error` with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - Prefer `node:` built-ins. Add a dependency only when the standard library cannot do the job, and record that choice in an ADR.
@@ -46,6 +46,7 @@ Unit tests pin branches and edge cases. Cucumber scenarios pin behavior a reader
 - Call `cpu.js` and `monitor.js` directly. Do not spawn the session.
 - Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged.
 - Run `npm test` and leave it passing. It runs `node --test` with coverage and fails under 90% lines, 80% branches, or 90% functions on `cpu.js`, `cpu/*.js`, and `index.js`.
+- Go tests live next to packages as `*_test.go`. Import `internal/cpu`, not opcode family packages. Run `make test-go` (90% statements on `internal/cpu`, `internal/computer`, `internal/assemble`, `internal/load`, `cmd/go65`) and `make lint-go`. `make help` lists targets. Go example runners are `go run ./examples lorem|scroll|rscroll|hello|ttt` (or `make lorem` and the matching targets).
 
 ```js
 import assert from "node:assert/strict";

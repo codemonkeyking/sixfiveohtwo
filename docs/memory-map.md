@@ -1,6 +1,6 @@
 # Memory map
 
-The processor owns one 64KiB `Uint8Array`. Every address is 16-bit and wraps. Glyphs live at `$0400`–`$0B7F` (80×24). Per-cell color indices live at `$D800`–`$DF7F`. Sixteen RGBA palette entries live at `$E000`–`$E03F`. Host helpers must not write `$0B80`, `$DF80`, or `$E040`.
+The processor owns one 64KiB `Uint8Array`. Every address is 16-bit and wraps. Glyphs live at `$0400`–`$0B7F` (80×24). Per-cell color indices live at `$D800`–`$DF7F`. Sixteen RGBA palette entries live at `$E000`–`$E03F`. Host helpers must not write `$0B80`, `$DF80`, or `$E040`. Bitmap mode (Go host) uses `$2000`–`$3F3F` as a 320×200 1bpp plane; text mode remains the 80×24 glyph and color planes.
 
 ```
 $0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`)
@@ -13,6 +13,7 @@ $0800 ─┤          (legacy GO samples sit inside glyphs)
 $0B7F ─┤          last glyph
 $0B80 ─┼─ $0BFF   free
 $0C00 ─┼─ $D7FF   text-aware program load / free RAM
+$2000 ─┼─ $3F3F   bitmap plane (Go `go65` video: 320×200, 1 bit/pixel; text mode is default)
 $D800 ─┤
        │          color indices 80×24 (fg nibble / bg nibble)
 $DF7F ─┤          last color index

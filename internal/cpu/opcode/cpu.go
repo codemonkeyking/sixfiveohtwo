@@ -1,0 +1,67 @@
+package opcode
+
+import "fmt"
+
+const MemorySize = 0x10000
+const goLimit = 1048576
+const stackPage = 0x0100
+
+// CPU is the NMOS 6502 processor state.
+type CPU struct {
+	A, X, Y, S       byte
+	PC               uint16
+	C, Z, I, D, V, N bool
+	Cycles           uint64
+	Memory           [MemorySize]byte
+}
+
+// Row is one decode-table entry.
+type Row struct {
+	Bytes    int
+	Cycles   int
+	Execute  func(*CPU, uint16)
+	Flow     bool
+	Missing  string
+	Mnemonic string
+	Mode     string
+}
+
+var table [256]*Row
+
+// Register adds an opcode. Duplicate opcodes panic.
+func Register(op byte, row Row) {
+	if table[op] != nil {
+		panic(fmt.Sprintf("duplicate opcode $%02X", op))
+	}
+	copyRow := row
+	table[op] = &copyRow
+}
+
+// Lookup returns the row for op, or nil.
+func Lookup(op byte) *Row {
+	return table[op]
+}
+
+// Count returns the number of registered opcodes.
+func Count() int {
+	n := 0
+	for _, row := range table {
+		if row != nil {
+			n++
+		}
+	}
+	return n
+}
+
+// New returns a reset processor.
+func New() *CPU {
+	return &CPU{S: 0xff}
+}
+
+func hexByte(value byte) string {
+	return fmt.Sprintf("%02X", value)
+}
+
+func hexWord(value uint16) string {
+	return fmt.Sprintf("%04X", value)
+}

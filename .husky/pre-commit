@@ -2,3 +2,5 @@ npm test
 npm run lint
 npm run test:bdd
 npm run audit
+make test-go
+make lint-go

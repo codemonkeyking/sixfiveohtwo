@@ -1,0 +1,44 @@
+package display
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/codemonkeyking/sixtyfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixtyfiveohtwo/internal/text"
+)
+
+func glyphChar(b byte) byte {
+	if b >= 0x20 && b <= 0x7e {
+		return b
+	}
+	return '.'
+}
+
+func sgrRgba(fg, bg [4]byte) string {
+	return fmt.Sprintf("\x1b[38;2;%d;%d;%d;48;2;%d;%d;%dm", fg[0], fg[1], fg[2], bg[0], bg[1], bg[2])
+}
+
+func ClearTerminal(out io.Writer) {
+	_, _ = io.WriteString(out, "\x1b[2J\x1b[H")
+}
+
+func FormatTextPage(c *cpu.CPU) string {
+	var lines []string
+	for row := 0; row < text.TextRows; row++ {
+		var line strings.Builder
+		for col := 0; col < text.TextColumns; col++ {
+			index := row*text.TextColumns + col
+			glyph := c.Memory[text.TextBase+index]
+			color := c.Memory[text.ColorBase+index]
+			fg, _ := text.ReadPalette(c, int(color>>4)&0x0f)
+			bg, _ := text.ReadPalette(c, int(color)&0x0f)
+			line.WriteString(sgrRgba(fg, bg))
+			line.WriteByte(glyphChar(glyph))
+		}
+		line.WriteString("\x1b[0m")
+		lines = append(lines, line.String())
+	}
+	return strings.Join(lines, "\n")
+}
