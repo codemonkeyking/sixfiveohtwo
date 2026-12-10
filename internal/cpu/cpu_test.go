@@ -120,9 +120,6 @@ func TestLegalOpcodeCountAndExecute(t *testing.T) {
 		c := cpu.New()
 		bytes := []byte{byte(op), 0, 0}
 		err := cpu.ExecuteBytes(c, bytes)
-		if cpu.OpcodeCount() == 151 {
-			// registered opcodes must run; unimplemented must error
-		}
 		if err != nil {
 			if !strings.Contains(err.Error(), "unimplemented") && !strings.Contains(err.Error(), "incomplete") {
 				t.Fatalf("opcode %02X: %v", op, err)

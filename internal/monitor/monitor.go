@@ -142,10 +142,7 @@ func splitToken(text string) (token, rest string) {
 }
 
 func parseAddress(text string) (uint16, bool) {
-	body := strings.TrimSpace(text)
-	if strings.HasPrefix(body, "$") {
-		body = body[1:]
-	}
+	body := strings.TrimPrefix(strings.TrimSpace(text), "$")
 	if len(body) < 1 || len(body) > 4 {
 		return 0, false
 	}

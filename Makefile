@@ -126,11 +126,19 @@ lint: ## Format-check, go vet, and golangci-lint
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  gofmt is clean\n'
 	@$(GO) vet ./...
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  go vet passed\n'
-	@if [ -x .bin/golangci-lint ]; then \
+	@lintbin=""; \
+	if command -v mise >/dev/null 2>&1; then \
+		root="$$(mise where golangci-lint 2>/dev/null)"; \
+		if [ -n "$$root" ]; then \
+			lintbin="$$(find "$$root" -type f -name golangci-lint 2>/dev/null | head -n 1)"; \
+		fi; \
+	fi; \
+	if [ -z "$$lintbin" ] && [ -x .bin/golangci-lint ]; then \
 		lintbin=".bin/golangci-lint"; \
-	elif command -v golangci-lint >/dev/null 2>&1; then \
+	elif [ -z "$$lintbin" ] && command -v golangci-lint >/dev/null 2>&1; then \
 		lintbin="golangci-lint"; \
-	else \
+	fi; \
+	if [ -z "$$lintbin" ]; then \
 		printf '$(C_YELLOW)$(ICON_INFO)$(C_RESET)  golangci-lint not on PATH; skipping\n'; \
 		exit 0; \
 	fi; \
@@ -140,11 +148,6 @@ lint: ## Format-check, go vet, and golangci-lint
 	set -e; \
 	if [ "$$status" -eq 0 ]; then \
 		printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  golangci-lint passed\n'; \
-		exit 0; \
-	fi; \
-	if printf '%s\n' "$$out" | grep -q 'export data version'; then \
-		printf '%s\n' "$$out"; \
-		printf '$(C_YELLOW)$(ICON_INFO)$(C_RESET)  golangci-lint typecheck cannot import Go 1.27 stdlib; gofmt and go vet passed\n'; \
 		exit 0; \
 	fi; \
 	printf '%s\n' "$$out"; \

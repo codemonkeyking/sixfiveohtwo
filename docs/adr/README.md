@@ -49,3 +49,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0043](0043-godog-features.md) | Godog runs restored Gherkin features | Accepted |
 | [0044](0044-go65-argv.md) | go65 parses help flags and assembly files | Accepted |
 | [0045](0045-cpu-store-hook.md) | CPU store hook for memory-mapped devices | Accepted |
+| [0046](0046-golangci-lint-go127.md) | Pin golangci-lint that can typecheck Go 1.27 | Accepted |

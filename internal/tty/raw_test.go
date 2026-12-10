@@ -18,8 +18,8 @@ func TestRawPipeIsNoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
-	defer writer.Close()
+	defer func() { _ = reader.Close() }()
+	defer func() { _ = writer.Close() }()
 	restore := tty.Raw(reader)
 	restore()
 }
