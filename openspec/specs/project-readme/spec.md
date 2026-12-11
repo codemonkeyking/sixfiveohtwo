@@ -95,3 +95,10 @@ The README MUST name the host assembler, kernal text source, and `examples/lorem
 #### Scenario: RND and tic-tac-toe in the README
 - **WHEN** a reader looks for RND or the game example
 - **THEN** the README names RND `$FFE4` and `examples/ttt.asm`
+
+### Requirement: README names the color-wheel example
+The README MUST name `examples/wheel.asm` as a program that fills one palette color and walks that slot through a hue wheel until a key.
+
+#### Scenario: Wheel in the README
+- **WHEN** a reader looks for palette animation
+- **THEN** the README names `examples/wheel.asm`

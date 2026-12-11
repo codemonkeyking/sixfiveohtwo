@@ -42,6 +42,21 @@ func (f *fakeWindow) Read() (byte, bool) {
 	return b, ok
 }
 
+func (f *fakeWindow) TryRead() (byte, bool, bool) {
+	if f.keys == nil {
+		return 0, false, false
+	}
+	select {
+	case b, ok := <-f.keys:
+		if !ok {
+			return 0, false, true
+		}
+		return b, true, false
+	default:
+		return 0, false, false
+	}
+}
+
 func (f *fakeWindow) Run() {
 	close(f.ready)
 	<-f.done
@@ -315,6 +330,73 @@ func TestGraphicalFileRunPaintsWindow(t *testing.T) {
 	}
 	if len(fw.pages) < 1 || fw.pages[0][0][0].Ch != 'A' {
 		t.Fatalf("window %#v", fw.pages)
+	}
+}
+
+func TestBrkPeeksWindowKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "brkkey.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nBRK\nLDA $27\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 1)}
+	fw.keys <- 0x31
+	openTextWindow = func() (textWindow, error) {
+		return fw, nil
+	}
+	t.Cleanup(func() {
+		openTextWindow = func() (textWindow, error) {
+			return nil, io.EOF
+		}
+	})
+	var last *computer.Computer
+	origNew := newComputer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := origNew()
+		last = m
+		return m, err
+	}
+	t.Cleanup(func() { newComputer = origNew })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	var out bytes.Buffer
+	if err := startWithFiles(in, &out, false, []string{path}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if last == nil || last.CPU.A != 0xb1 {
+		t.Fatalf("A %v", last)
+	}
+}
+
+func TestBrkPeekEmptyLeavesLatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "brkempty.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nBRK\nLDA $27\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 1)}
+	openTextWindow = func() (textWindow, error) {
+		return fw, nil
+	}
+	t.Cleanup(func() {
+		openTextWindow = func() (textWindow, error) {
+			return nil, io.EOF
+		}
+	})
+	var last *computer.Computer
+	origNew := newComputer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := origNew()
+		last = m
+		return m, err
+	}
+	t.Cleanup(func() { newComputer = origNew })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	var out bytes.Buffer
+	if err := startWithFiles(in, &out, false, []string{path}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if last == nil || last.CPU.A != 0 {
+		t.Fatalf("A %v $27=%02X", last, last.CPU.Memory[0x27])
 	}
 }
 

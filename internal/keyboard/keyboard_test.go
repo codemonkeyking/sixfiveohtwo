@@ -54,6 +54,18 @@ func (q *queueSource) Read() (byte, bool) {
 	return b, ok
 }
 
+func (q *queueSource) TryRead() (byte, bool, bool) {
+	select {
+	case b, ok := <-q.ch:
+		if !ok {
+			return 0, false, true
+		}
+		return b, true, false
+	default:
+		return 0, false, false
+	}
+}
+
 func TestFillFromWindowSource(t *testing.T) {
 	c := cpu.New()
 	src := &queueSource{ch: make(chan byte, 1)}
@@ -92,6 +104,41 @@ func TestFillWindowCtrlC(t *testing.T) {
 	}
 	if c.Memory[0x27] != 0 {
 		t.Fatalf("$27=%02X", c.Memory[0x27])
+	}
+}
+
+func TestTryFillQueuedKey(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte, 1)}
+	src.ch <- 0x31
+	dev := keyboard.NewDevice(c, nil)
+	dev.SetSource(src)
+	ok, halt := dev.TryFill()
+	if !ok || halt || c.Memory[0x27] != 0xb1 {
+		t.Fatalf("ok=%v halt=%v $27=%02X", ok, halt, c.Memory[0x27])
+	}
+}
+
+func TestTryFillEmpty(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte)}
+	dev := keyboard.NewDevice(c, nil)
+	dev.SetSource(src)
+	ok, halt := dev.TryFill()
+	if ok || halt || c.Memory[0x27] != 0 {
+		t.Fatalf("ok=%v halt=%v $27=%02X", ok, halt, c.Memory[0x27])
+	}
+}
+
+func TestTryFillCtrlC(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte, 1)}
+	src.ch <- 3
+	dev := keyboard.NewDevice(c, nil)
+	dev.SetSource(src)
+	ok, halt := dev.TryFill()
+	if ok || !halt || c.Memory[0x27] != 0 {
+		t.Fatalf("ok=%v halt=%v $27=%02X", ok, halt, c.Memory[0x27])
 	}
 }
 

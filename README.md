@@ -14,6 +14,7 @@ mise exec -- go run ./cmd/go65 -h
 mise exec -- go run ./cmd/go65 examples/hello.asm
 mise exec -- go run ./cmd/go65 -hz 1000 examples/hello.asm
 mise exec -- go run ./cmd/go65 examples/ttt.asm
+mise exec -- go run ./cmd/go65 examples/wheel.asm
 ```
 
 `go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
@@ -69,6 +70,7 @@ flowchart LR
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
 | `examples/hello.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |
+| `examples/wheel.asm` | Solid slot 0, SETPAL hue wheel until a key (`make wheel`) |
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |

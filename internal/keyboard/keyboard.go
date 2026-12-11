@@ -12,6 +12,10 @@ type Source interface {
 	Read() (byte, bool)
 }
 
+type Tryer interface {
+	TryRead() (b byte, ready bool, halt bool)
+}
+
 type Device struct {
 	CPU *cpu.CPU
 	in  *bufio.Reader
@@ -91,6 +95,21 @@ func (d *Device) Fill() bool {
 			return d.fillByte(r.b, true)
 		}
 	}
+}
+
+func (d *Device) TryFill() (ok bool, halt bool) {
+	t, has := d.src.(Tryer)
+	if !has {
+		return false, false
+	}
+	b, ready, closed := t.TryRead()
+	if closed || b == 3 {
+		return false, true
+	}
+	if !ready {
+		return false, false
+	}
+	return d.fillWindow(b, true), false
 }
 
 func (d *Device) fillWindow(b byte, ok bool) bool {

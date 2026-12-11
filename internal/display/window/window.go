@@ -21,6 +21,7 @@ import (
 var (
 	_ display.Sink    = (*Screen)(nil)
 	_ keyboard.Source = (*Screen)(nil)
+	_ keyboard.Tryer  = (*Screen)(nil)
 )
 
 type Screen struct {
@@ -95,6 +96,18 @@ func (s *Screen) Enqueue(b byte) {
 func (s *Screen) Read() (byte, bool) {
 	b, ok := <-s.keys
 	return b, ok
+}
+
+func (s *Screen) TryRead() (byte, bool, bool) {
+	select {
+	case b, ok := <-s.keys:
+		if !ok {
+			return 0, false, true
+		}
+		return b, true, false
+	default:
+		return 0, false, false
+	}
 }
 
 func (s *Screen) closeKeys() {

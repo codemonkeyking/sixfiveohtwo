@@ -60,6 +60,18 @@ func TestWindowKeysFillLatch(t *testing.T) {
 	}
 }
 
+func TestTryReadDoesNotBlock(t *testing.T) {
+	s := &Screen{keys: make(chan byte, 1), done: make(chan struct{})}
+	if _, ready, halt := s.TryRead(); ready || halt {
+		t.Fatal("empty")
+	}
+	s.Enqueue(0x31)
+	b, ready, halt := s.TryRead()
+	if !ready || halt || b != 0x31 {
+		t.Fatalf("b=%02X ready=%v halt=%v", b, ready, halt)
+	}
+}
+
 func sameRGB(got, want color.Color) bool {
 	if got == nil {
 		return false

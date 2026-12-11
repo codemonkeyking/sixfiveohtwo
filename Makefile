@@ -71,7 +71,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: help test lint fmt bdd run lorem scroll rscroll hello ttt check
+.PHONY: help test lint fmt bdd run lorem scroll rscroll hello wheel ttt check
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -187,6 +187,10 @@ rscroll: ## Run examples/rscroll.asm
 hello: ## Run examples/hello.asm
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/hello.asm$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 examples/hello.asm
+
+wheel: ## Run examples/wheel.asm (palette hue until a key)
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/wheel.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/wheel.asm
 
 ttt: ## Run examples/ttt.asm (keys 1–9)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/ttt.asm$(C_RESET)\n'

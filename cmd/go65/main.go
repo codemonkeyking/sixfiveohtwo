@@ -187,6 +187,9 @@ func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Devic
 			}
 			result = computer.RunHosted(c, 0, hosted)
 		case "brk":
+			if _, halt := keys.TryFill(); halt {
+				return nil
+			}
 			result = computer.RunHosted(c, 0, hosted)
 		default:
 			return fmt.Errorf("program stopped: %s", result.Stop)
