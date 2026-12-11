@@ -64,7 +64,7 @@ The repository MUST include `examples/life.asm` that CLS the 80×24 page, paints
 #### Scenario: Example names Life
 - **WHEN** a reader opens `examples/life.asm`
 - **THEN** it contains the glyph `O`
-- **AND** it contains `JSR $FFE7`
+- **AND** it contains `KCLS = $FFE7`
 - **AND** it contains `BRK`
 - **AND** it reads `$27`
 - **AND** it contains the glyph `|`

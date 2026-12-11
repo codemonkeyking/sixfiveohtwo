@@ -1,35 +1,87 @@
-; Conway Life on 50x23 (row 0 is the exit banner) plus rules panel.
+; life.asm — Conway's Game of Life on the 80x24 text page.
+;
+; Loads at $0C00. CLS, SETPAL a dim-green to bright-yellow health ramp,
+; paint a static rules panel, seed a Gosper glider gun of O, then BRK
+; each generation until $27 is set (any key or window close).
+;
+; Layout: columns 0-49 are Life (row 0 is the exit banner, rows 1-23
+; the board). Column 50 is "|", 51 is a space, 52-77 a 26-column panel,
+; 78-79 unused. Live cells are "O"; the foreground nibble is how many
+; generations that cell has stayed alive, 1-15. Edges do not wrap.
+;
+; Panel copy is a short wrap of the B3/S23 rules as given on
+;   https://conwaylife.com/
+; (underpopulation, overpopulation, survival, birth), plus a line on
+; the health colors. That page is the source for the description, not
+; a verbatim reprint.
 
+; Kernal jump table and ZP (CLS is a 3-letter name the assembler rejects).
+KCLS    = $FFE7
+SETPAL  = $FFDE
+PACKCOL = $26
+KEYLAT  = $27
+PALPTR  = $0A
+
+COLS       = 80
+ROWS       = 24
+LIFE_W     = 50
+LIFE_LASTX = 49
+LIFE_FIRST = 1
+LIFE_LAST  = 23
+GLYPH      = $0400
+COLORRAM   = $D800
+NEXTG      = $2000
+NEXTC      = $2800
+SPACE      = $20
+HEALTH1    = $10
+HEALTHMAX  = $0F
+BIRTH      = 3
+SURVIVE    = 2
+GUN_END    = $FF
+GUN_PAIR   = 2
+RGBA       = 4
+NPAL       = 16
+PAL_FIRST  = 1
+PIPECOL    = 50
+PANELCOL   = 52
+PANELW     = 26
+COLOREND   = 78
+BANNERX    = 14
+BANNERN    = 21
+FGINK      = $80
+
+; Entry: packed color 0, CLS, SETPAL slots 1-15 from pal, panel, gun, loop.
 * = $0C00
   LDA #0
-  STA $26
-  JSR $FFE7
-  LDX #1
+  STA PACKCOL
+  JSR KCLS
+  LDX #PAL_FIRST
   LDA #<pal
-  STA $0A
+  STA PALPTR
   LDA #>pal
-  STA $0B
+  STA PALPTR+1
 palloop:
-  JSR $FFDE
+  JSR SETPAL
   CLC
-  LDA $0A
-  ADC #4
-  STA $0A
-  LDA $0B
+  LDA PALPTR
+  ADC #RGBA
+  STA PALPTR
+  LDA PALPTR+1
   ADC #0
-  STA $0B
+  STA PALPTR+1
   INX
-  CPX #16
+  CPX #NPAL
   BNE palloop
   JSR paint_panel
   LDA #<gun
   STA $30
   LDA #>gun
   STA $31
+; Copy (col,row) pairs from gun until GUN_END. Each live cell is O, fg 1.
 seed:
   LDY #0
   LDA ($30),Y
-  CMP #$FF
+  CMP #GUN_END
   BEQ seeded
   STA $10
   INY
@@ -39,11 +91,11 @@ seed:
   LDY #0
   LDA live
   STA ($16),Y
-  LDA #$10
+  LDA #HEALTH1
   STA ($18),Y
   CLC
   LDA $30
-  ADC #2
+  ADC #GUN_PAIR
   STA $30
   LDA $31
   ADC #0
@@ -51,9 +103,10 @@ seed:
   JMP seed
 seeded:
   JSR paint_banner
+; One painted generation per BRK. Host Fill/TryFill sets KEYLAT to stop.
 frame:
   BRK
-  LDA $27
+  LDA KEYLAT
   BNE done
   JSR step
   JSR blit
@@ -62,43 +115,46 @@ frame:
 done:
   RTS
 
+; B3/S23 into NEXTG/NEXTC for rows 1-23, cols 0-49. Neighbors off-board
+; (row 0, col 50+, page edges) count as dead. Pointers walk one 80-byte
+; glyph row at a time.
 step:
-  LDA #$50
+  LDA #<GLYPH+80
   STA $42
-  LDA #$04
+  LDA #>GLYPH+80
   STA $43
-  LDA #$50
+  LDA #<COLORRAM+80
   STA $18
-  LDA #$D8
+  LDA #>COLORRAM+80
   STA $19
-  LDA #$50
+  LDA #<NEXTG+80
   STA $1A
-  LDA #$20
+  LDA #>NEXTG+80
   STA $1B
-  LDA #$50
+  LDA #<NEXTC+80
   STA $1C
-  LDA #$28
+  LDA #>NEXTC+80
   STA $1D
-  LDA #1
+  LDA #LIFE_FIRST
   STA $11
 rowloop:
   LDA $11
-  CMP #1
+  CMP #LIFE_FIRST
   BEQ skip_prev
   SEC
   LDA $42
-  SBC #80
+  SBC #COLS
   STA $40
   LDA $43
   SBC #0
   STA $41
 skip_prev:
   LDA $11
-  CMP #23
+  CMP #LIFE_LAST
   BEQ skip_nrow
   CLC
   LDA $42
-  ADC #80
+  ADC #COLS
   STA $44
   LDA $43
   ADC #0
@@ -109,7 +165,7 @@ colloop:
   LDA #0
   STA $14
   LDA $11
-  CMP #1
+  CMP #LIFE_FIRST
   BEQ no_prev
   LDA $40
   STA $20
@@ -119,7 +175,7 @@ colloop:
 no_prev:
   JSR count_sides
   LDA $11
-  CMP #23
+  CMP #LIFE_LAST
   BEQ no_nrow
   LDA $44
   STA $20
@@ -131,18 +187,18 @@ no_nrow:
   CMP live
   BEQ was_live
   LDA $14
-  CMP #3
+  CMP #BIRTH
   BNE die
   LDA live
   STA ($1A),Y
-  LDA #$10
+  LDA #HEALTH1
   STA ($1C),Y
   JMP nextcell
 was_live:
   LDA $14
-  CMP #2
+  CMP #SURVIVE
   BEQ survive
-  CMP #3
+  CMP #BIRTH
   BNE die
 survive:
   LDA ($18),Y
@@ -152,9 +208,9 @@ survive:
   LSR A
   CLC
   ADC #1
-  CMP #$10
+  CMP #HEALTH1
   BCC health_ok
-  LDA #$0F
+  LDA #HEALTHMAX
 health_ok:
   ASL A
   ASL A
@@ -165,52 +221,54 @@ health_ok:
   STA ($1A),Y
   JMP nextcell
 die:
-  LDA #$20
+  LDA #SPACE
   STA ($1A),Y
   LDA #0
   STA ($1C),Y
 nextcell:
   INY
-  CPY #50
+  CPY #LIFE_W
   BEQ nextrow
   JMP colloop
 nextrow:
   CLC
   LDA $42
-  ADC #80
+  ADC #COLS
   STA $42
   LDA $43
   ADC #0
   STA $43
   CLC
   LDA $18
-  ADC #80
+  ADC #COLS
   STA $18
   LDA $19
   ADC #0
   STA $19
   CLC
   LDA $1A
-  ADC #80
+  ADC #COLS
   STA $1A
   LDA $1B
   ADC #0
   STA $1B
   CLC
   LDA $1C
-  ADC #80
+  ADC #COLS
   STA $1C
   LDA $1D
   ADC #0
   STA $1D
   INC $11
   LDA $11
-  CMP #24
+  CMP #ROWS
   BEQ step_done
   JMP rowloop
 step_done:
   RTS
 
+; Add live cells in ($20),Y-1 / Y / Y+1 to $14. Skips Y-1 at col 0 and
+; Y+1 at LIFE_LASTX. Used for the row above and the row below.
 count_three:
   CPY #0
   BEQ ct_mid
@@ -226,7 +284,7 @@ ct_mid:
   BNE ct_right
   INC $14
 ct_right:
-  CPY #49
+  CPY #LIFE_LASTX
   BEQ ct_done
   INY
   LDA ($20),Y
@@ -237,6 +295,7 @@ ct_right:
 ct_done:
   RTS
 
+; Add live cells in the current glyph row ($42),Y-1 and Y+1 to $14.
 count_sides:
   CPY #0
   BEQ cs_right
@@ -247,7 +306,7 @@ count_sides:
   BNE cs_right
   INC $14
 cs_right:
-  CPY #49
+  CPY #LIFE_LASTX
   BEQ cs_done
   INY
   LDA ($42),Y
@@ -258,38 +317,40 @@ cs_right:
 cs_done:
   RTS
 
+; From $10=col, $11=row, set glyph/color/scratch pointers at that cell.
 set_ptrs:
   JSR index
   CLC
   LDA $1E
-  ADC #$00
+  ADC #<GLYPH
   STA $16
   LDA $1F
-  ADC #$04
+  ADC #>GLYPH
   STA $17
   CLC
   LDA $1E
-  ADC #$00
+  ADC #<COLORRAM
   STA $18
   LDA $1F
-  ADC #$D8
+  ADC #>COLORRAM
   STA $19
   CLC
   LDA $1E
-  ADC #$00
+  ADC #<NEXTG
   STA $1A
   LDA $1F
-  ADC #$20
+  ADC #>NEXTG
   STA $1B
   CLC
   LDA $1E
-  ADC #$00
+  ADC #<NEXTC
   STA $1C
   LDA $1F
-  ADC #$28
+  ADC #>NEXTC
   STA $1D
   RTS
 
+; $1E/$1F := row ($11) * 80 + col ($10). 80 = 64 + 16.
 index:
   LDA #0
   STA $1F
@@ -327,24 +388,26 @@ index:
   STA $1F
   RTS
 
+; Copy 50 columns of NEXTG/NEXTC onto glyph/color RAM for rows 1-23.
+; Leaves row 0 and columns 50-79 alone.
 blit:
-  LDA #$50
+  LDA #<NEXTG+80
   STA $16
-  LDA #$20
+  LDA #>NEXTG+80
   STA $17
-  LDA #$50
+  LDA #<GLYPH+80
   STA $18
-  LDA #$04
+  LDA #>GLYPH+80
   STA $19
-  LDA #$50
+  LDA #<NEXTC+80
   STA $1A
-  LDA #$28
+  LDA #>NEXTC+80
   STA $1B
-  LDA #$50
+  LDA #<COLORRAM+80
   STA $1C
-  LDA #$D8
+  LDA #>COLORRAM+80
   STA $1D
-  LDX #23
+  LDX #LIFE_LAST
 blitrow:
   LDY #0
 blitcol:
@@ -353,32 +416,32 @@ blitcol:
   LDA ($1A),Y
   STA ($1C),Y
   INY
-  CPY #50
+  CPY #LIFE_W
   BNE blitcol
   CLC
   LDA $16
-  ADC #80
+  ADC #COLS
   STA $16
   LDA $17
   ADC #0
   STA $17
   CLC
   LDA $18
-  ADC #80
+  ADC #COLS
   STA $18
   LDA $19
   ADC #0
   STA $19
   CLC
   LDA $1A
-  ADC #80
+  ADC #COLS
   STA $1A
   LDA $1B
   ADC #0
   STA $1B
   CLC
   LDA $1C
-  ADC #80
+  ADC #COLS
   STA $1C
   LDA $1D
   ADC #0
@@ -389,27 +452,28 @@ blitcol:
 blit_done:
   RTS
 
+; Once after CLS: "|" in column 50, 26-byte panel lines in 52-77, fg FGINK.
 paint_panel:
-  LDA #$00
+  LDA #<GLYPH
   STA $16
-  LDA #$04
+  LDA #>GLYPH
   STA $17
-  LDA #$00
+  LDA #<COLORRAM
   STA $1C
-  LDA #$D8
+  LDA #>COLORRAM
   STA $1D
   LDA #<panel
   STA $1A
   LDA #>panel
   STA $1B
-  LDX #24
+  LDX #ROWS
 prow:
-  LDY #50
+  LDY #PIPECOL
   LDA pipe
   STA ($16),Y
   CLC
   LDA $16
-  ADC #52
+  ADC #PANELCOL
   STA $18
   LDA $17
   ADC #0
@@ -419,32 +483,32 @@ pcol:
   LDA ($1A),Y
   STA ($18),Y
   INY
-  CPY #26
+  CPY #PANELW
   BNE pcol
-  LDY #50
+  LDY #PIPECOL
 pcolr:
-  LDA #$80
+  LDA #FGINK
   STA ($1C),Y
   INY
-  CPY #78
+  CPY #COLOREND
   BNE pcolr
   CLC
   LDA $1A
-  ADC #26
+  ADC #PANELW
   STA $1A
   LDA $1B
   ADC #0
   STA $1B
   CLC
   LDA $16
-  ADC #80
+  ADC #COLS
   STA $16
   LDA $17
   ADC #0
   STA $17
   CLC
   LDA $1C
-  ADC #80
+  ADC #COLS
   STA $1C
   LDA $1D
   ADC #0
@@ -455,14 +519,15 @@ pcolr:
 pdone:
   RTS
 
+; Center "press any key to exit" on row 0 of the Life region (col 14).
 paint_banner:
-  LDA #$0E
+  LDA #<GLYPH+14
   STA $16
-  LDA #$04
+  LDA #>GLYPH+14
   STA $17
-  LDA #$0E
+  LDA #<COLORRAM+14
   STA $1C
-  LDA #$D8
+  LDA #>COLORRAM+14
   STA $1D
   LDA #<banner
   STA $1A
@@ -472,22 +537,26 @@ paint_banner:
 bcol:
   LDA ($1A),Y
   STA ($16),Y
-  LDA #$80
+  LDA #FGINK
   STA ($1C),Y
   INY
-  CPY #21
+  CPY #BANNERN
   BNE bcol
   RTS
 
+; Live glyph.
 live:
   .text "O"
 
+; Splitter between the board and the rules panel.
 pipe:
   .text "|"
 
+; 21-character exit hint (centered in 50 columns).
 banner:
   .text "press any key to exit"
 
+; 24 lines of 26 characters: title, blank, ConwayLife.com rules, colors.
 panel:
   .text "Conway's Game of Life     "
   .text "                          "
@@ -514,7 +583,7 @@ panel:
   .text "generations. Dead cells   "
   .text "stay dark.                "
 
-; Gosper gun at column 6, row 2 (col, row), $FF end.
+; Classic Gosper glider gun as (col, row) pairs, shifted to col 6 row 2.
 gun:
   .byte 30, 2
   .byte 28, 3, 30, 3
@@ -525,8 +594,9 @@ gun:
   .byte 16, 8, 22, 8, 30, 8
   .byte 17, 9, 21, 9
   .byte 18, 10, 19, 10
-  .byte $FF
+  .byte GUN_END
 
+; RGBA for palette slots 1-15: dim green through bright yellow (health).
 pal:
   .byte 0, 48, 0, 255
   .byte 0, 80, 0, 255
