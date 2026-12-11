@@ -11,7 +11,7 @@ import (
 const paletteBytes = 64
 
 type Sink interface {
-	Paint(page string)
+	Paint(page [][]Cell)
 }
 
 type Device struct {
@@ -51,7 +51,7 @@ func (d *Device) Flush() {
 		return
 	}
 	if d.Sink != nil {
-		d.Sink.Paint(FormatGlyphPage(d.CPU))
+		d.Sink.Paint(FormatCells(d.CPU))
 	} else {
 		_, _ = io.WriteString(d.Out, "\x1b[H")
 		_, _ = fmt.Fprintln(d.Out, FormatTextPage(d.CPU))

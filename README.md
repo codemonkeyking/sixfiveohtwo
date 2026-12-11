@@ -16,7 +16,7 @@ mise exec -- go run ./cmd/go65 -hz 1000 examples/hello.asm
 mise exec -- go run ./cmd/go65 examples/ttt.asm
 ```
 
-`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a green-on-black text window shows glyph RAM when it changes; without a window the display device paints ANSI on the TTY. RDKEY pauses wait for keys, and `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
 
 ## Monitor
 
@@ -61,14 +61,14 @@ flowchart LR
 | `internal/assemble` | Two-pass host assembler; `GO` / `GO addr` runs after encode |
 | `internal/load` | Load assembly into a computer and GO from `$0C00` |
 | `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
-| `internal/display` | Text page: green-on-black window of glyph RAM, ANSI fallback, `ClearTerminal` |
+| `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
 | `rom/firmware.go` | Embeds `kernal.asm` and `monitor.asm` for `internal/computer` |
 | `rom/kernal.asm` | CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
-| `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT (`make lorem`) |
-| `examples/scroll.asm` | Numbered rows, then SCROLL (`make scroll`) |
-| `examples/rscroll.asm` | Numbered rows, then RSCROLL (`make rscroll`) |
-| `examples/hello.asm` | Lorem fill, then `Hello, World!` (`make hello`) |
+| `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT, then RDKEY (`make lorem`) |
+| `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
+| `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
+| `examples/hello.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |

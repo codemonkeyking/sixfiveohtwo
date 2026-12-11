@@ -8,6 +8,10 @@ COVER_FLOOR := 90
 GO          ?= go
 GOFMT       ?= gofmt
 
+ifeq ($(shell uname -s),Darwin)
+export CGO_LDFLAGS := $(strip $(CGO_LDFLAGS) -Wl,-no_warn_duplicate_libraries)
+endif
+
 ifdef NO_COLOR
 USE_COLOR := 0
 else

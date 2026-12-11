@@ -11,6 +11,7 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 )
 
 var defaultGetArgs = getArgs
@@ -23,13 +24,22 @@ func TestMain(m *testing.M) {
 }
 
 type fakeWindow struct {
-	pages []string
+	pages [][][]display.Cell
+	keys  chan byte
 	ready chan struct{}
 	done  chan struct{}
 }
 
-func (f *fakeWindow) Paint(page string) {
+func (f *fakeWindow) Paint(page [][]display.Cell) {
 	f.pages = append(f.pages, page)
+}
+
+func (f *fakeWindow) Read() (byte, bool) {
+	if f.keys == nil {
+		return 0, false
+	}
+	b, ok := <-f.keys
+	return b, ok
 }
 
 func (f *fakeWindow) Run() {
@@ -303,9 +313,48 @@ func TestGraphicalFileRunPaintsWindow(t *testing.T) {
 	if strings.Contains(out.String(), "\x1b[H") {
 		t.Fatalf("ANSI %q", out.String())
 	}
-	joined := strings.Join(fw.pages, "")
-	if !strings.Contains(joined, "A") {
-		t.Fatalf("window %q", joined)
+	if len(fw.pages) < 1 || fw.pages[0][0][0].Ch != 'A' {
+		t.Fatalf("window %#v", fw.pages)
+	}
+}
+
+func TestNonTTYWindowRdkey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$41\nSTA $0400\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 1)}
+	fw.keys <- 0x31
+	openTextWindow = func() (textWindow, error) {
+		return fw, nil
+	}
+	t.Cleanup(func() {
+		openTextWindow = func() (textWindow, error) {
+			return nil, io.EOF
+		}
+	})
+	var last *computer.Computer
+	origNew := newComputer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := origNew()
+		last = m
+		return m, err
+	}
+	t.Cleanup(func() { newComputer = origNew })
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	var out bytes.Buffer
+	if err := startWithFiles(in, &out, false, []string{path}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "\x1b[H") {
+		t.Fatalf("ANSI %q", out.String())
+	}
+	if len(fw.pages) < 1 || fw.pages[0][0][0].Ch != 'A' {
+		t.Fatalf("cells %#v", fw.pages)
+	}
+	if last == nil || last.CPU.A != 0x31 {
+		t.Fatalf("A %v", last)
 	}
 }
 

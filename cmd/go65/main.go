@@ -38,6 +38,7 @@ var rawStdin = tty.Raw
 
 type textWindow interface {
 	display.Sink
+	keyboard.Source
 	Run()
 	Close()
 	Done() <-chan struct{}
@@ -110,7 +111,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	}
 	var screen *display.Device
 	var win textWindow
-	if len(files) > 0 && tty {
+	if len(files) > 0 {
 		if w, err := openTextWindow(); err == nil {
 			win = w
 			screen = display.NewDevice(machine.CPU, out)
@@ -139,7 +140,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 			}
 		}
 		hosted := func() error {
-			return runHosted(machine.CPU, in, clk, screen, origin)
+			return runHosted(machine.CPU, in, clk, screen, origin, win)
 		}
 		if win != nil {
 			errc := make(chan error, 1)
@@ -161,8 +162,11 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	return nil
 }
 
-func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Device, origin uint16) error {
+func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Device, origin uint16, keysSrc keyboard.Source) error {
 	keys := keyboard.NewDevice(c, in)
+	if keysSrc != nil {
+		keys.SetSource(keysSrc)
+	}
 	hosted := computer.HostedOptions{}
 	clk.Start(c.Cycles)
 	result := computer.CallFromMemory(c, origin, hosted)

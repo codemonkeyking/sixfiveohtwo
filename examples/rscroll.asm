@@ -44,4 +44,5 @@ ones:
   JSR $FFD5
   BRK
   JSR $FFD5
+  JSR $FD0C
   RTS

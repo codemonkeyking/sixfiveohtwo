@@ -9,15 +9,19 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/keyboard"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
-func TestApplyPageGreenOnBlack(t *testing.T) {
+func TestApplyPageUsesPalette(t *testing.T) {
 	a := test.NewApp()
 	t.Cleanup(a.Quit)
 	c := cpu.New()
+	text.InitPalette(c)
 	c.Memory[0x0400] = 'A'
+	c.Memory[0xd800] = 0x17
 	grid := widget.NewTextGrid()
-	applyPage(grid, display.FormatGlyphPage(c))
+	applyPage(grid, display.FormatCells(c))
 	if len(grid.Rows) < 1 || len(grid.Rows[0].Cells) < 1 {
 		t.Fatalf("rows %d", len(grid.Rows))
 	}
@@ -25,14 +29,34 @@ func TestApplyPageGreenOnBlack(t *testing.T) {
 	if cell.Rune != 'A' {
 		t.Fatalf("home %q", cell.Rune)
 	}
-	if cell.Style == nil {
-		t.Fatal("style")
-	}
-	if !sameRGB(cell.Style.TextColor(), Green) {
+	fg, _ := text.ReadPalette(c, 1)
+	bg, _ := text.ReadPalette(c, 7)
+	if !sameRGB(cell.Style.TextColor(), nrgba(fg)) {
 		t.Fatalf("fg %#v", cell.Style.TextColor())
 	}
-	if !sameRGB(cell.Style.BackgroundColor(), Black) {
+	if !sameRGB(cell.Style.BackgroundColor(), nrgba(bg)) {
 		t.Fatalf("bg %#v", cell.Style.BackgroundColor())
+	}
+}
+
+func TestWindowKeysFillLatch(t *testing.T) {
+	s := &Screen{keys: make(chan byte, 16), done: make(chan struct{})}
+	c := cpu.New()
+	dev := keyboard.NewDevice(c, nil)
+	dev.SetSource(s)
+	s.Enqueue(0x31)
+	if !dev.Fill() || c.Memory[0x27] != 0xb1 {
+		t.Fatalf("$27=%02X fill", c.Memory[0x27])
+	}
+	c.Memory[0x27] = 0
+	s.Enqueue(0x0d)
+	if !dev.Fill() || c.Memory[0x27] != 0x8d {
+		t.Fatalf("enter $27=%02X", c.Memory[0x27])
+	}
+	c.Memory[0x27] = 0
+	s.closeKeys()
+	if dev.Fill() || c.Memory[0x27] != 0 {
+		t.Fatalf("closed $27=%02X", c.Memory[0x27])
 	}
 }
 

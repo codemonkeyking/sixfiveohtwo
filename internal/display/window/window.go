@@ -5,31 +5,33 @@ import (
 	"image/color"
 	"os"
 	"runtime"
-	"strings"
 	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/keyboard"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
-var _ display.Sink = (*Screen)(nil)
-
 var (
-	Green = color.NRGBA{G: 0xff, A: 0xff}
-	Black = color.NRGBA{A: 0xff}
+	_ display.Sink    = (*Screen)(nil)
+	_ keyboard.Source = (*Screen)(nil)
 )
 
 type Screen struct {
-	app   fyne.App
-	win   fyne.Window
-	grid  *widget.TextGrid
-	ready chan struct{}
-	once  sync.Once
-	done  chan struct{}
+	app      fyne.App
+	win      fyne.Window
+	grid     *widget.TextGrid
+	ready    chan struct{}
+	once     sync.Once
+	done     chan struct{}
+	keys     chan byte
+	keysOnce sync.Once
 }
 
 func Open() (*Screen, error) {
@@ -39,19 +41,64 @@ func Open() (*Screen, error) {
 	a := app.NewWithID("github.com.codemonkeyking.sixfiveohtwo")
 	w := a.NewWindow("sixfiveohtwo")
 	grid := widget.NewTextGrid()
-	applyPage(grid, blankPage())
+	grid.Scroll = fyne.ScrollNone
+	applyPage(grid, blankCells())
 	w.SetContent(grid)
-	s := &Screen{app: a, win: w, grid: grid, ready: make(chan struct{}), done: make(chan struct{})}
-	a.Lifecycle().SetOnStarted(func() { close(s.ready) })
-	w.SetOnClosed(func() { s.once.Do(func() { close(s.done) }) })
+	w.Resize(pageSize())
+	w.SetFixedSize(true)
+	s := &Screen{
+		app:   a,
+		win:   w,
+		grid:  grid,
+		ready: make(chan struct{}),
+		done:  make(chan struct{}),
+		keys:  make(chan byte, 16),
+	}
+	a.Lifecycle().SetOnStarted(func() {
+		w.Resize(pageSize())
+		close(s.ready)
+	})
+	w.SetOnClosed(func() {
+		s.closeKeys()
+		s.once.Do(func() { close(s.done) })
+	})
+	w.Canvas().SetOnTypedRune(func(r rune) {
+		if r >= 0x20 && r <= 0x7e {
+			s.Enqueue(byte(r))
+		}
+	})
+	w.Canvas().SetOnTypedKey(func(ev *fyne.KeyEvent) {
+		if ev.Name == fyne.KeyReturn || ev.Name == fyne.KeyEnter {
+			s.Enqueue(0x0d)
+		}
+	})
+	w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
+		s.closeKeys()
+	})
 	return s, nil
 }
 
-func (s *Screen) Paint(page string) {
+func (s *Screen) Paint(page [][]display.Cell) {
 	<-s.ready
 	fyne.DoAndWait(func() {
 		applyPage(s.grid, page)
 	})
+}
+
+func (s *Screen) Enqueue(b byte) {
+	select {
+	case s.keys <- b:
+	case <-s.done:
+	}
+}
+
+func (s *Screen) Read() (byte, bool) {
+	b, ok := <-s.keys
+	return b, ok
+}
+
+func (s *Screen) closeKeys() {
+	s.keysOnce.Do(func() { close(s.keys) })
 }
 
 func (s *Screen) Run() {
@@ -59,6 +106,7 @@ func (s *Screen) Run() {
 }
 
 func (s *Screen) Close() {
+	s.closeKeys()
 	fyne.Do(func() {
 		s.win.Close()
 	})
@@ -82,32 +130,56 @@ func available() error {
 	return nil
 }
 
-func applyPage(grid *widget.TextGrid, page string) {
-	style := &widget.CustomTextGridStyle{FGColor: Green, BGColor: Black}
-	lines := strings.Split(page, "\n")
-	rows := make([]string, text.TextRows)
-	for r := 0; r < text.TextRows; r++ {
-		line := ""
-		if r < len(lines) {
-			line = lines[r]
-		}
-		if len(line) > text.TextColumns {
-			line = line[:text.TextColumns]
-		}
-		if len(line) < text.TextColumns {
-			line += strings.Repeat(" ", text.TextColumns-len(line))
-		}
-		rows[r] = line
-	}
-	grid.SetText(strings.Join(rows, "\n"))
-	grid.SetStyleRange(0, 0, text.TextRows-1, text.TextColumns-1, style)
+func pageSize() fyne.Size {
+	th := fyne.CurrentApp().Settings().Theme()
+	size := fyne.MeasureText("M", th.Size(theme.SizeNameText), fyne.TextStyle{Monospace: true})
+	return fyne.NewSize(size.Width*float32(text.TextColumns), size.Height*float32(text.TextRows))
 }
 
-func blankPage() string {
-	line := strings.Repeat(" ", text.TextColumns)
-	rows := make([]string, text.TextRows)
-	for i := range rows {
-		rows[i] = line
+func applyPage(grid *widget.TextGrid, page [][]display.Cell) {
+	rows := make([]widget.TextGridRow, text.TextRows)
+	for r := 0; r < text.TextRows; r++ {
+		cells := make([]widget.TextGridCell, text.TextColumns)
+		for c := 0; c < text.TextColumns; c++ {
+			ch := byte(' ')
+			fg, bg := [4]byte{0, 0, 0, 255}, [4]byte{0, 0, 0, 255}
+			if r < len(page) && c < len(page[r]) {
+				ch = page[r][c].Ch
+				fg = page[r][c].FG
+				bg = page[r][c].BG
+				if fg[3] == 0 {
+					fg[3] = 255
+				}
+				if bg[3] == 0 {
+					bg[3] = 255
+				}
+			}
+			cells[c] = widget.TextGridCell{
+				Rune: rune(ch),
+				Style: &widget.CustomTextGridStyle{
+					TextStyle: fyne.TextStyle{Monospace: true},
+					FGColor:   nrgba(fg),
+					BGColor:   nrgba(bg),
+				},
+			}
+		}
+		rows[r] = widget.TextGridRow{Cells: cells}
 	}
-	return strings.Join(rows, "\n")
+	grid.Rows = rows
+	grid.Refresh()
+}
+
+func nrgba(c [4]byte) color.NRGBA {
+	return color.NRGBA{R: c[0], G: c[1], B: c[2], A: c[3]}
+}
+
+func blankCells() [][]display.Cell {
+	page := make([][]display.Cell, text.TextRows)
+	for r := range page {
+		page[r] = make([]display.Cell, text.TextColumns)
+		for c := range page[r] {
+			page[r][c] = display.Cell{Ch: ' '}
+		}
+	}
+	return page
 }

@@ -1,3 +1,6 @@
 [tools]
 go = "1.27.5"
 golangci-lint = "2.16.0"
+
+[env]
+CGO_LDFLAGS = "{% if os() == 'macos' %}-Wl,-no_warn_duplicate_libraries{% endif %}"

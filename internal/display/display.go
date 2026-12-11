@@ -9,6 +9,12 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
+type Cell struct {
+	Ch byte
+	FG [4]byte
+	BG [4]byte
+}
+
 func glyphChar(b byte) byte {
 	if b >= 0x20 && b <= 0x7e {
 		return b
@@ -22,6 +28,25 @@ func sgrRgba(fg, bg [4]byte) string {
 
 func ClearTerminal(out io.Writer) {
 	_, _ = io.WriteString(out, "\x1b[2J\x1b[H")
+}
+
+func FormatCells(c *cpu.CPU) [][]Cell {
+	page := make([][]Cell, text.TextRows)
+	for row := 0; row < text.TextRows; row++ {
+		page[row] = make([]Cell, text.TextColumns)
+		for col := 0; col < text.TextColumns; col++ {
+			index := row*text.TextColumns + col
+			packed := c.Memory[text.ColorBase+index]
+			fg, _ := text.ReadPalette(c, int(packed>>4)&0x0f)
+			bg, _ := text.ReadPalette(c, int(packed)&0x0f)
+			page[row][col] = Cell{
+				Ch: glyphChar(c.Memory[text.TextBase+index]),
+				FG: fg,
+				BG: bg,
+			}
+		}
+	}
+	return page
 }
 
 func FormatGlyphPage(c *cpu.CPU) string {

@@ -217,7 +217,7 @@ Updates the 16-bit seed at `$0C`/`$0D` (xorshift) and returns the low byte in A.
 | Format the page for a terminal | `internal/display` `FormatTextPage` |
 | Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
 
-`examples/lorem.asm` fills the page through CHROUT. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, then RSCROLLs. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first).
+`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first).
 
 ## Not in this image
 

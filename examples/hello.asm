@@ -77,6 +77,7 @@ down:
   BRK
   DEC $34
   BNE down
+  JSR $FD0C
   RTS
 
 putc:
@@ -109,12 +110,12 @@ pack_color:
   RTS
 
 palettes:
-  .byte 1, 4, 0
-  .byte 1, 1, 0
+  .byte 7, 4, 0
+  .byte 7, 1, 0
   .byte 8, 0, 1
-  .byte 2, 5, 0
-  .byte 9, 2, 0
-  .byte 4, 3, 0
+  .byte 7, 5, 0
+  .byte 11, 2, 0
+  .byte 7, 3, 0
   .byte $FF
 
 lorem:

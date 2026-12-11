@@ -32,15 +32,17 @@ func TestGlyphStoreDirtiesAndPaints(t *testing.T) {
 }
 
 type recordSink struct {
-	pages []string
+	pages [][][]display.Cell
 }
 
-func (r *recordSink) Paint(page string) {
+func (r *recordSink) Paint(page [][]display.Cell) {
 	r.pages = append(r.pages, page)
 }
 
 func TestFlushPaintsSinkWithoutCSI(t *testing.T) {
 	c := cpu.New()
+	text.InitPalette(c)
+	c.Memory[0xd800] = 0x17
 	var out bytes.Buffer
 	dev := display.NewDevice(c, &out)
 	sink := &recordSink{}
@@ -50,8 +52,13 @@ func TestFlushPaintsSinkWithoutCSI(t *testing.T) {
 	if out.Len() != 0 {
 		t.Fatalf("ANSI %q", out.String())
 	}
-	if len(sink.pages) != 1 || !strings.Contains(sink.pages[0], "A") || strings.Contains(sink.pages[0], "\x1b") {
-		t.Fatalf("%q", sink.pages)
+	if len(sink.pages) != 1 || sink.pages[0][0][0].Ch != 'A' {
+		t.Fatalf("%v", sink.pages)
+	}
+	fg, _ := text.ReadPalette(c, 1)
+	bg, _ := text.ReadPalette(c, 7)
+	if sink.pages[0][0][0].FG != fg || sink.pages[0][0][0].BG != bg {
+		t.Fatalf("colors %#v", sink.pages[0][0][0])
 	}
 	dev.Flush()
 	if len(sink.pages) != 1 {

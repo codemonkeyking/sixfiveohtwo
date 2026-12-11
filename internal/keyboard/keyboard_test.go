@@ -45,6 +45,56 @@ func TestFillEOFLeavesLatch(t *testing.T) {
 	}
 }
 
+type queueSource struct {
+	ch chan byte
+}
+
+func (q *queueSource) Read() (byte, bool) {
+	b, ok := <-q.ch
+	return b, ok
+}
+
+func TestFillFromWindowSource(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte, 1)}
+	src.ch <- 0x31
+	dev := keyboard.NewDevice(c, strings.NewReader(""))
+	dev.SetSource(src)
+	if !dev.Fill() {
+		t.Fatal("expected fill")
+	}
+	if c.Memory[0x27] != 0xb1 {
+		t.Fatalf("$27=%02X", c.Memory[0x27])
+	}
+}
+
+func TestFillMuxUsesReader(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte)}
+	dev := keyboard.NewDevice(c, strings.NewReader("\x31"))
+	dev.SetSource(src)
+	if !dev.Fill() {
+		t.Fatal("expected fill")
+	}
+	if c.Memory[0x27] != 0xb1 {
+		t.Fatalf("$27=%02X", c.Memory[0x27])
+	}
+}
+
+func TestFillWindowCtrlC(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte, 1)}
+	src.ch <- 3
+	dev := keyboard.NewDevice(c, nil)
+	dev.SetSource(src)
+	if dev.Fill() {
+		t.Fatal("ctrl-c filled")
+	}
+	if c.Memory[0x27] != 0 {
+		t.Fatalf("$27=%02X", c.Memory[0x27])
+	}
+}
+
 func TestFillCtrlCLeavesLatch(t *testing.T) {
 	c := cpu.New()
 	dev := keyboard.NewDevice(c, strings.NewReader("\x03"))
