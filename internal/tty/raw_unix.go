@@ -16,7 +16,9 @@ func makeRawFile(file *os.File) func() {
 	}
 	raw := old
 	raw.Iflag &^= syscall.BRKINT | syscall.ICRNL | syscall.ISTRIP | syscall.IXON
-	raw.Lflag &^= syscall.ECHO | syscall.ICANON | syscall.IEXTEN | syscall.ISIG
+	// Keep ISIG so terminal Ctrl+C still delivers SIGINT and kills go65.
+	// Clearing it turns ^C into byte $03, which BRK frames never read.
+	raw.Lflag &^= syscall.ECHO | syscall.ICANON | syscall.IEXTEN
 	raw.Cc[syscall.VMIN] = 1
 	raw.Cc[syscall.VTIME] = 0
 	if err := setTermios(fd, &raw); err != nil {

@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"os/signal"
 	"runtime"
 	"sync"
+	"syscall"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -25,14 +27,17 @@ var (
 )
 
 type Screen struct {
-	app      fyne.App
-	win      fyne.Window
-	grid     *widget.TextGrid
-	ready    chan struct{}
-	once     sync.Once
-	done     chan struct{}
-	keys     chan byte
-	keysOnce sync.Once
+	app        fyne.App
+	win        fyne.Window
+	grid       *widget.TextGrid
+	ready      chan struct{}
+	once       sync.Once
+	done       chan struct{}
+	keys       chan byte
+	keysOnce   sync.Once
+	keysMu     sync.Mutex
+	keysClosed bool
+	sig        chan os.Signal
 }
 
 func Open() (*Screen, error) {
@@ -54,9 +59,16 @@ func Open() (*Screen, error) {
 		ready: make(chan struct{}),
 		done:  make(chan struct{}),
 		keys:  make(chan byte, 16),
+		sig:   make(chan os.Signal, 1),
 	}
+	go func() {
+		<-s.sig
+		s.closeKeys()
+		os.Exit(0)
+	}()
 	a.Lifecycle().SetOnStarted(func() {
 		w.Resize(pageSize())
+		s.catchInterrupt()
 		close(s.ready)
 	})
 	w.SetOnClosed(func() {
@@ -75,7 +87,9 @@ func Open() (*Screen, error) {
 	})
 	w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
 		s.closeKeys()
+		s.app.Quit()
 	})
+	s.catchInterrupt()
 	return s, nil
 }
 
@@ -87,9 +101,14 @@ func (s *Screen) Paint(page [][]display.Cell) {
 }
 
 func (s *Screen) Enqueue(b byte) {
+	s.keysMu.Lock()
+	defer s.keysMu.Unlock()
+	if s.keysClosed {
+		return
+	}
 	select {
 	case s.keys <- b:
-	case <-s.done:
+	default:
 	}
 }
 
@@ -111,7 +130,12 @@ func (s *Screen) TryRead() (byte, bool, bool) {
 }
 
 func (s *Screen) closeKeys() {
-	s.keysOnce.Do(func() { close(s.keys) })
+	s.keysOnce.Do(func() {
+		s.keysMu.Lock()
+		s.keysClosed = true
+		close(s.keys)
+		s.keysMu.Unlock()
+	})
 }
 
 func (s *Screen) Run() {
@@ -120,9 +144,16 @@ func (s *Screen) Run() {
 
 func (s *Screen) Close() {
 	s.closeKeys()
+	s.once.Do(func() { close(s.done) })
 	fyne.Do(func() {
-		s.win.Close()
+		s.app.Quit()
 	})
+}
+
+// GLFW can steal SIGINT; take it back so terminal Ctrl+C exits.
+func (s *Screen) catchInterrupt() {
+	signal.Reset(os.Interrupt, syscall.SIGTERM)
+	signal.Notify(s.sig, os.Interrupt, syscall.SIGTERM)
 }
 
 func (s *Screen) Done() <-chan struct{} {

@@ -51,6 +51,15 @@ func OpcodeCount() int {
 	return opcode.Count()
 }
 
+// OpcodeCycles returns the registered base cycle cost for op.
+func OpcodeCycles(op byte) (int, bool) {
+	row := opcode.Lookup(op)
+	if row == nil {
+		return 0, false
+	}
+	return row.Cycles, true
+}
+
 func Store(c *CPU, addr uint16, value byte) {
 	opcode.Store(c, addr, value)
 }

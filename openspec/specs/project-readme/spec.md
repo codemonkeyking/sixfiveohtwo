@@ -104,8 +104,16 @@ The README MUST name `examples/wheel.asm` as a program that fills one palette co
 - **THEN** the README names `examples/wheel.asm`
 
 ### Requirement: README names the Game of Life example
-The README MUST name `examples/life.asm` as a program that runs Conway’s Game of Life from a Gosper glider gun on the 80×24 page until a key.
+The README MUST name `examples/life.asm` as a program that runs Conway’s Game of Life from a Gosper glider gun on a 50×23 board beside a 26-column rules panel until a key.
 
 #### Scenario: Life in the README
 - **WHEN** a reader looks for a full-screen Life demo
 - **THEN** the README names `examples/life.asm`
+- **AND** it mentions the 50-column board and rules panel
+
+### Requirement: README names the NMOS cycle table
+The README MUST say that legal NMOS instruction cycle costs follow the MOS 6502 tables as published at https://www.masswerk.at/6502/6502_instruction_set.html. It MUST NOT paste that catalog.
+
+#### Scenario: Cycle reference in the README
+- **WHEN** a reader wants to know where instruction cycle counts come from
+- **THEN** the README names the masswerk 6502 instruction set page

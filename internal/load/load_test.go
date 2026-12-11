@@ -65,6 +65,14 @@ func TestFileRoundTrip(t *testing.T) {
 	}
 }
 
+func TestLifeExampleAssembles(t *testing.T) {
+	c := cpu.New()
+	path := filepath.Join("..", "..", "examples", "life.asm")
+	if _, err := load.File(c, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFileMissing(t *testing.T) {
 	c := cpu.New()
 	if _, err := load.File(c, filepath.Join(t.TempDir(), "missing.asm")); err == nil {

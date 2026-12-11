@@ -2,7 +2,7 @@
 
 A MOS NMOS 6502 simulator with an Apple IIe–style hex monitor. You deposit bytes into a 64KiB address space, inspect memory and registers, and GO until RTS, BRK, or an unimplemented opcode.
 
-Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not execute undocumented encodings. Decimal mode is not implemented.
+Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not execute undocumented encodings. Decimal mode is not implemented. Instruction cycle costs follow the MOS 6502 tables as published at [masswerk](https://www.masswerk.at/6502/6502_instruction_set.html).
 
 ## Run
 
@@ -18,7 +18,7 @@ mise exec -- go run ./cmd/go65 examples/wheel.asm
 mise exec -- go run ./cmd/go65 examples/life.asm
 ```
 
-`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
 
 ## Monitor
 
@@ -72,7 +72,7 @@ flowchart LR
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
 | `examples/hello.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |
 | `examples/wheel.asm` | Solid slot 0, SETPAL hue wheel until a key (`make wheel`) |
-| `examples/life.asm` | Conway Life, Gosper glider gun of `O`, fg health, until a key (`make life`) |
+| `examples/life.asm` | Conway Life on a 50×23 board (exit banner on row 0), Gosper glider gun of `O`, fg health, 26-column rules panel, until a key (`make life`) |
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |

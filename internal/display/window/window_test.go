@@ -60,6 +60,15 @@ func TestWindowKeysFillLatch(t *testing.T) {
 	}
 }
 
+func TestEnqueueAfterCloseKeysDoesNotPanic(t *testing.T) {
+	s := &Screen{keys: make(chan byte, 1), done: make(chan struct{})}
+	s.closeKeys()
+	s.Enqueue(0x60)
+	if _, ready, halt := s.TryRead(); ready || !halt {
+		t.Fatalf("ready=%v halt=%v", ready, halt)
+	}
+}
+
 func TestTryReadDoesNotBlock(t *testing.T) {
 	s := &Screen{keys: make(chan byte, 1), done: make(chan struct{})}
 	if _, ready, halt := s.TryRead(); ready || halt {

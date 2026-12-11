@@ -1,4 +1,4 @@
-; Conway Life on 80x24. Gosper glider gun of O; fg nibble is health.
+; Conway Life on 50x23 (row 0 is the exit banner) plus rules panel.
 
 * = $0C00
   LDA #0
@@ -21,6 +21,7 @@ palloop:
   INX
   CPX #16
   BNE palloop
+  JSR paint_panel
   LDA #<gun
   STA $30
   LDA #>gun
@@ -29,7 +30,7 @@ seed:
   LDY #0
   LDA ($30),Y
   CMP #$FF
-  BEQ frame
+  BEQ seeded
   STA $10
   INY
   LDA ($30),Y
@@ -48,37 +49,41 @@ seed:
   ADC #0
   STA $31
   JMP seed
+seeded:
+  JSR paint_banner
 frame:
   BRK
   LDA $27
   BNE done
   JSR step
   JSR blit
+  JSR paint_banner
   JMP frame
 done:
   RTS
 
 step:
-  LDA #$00
+  LDA #$50
   STA $42
   LDA #$04
   STA $43
-  LDA #$00
+  LDA #$50
   STA $18
   LDA #$D8
   STA $19
-  LDA #$00
+  LDA #$50
   STA $1A
   LDA #$20
   STA $1B
-  LDA #$00
+  LDA #$50
   STA $1C
   LDA #$28
   STA $1D
-  LDA #0
+  LDA #1
   STA $11
 rowloop:
   LDA $11
+  CMP #1
   BEQ skip_prev
   SEC
   LDA $42
@@ -104,6 +109,7 @@ colloop:
   LDA #0
   STA $14
   LDA $11
+  CMP #1
   BEQ no_prev
   LDA $40
   STA $20
@@ -165,7 +171,7 @@ die:
   STA ($1C),Y
 nextcell:
   INY
-  CPY #80
+  CPY #50
   BEQ nextrow
   JMP colloop
 nextrow:
@@ -220,7 +226,7 @@ ct_mid:
   BNE ct_right
   INC $14
 ct_right:
-  CPY #79
+  CPY #49
   BEQ ct_done
   INY
   LDA ($20),Y
@@ -241,7 +247,7 @@ count_sides:
   BNE cs_right
   INC $14
 cs_right:
-  CPY #79
+  CPY #49
   BEQ cs_done
   INY
   LDA ($42),Y
@@ -322,62 +328,203 @@ index:
   RTS
 
 blit:
-  LDA #$00
+  LDA #$50
   STA $16
   LDA #$20
   STA $17
-  LDA #$00
+  LDA #$50
   STA $18
   LDA #$04
   STA $19
-  LDA #$00
+  LDA #$50
   STA $1A
   LDA #$28
   STA $1B
+  LDA #$50
+  STA $1C
+  LDA #$D8
+  STA $1D
+  LDX #23
+blitrow:
+  LDY #0
+blitcol:
+  LDA ($16),Y
+  STA ($18),Y
+  LDA ($1A),Y
+  STA ($1C),Y
+  INY
+  CPY #50
+  BNE blitcol
+  CLC
+  LDA $16
+  ADC #80
+  STA $16
+  LDA $17
+  ADC #0
+  STA $17
+  CLC
+  LDA $18
+  ADC #80
+  STA $18
+  LDA $19
+  ADC #0
+  STA $19
+  CLC
+  LDA $1A
+  ADC #80
+  STA $1A
+  LDA $1B
+  ADC #0
+  STA $1B
+  CLC
+  LDA $1C
+  ADC #80
+  STA $1C
+  LDA $1D
+  ADC #0
+  STA $1D
+  DEX
+  BEQ blit_done
+  JMP blitrow
+blit_done:
+  RTS
+
+paint_panel:
+  LDA #$00
+  STA $16
+  LDA #$04
+  STA $17
   LDA #$00
   STA $1C
   LDA #$D8
   STA $1D
-  LDX #7
+  LDA #<panel
+  STA $1A
+  LDA #>panel
+  STA $1B
+  LDX #24
+prow:
+  LDY #50
+  LDA pipe
+  STA ($16),Y
+  CLC
+  LDA $16
+  ADC #52
+  STA $18
+  LDA $17
+  ADC #0
+  STA $19
   LDY #0
-copy256:
-  LDA ($16),Y
-  STA ($18),Y
+pcol:
   LDA ($1A),Y
+  STA ($18),Y
+  INY
+  CPY #26
+  BNE pcol
+  LDY #50
+pcolr:
+  LDA #$80
   STA ($1C),Y
   INY
-  BNE copy256
-  INC $17
-  INC $19
-  INC $1B
-  INC $1D
+  CPY #78
+  BNE pcolr
+  CLC
+  LDA $1A
+  ADC #26
+  STA $1A
+  LDA $1B
+  ADC #0
+  STA $1B
+  CLC
+  LDA $16
+  ADC #80
+  STA $16
+  LDA $17
+  ADC #0
+  STA $17
+  CLC
+  LDA $1C
+  ADC #80
+  STA $1C
+  LDA $1D
+  ADC #0
+  STA $1D
   DEX
-  BNE copy256
+  BEQ pdone
+  JMP prow
+pdone:
+  RTS
+
+paint_banner:
+  LDA #$0E
+  STA $16
+  LDA #$04
+  STA $17
+  LDA #$0E
+  STA $1C
+  LDA #$D8
+  STA $1D
+  LDA #<banner
+  STA $1A
+  LDA #>banner
+  STA $1B
   LDY #0
-copyrest:
-  LDA ($16),Y
-  STA ($18),Y
+bcol:
   LDA ($1A),Y
+  STA ($16),Y
+  LDA #$80
   STA ($1C),Y
   INY
-  CPY #128
-  BNE copyrest
+  CPY #21
+  BNE bcol
   RTS
 
 live:
   .text "O"
 
-; Gosper gun at column 1, row 5 (col, row), $FF end.
+pipe:
+  .text "|"
+
+banner:
+  .text "press any key to exit"
+
+panel:
+  .text "Conway's Game of Life     "
+  .text "                          "
+  .text "Each cell is alive or     "
+  .text "dead. Neighbours are the  "
+  .text "eight adjacent cells. A   "
+  .text "live cell with fewer than "
+  .text "two live neighbours dies  "
+  .text "(underpopulation). A live "
+  .text "cell with more than three "
+  .text "live neighbours dies      "
+  .text "(overpopulation). A live  "
+  .text "cell with two or three    "
+  .text "live neighbours lives on. "
+  .text "A dead cell with exactly  "
+  .text "three live neighbours is  "
+  .text "born.                     "
+  .text "                          "
+  .text "The O color shows how     "
+  .text "long a cell has been      "
+  .text "alive: dim green for      "
+  .text "newborns, up to bright    "
+  .text "yellow after 15           "
+  .text "generations. Dead cells   "
+  .text "stay dark.                "
+
+; Gosper gun at column 6, row 2 (col, row), $FF end.
 gun:
-  .byte 25, 5
-  .byte 23, 6, 25, 6
-  .byte 13, 7, 14, 7, 21, 7, 22, 7, 35, 7, 36, 7
-  .byte 12, 8, 16, 8, 21, 8, 22, 8, 35, 8, 36, 8
-  .byte 1, 9, 2, 9, 11, 9, 17, 9, 21, 9, 22, 9
-  .byte 1, 10, 2, 10, 11, 10, 15, 10, 17, 10, 18, 10, 23, 10, 25, 10
-  .byte 11, 11, 17, 11, 25, 11
-  .byte 12, 12, 16, 12
-  .byte 13, 13, 14, 13
+  .byte 30, 2
+  .byte 28, 3, 30, 3
+  .byte 18, 4, 19, 4, 26, 4, 27, 4, 40, 4, 41, 4
+  .byte 17, 5, 21, 5, 26, 5, 27, 5, 40, 5, 41, 5
+  .byte 6, 6, 7, 6, 16, 6, 22, 6, 26, 6, 27, 6
+  .byte 6, 7, 7, 7, 16, 7, 20, 7, 22, 7, 23, 7, 28, 7, 30, 7
+  .byte 16, 8, 22, 8, 30, 8
+  .byte 17, 9, 21, 9
+  .byte 18, 10, 19, 10
   .byte $FF
 
 pal:
