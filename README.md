@@ -16,7 +16,7 @@ mise exec -- go run ./cmd/go65 -hz 1000 examples/hello.asm
 mise exec -- go run ./cmd/go65 examples/ttt.asm
 ```
 
-`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a TTY the display device paints glyph RAM when it changes, RDKEY pauses wait for keys, and `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a green-on-black text window shows glyph RAM when it changes; without a window the display device paints ANSI on the TTY. RDKEY pauses wait for keys, and `-hz` sets CPU cycles per second (default 1,023,000). With no files, typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
 
 ## Monitor
 
@@ -61,7 +61,7 @@ flowchart LR
 | `internal/assemble` | Two-pass host assembler; `GO` / `GO addr` runs after encode |
 | `internal/load` | Load assembly into a computer and GO from `$0C00` |
 | `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
-| `internal/display` | Formats that page as 24 ANSI lines; `ClearTerminal` erases the host screen |
+| `internal/display` | Text page: green-on-black window of glyph RAM, ANSI fallback, `ClearTerminal` |
 | `rom/firmware.go` | Embeds `kernal.asm` and `monitor.asm` for `internal/computer` |
 | `rom/kernal.asm` | CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |

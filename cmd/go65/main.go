@@ -11,6 +11,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/display/window"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/keyboard"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/load"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
@@ -34,6 +35,41 @@ var (
 var newComputer = computer.New
 
 var rawStdin = tty.Raw
+
+type textWindow interface {
+	display.Sink
+	Run()
+	Close()
+	Done() <-chan struct{}
+	Ready() <-chan struct{}
+}
+
+var openTextWindow = func() (textWindow, error) {
+	return window.Open()
+}
+
+type haltReader struct {
+	r    io.Reader
+	halt <-chan struct{}
+}
+
+func (h haltReader) Read(p []byte) (int, error) {
+	type result struct {
+		n   int
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		n, err := h.r.Read(p)
+		ch <- result{n, err}
+	}()
+	select {
+	case <-h.halt:
+		return 0, io.EOF
+	case res := <-ch:
+		return res.n, res.err
+	}
+}
 
 var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
 	monitor.Start(c, in, out)
@@ -73,13 +109,24 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		}
 	}
 	var screen *display.Device
-	if tty {
+	var win textWindow
+	if len(files) > 0 && tty {
+		if w, err := openTextWindow(); err == nil {
+			win = w
+			screen = display.NewDevice(machine.CPU, out)
+			screen.Sink = win
+		}
+	}
+	if screen == nil && tty {
 		screen = display.NewDevice(machine.CPU, out)
 	}
 	if len(files) > 0 {
 		if tty {
 			restore := rawStdin(in)
 			defer restore()
+		}
+		if win != nil {
+			in = haltReader{r: in, halt: win.Done()}
 		}
 		var origin uint16
 		for i, path := range files {
@@ -91,32 +138,20 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 				origin = fileOrigin
 			}
 		}
-		keys := keyboard.NewDevice(machine.CPU, in)
-		hosted := computer.HostedOptions{}
-		clk.Start(machine.CPU.Cycles)
-		result := computer.CallFromMemory(machine.CPU, origin, hosted)
-		for {
-			clk.Sync(machine.CPU.Cycles)
-			if screen != nil {
-				screen.Flush()
-			}
-			switch result.Stop {
-			case "rts", "unknown":
-				return nil
-			case "pause":
-				if machine.CPU.PC != computer.RDKEY {
-					return fmt.Errorf("program stopped: pause")
-				}
-				if !keys.Fill() {
-					return nil
-				}
-				result = computer.RunHosted(machine.CPU, 0, hosted)
-			case "brk":
-				result = computer.RunHosted(machine.CPU, 0, hosted)
-			default:
-				return fmt.Errorf("program stopped: %s", result.Stop)
-			}
+		hosted := func() error {
+			return runHosted(machine.CPU, in, clk, screen, origin)
 		}
+		if win != nil {
+			errc := make(chan error, 1)
+			go func() {
+				<-win.Ready()
+				errc <- hosted()
+				win.Close()
+			}()
+			win.Run()
+			return <-errc
+		}
+		return hosted()
 	}
 	machine.CPU.PC = 0xf000
 	if tty {
@@ -124,6 +159,35 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	}
 	startSession(machine.CPU, in, out)
 	return nil
+}
+
+func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Device, origin uint16) error {
+	keys := keyboard.NewDevice(c, in)
+	hosted := computer.HostedOptions{}
+	clk.Start(c.Cycles)
+	result := computer.CallFromMemory(c, origin, hosted)
+	for {
+		clk.Sync(c.Cycles)
+		if screen != nil {
+			screen.Flush()
+		}
+		switch result.Stop {
+		case "rts", "unknown":
+			return nil
+		case "pause":
+			if c.PC != computer.RDKEY {
+				return fmt.Errorf("program stopped: pause")
+			}
+			if !keys.Fill() {
+				return nil
+			}
+			result = computer.RunHosted(c, 0, hosted)
+		case "brk":
+			result = computer.RunHosted(c, 0, hosted)
+		default:
+			return fmt.Errorf("program stopped: %s", result.Stop)
+		}
+	}
 }
 
 func run(args []string) error {

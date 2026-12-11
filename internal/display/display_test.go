@@ -1,0 +1,31 @@
+package display_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+)
+
+func TestFormatGlyphPageIgnoresColorRAM(t *testing.T) {
+	c := cpu.New()
+	c.Memory[0x0400] = 0x41
+	c.Memory[0xd800] = 0x17
+	page := display.FormatGlyphPage(c)
+	if strings.Contains(page, "\x1b") {
+		t.Fatalf("SGR in glyph page %q", page[:32])
+	}
+	lines := strings.Split(page, "\n")
+	if len(lines) != 24 {
+		t.Fatalf("lines %d", len(lines))
+	}
+	if len(lines[0]) != 80 || lines[0][0] != 'A' {
+		t.Fatalf("home %q", lines[0][:8])
+	}
+	c.Memory[0x0400] = 0x00
+	page = display.FormatGlyphPage(c)
+	if display.FormatGlyphPage(c)[0] != '.' {
+		t.Fatalf("nul %q", page[:8])
+	}
+}

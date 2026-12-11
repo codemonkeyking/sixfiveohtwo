@@ -24,6 +24,20 @@ func ClearTerminal(out io.Writer) {
 	_, _ = io.WriteString(out, "\x1b[2J\x1b[H")
 }
 
+func FormatGlyphPage(c *cpu.CPU) string {
+	var lines []string
+	for row := 0; row < text.TextRows; row++ {
+		var line strings.Builder
+		line.Grow(text.TextColumns)
+		for col := 0; col < text.TextColumns; col++ {
+			index := row*text.TextColumns + col
+			line.WriteByte(glyphChar(c.Memory[text.TextBase+index]))
+		}
+		lines = append(lines, line.String())
+	}
+	return strings.Join(lines, "\n")
+}
+
 func FormatTextPage(c *cpu.CPU) string {
 	var lines []string
 	for row := 0; row < text.TextRows; row++ {

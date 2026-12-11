@@ -10,9 +10,14 @@ import (
 
 const paletteBytes = 64
 
+type Sink interface {
+	Paint(page string)
+}
+
 type Device struct {
 	CPU   *cpu.CPU
 	Out   io.Writer
+	Sink  Sink
 	dirty bool
 }
 
@@ -45,7 +50,11 @@ func (d *Device) Flush() {
 	if !d.dirty {
 		return
 	}
-	_, _ = io.WriteString(d.Out, "\x1b[H")
-	_, _ = fmt.Fprintln(d.Out, FormatTextPage(d.CPU))
+	if d.Sink != nil {
+		d.Sink.Paint(FormatGlyphPage(d.CPU))
+	} else {
+		_, _ = io.WriteString(d.Out, "\x1b[H")
+		_, _ = fmt.Fprintln(d.Out, FormatTextPage(d.CPU))
+	}
 	d.dirty = false
 }

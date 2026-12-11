@@ -15,6 +15,44 @@ import (
 
 var defaultGetArgs = getArgs
 
+func TestMain(m *testing.M) {
+	openTextWindow = func() (textWindow, error) {
+		return nil, io.EOF
+	}
+	os.Exit(m.Run())
+}
+
+type fakeWindow struct {
+	pages []string
+	ready chan struct{}
+	done  chan struct{}
+}
+
+func (f *fakeWindow) Paint(page string) {
+	f.pages = append(f.pages, page)
+}
+
+func (f *fakeWindow) Run() {
+	close(f.ready)
+	<-f.done
+}
+
+func (f *fakeWindow) Close() {
+	select {
+	case <-f.done:
+	default:
+		close(f.done)
+	}
+}
+
+func (f *fakeWindow) Done() <-chan struct{} {
+	return f.done
+}
+
+func (f *fakeWindow) Ready() <-chan struct{} {
+	return f.ready
+}
+
 func TestMainDoesNotParseCommands(t *testing.T) {
 	data, err := os.ReadFile("main.go")
 	if err != nil {
@@ -240,6 +278,53 @@ func TestBrkFrameShowsTextPage(t *testing.T) {
 	if !strings.Contains(got, "\x1b[H") || !strings.Contains(got, "A") {
 		t.Fatalf("expected home plus glyph %q", got)
 	}
+}
+
+func TestGraphicalFileRunPaintsWindow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "brk.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{})}
+	openTextWindow = func() (textWindow, error) {
+		return fw, nil
+	}
+	t.Cleanup(func() {
+		openTextWindow = func() (textWindow, error) {
+			return nil, io.EOF
+		}
+	})
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	var out bytes.Buffer
+	if err := startWithFiles(in, &out, true, []string{path}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "\x1b[H") {
+		t.Fatalf("ANSI %q", out.String())
+	}
+	joined := strings.Join(fw.pages, "")
+	if !strings.Contains(joined, "A") {
+		t.Fatalf("window %q", joined)
+	}
+}
+
+func TestHaltReader(t *testing.T) {
+	h := haltReader{r: strings.NewReader("A"), halt: make(chan struct{})}
+	buf := make([]byte, 1)
+	n, err := h.Read(buf)
+	if err != nil || n != 1 || buf[0] != 'A' {
+		t.Fatalf("n=%d err=%v b=%q", n, err, buf)
+	}
+	halt := make(chan struct{})
+	pr, pw := io.Pipe()
+	blocked := haltReader{r: pr, halt: halt}
+	go func() { close(halt) }()
+	n, err = blocked.Read(make([]byte, 1))
+	if n != 0 || err != io.EOF {
+		t.Fatalf("halt n=%d err=%v", n, err)
+	}
+	_ = pw.Close()
 }
 
 func TestLoadAsmDoesNotStartMonitor(t *testing.T) {
