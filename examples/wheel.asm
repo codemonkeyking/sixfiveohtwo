@@ -1,36 +1,50 @@
-; Fill 80×24 with packed color $00, then SETPAL slot 0 around a hue wheel until $27.
+; wheel.asm — CLS, then SETPAL slot 0 around a hue wheel until a key.
+;
+; Loads at $0C00. Packed color 0 fills the page. Each frame points PALPTR
+; at the next 4-byte RGBA in wheel, JSRs KSETPAL, BRK, and stops on KEYLAT.
+
+.include "../include/kernal.asm"
+
+ZERO    = 0
+SLOT    = 0
+FRAMES  = 24
+RGBA    = 4
+
+HUEIDX  = $30
 
 * = $0C00
-  LDA #0
-  STA $26
-  JSR $FFE7
-  LDA #0
-  STA $30
+  LDA #ZERO
+  STA PACKCOL
+  JSR KCLS
+  LDA #ZERO
+  STA HUEIDX
+; Advance HUEIDX through wheel rows until KEYLAT.
 frame:
-  LDA $30
+  LDA HUEIDX
   ASL A
   ASL A
   CLC
   ADC #<wheel
-  STA $0A
-  LDA #0
+  STA PALPTR
+  LDA #ZERO
   ADC #>wheel
-  STA $0B
-  LDX #0
-  JSR $FFDE
+  STA PALPTRH
+  LDX #SLOT
+  JSR KSETPAL
   BRK
-  LDA $27
+  LDA KEYLAT
   BNE done
-  INC $30
-  LDA $30
-  CMP #24
+  INC HUEIDX
+  LDA HUEIDX
+  CMP #FRAMES
   BCC frame
-  LDA #0
-  STA $30
+  LDA #ZERO
+  STA HUEIDX
   JMP frame
 done:
   RTS
 
+; wheel: 24 RGBA slots (R,G,B,A) for palette index 0.
 wheel:
   .byte 0, 0, 0, 255
   .byte 255, 0, 0, 255

@@ -1,114 +1,143 @@
-; Fill Lorem, SCROLL it off, then print Hello, World!
+; hello.asm — Lorem fill, SCROLL it off, then print Hello, World!
+;
+; Loads at $0C00. Paints lorem via CHROUT with cycling palettes, scrolls
+; the page off, PLOTs Hello, World!, RSCROLLs, then RDKEY.
+
+.include "../include/kernal.asm"
+
+ZERO     = 0
+ROWS     = 24
+PALEND   = $FF
+SPACE    = $20
+HELLOX   = 33
+HELLOY   = 11
+DOWNN    = 12
+CYCLEMAX = 7
+
+; Program ZP (kernal CURCOL/CURROW/PACKCOL are in the include).
+STRPTR   = $10
+STRPTRH  = $11
+FGCOL    = $30
+BGCOL    = $31
+CYCLE    = $32
+PALIDX   = $33
+COUNT    = $34
+FGBASE   = $36
 
 * = $0C00
-  LDA #0
-  STA $24
-  STA $25
-  LDX #0
+  LDA #ZERO
+  STA CURCOL
+  STA CURROW
+  LDX #ZERO
+; Walk palettes triples until PALEND; each chunk prints lorem.
 copy:
   LDA palettes,X
-  CMP #$FF
+  CMP #PALEND
   BNE copy_ok
   JMP scroll_off
 copy_ok:
-  STA $30
-  STA $36
+  STA FGCOL
+  STA FGBASE
   INX
   LDA palettes,X
-  STA $31
+  STA BGCOL
   INX
   LDA palettes,X
-  STA $32
+  STA CYCLE
   INX
-  STX $33
+  STX PALIDX
   JSR pack_color
   LDA #<lorem
-  STA $10
+  STA STRPTR
   LDA #>lorem
-  STA $11
+  STA STRPTRH
 char:
-  LDA $25
-  CMP #24
+  LDA CURROW
+  CMP #ROWS
   BCS scroll_off
-  LDY #0
-  LDA ($10),Y
+  LDY #ZERO
+  LDA (STRPTR),Y
   BEQ next_copy
   JSR putc
-  INC $10
+  INC STRPTR
   BNE char
-  INC $11
+  INC STRPTRH
   JMP char
 next_copy:
-  LDX $33
+  LDX PALIDX
   JMP copy
 
+; Blank PACKCOL, SCROLL ROWS times, PLOT Hello, World!, RSCROLL, RDKEY.
 scroll_off:
-  LDA #$20
-  STA $26
+  LDA #SPACE
+  STA PACKCOL
   BRK
-  LDA #24
-  STA $34
+  LDA #ROWS
+  STA COUNT
 off:
-  JSR $FFEA
+  JSR KSCROLL
   BRK
-  DEC $34
+  DEC COUNT
   BNE off
-  LDX #33
-  LDY #11
-  JSR $FFED
+  LDX #HELLOX
+  LDY #HELLOY
+  JSR KPLOT
   LDA #<hello
-  STA $10
+  STA STRPTR
   LDA #>hello
-  STA $11
+  STA STRPTRH
 hello_char:
-  LDY #0
-  LDA ($10),Y
+  LDY #ZERO
+  LDA (STRPTR),Y
   BEQ hello_done
-  JSR $FFD2
-  INC $10
+  JSR KCHROUT
+  INC STRPTR
   BNE hello_char
-  INC $11
+  INC STRPTRH
   JMP hello_char
 hello_done:
-  LDA #12
-  STA $34
+  LDA #DOWNN
+  STA COUNT
 down:
-  JSR $FFD5
+  JSR KRSCROLL
   BRK
-  DEC $34
+  DEC COUNT
   BNE down
-  JSR $FD0C
+  JSR KRDKEY
   RTS
 
+; putc: optional fg cycle when CYCLE is nonzero, then CHROUT.
 putc:
   PHA
-  LDA $32
+  LDA CYCLE
   BEQ putc_go
-  LDA $30
+  LDA FGCOL
   SEC
-  SBC $36
-  CMP #7
+  SBC FGBASE
+  CMP #CYCLEMAX
   BCC putc_pack
-  LDA $36
-  STA $30
+  LDA FGBASE
+  STA FGCOL
 putc_pack:
   JSR pack_color
-  INC $30
+  INC FGCOL
 putc_go:
   PLA
-  JSR $FFD2
+  JSR KCHROUT
   RTS
 
+; pack_color: PACKCOL = (FGCOL << 4) | BGCOL.
 pack_color:
-  LDA $30
+  LDA FGCOL
   ASL A
   ASL A
   ASL A
   ASL A
-  ORA $31
-  STA $26
+  ORA BGCOL
+  STA PACKCOL
   RTS
 
+; palettes: fg, bg, cycle-flag triples; PALEND terminator.
 palettes:
   .byte 7, 4, 0
   .byte 7, 1, 0
@@ -118,6 +147,7 @@ palettes:
   .byte 7, 3, 0
   .byte $FF
 
+; lorem: filler copy until .byte 0.
 lorem:
   .text "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod "
   .text "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim "
@@ -126,6 +156,7 @@ lorem:
   .text "velit esse cillum dolore eu fugiat nulla pariatur."
   .byte 0
 
+; hello: greeting after the page is cleared.
 hello:
   .text "Hello, World!"
   .byte 0

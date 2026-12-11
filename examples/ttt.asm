@@ -1,13 +1,8 @@
-; Tic-tac-toe: human X, computer O. RANDOM picks who starts. Keys 1-9.
+; ttt.asm — tic-tac-toe: human X, computer O. KRND picks who starts. Keys 1-9.
 ; JMP start $0C00, JMP move_o $0C03, JMP finish $0C06.
 ; Board cells: EMPTY, MARK_X, MARK_O. Three-letter names cannot EQU.
 
-CHROUT = $FFD2
-SETCOL = $FFD8
-PLOT = $FFED
-RDKEY = $FD0C
-RANDOM = $FFE4
-SCRCLS = $FFE7
+.include "../include/kernal.asm"
 
 wins_x = $0E
 wins_o = $0F
@@ -87,7 +82,7 @@ start_clr:
   DEX
   BPL start_clr
   STA hint
-  JSR RANDOM
+  JSR KRND
   LSR A
   BCC o_opens
   LDA #MARK_X
@@ -101,7 +96,7 @@ main_loop:
   BNE ended
   JSR board_full
   BNE is_draw
-  JSR RDKEY
+  JSR KRDKEY
   CMP #KEY_1
   BCC main_loop
   CMP #KEY_COLON
@@ -160,14 +155,14 @@ print_msg:
 
 ; strlo/strhi is a NUL-terminated string. X,Y is the PLOT origin.
 puts_xy:
-  JSR PLOT
+  JSR KPLOT
   LDY #0
 puts_ch:
   LDA (strlo),Y
   BEQ puts_done
   INY
   STY tmp_y
-  JSR CHROUT
+  JSR KCHROUT
   LDY tmp_y
   JMP puts_ch
 puts_done:
@@ -176,18 +171,18 @@ puts_done:
 ; A is the glyph. X,Y is the cell.
 print_at:
   PHA
-  JSR PLOT
+  JSR KPLOT
   PLA
-  JSR CHROUT
+  JSR KCHROUT
   RTS
 
 ; CLS, title, scores, optional X STARTS hint, numbered grid, prompt.
 draw:
   LDA #COL_BLACK
-  JSR SETCOL
-  JSR SCRCLS
+  JSR KSETCOL
+  JSR KCLS
   LDA #COL_GRAY
-  JSR SETCOL
+  JSR KSETCOL
   ldptr title
   LDX #TITLE_X
   LDY #TITLE_Y
@@ -207,7 +202,7 @@ draw_cells:
   LDA board,X
   BNE draw_mark
   LDA #COL_GRAY
-  JSR SETCOL
+  JSR KSETCOL
   TXA
   CLC
   ADC #KEY_1
@@ -216,12 +211,12 @@ draw_mark:
   CMP #MARK_X
   BNE draw_o
   LDA #COL_RED
-  JSR SETCOL
+  JSR KSETCOL
   LDA #GLYPH_X
   JMP draw_put
 draw_o:
   LDA #COL_YELLOW
-  JSR SETCOL
+  JSR KSETCOL
   LDA #GLYPH_O
 draw_put:
   STA glyph
@@ -239,7 +234,7 @@ draw_put:
   CPX #CELLS
   BCC draw_cells
   LDA #COL_GRAY
-  JSR SETCOL
+  JSR KSETCOL
   ldptr sep
   LDX #SEP_X
   LDY #SEP_Y1
@@ -273,7 +268,7 @@ draw_bars:
 ; Upper-right running totals. Two digits, cap at 99.
 draw_score:
   LDA #COL_GRAY
-  JSR SETCOL
+  JSR KSETCOL
   ldptr lab_x
   LDX #LABX_X
   LDY #SCORE_Y
@@ -385,7 +380,7 @@ move_o:
   JSR find_two
   CPX #NONE
   BNE o_place
-  JSR RANDOM
+  JSR KRND
   AND #GOOD_MASK
 o_gmod:
   CMP #GOODS
@@ -413,7 +408,7 @@ o_gn:
   DEC glyph
   BNE o_gloop
 o_rnd:
-  JSR RANDOM
+  JSR KRND
 o_mod:
   CMP #CELLS
   BCC o_cell
@@ -483,7 +478,7 @@ ask:
   LDY #AGAIN_Y
   JSR puts_xy
 ask_key:
-  JSR RDKEY
+  JSR KRDKEY
   AND #UPPER
   CMP #KEY_Y
   BNE ask_n

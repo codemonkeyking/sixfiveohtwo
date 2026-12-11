@@ -1,6 +1,9 @@
 package assemble_test
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
@@ -173,5 +176,90 @@ func TestAssembleReturnsFirstOrigin(t *testing.T) {
 	}
 	if origin != 0x0c00 {
 		t.Fatalf("default origin %04X", origin)
+	}
+}
+
+func TestIncludeSplicesEquals(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "defs.asm"), []byte("IMMVAL = $42\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "main.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\n.include \"defs.asm\"\nLDA #IMMVAL\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := assemble.AssembleFile(c, path); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0c00] != 0xa9 || c.Memory[0x0c01] != 0x42 {
+		t.Fatalf("%02X %02X", c.Memory[0x0c00], c.Memory[0x0c01])
+	}
+	if err := os.WriteFile(filepath.Join(dir, "inner.asm"), []byte("IMMVAL = $07\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "outer.asm"), []byte(".include \"inner.asm\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nest := filepath.Join(dir, "nest.asm")
+	if err := os.WriteFile(nest, []byte("* = $0C00\n.include \"outer.asm\"\nLDA #IMMVAL\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c = cpu.New()
+	if _, err := assemble.AssembleFile(c, nest); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0c01] != 0x07 {
+		t.Fatalf("%02X", c.Memory[0x0c01])
+	}
+}
+
+func TestIncludeMissingFails(t *testing.T) {
+	c := cpu.New()
+	_, err := assemble.Assemble(c, "* = $0C00\n.include \"no-such.asm\"\nLDA #$01\n")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(err.Error(), "no-such.asm") {
+		t.Fatalf("error %q", err)
+	}
+	if c.Memory[0x0c00] != 0 {
+		t.Fatal("memory changed")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\n.include \"no-such.asm\"\nLDA #$01\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c = cpu.New()
+	_, err = assemble.AssembleFile(c, path)
+	if err == nil {
+		t.Fatal("expected missing include")
+	}
+	if !strings.Contains(err.Error(), "no-such.asm") {
+		t.Fatalf("error %q", err)
+	}
+	if c.Memory[0x0c00] != 0 {
+		t.Fatal("memory changed")
+	}
+}
+
+func TestIncludeCycleFails(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.asm")
+	b := filepath.Join(dir, "b.asm")
+	if err := os.WriteFile(a, []byte(".include \"b.asm\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte(".include \"a.asm\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	c.Memory[0] = 0xaa
+	if _, err := assemble.AssembleFile(c, a); err == nil {
+		t.Fatal("expected cycle")
+	}
+	if c.Memory[0] != 0xaa {
+		t.Fatal("memory changed")
 	}
 }

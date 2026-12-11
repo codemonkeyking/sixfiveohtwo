@@ -52,3 +52,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0046](0046-golangci-lint-go127.md) | Pin golangci-lint that can typecheck Go 1.27 | Accepted |
 | [0047](0047-fyne-text-window.md) | Fyne text window for glyph RAM | Accepted |
 | [0048](0048-masswerk-nmos-cycles.md) | Pin NMOS instruction cycles to the masswerk MOS tables | Accepted |
+| [0049](0049-documented-asm-includes.md) | Documented assembly sources, includes, and named constants | Accepted |

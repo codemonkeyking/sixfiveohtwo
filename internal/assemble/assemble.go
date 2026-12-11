@@ -2,6 +2,8 @@ package assemble
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -449,6 +451,51 @@ func parseGo(line string) (expr string, ok bool) {
 	return "", false
 }
 
+var includeLine = regexp.MustCompile(`(?i)^\s*\.include\s+"([^"]+)"\s*$`)
+
+func expandIncludes(source, dir string, stack []string) (string, error) {
+	var b strings.Builder
+	for _, line := range strings.Split(source, "\n") {
+		trimmed := strings.TrimSpace(stripComment(line))
+		m := includeLine.FindStringSubmatch(trimmed)
+		if m == nil {
+			b.WriteString(line)
+			b.WriteByte('\n')
+			continue
+		}
+		inc := m[1]
+		resolved := inc
+		if !filepath.IsAbs(inc) {
+			if dir == "" {
+				return "", fail("include requires a file path: " + inc)
+			}
+			resolved = filepath.Join(dir, inc)
+		}
+		abs, err := filepath.Abs(resolved)
+		if err != nil {
+			return "", fail("cannot include: " + inc)
+		}
+		for _, seen := range stack {
+			if seen == abs {
+				return "", fail("include cycle: " + inc)
+			}
+		}
+		body, err := os.ReadFile(abs)
+		if err != nil {
+			return "", fail("cannot include: " + inc)
+		}
+		inner, err := expandIncludes(string(body), filepath.Dir(abs), append(append([]string{}, stack...), abs))
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(inner)
+		if !strings.HasSuffix(inner, "\n") {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String(), nil
+}
+
 func parseOrg(line string) string {
 	if m := regexp.MustCompile(`^\*\s*=\s*(.+)$`).FindStringSubmatch(line); m != nil {
 		return m[1]
@@ -547,9 +594,31 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 
 // Assemble writes source into cpu memory. On error memory is unchanged.
 // The returned origin is the first `* =` / `.org`, or $0C00 if none was set.
+// Relative .include lines fail: use AssembleFile so paths resolve from the source file.
 func Assemble(c *cpu.CPU, source string) (uint16, error) {
+	return assembleExpanded(c, source, "")
+}
+
+// AssembleFile reads path, expands .include relative to that file, then Assemble.
+func AssembleFile(c *cpu.CPU, path string) (uint16, error) {
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return 0, fail("cannot include: " + path)
+	}
+	return assembleExpanded(c, string(body), filepath.Dir(abs))
+}
+
+func assembleExpanded(c *cpu.CPU, source, dir string) (uint16, error) {
 	snapshot := c.Memory
-	lines, err := expandMacros(normalizeLines(source))
+	expanded, err := expandIncludes(source, dir, nil)
+	if err != nil {
+		return 0, err
+	}
+	lines, err := expandMacros(normalizeLines(expanded))
 	if err != nil {
 		return 0, err
 	}

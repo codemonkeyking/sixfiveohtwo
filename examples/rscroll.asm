@@ -1,48 +1,66 @@
-; Fill 24 numbered rows, then RSCROLL so the terminal can show the page move down.
+; rscroll.asm — fill 24 numbered rows, then RSCROLL so the page moves down.
+;
+; Loads at $0C00. Prints "ROW nn" on each row, BRK, RSCROLL three times,
+; then RDKEY.
+
+.include "../include/kernal.asm"
+
+ZERO   = 0
+ROWS   = 24
+TENVAL = 10
+PAGEINK = $70
+CH_R   = $52
+CH_O   = $4F
+CH_W   = $57
+SPACE  = $20
+ASCII0 = $30
+
+TENS   = $10
 
 * = $0C00
-  LDA #$70
-  STA $26
-  JSR $FFE7
-  LDX #0
+  LDA #PAGEINK
+  STA PACKCOL
+  JSR KCLS
+  LDX #ZERO
+; One "ROW nn" line per X in 0..ROWS-1.
 row:
-  STX $25
-  LDA #0
-  STA $24
-  LDA #$52
-  JSR $FFD2
-  LDA #$4F
-  JSR $FFD2
-  LDA #$57
-  JSR $FFD2
-  LDA #$20
-  JSR $FFD2
-  LDA #$30
-  STA $10
+  STX CURROW
+  LDA #ZERO
+  STA CURCOL
+  LDA #CH_R
+  JSR KCHROUT
+  LDA #CH_O
+  JSR KCHROUT
+  LDA #CH_W
+  JSR KCHROUT
+  LDA #SPACE
+  JSR KCHROUT
+  LDA #ASCII0
+  STA TENS
   TXA
 tens:
-  CMP #10
+  CMP #TENVAL
   BCC ones
   SEC
-  SBC #10
-  INC $10
+  SBC #TENVAL
+  INC TENS
   JMP tens
 ones:
   PHA
-  LDA $10
-  JSR $FFD2
+  LDA TENS
+  JSR KCHROUT
   PLA
   CLC
-  ADC #$30
-  JSR $FFD2
+  ADC #ASCII0
+  JSR KCHROUT
   INX
-  CPX #24
+  CPX #ROWS
   BNE row
   BRK
-  JSR $FFD5
+  JSR KRSCROLL
   BRK
-  JSR $FFD5
+  JSR KRSCROLL
   BRK
-  JSR $FFD5
-  JSR $FD0C
+  JSR KRSCROLL
+  JSR KRDKEY
   RTS

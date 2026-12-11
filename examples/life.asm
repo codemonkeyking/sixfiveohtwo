@@ -15,13 +15,10 @@
 ; the health colors. That page is the source for the description, not
 ; a verbatim reprint.
 
-; Kernal jump table and ZP (CLS is a 3-letter name the assembler rejects).
-KCLS    = $FFE7
-SETPAL  = $FFDE
-PACKCOL = $26
-KEYLAT  = $27
-PALPTR  = $0A
+.include "../include/kernal.asm"
 
+ZERO       = 0
+ONEVAL     = 1
 COLS       = 80
 ROWS       = 24
 LIFE_W     = 50
@@ -50,56 +47,83 @@ BANNERX    = 14
 BANNERN    = 21
 FGINK      = $80
 
+; Program ZP (kernal PACKCOL/KEYLAT/PALPTR live in the include).
+CELLX      = $10
+CELLY      = $11
+COLX       = $14
+DSTGP      = $16
+DSTGH      = $17
+DSTCP      = $18
+DSTCH      = $19
+NXTGP      = $1A
+NXTGH      = $1B
+NXTCP      = $1C
+NXTCH      = $1D
+IDXLO      = $1E
+IDXHI      = $1F
+NBRP       = $20
+NBRH       = $21
+ADDLO      = $22
+ADDHI      = $23
+GUNPTR     = $30
+GUNPTRH    = $31
+PREVGP     = $40
+PREVGH     = $41
+CURGP      = $42
+CURGH      = $43
+NROWGP     = $44
+NROWGH     = $45
+
 ; Entry: packed color 0, CLS, SETPAL slots 1-15 from pal, panel, gun, loop.
 * = $0C00
-  LDA #0
+  LDA #ZERO
   STA PACKCOL
   JSR KCLS
   LDX #PAL_FIRST
   LDA #<pal
   STA PALPTR
   LDA #>pal
-  STA PALPTR+1
+  STA PALPTRH
 palloop:
-  JSR SETPAL
+  JSR KSETPAL
   CLC
   LDA PALPTR
   ADC #RGBA
   STA PALPTR
-  LDA PALPTR+1
-  ADC #0
-  STA PALPTR+1
+  LDA PALPTRH
+  ADC #ZERO
+  STA PALPTRH
   INX
   CPX #NPAL
   BNE palloop
   JSR paint_panel
   LDA #<gun
-  STA $30
+  STA GUNPTR
   LDA #>gun
-  STA $31
+  STA GUNPTRH
 ; Copy (col,row) pairs from gun until GUN_END. Each live cell is O, fg 1.
 seed:
-  LDY #0
-  LDA ($30),Y
+  LDY #ZERO
+  LDA (GUNPTR),Y
   CMP #GUN_END
   BEQ seeded
-  STA $10
+  STA CELLX
   INY
-  LDA ($30),Y
-  STA $11
+  LDA (GUNPTR),Y
+  STA CELLY
   JSR set_ptrs
-  LDY #0
+  LDY #ZERO
   LDA live
-  STA ($16),Y
+  STA (DSTGP),Y
   LDA #HEALTH1
-  STA ($18),Y
+  STA (DSTCP),Y
   CLC
-  LDA $30
+  LDA GUNPTR
   ADC #GUN_PAIR
-  STA $30
-  LDA $31
-  ADC #0
-  STA $31
+  STA GUNPTR
+  LDA GUNPTRH
+  ADC #ZERO
+  STA GUNPTRH
   JMP seed
 seeded:
   JSR paint_banner
@@ -120,94 +144,94 @@ done:
 ; glyph row at a time.
 step:
   LDA #<GLYPH+80
-  STA $42
+  STA CURGP
   LDA #>GLYPH+80
-  STA $43
+  STA CURGH
   LDA #<COLORRAM+80
-  STA $18
+  STA DSTCP
   LDA #>COLORRAM+80
-  STA $19
+  STA DSTCH
   LDA #<NEXTG+80
-  STA $1A
+  STA NXTGP
   LDA #>NEXTG+80
-  STA $1B
+  STA NXTGH
   LDA #<NEXTC+80
-  STA $1C
+  STA NXTCP
   LDA #>NEXTC+80
-  STA $1D
+  STA NXTCH
   LDA #LIFE_FIRST
-  STA $11
+  STA CELLY
 rowloop:
-  LDA $11
+  LDA CELLY
   CMP #LIFE_FIRST
   BEQ skip_prev
   SEC
-  LDA $42
+  LDA CURGP
   SBC #COLS
-  STA $40
-  LDA $43
-  SBC #0
-  STA $41
+  STA PREVGP
+  LDA CURGH
+  SBC #ZERO
+  STA PREVGH
 skip_prev:
-  LDA $11
+  LDA CELLY
   CMP #LIFE_LAST
   BEQ skip_nrow
   CLC
-  LDA $42
+  LDA CURGP
   ADC #COLS
-  STA $44
-  LDA $43
-  ADC #0
-  STA $45
+  STA NROWGP
+  LDA CURGH
+  ADC #ZERO
+  STA NROWGH
 skip_nrow:
-  LDY #0
+  LDY #ZERO
 colloop:
-  LDA #0
-  STA $14
-  LDA $11
+  LDA #ZERO
+  STA COLX
+  LDA CELLY
   CMP #LIFE_FIRST
   BEQ no_prev
-  LDA $40
-  STA $20
-  LDA $41
-  STA $21
+  LDA PREVGP
+  STA NBRP
+  LDA PREVGH
+  STA NBRH
   JSR count_three
 no_prev:
   JSR count_sides
-  LDA $11
+  LDA CELLY
   CMP #LIFE_LAST
   BEQ no_nrow
-  LDA $44
-  STA $20
-  LDA $45
-  STA $21
+  LDA NROWGP
+  STA NBRP
+  LDA NROWGH
+  STA NBRH
   JSR count_three
 no_nrow:
-  LDA ($42),Y
+  LDA (CURGP),Y
   CMP live
   BEQ was_live
-  LDA $14
+  LDA COLX
   CMP #BIRTH
   BNE die
   LDA live
-  STA ($1A),Y
+  STA (NXTGP),Y
   LDA #HEALTH1
-  STA ($1C),Y
+  STA (NXTCP),Y
   JMP nextcell
 was_live:
-  LDA $14
+  LDA COLX
   CMP #SURVIVE
   BEQ survive
   CMP #BIRTH
   BNE die
 survive:
-  LDA ($18),Y
+  LDA (DSTCP),Y
   LSR A
   LSR A
   LSR A
   LSR A
   CLC
-  ADC #1
+  ADC #ONEVAL
   CMP #HEALTH1
   BCC health_ok
   LDA #HEALTHMAX
@@ -216,15 +240,15 @@ health_ok:
   ASL A
   ASL A
   ASL A
-  STA ($1C),Y
+  STA (NXTCP),Y
   LDA live
-  STA ($1A),Y
+  STA (NXTGP),Y
   JMP nextcell
 die:
   LDA #SPACE
-  STA ($1A),Y
-  LDA #0
-  STA ($1C),Y
+  STA (NXTGP),Y
+  LDA #ZERO
+  STA (NXTCP),Y
 nextcell:
   INY
   CPY #LIFE_W
@@ -232,220 +256,220 @@ nextcell:
   JMP colloop
 nextrow:
   CLC
-  LDA $42
+  LDA CURGP
   ADC #COLS
-  STA $42
-  LDA $43
-  ADC #0
-  STA $43
+  STA CURGP
+  LDA CURGH
+  ADC #ZERO
+  STA CURGH
   CLC
-  LDA $18
+  LDA DSTCP
   ADC #COLS
-  STA $18
-  LDA $19
-  ADC #0
-  STA $19
+  STA DSTCP
+  LDA DSTCH
+  ADC #ZERO
+  STA DSTCH
   CLC
-  LDA $1A
+  LDA NXTGP
   ADC #COLS
-  STA $1A
-  LDA $1B
-  ADC #0
-  STA $1B
+  STA NXTGP
+  LDA NXTGH
+  ADC #ZERO
+  STA NXTGH
   CLC
-  LDA $1C
+  LDA NXTCP
   ADC #COLS
-  STA $1C
-  LDA $1D
-  ADC #0
-  STA $1D
-  INC $11
-  LDA $11
+  STA NXTCP
+  LDA NXTCH
+  ADC #ZERO
+  STA NXTCH
+  INC CELLY
+  LDA CELLY
   CMP #ROWS
   BEQ step_done
   JMP rowloop
 step_done:
   RTS
 
-; Add live cells in ($20),Y-1 / Y / Y+1 to $14. Skips Y-1 at col 0 and
+; Add live cells in (NBRP),Y-1 / Y / Y+1 to COLX. Skips Y-1 at col 0 and
 ; Y+1 at LIFE_LASTX. Used for the row above and the row below.
 count_three:
-  CPY #0
+  CPY #ZERO
   BEQ ct_mid
   DEY
-  LDA ($20),Y
+  LDA (NBRP),Y
   INY
   CMP live
   BNE ct_mid
-  INC $14
+  INC COLX
 ct_mid:
-  LDA ($20),Y
+  LDA (NBRP),Y
   CMP live
   BNE ct_right
-  INC $14
+  INC COLX
 ct_right:
   CPY #LIFE_LASTX
   BEQ ct_done
   INY
-  LDA ($20),Y
+  LDA (NBRP),Y
   DEY
   CMP live
   BNE ct_done
-  INC $14
+  INC COLX
 ct_done:
   RTS
 
-; Add live cells in the current glyph row ($42),Y-1 and Y+1 to $14.
+; Add live cells in the current glyph row (CURGP),Y-1 and Y+1 to COLX.
 count_sides:
-  CPY #0
+  CPY #ZERO
   BEQ cs_right
   DEY
-  LDA ($42),Y
+  LDA (CURGP),Y
   INY
   CMP live
   BNE cs_right
-  INC $14
+  INC COLX
 cs_right:
   CPY #LIFE_LASTX
   BEQ cs_done
   INY
-  LDA ($42),Y
+  LDA (CURGP),Y
   DEY
   CMP live
   BNE cs_done
-  INC $14
+  INC COLX
 cs_done:
   RTS
 
-; From $10=col, $11=row, set glyph/color/scratch pointers at that cell.
+; From CELLX=col, CELLY=row, set glyph/color/scratch pointers at that cell.
 set_ptrs:
   JSR index
   CLC
-  LDA $1E
+  LDA IDXLO
   ADC #<GLYPH
-  STA $16
-  LDA $1F
+  STA DSTGP
+  LDA IDXHI
   ADC #>GLYPH
-  STA $17
+  STA DSTGH
   CLC
-  LDA $1E
+  LDA IDXLO
   ADC #<COLORRAM
-  STA $18
-  LDA $1F
+  STA DSTCP
+  LDA IDXHI
   ADC #>COLORRAM
-  STA $19
+  STA DSTCH
   CLC
-  LDA $1E
+  LDA IDXLO
   ADC #<NEXTG
-  STA $1A
-  LDA $1F
+  STA NXTGP
+  LDA IDXHI
   ADC #>NEXTG
-  STA $1B
+  STA NXTGH
   CLC
-  LDA $1E
+  LDA IDXLO
   ADC #<NEXTC
-  STA $1C
-  LDA $1F
+  STA NXTCP
+  LDA IDXHI
   ADC #>NEXTC
-  STA $1D
+  STA NXTCH
   RTS
 
-; $1E/$1F := row ($11) * 80 + col ($10). 80 = 64 + 16.
+; IDXLO/IDXHI := row (CELLY) * 80 + col (CELLX). 80 = 64 + 16.
 index:
-  LDA #0
-  STA $1F
-  LDA $11
-  STA $1E
-  ASL $1E
-  ROL $1F
-  ASL $1E
-  ROL $1F
-  ASL $1E
-  ROL $1F
-  ASL $1E
-  ROL $1F
-  LDA $1E
-  STA $22
-  LDA $1F
-  STA $23
-  ASL $1E
-  ROL $1F
-  ASL $1E
-  ROL $1F
+  LDA #ZERO
+  STA IDXHI
+  LDA CELLY
+  STA IDXLO
+  ASL IDXLO
+  ROL IDXHI
+  ASL IDXLO
+  ROL IDXHI
+  ASL IDXLO
+  ROL IDXHI
+  ASL IDXLO
+  ROL IDXHI
+  LDA IDXLO
+  STA ADDLO
+  LDA IDXHI
+  STA ADDHI
+  ASL IDXLO
+  ROL IDXHI
+  ASL IDXLO
+  ROL IDXHI
   CLC
-  LDA $1E
-  ADC $22
-  STA $1E
-  LDA $1F
-  ADC $23
-  STA $1F
+  LDA IDXLO
+  ADC ADDLO
+  STA IDXLO
+  LDA IDXHI
+  ADC ADDHI
+  STA IDXHI
   CLC
-  LDA $1E
-  ADC $10
-  STA $1E
-  LDA $1F
-  ADC #0
-  STA $1F
+  LDA IDXLO
+  ADC CELLX
+  STA IDXLO
+  LDA IDXHI
+  ADC #ZERO
+  STA IDXHI
   RTS
 
 ; Copy 50 columns of NEXTG/NEXTC onto glyph/color RAM for rows 1-23.
 ; Leaves row 0 and columns 50-79 alone.
 blit:
   LDA #<NEXTG+80
-  STA $16
+  STA DSTGP
   LDA #>NEXTG+80
-  STA $17
+  STA DSTGH
   LDA #<GLYPH+80
-  STA $18
+  STA DSTCP
   LDA #>GLYPH+80
-  STA $19
+  STA DSTCH
   LDA #<NEXTC+80
-  STA $1A
+  STA NXTGP
   LDA #>NEXTC+80
-  STA $1B
+  STA NXTGH
   LDA #<COLORRAM+80
-  STA $1C
+  STA NXTCP
   LDA #>COLORRAM+80
-  STA $1D
+  STA NXTCH
   LDX #LIFE_LAST
 blitrow:
-  LDY #0
+  LDY #ZERO
 blitcol:
-  LDA ($16),Y
-  STA ($18),Y
-  LDA ($1A),Y
-  STA ($1C),Y
+  LDA (DSTGP),Y
+  STA (DSTCP),Y
+  LDA (NXTGP),Y
+  STA (NXTCP),Y
   INY
   CPY #LIFE_W
   BNE blitcol
   CLC
-  LDA $16
+  LDA DSTGP
   ADC #COLS
-  STA $16
-  LDA $17
-  ADC #0
-  STA $17
+  STA DSTGP
+  LDA DSTGH
+  ADC #ZERO
+  STA DSTGH
   CLC
-  LDA $18
+  LDA DSTCP
   ADC #COLS
-  STA $18
-  LDA $19
-  ADC #0
-  STA $19
+  STA DSTCP
+  LDA DSTCH
+  ADC #ZERO
+  STA DSTCH
   CLC
-  LDA $1A
+  LDA NXTGP
   ADC #COLS
-  STA $1A
-  LDA $1B
-  ADC #0
-  STA $1B
+  STA NXTGP
+  LDA NXTGH
+  ADC #ZERO
+  STA NXTGH
   CLC
-  LDA $1C
+  LDA NXTCP
   ADC #COLS
-  STA $1C
-  LDA $1D
-  ADC #0
-  STA $1D
+  STA NXTCP
+  LDA NXTCH
+  ADC #ZERO
+  STA NXTCH
   DEX
   BEQ blit_done
   JMP blitrow
@@ -455,64 +479,64 @@ blit_done:
 ; Once after CLS: "|" in column 50, 26-byte panel lines in 52-77, fg FGINK.
 paint_panel:
   LDA #<GLYPH
-  STA $16
+  STA DSTGP
   LDA #>GLYPH
-  STA $17
+  STA DSTGH
   LDA #<COLORRAM
-  STA $1C
+  STA NXTCP
   LDA #>COLORRAM
-  STA $1D
+  STA NXTCH
   LDA #<panel
-  STA $1A
+  STA NXTGP
   LDA #>panel
-  STA $1B
+  STA NXTGH
   LDX #ROWS
 prow:
   LDY #PIPECOL
   LDA pipe
-  STA ($16),Y
+  STA (DSTGP),Y
   CLC
-  LDA $16
+  LDA DSTGP
   ADC #PANELCOL
-  STA $18
-  LDA $17
-  ADC #0
-  STA $19
-  LDY #0
+  STA DSTCP
+  LDA DSTGH
+  ADC #ZERO
+  STA DSTCH
+  LDY #ZERO
 pcol:
-  LDA ($1A),Y
-  STA ($18),Y
+  LDA (NXTGP),Y
+  STA (DSTCP),Y
   INY
   CPY #PANELW
   BNE pcol
   LDY #PIPECOL
 pcolr:
   LDA #FGINK
-  STA ($1C),Y
+  STA (NXTCP),Y
   INY
   CPY #COLOREND
   BNE pcolr
   CLC
-  LDA $1A
+  LDA NXTGP
   ADC #PANELW
-  STA $1A
-  LDA $1B
-  ADC #0
-  STA $1B
+  STA NXTGP
+  LDA NXTGH
+  ADC #ZERO
+  STA NXTGH
   CLC
-  LDA $16
+  LDA DSTGP
   ADC #COLS
-  STA $16
-  LDA $17
-  ADC #0
-  STA $17
+  STA DSTGP
+  LDA DSTGH
+  ADC #ZERO
+  STA DSTGH
   CLC
-  LDA $1C
+  LDA NXTCP
   ADC #COLS
-  STA $1C
-  LDA $1D
-  ADC #0
-  STA $1D
+  STA NXTCP
+  LDA NXTCH
+  ADC #ZERO
+  STA NXTCH
   DEX
   BEQ pdone
   JMP prow
@@ -522,23 +546,23 @@ pdone:
 ; Center "press any key to exit" on row 0 of the Life region (col 14).
 paint_banner:
   LDA #<GLYPH+14
-  STA $16
+  STA DSTGP
   LDA #>GLYPH+14
-  STA $17
+  STA DSTGH
   LDA #<COLORRAM+14
-  STA $1C
+  STA NXTCP
   LDA #>COLORRAM+14
-  STA $1D
+  STA NXTCH
   LDA #<banner
-  STA $1A
+  STA NXTGP
   LDA #>banner
-  STA $1B
-  LDY #0
+  STA NXTGH
+  LDY #ZERO
 bcol:
-  LDA ($1A),Y
-  STA ($16),Y
+  LDA (NXTGP),Y
+  STA (DSTGP),Y
   LDA #FGINK
-  STA ($1C),Y
+  STA (NXTCP),Y
   INY
   CPY #BANNERN
   BNE bcol

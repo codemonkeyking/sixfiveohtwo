@@ -1,79 +1,101 @@
-; Fill 80×24 via CHROUT. Palettes: fg, bg, cycle. Cycle only when bg is 0.
+; lorem.asm — fill 80x24 via CHROUT with palette triples, then RDKEY.
+;
+; Loads at $0C00. Palettes are fg, bg, cycle. Cycle only when the cycle
+; byte is nonzero.
+
+.include "../include/kernal.asm"
+
+ZERO     = 0
+ROWS     = 24
+PALEND   = $FF
+CYCLEMAX = 7
+
+STRPTR   = $10
+STRPTRH  = $11
+FGCOL    = $30
+BGCOL    = $31
+CYCLE    = $32
+PALIDX   = $33
+FGBASE   = $36
 
 * = $0C00
-  LDA #0
-  STA $24
-  STA $25
-  LDX #0
+  LDA #ZERO
+  STA CURCOL
+  STA CURROW
+  LDX #ZERO
+; Walk palettes until PALEND; each chunk prints lorem.
 copy:
   LDA palettes,X
-  CMP #$FF
+  CMP #PALEND
   BNE copy_ok
   JMP finished
 copy_ok:
-  STA $30
-  STA $36
+  STA FGCOL
+  STA FGBASE
   INX
   LDA palettes,X
-  STA $31
+  STA BGCOL
   INX
   LDA palettes,X
-  STA $32
+  STA CYCLE
   INX
-  STX $33
+  STX PALIDX
   JSR pack_color
   LDA #<lorem
-  STA $10
+  STA STRPTR
   LDA #>lorem
-  STA $11
+  STA STRPTRH
 char:
-  LDA $25
-  CMP #24
+  LDA CURROW
+  CMP #ROWS
   BCS finished
-  LDY #0
-  LDA ($10),Y
+  LDY #ZERO
+  LDA (STRPTR),Y
   BEQ next_copy
   JSR putc
-  INC $10
+  INC STRPTR
   BNE char
-  INC $11
+  INC STRPTRH
   JMP char
 next_copy:
-  LDX $33
+  LDX PALIDX
   JMP copy
 finished:
-  JSR $FD0C
+  JSR KRDKEY
   RTS
 
+; putc: optional fg cycle, then CHROUT.
 putc:
   PHA
-  LDA $32
+  LDA CYCLE
   BEQ putc_go
-  LDA $30
+  LDA FGCOL
   SEC
-  SBC $36
-  CMP #7
+  SBC FGBASE
+  CMP #CYCLEMAX
   BCC putc_pack
-  LDA $36
-  STA $30
+  LDA FGBASE
+  STA FGCOL
 putc_pack:
   JSR pack_color
-  INC $30
+  INC FGCOL
 putc_go:
   PLA
-  JSR $FFD2
+  JSR KCHROUT
   RTS
 
+; pack_color: PACKCOL = (FGCOL << 4) | BGCOL.
 pack_color:
-  LDA $30
+  LDA FGCOL
   ASL A
   ASL A
   ASL A
   ASL A
-  ORA $31
-  STA $26
+  ORA BGCOL
+  STA PACKCOL
   RTS
 
+; palettes: fg, bg, cycle-flag triples; PALEND terminator.
 palettes:
   .byte 7, 4, 0
   .byte 7, 1, 0
@@ -83,6 +105,7 @@ palettes:
   .byte 7, 3, 0
   .byte $FF
 
+; lorem: page filler until .byte 0.
 lorem:
   .text "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod "
   .text "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim "

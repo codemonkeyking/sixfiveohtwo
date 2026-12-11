@@ -1,8 +1,6 @@
 package load
 
 import (
-	"os"
-
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 )
@@ -14,11 +12,7 @@ func Source(c *cpu.CPU, source string) (uint16, error) {
 }
 
 func File(c *cpu.CPU, path string) (uint16, error) {
-	body, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	return Source(c, string(body))
+	return assemble.AssembleFile(c, path)
 }
 
 func Run(c *cpu.CPU, source string, addr uint16) (cpu.Result, error) {

@@ -60,11 +60,12 @@ flowchart LR
 | `internal/cpu/{registers,flags,branches,math,control}` | Opcode families |
 | `internal/monitor` | Host adapter for the resident monitor |
 | `internal/computer` | Machine: CPU, kernal, monitor ROM, default `$E000` palette |
-| `internal/assemble` | Two-pass host assembler; `GO` / `GO addr` runs after encode |
+| `internal/assemble` | Two-pass host assembler; `.include "path"` relative to the including file; `GO` / `GO addr` runs after encode |
 | `internal/load` | Load assembly into a computer and GO from `$0C00` |
 | `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
 | `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
 | `rom/firmware.go` | Embeds `kernal.asm` and `monitor.asm` for `internal/computer` |
+| `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
 | `rom/kernal.asm` | CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
 | `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT, then RDKEY (`make lorem`) |
