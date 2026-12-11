@@ -39,7 +39,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 
 ## Memory
 
-64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Monitor `$F000`–`$F7FF`. Kernal text I/O `$F800`–`$FFEF` (CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB, addresses wrap. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F`. Text-aware programs load at `$0C00`. Monitor `$F000`–`$F7FF`. Kernal text I/O `$F800`–`$FFEF` (WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
 $0000 ZP  $0100 stack  $0200 line  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA  $F000 monitor  $F800 kernal
@@ -66,7 +66,7 @@ flowchart LR
 | `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
 | `rom/firmware.go` | Embeds `kernal.asm` and `monitor.asm` for `internal/computer` |
 | `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
-| `rom/kernal.asm` | CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED` |
+| `rom/kernal.asm` | WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
 | `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |

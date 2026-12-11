@@ -11,6 +11,7 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | Name | JSR | Role |
 | --- | --- | --- |
 | RDKEY | `$FD0C` | Return one host key in A |
+| WRAP | `$FFCF` | Word-wrap a NUL-terminated block |
 | CHROUT | `$FFD2` | Write A at the cursor and advance |
 | RSCROLL | `$FFD5` | Move the page down one row |
 | SETCOL | `$FFD8` | Store A in packed color `$26` |
@@ -23,7 +24,7 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | SCROLL | `$FFEA` | Move the page up one row |
 | PLOT | `$FFED` | Set cursor from X, Y |
 
-`$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
+`$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
 
 ## Zero page
 
@@ -31,11 +32,13 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | --- | --- | --- |
 | `$0A`/`$0B` | palette pointer | Source for SETPAL, destination for GETPAL |
 | `$0C`/`$0D` | RND seed | 16-bit xorshift state; a zero seed becomes 1 |
+| `$0E`/`$0F` | WRAP pointer | NUL-terminated text for WRAP |
+| `$10`/`$11` | WRAP margin / last column | Live WRAP state; SCROLL does not use these |
 | `$24` | column | 0–79 |
 | `$25` | row | 0–23 in range; CHROUT treats 24 as “scroll then write on row 23” |
 | `$26` | packed color | `(fg << 4) \| bg`; each nibble 0–15 names an `$E000` palette slot |
 | `$27` | key latch | `$00` empty; otherwise bit 7 set and the key in bits 0–6 |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, and RND |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, and WRAP |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -58,6 +61,27 @@ When `$27` is already nonzero, the routine strips bit 7 (`AND #$7F`) and returns
 When `$27` is `$00`, `runHosted` / `jsrHosted` pause at `$FD0C` before executing the instruction. The host stores `key | $80` at `$27` and resumes without changing PC. If no key is ready, the pause returns to the event loop so the CPU does not spin. Bare `runFromMemory` without a pause hook just executes the load of `$00`.
 
 The resident monitor reads the `*` line through RDKEY into `$0200`. User programs may JSR `$FD0C` the same way.
+
+## WRAP — `$FFCF`
+
+Word-wraps a NUL-terminated string. `$0E`/`$0F` is the text pointer. X is the start column (left margin). Y is the start row. A is the last column that may hold a glyph; `$00` means 79. `$0A` starts a new line at the start column and is not written as a glyph. Spaces are wrap points; a wrap resumes at the start column. A word that is longer than the line splits at the last column. Packed color `$26` is used for each glyph (via CHROUT).
+
+| | |
+| --- | --- |
+| In | `$0E`/`$0F` text; X column; Y row; A last column |
+| Out | Glyphs written; cursor on the next row at the start column. If the next row would be 24, WRAP RTS with row 24 and does not scroll. |
+| Clobbers | A, X, Y, `$00`–`$09`, `$0E`–`$11` |
+
+```
+LDA #<msg
+STA $0E
+LDA #>msg
+STA $0F
+LDX #0
+LDY #0
+LDA #0
+JSR $FFCF
+```
 
 ## CHROUT — `$FFD2` (COUT `$FDED`)
 

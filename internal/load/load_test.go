@@ -93,6 +93,26 @@ func TestKernalIncludeCLS(t *testing.T) {
 	}
 }
 
+func TestKernalIncludeWRAP(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.asm")
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KWRAP\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0xcf || c.Memory[0x0c02] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	}
+}
+
 func TestExamplesAssemble(t *testing.T) {
 	names := []string{"hello.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm"}
 	for _, name := range names {

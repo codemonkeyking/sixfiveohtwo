@@ -1,7 +1,8 @@
-; Text kernal: CHROUT at $FFD2, RSCROLL at $FFD5, SETCOL at $FFD8, GETCOL at $FFDB,
-; SETPAL at $FFDE, GETPAL at $FFE1, RND at $FFE4, COUT at $FDED, CLS at $FFE7,
-; SCROLL at $FFEA, PLOT at $FFED. RDKEY at $FD0C. Cursor col $24, row $25, packed color $26.
-; Key latch $27. Scratch $00-$09. Palette pointer $0A/$0B. RND seed $0C/$0D.
+; Text kernal: WRAP at $FFCF, CHROUT at $FFD2, RSCROLL at $FFD5, SETCOL at $FFD8,
+; GETCOL at $FFDB, SETPAL at $FFDE, GETPAL at $FFE1, RND at $FFE4, COUT at $FDED,
+; CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED. RDKEY at $FD0C. Cursor col $24,
+; row $25, packed color $26. Key latch $27. Scratch $00-$09. Palette pointer
+; $0A/$0B. RND seed $0C/$0D. WRAP text pointer $0E/$0F. WRAP margin $10, last col $11.
 
 * = $F800
 chrout:
@@ -377,6 +378,168 @@ rnd_r9:
   LDA $0C
   RTS
 
+; WRAP: NUL string at $0E/$0F. X start col, Y start row, A last col (0 => 79).
+wrap:
+  CMP #0
+  BNE wrap_have
+  LDA #79
+wrap_have:
+  STA $11
+  STX $10
+  CMP $10
+  BCC wrap_out
+  JSR plot
+wrap_next:
+  LDY #0
+  LDA ($0E),Y
+  BEQ wrap_out
+  CMP #$0A
+  BEQ wrap_lf
+  CMP #$20
+  BEQ wrap_sp
+  JSR wrap_need
+  LDA $25
+  CMP #24
+  BEQ wrap_rts
+  JMP wrap_put
+wrap_lf:
+  JSR wrap_cr
+  LDA $25
+  CMP #24
+  BEQ wrap_rts
+  JSR wrap_adv
+  JMP wrap_next
+wrap_sp:
+  LDA $24
+  CMP $11
+  BEQ wrap_sp1
+  BCC wrap_sp1
+  JSR wrap_cr
+  LDA $25
+  CMP #24
+  BEQ wrap_rts
+  JSR wrap_adv
+  JMP wrap_next
+wrap_sp1:
+  LDA #$20
+  JSR chrout
+  JSR wrap_fix
+  JSR wrap_adv
+  JMP wrap_next
+wrap_out:
+  LDA $24
+  CMP $10
+  BEQ wrap_rts
+  JSR wrap_cr
+wrap_rts:
+  RTS
+
+wrap_need:
+  JSR wrap_len
+  LDA $24
+  CMP $11
+  BEQ wrap_nc
+  BCC wrap_nc
+  JMP wrap_need1
+wrap_nc:
+  LDA $11
+  SEC
+  SBC $24
+  CLC
+  ADC #1
+  CMP $08
+  BCS wrap_needr
+wrap_need1:
+  LDA $24
+  CMP $10
+  BEQ wrap_needr
+  JSR wrap_cr
+wrap_needr:
+  RTS
+
+
+wrap_put:
+  LDY #0
+  LDA ($0E),Y
+  BNE wrap_put1
+  JMP wrap_out
+wrap_put1:
+  CMP #$0A
+  BNE wrap_put2
+  JMP wrap_next
+wrap_put2:
+  CMP #$20
+  BNE wrap_put3
+  JMP wrap_next
+wrap_put3:
+  LDA $24
+  CMP $11
+  BEQ wrap_p1
+  BCC wrap_p1
+  JSR wrap_cr
+  LDA $25
+  CMP #24
+  BEQ wrap_rts
+wrap_p1:
+  LDA $25
+  CMP #24
+  BEQ wrap_rts
+  LDY #0
+  LDA ($0E),Y
+  JSR chrout
+  LDA $25
+  CMP #24
+  BEQ wrap_rts
+  JSR wrap_fix
+  JSR wrap_adv
+  JMP wrap_put
+
+wrap_len:
+  LDA #0
+  STA $08
+  LDY #0
+wrap_len1:
+  LDA ($0E),Y
+  BEQ wrap_lenr
+  CMP #$0A
+  BEQ wrap_lenr
+  CMP #$20
+  BEQ wrap_lenr
+  INC $08
+  INY
+  BNE wrap_len1
+wrap_lenr:
+  RTS
+
+wrap_adv:
+  INC $0E
+  BNE wrap_advr
+  INC $0F
+wrap_advr:
+  RTS
+
+wrap_cr:
+  LDA $25
+  CMP #23
+  BCC wrap_crgo
+  LDA #24
+  STA $25
+  RTS
+wrap_crgo:
+  INC $25
+  LDA $10
+  STA $24
+  RTS
+
+wrap_fix:
+  LDA $24
+  CMP $10
+  BCS wrap_fixr
+  LDA $10
+  STA $24
+wrap_fixr:
+  RTS
+
 * = $FD0C
 rdkey:
   LDA $27
@@ -384,6 +547,9 @@ rdkey:
   LDX #0
   STX $27
   RTS
+
+* = $FFCF
+  JMP wrap
 
 * = $FFD2
   JMP chrout

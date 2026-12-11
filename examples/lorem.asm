@@ -1,29 +1,26 @@
-; lorem.asm — fill 80x24 via CHROUT with palette triples, then RDKEY.
+; lorem.asm — fill 80x24 via WRAP with palette triples, then RDKEY.
 ;
-; Loads at $0C00. Palettes are fg, bg, cycle. Cycle only when the cycle
-; byte is nonzero.
+; Loads at $0C00. Palettes are fg, bg, cycle (cycle is unused once WRAP
+; prints a whole chunk). Each chunk word-wraps lorem from the current row.
 
 .include "../include/kernal.asm"
 
 ZERO     = 0
 ROWS     = 24
 PALEND   = $FF
-CYCLEMAX = 7
+LASTCOL  = 0
 
-STRPTR   = $10
-STRPTRH  = $11
 FGCOL    = $30
 BGCOL    = $31
 CYCLE    = $32
 PALIDX   = $33
-FGBASE   = $36
 
 * = $0C00
   LDA #ZERO
   STA CURCOL
   STA CURROW
   LDX #ZERO
-; Walk palettes until PALEND; each chunk prints lorem.
+; Walk palettes until PALEND; each chunk WRAP-prints lorem from CURROW.
 copy:
   LDA palettes,X
   CMP #PALEND
@@ -31,7 +28,6 @@ copy:
   JMP finished
 copy_ok:
   STA FGCOL
-  STA FGBASE
   INX
   LDA palettes,X
   STA BGCOL
@@ -41,47 +37,21 @@ copy_ok:
   INX
   STX PALIDX
   JSR pack_color
-  LDA #<lorem
-  STA STRPTR
-  LDA #>lorem
-  STA STRPTRH
-char:
   LDA CURROW
   CMP #ROWS
   BCS finished
-  LDY #ZERO
-  LDA (STRPTR),Y
-  BEQ next_copy
-  JSR putc
-  INC STRPTR
-  BNE char
-  INC STRPTRH
-  JMP char
-next_copy:
+  LDA #<lorem
+  STA TXTPTR
+  LDA #>lorem
+  STA TXTPTRH
+  LDX #ZERO
+  LDY CURROW
+  LDA #LASTCOL
+  JSR KWRAP
   LDX PALIDX
   JMP copy
 finished:
   JSR KRDKEY
-  RTS
-
-; putc: optional fg cycle, then CHROUT.
-putc:
-  PHA
-  LDA CYCLE
-  BEQ putc_go
-  LDA FGCOL
-  SEC
-  SBC FGBASE
-  CMP #CYCLEMAX
-  BCC putc_pack
-  LDA FGBASE
-  STA FGCOL
-putc_pack:
-  JSR pack_color
-  INC FGCOL
-putc_go:
-  PLA
-  JSR KCHROUT
   RTS
 
 ; pack_color: PACKCOL = (FGCOL << 4) | BGCOL.
@@ -102,7 +72,6 @@ palettes:
   .byte 8, 0, 1
   .byte 7, 5, 0
   .byte 11, 2, 0
-  .byte 7, 3, 0
   .byte $FF
 
 ; lorem: page filler until .byte 0.

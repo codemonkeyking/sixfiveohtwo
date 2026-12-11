@@ -96,6 +96,13 @@ The README MUST name the host assembler, kernal text source, and `examples/lorem
 - **WHEN** a reader looks for RND or the game example
 - **THEN** the README names RND `$FFE4` and `examples/ttt.asm`
 
+### Requirement: README names WRAP
+The README MUST name WRAP and its JSR address `$FFCF`.
+
+#### Scenario: WRAP in the README
+- **WHEN** a reader looks for kernal text I/O
+- **THEN** the README names WRAP `$FFCF`
+
 ### Requirement: README names the color-wheel example
 The README MUST name `examples/wheel.asm` as a program that fills one palette color and walks that slot through a hue wheel until a key.
 

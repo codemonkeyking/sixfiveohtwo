@@ -43,8 +43,10 @@ PIPECOL    = 50
 PANELCOL   = 52
 PANELW     = 26
 COLOREND   = 78
+PANELLST   = 77
 BANNERX    = 14
 BANNERN    = 21
+BANNERL    = 34
 FGINK      = $80
 
 ; Program ZP (kernal PACKCOL/KEYLAT/PALPTR live in the include).
@@ -476,8 +478,18 @@ blitcol:
 blit_done:
   RTS
 
-; Once after CLS: "|" in column 50, 26-byte panel lines in 52-77, fg FGINK.
+; Once after CLS: WRAP the rules in columns 52-77, then "|" in column 50.
 paint_panel:
+  LDA #FGINK
+  STA PACKCOL
+  LDA #<panel
+  STA TXTPTR
+  LDA #>panel
+  STA TXTPTRH
+  LDX #PANELCOL
+  LDY #ZERO
+  LDA #PANELLST
+  JSR KWRAP
   LDA #<GLYPH
   STA DSTGP
   LDA #>GLYPH
@@ -486,43 +498,13 @@ paint_panel:
   STA NXTCP
   LDA #>COLORRAM
   STA NXTCH
-  LDA #<panel
-  STA NXTGP
-  LDA #>panel
-  STA NXTGH
   LDX #ROWS
 prow:
   LDY #PIPECOL
   LDA pipe
   STA (DSTGP),Y
-  CLC
-  LDA DSTGP
-  ADC #PANELCOL
-  STA DSTCP
-  LDA DSTGH
-  ADC #ZERO
-  STA DSTCH
-  LDY #ZERO
-pcol:
-  LDA (NXTGP),Y
-  STA (DSTCP),Y
-  INY
-  CPY #PANELW
-  BNE pcol
-  LDY #PIPECOL
-pcolr:
   LDA #FGINK
   STA (NXTCP),Y
-  INY
-  CPY #COLOREND
-  BNE pcolr
-  CLC
-  LDA NXTGP
-  ADC #PANELW
-  STA NXTGP
-  LDA NXTGH
-  ADC #ZERO
-  STA NXTGH
   CLC
   LDA DSTGP
   ADC #COLS
@@ -545,27 +527,16 @@ pdone:
 
 ; Center "press any key to exit" on row 0 of the Life region (col 14).
 paint_banner:
-  LDA #<GLYPH+14
-  STA DSTGP
-  LDA #>GLYPH+14
-  STA DSTGH
-  LDA #<COLORRAM+14
-  STA NXTCP
-  LDA #>COLORRAM+14
-  STA NXTCH
-  LDA #<banner
-  STA NXTGP
-  LDA #>banner
-  STA NXTGH
-  LDY #ZERO
-bcol:
-  LDA (NXTGP),Y
-  STA (DSTGP),Y
   LDA #FGINK
-  STA (NXTCP),Y
-  INY
-  CPY #BANNERN
-  BNE bcol
+  STA PACKCOL
+  LDA #<banner
+  STA TXTPTR
+  LDA #>banner
+  STA TXTPTRH
+  LDX #BANNERX
+  LDY #ZERO
+  LDA #BANNERL
+  JSR KWRAP
   RTS
 
 ; Live glyph.
@@ -579,33 +550,21 @@ pipe:
 ; 21-character exit hint (centered in 50 columns).
 banner:
   .text "press any key to exit"
+  .byte 0
 
-; 24 lines of 26 characters: title, blank, ConwayLife.com rules, colors.
+; Title, blank line, then ConwayLife.com B3/S23 rules; WRAP at 26 columns.
 panel:
-  .text "Conway's Game of Life     "
-  .text "                          "
-  .text "Each cell is alive or     "
-  .text "dead. Neighbours are the  "
-  .text "eight adjacent cells. A   "
-  .text "live cell with fewer than "
-  .text "two live neighbours dies  "
-  .text "(underpopulation). A live "
-  .text "cell with more than three "
-  .text "live neighbours dies      "
-  .text "(overpopulation). A live  "
-  .text "cell with two or three    "
-  .text "live neighbours lives on. "
-  .text "A dead cell with exactly  "
-  .text "three live neighbours is  "
-  .text "born.                     "
-  .text "                          "
-  .text "The O color shows how     "
-  .text "long a cell has been      "
-  .text "alive: dim green for      "
-  .text "newborns, up to bright    "
-  .text "yellow after 15           "
-  .text "generations. Dead cells   "
-  .text "stay dark.                "
+  .text "Conway's Game of Life"
+  .byte $0A, $0A
+  .text "Each cell is alive or dead. Neighbours are the eight adjacent cells. "
+  .text "A live cell with fewer than two live neighbours dies (underpopulation). "
+  .text "A live cell with more than three live neighbours dies (overpopulation). "
+  .text "A live cell with two or three live neighbours lives on. "
+  .text "A dead cell with exactly three live neighbours is born."
+  .byte $0A, $0A
+  .text "The O color shows how long a cell has been alive: dim green for "
+  .text "newborns, up to bright yellow after 15 generations. Dead cells stay dark."
+  .byte 0
 
 ; Classic Gosper glider gun as (col, row) pairs, shifted to col 6 row 2.
 gun:
