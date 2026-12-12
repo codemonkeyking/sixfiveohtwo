@@ -71,7 +71,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: help test lint fmt bdd run lorem scroll rscroll hello wheel life ttt check
+.PHONY: help test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -195,6 +195,14 @@ wheel: ## Run examples/wheel.asm (palette hue until a key)
 life: ## Run examples/life.asm (Gosper gun until a key)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/life.asm$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 examples/life.asm
+
+mandel: ## Run examples/mandel.asm (Mandelbrot on aux 8 bpp)
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/mandel.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/mandel.asm
+
+dots: ## Run examples/dots.asm (8 bpp aux HPLOT)
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/dots.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/dots.asm
 
 ttt: ## Run examples/ttt.asm (keys 1–9)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/ttt.asm$(C_RESET)\n'

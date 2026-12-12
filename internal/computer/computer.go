@@ -15,8 +15,12 @@ const (
 )
 
 type Computer struct {
-	CPU   *cpu.CPU
-	Video *video.Video
+	CPU    *cpu.CPU
+	Video  *video.Video
+	Aux    [65536]byte
+	ramrd  bool
+	ramwrt bool
+	page2  bool
 }
 
 var (
@@ -42,7 +46,9 @@ func New() (*Computer, error) {
 	if _, err := assembleMem(c, monitor); err != nil {
 		return nil, err
 	}
-	return &Computer{CPU: c, Video: video.New()}, nil
+	m := &Computer{CPU: c, Video: video.New()}
+	m.attachMapper()
+	return m, nil
 }
 
 func HostPause(c *cpu.CPU) bool {

@@ -1,0 +1,44 @@
+; dots.asm — 320x200 8 bpp dots on the aux bank.
+;
+; GRAPH, BCLS, HPLOT three palette indexes, then RDKEY.
+
+.include "../include/kernal.asm"
+
+ZERO   = 0
+ONEVAL = 1
+REDIDX = 1
+GRNIDX = 2
+YELIDX = 11
+MIDLO  = 160
+MIDHI  = 0
+ROWMID = 100
+LASTXL = $3F
+LASTXH = $01
+LASTRW = 199
+
+* = $0C00
+  JSR KGRAPH
+  JSR KBCLS
+  LDA #ZERO
+  STA BITX
+  STA BITXH
+  LDY #ZERO
+  LDA #REDIDX
+  JSR KHPLOT
+  LDA #MIDLO
+  STA BITX
+  LDA #MIDHI
+  STA BITXH
+  LDY #ROWMID
+  LDA #GRNIDX
+  JSR KHPLOT
+  LDA #LASTXL
+  STA BITX
+  LDA #LASTXH
+  STA BITXH
+  LDY #LASTRW
+  LDA #YELIDX
+  JSR KHPLOT
+  JSR KRDKEY
+  JSR KTEXT
+  RTS

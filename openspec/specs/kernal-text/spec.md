@@ -119,7 +119,7 @@ JSR to `$FFDB` MUST load zero page `$26` into the accumulator. It MUST NOT write
 - **AND** memory `$26` is `$12`
 
 ### Requirement: SETPAL writes one RGBA slot
-JSR to `$FFDE` MUST copy four bytes from the pointer in `$0A`/`$0B` into `$E000 + (X × 4)` when X is 0–15. It MUST NOT write `$E040`. When X is 16 or more, it MUST leave palette RAM unchanged.
+JSR to `$FFDE` MUST copy four bytes from the pointer in `$0A`/`$0B` into `$E000 + (X × 4)` when X is 0–255. It MUST NOT write `$E400`.
 
 #### Scenario: Slot 1 is replaced
 - **GIVEN** a computer
@@ -132,17 +132,20 @@ JSR to `$FFDE` MUST copy four bytes from the pointer in `$0A`/`$0B` into `$E000 
 - **AND** memory `$E005` is `$22`
 - **AND** memory `$E006` is `$33`
 - **AND** memory `$E007` is `$44`
-- **AND** memory `$E040` is `$00`
+- **AND** memory `$E400` is `$00`
 
-#### Scenario: Out of range leaves the table
+#### Scenario: Slot 255 is replaced
 - **GIVEN** a computer
-- **AND** memory `$E000` is `$AA`
-- **AND** X is `$10`
-- **WHEN** the program JSRs `$FFDE` then RTS from `$0C00`
-- **THEN** memory `$E000` is `$AA`
+- **AND** memory `$0A` is `$00`
+- **AND** memory `$0B` is `$0C`
+- **AND** memory `$0C00` through `$0C03` is `$51 $52 $53 $54`
+- **AND** X is `$FF`
+- **WHEN** the program JSRs `$FFDE` then RTS from `$0C10`
+- **THEN** memory `$E3FC` is `$51`
+- **AND** memory `$E3FF` is `$54`
 
 ### Requirement: GETPAL reads one RGBA slot
-JSR to `$FFE1` MUST copy four bytes from `$E000 + (X × 4)` to the pointer in `$0A`/`$0B` when X is 0–15. When X is 16 or more, it MUST leave that destination unchanged.
+JSR to `$FFE1` MUST copy four bytes from `$E000 + (X × 4)` to the pointer in `$0A`/`$0B` when X is 0–255.
 
 #### Scenario: Slot 0 is copied out
 - **GIVEN** a computer
@@ -215,7 +218,7 @@ If a word has no space before the last column, WRAP MUST write up to that column
 - **AND** row 1 columns 0–1 are `cd`
 
 ### Requirement: Kernal lives in high memory below the vectors
-Kernal text code MUST occupy `$F800` through `$FFEF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write `$E000`–`$E03F`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write `$E040`.
+Kernal text code MUST occupy `$F800` through `$FFEF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write `$E000`–`$E3FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write `$E400`.
 
 #### Scenario: Vector bytes untouched
 - **GIVEN** a reset processor
@@ -225,7 +228,7 @@ Kernal text code MUST occupy `$F800` through `$FFEF`. It MUST NOT write `$FFFA`�
 - **AND** memory `$FFD2` is a JMP or JSR opcode
 
 ### Requirement: Shared kernal include documents entries and zero page
-The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
+The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$C002`–`$C005` and `$C054`/`$C055`, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
 
 #### Scenario: Include names CLS
 - **GIVEN** a reset processor
@@ -241,3 +244,8 @@ The repository MUST ship `include/kernal.asm`. That file MUST comment each kerna
 - **GIVEN** a reset processor
 - **WHEN** a program at `$0C00` uses `.include` of `include/kernal.asm` then `JSR KWRAP`
 - **THEN** the assembled JSR operand is `$FFCF`
+
+#### Scenario: Include names GRAPH
+- **GIVEN** a reset processor
+- **WHEN** a program at `$0C00` uses `.include` of `include/kernal.asm` then `JSR KGRAPH`
+- **THEN** the assembled JSR operand is `$FFC3`

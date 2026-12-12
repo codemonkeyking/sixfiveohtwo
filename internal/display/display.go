@@ -2,11 +2,14 @@ package display
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"io"
 	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 )
 
 type Cell struct {
@@ -80,4 +83,24 @@ func FormatTextPage(c *cpu.CPU) string {
 		lines = append(lines, line.String())
 	}
 	return strings.Join(lines, "\n")
+}
+
+func FormatBitmap(c *cpu.CPU, aux *[65536]byte) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, video.Width, video.Height))
+	if aux == nil {
+		return img
+	}
+	for y := 0; y < video.Height; y++ {
+		for x := 0; x < video.Width; x++ {
+			idx := aux[y*video.Width+x]
+			base := text.PaletteBase + int(idx)*text.PaletteEntryBytes
+			img.SetRGBA(x, y, color.RGBA{
+				R: c.Memory[base],
+				G: c.Memory[base+1],
+				B: c.Memory[base+2],
+				A: c.Memory[base+3],
+			})
+		}
+	}
+	return img
 }

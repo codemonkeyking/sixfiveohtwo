@@ -9,6 +9,15 @@
 
 ; Jump table (JMP stubs except RDKEY, which is the body at $FD0C).
 KRDKEY   = $FD0C ; A = key $00-$7F; clears KEYLAT
+KUMUL    = $FFB0 ; unsigned ($00/$01)*($02/$03) -> $04-$07 (32-bit)
+KSMUL    = $FFB3 ; signed 16x16 -> 32 at $04-$07
+UMULBD   = $FE00 ; UMUL body (no JMP stub)
+SMULBD   = $FE80 ; SMUL body (no JMP stub)
+KTEXT    = $FFC0 ; VIDMOD = 0 (text)
+KGRAPH   = $FFC3 ; VIDMOD = 1 (bitmap)
+KBCLS    = $FFC6 ; fill aux 320x200 with 0
+KHPLOT   = $FFC9 ; aux[Y*320+BITX] = A; BITX $12/$13, Y row
+KHLINE   = $FFCC ; copy LINLEN bytes from LINPTR onto aux at (BITX, Y)
 KWRAP    = $FFCF ; word-wrap NUL text at TXTPTR; X,Y origin; A last col (0=79)
 KCHROUT  = $FFD2 ; write A at CURCOL,CURROW; advance
 KRSCROLL = $FFD5 ; move the 80x24 page down one row
@@ -23,7 +32,15 @@ KSCROLL  = $FFEA ; move the page up one row
 KPLOT    = $FFED ; CURCOL = X, CURROW = Y
 
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
-SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP
+SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, SMUL
+MULALO   = $00 ; UMUL/SMUL factor A lo
+MULAHI   = $01
+MULBLO   = $02
+MULBHI   = $03
+PROD0    = $04 ; product lo
+PROD1    = $05
+PROD2    = $06
+PROD3    = $07
 PALPTR   = $0A ; lo; PALPTRH is the hi byte of the SETPAL/GETPAL pointer
 PALPTRH  = $0B
 RNDSEED  = $0C ; lo; RNDSEEDH is hi; a zero seed becomes 1
@@ -32,7 +49,20 @@ TXTPTR   = $0E ; lo; WRAP string pointer
 TXTPTRH  = $0F
 WRAPMG   = $10 ; WRAP left margin (SCROLL clobbers $00-$09, not these)
 WRAPLT   = $11 ; WRAP last column while WRAP runs
+BITX     = $12 ; HPLOT/HLINE X lo
+BITXH    = $13
+LINLEN   = $14 ; HLINE count lo
+LINLENH  = $15
+LINPTR   = $16 ; HLINE source lo (main)
+LINPTRH  = $17
 CURCOL   = $24 ; 0-79
 CURROW   = $25 ; 0-23 (CHROUT treats 24 as scroll then write on 23)
 PACKCOL  = $26 ; (fg << 4) | bg
 KEYLAT   = $27 ; $00 empty; else bit 7 set and key in bits 0-6
+VIDMOD   = $28 ; $00 text, $01 bitmap (monitor also yields here)
+RAMRDF   = $C002 ; RAMRD off (main)
+RAMRDO   = $C003 ; RAMRD on (aux window)
+RAMWRF   = $C004 ; RAMWRT off
+RAMWRO   = $C005 ; RAMWRT on
+PAGE1SW  = $C054 ; PAGE2 off
+PAGE2SW  = $C055 ; PAGE2 on

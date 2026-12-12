@@ -10,8 +10,11 @@ func TestContract(t *testing.T) {
 	if video.Width != 320 || video.Height != 200 {
 		t.Fatal("size")
 	}
-	if video.BitmapBase != 0x2000 || video.BitmapEnd != 0x3f3f {
-		t.Fatal("plane")
+	if video.WindowBase != 0x2000 || video.WindowLast != 0x9fff {
+		t.Fatal("window")
+	}
+	if video.PixelBytes != 64000 {
+		t.Fatal("pixels")
 	}
 	v := video.New()
 	if v.Mode != video.ModeText {

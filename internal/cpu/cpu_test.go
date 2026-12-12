@@ -67,6 +67,45 @@ func TestLDADoesNotNotifyStore(t *testing.T) {
 	}
 }
 
+func TestMapStoreSkipsMain(t *testing.T) {
+	c := cpu.New()
+	var saw uint16
+	c.MapStore = func(addr uint16, value byte) bool {
+		if addr == 0x2000 {
+			saw = uint16(value)
+			return true
+		}
+		return false
+	}
+	c.A = 0xaa
+	if err := cpu.ExecuteBytes(c, []byte{0x8d, 0x00, 0x20}); err != nil {
+		t.Fatal(err)
+	}
+	if saw != 0xaa {
+		t.Fatalf("map %04X", saw)
+	}
+	if c.Memory[0x2000] != 0 {
+		t.Fatalf("main %02X", c.Memory[0x2000])
+	}
+}
+
+func TestMapLoadReadsAux(t *testing.T) {
+	c := cpu.New()
+	c.MapLoad = func(addr uint16) (byte, bool) {
+		if addr == 0x2000 {
+			return 0x5a, true
+		}
+		return 0, false
+	}
+	c.Memory[0x2000] = 0x11
+	if err := cpu.ExecuteBytes(c, []byte{0xad, 0x00, 0x20}); err != nil {
+		t.Fatal(err)
+	}
+	if c.A != 0x5a {
+		t.Fatalf("A %02X", c.A)
+	}
+}
+
 func TestLDAImmediate(t *testing.T) {
 	c := cpu.New()
 	if err := cpu.ExecuteBytes(c, []byte{0xa9, 0x42}); err != nil {

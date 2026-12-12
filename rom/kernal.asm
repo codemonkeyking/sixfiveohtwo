@@ -1,8 +1,6 @@
-; Text kernal: WRAP at $FFCF, CHROUT at $FFD2, RSCROLL at $FFD5, SETCOL at $FFD8,
-; GETCOL at $FFDB, SETPAL at $FFDE, GETPAL at $FFE1, RND at $FFE4, COUT at $FDED,
-; CLS at $FFE7, SCROLL at $FFEA, PLOT at $FFED. RDKEY at $FD0C. Cursor col $24,
-; row $25, packed color $26. Key latch $27. Scratch $00-$09. Palette pointer
-; $0A/$0B. RND seed $0C/$0D. WRAP text pointer $0E/$0F. WRAP margin $10, last col $11.
+; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
+; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
+; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 RDKEY $FD0C.
 
 * = $F800
 chrout:
@@ -298,13 +296,17 @@ getcol:
   RTS
 
 setpal:
-  CPX #16
-  BCS pal_out
   TXA
-  ASL A
-  ASL A
   STA $08
-  LDA #$E0
+  LDA #0
+  STA $09
+  ASL $08
+  ROL $09
+  ASL $08
+  ROL $09
+  CLC
+  LDA $09
+  ADC #$E0
   STA $09
   LDY #0
 setpal_copy:
@@ -313,17 +315,20 @@ setpal_copy:
   INY
   CPY #4
   BNE setpal_copy
-pal_out:
   RTS
 
 getpal:
-  CPX #16
-  BCS pal_out
   TXA
-  ASL A
-  ASL A
   STA $08
-  LDA #$E0
+  LDA #0
+  STA $09
+  ASL $08
+  ROL $09
+  ASL $08
+  ROL $09
+  CLC
+  LDA $09
+  ADC #$E0
   STA $09
   LDY #0
 getpal_copy:
@@ -540,6 +545,178 @@ wrap_fix:
 wrap_fixr:
   RTS
 
+textm:
+  LDA #0
+  STA $28
+  RTS
+
+graph:
+  LDA #1
+  STA $28
+  RTS
+
+bcls:
+  LDA $C014
+  PHA
+  LDA $C01C
+  PHA
+  LDA #0
+  STA $C005
+  STA $C054
+  JSR bcls_fill
+  STA $C055
+  JSR bcls_fill
+  PLA
+  BMI bcls_p2
+  STA $C054
+  JMP bcls_wr
+bcls_p2:
+  STA $C055
+bcls_wr:
+  PLA
+  BMI bcls_on
+  STA $C004
+  RTS
+bcls_on:
+  STA $C005
+  RTS
+
+bcls_fill:
+  LDA #0
+  STA $02
+  LDA #$20
+  STA $03
+  LDA #0
+  TAY
+bcls_loop:
+  LDA #0
+  STA ($02),Y
+  INY
+  BNE bcls_loop
+  INC $03
+  LDA $03
+  CMP #$A0
+  BNE bcls_loop
+  RTS
+
+hplot:
+  STA $00
+  STY $01
+  JSR bitaddr
+  BCS hplot_rts
+hplot_ok:
+  LDA $C014
+  PHA
+  LDA $C01C
+  PHA
+  LDA $03
+  AND #$80
+  BEQ hplot_lo
+  STA $C055
+  LDA $03
+  AND #$7F
+  CLC
+  ADC #$20
+  STA $07
+  LDA $02
+  STA $06
+  JMP hplot_st
+hplot_lo:
+  STA $C054
+  LDA $02
+  STA $06
+  CLC
+  LDA $03
+  ADC #$20
+  STA $07
+hplot_st:
+  LDA #0
+  STA $C005
+  LDA $00
+  LDY #0
+  STA ($06),Y
+  PLA
+  BMI hplot_rp
+  STA $C054
+  JMP hplot_rw
+hplot_rp:
+  STA $C055
+hplot_rw:
+  PLA
+  BMI hplot_ron
+  STA $C004
+hplot_rts:
+  RTS
+hplot_ron:
+  STA $C005
+  RTS
+
+; $01 = Y, $12/$13 = X. C=0 and $02/$03 = Y*320+X, or C=1 invalid.
+bitaddr:
+  LDA $13
+  BNE bit_xhi
+  JMP bit_y
+bit_xhi:
+  CMP #2
+  BCC bit_x1
+  SEC
+  RTS
+bit_x1:
+  LDA $12
+  CMP #$40
+  BCC bit_y
+  SEC
+  RTS
+bit_y:
+  LDA $01
+  CMP #200
+  BCC bit_mul
+  SEC
+  RTS
+bit_mul:
+  LDA #0
+  STA $02
+  LDA $01
+  STA $03
+  LDA $01
+  STA $04
+  LDA #0
+  STA $05
+  ASL $04
+  ROL $05
+  ASL $04
+  ROL $05
+  ASL $04
+  ROL $05
+  ASL $04
+  ROL $05
+  ASL $04
+  ROL $05
+  ASL $04
+  ROL $05
+  CLC
+  LDA $02
+  ADC $04
+  STA $02
+  LDA $03
+  ADC $05
+  STA $03
+  CLC
+  LDA $02
+  ADC $12
+  STA $02
+  LDA $03
+  ADC $13
+  STA $03
+  LDA $03
+  CMP #$FA
+  BCC bit_ok
+  SEC
+  RTS
+bit_ok:
+  CLC
+  RTS
+
 * = $FD0C
 rdkey:
   LDA $27
@@ -547,6 +724,223 @@ rdkey:
   LDX #0
   STX $27
   RTS
+
+; Copy $14/$15 bytes from $16/$17 onto aux starting at (BITX, Y).
+hline:
+  STY $01
+  LDA $14
+  ORA $15
+  BNE hline_go
+  RTS
+hline_go:
+  JSR bitaddr
+  BCC hline_ok
+  RTS
+hline_ok:
+  LDA $C014
+  PHA
+  LDA $C01C
+  PHA
+  LDA #0
+  STA $C005
+  LDA $03
+  AND #$80
+  BEQ hline_lo
+  STA $C055
+  LDA $03
+  AND #$7F
+  CLC
+  ADC #$20
+  STA $07
+  JMP hline_w0
+hline_lo:
+  STA $C054
+  CLC
+  LDA $03
+  ADC #$20
+  STA $07
+hline_w0:
+  LDA $02
+  STA $06
+hline_pix:
+  LDA $14
+  ORA $15
+  BEQ hline_done
+  LDA $03
+  CMP #$FA
+  BCS hline_done
+  LDY #0
+  LDA ($16),Y
+  STA ($06),Y
+  INC $16
+  BNE hline_s1
+  INC $17
+hline_s1:
+  INC $06
+  BNE hline_s2
+  INC $07
+  LDA $07
+  CMP #$A0
+  BNE hline_s2
+  STA $C055
+  LDA #$20
+  STA $07
+hline_s2:
+  INC $02
+  BNE hline_s3
+  INC $03
+hline_s3:
+  LDA $14
+  BNE hline_s4
+  DEC $15
+hline_s4:
+  DEC $14
+  JMP hline_pix
+hline_done:
+  PLA
+  BMI hline_rp
+  STA $C054
+  JMP hline_rw
+hline_rp:
+  STA $C055
+hline_rw:
+  PLA
+  BMI hline_ron
+  STA $C004
+  RTS
+hline_ron:
+  STA $C005
+  RTS
+
+; After COUT at $FDED; two unrolled bits × eight passes; SMUL body at $FE80.
+* = $FE00
+umul:
+  LDA #0
+  STA $04
+  STA $05
+  STA $06
+  STA $07
+  STA $08
+  STA $09
+  LDY #8
+umul_bit:
+  LSR $03
+  ROR $02
+  BCC umul_a
+  CLC
+  LDA $04
+  ADC $00
+  STA $04
+  LDA $05
+  ADC $01
+  STA $05
+  LDA $06
+  ADC $08
+  STA $06
+  LDA $07
+  ADC $09
+  STA $07
+umul_a:
+  LDA $02
+  ORA $03
+  BEQ umul_rts
+  ASL $00
+  ROL $01
+  ROL $08
+  ROL $09
+  LSR $03
+  ROR $02
+  BCC umul_b
+  CLC
+  LDA $04
+  ADC $00
+  STA $04
+  LDA $05
+  ADC $01
+  STA $05
+  LDA $06
+  ADC $08
+  STA $06
+  LDA $07
+  ADC $09
+  STA $07
+umul_b:
+  LDA $02
+  ORA $03
+  BEQ umul_rts
+  ASL $00
+  ROL $01
+  ROL $08
+  ROL $09
+  DEY
+  BNE umul_bit
+umul_rts:
+  RTS
+
+* = $FE80
+smul:
+  LDA $01
+  EOR $03
+  PHA
+  LDA $01
+  BPL smul_a
+  LDA #0
+  SEC
+  SBC $00
+  STA $00
+  LDA #0
+  SBC $01
+  STA $01
+smul_a:
+  LDA $03
+  BPL smul_b
+  LDA #0
+  SEC
+  SBC $02
+  STA $02
+  LDA #0
+  SBC $03
+  STA $03
+smul_b:
+  JSR umul
+  PLA
+  BPL smul_ok
+  SEC
+  LDA #0
+  SBC $04
+  STA $04
+  LDA #0
+  SBC $05
+  STA $05
+  LDA #0
+  SBC $06
+  STA $06
+  LDA #0
+  SBC $07
+  STA $07
+smul_ok:
+  RTS
+
+* = $FFB0
+  JMP umul
+
+* = $FFB3
+  JMP smul
+
+* = $FFC0
+  JMP textm
+
+* = $FFC3
+  JMP graph
+
+* = $FFC6
+  JMP bcls
+
+* = $FFC9
+  JMP hplot
+
+* = $FFCC
+  JMP hline
 
 * = $FFCF
   JMP wrap

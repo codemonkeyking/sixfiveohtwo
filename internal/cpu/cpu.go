@@ -63,3 +63,7 @@ func OpcodeCycles(op byte) (int, bool) {
 func Store(c *CPU, addr uint16, value byte) {
 	opcode.Store(c, addr, value)
 }
+
+func Load(c *CPU, addr uint16) byte {
+	return opcode.Load(c, addr)
+}

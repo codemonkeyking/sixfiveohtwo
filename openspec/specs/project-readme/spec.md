@@ -125,6 +125,13 @@ The README MUST say that legal NMOS instruction cycle costs follow the MOS 6502 
 - **WHEN** a reader wants to know where instruction cycle counts come from
 - **THEN** the README names the masswerk 6502 instruction set page
 
+### Requirement: README names bitmap kernal entries
+The README MUST name TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, and HPLOT `$FFC9`. It MUST name the 320×200 8 bpp aux plane and IIe-style RAMWRT.
+
+#### Scenario: Bitmap in the README
+- **WHEN** a reader looks for kernal graphics
+- **THEN** the README names GRAPH `$FFC3` and 8 bpp aux RAM
+
 ### Requirement: README names assembler include and kernal include
 The README MUST name `.include` and MUST name `include/kernal.asm` as the shared kernal and zero-page constants for programs.
 

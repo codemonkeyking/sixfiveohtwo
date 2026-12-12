@@ -7,10 +7,15 @@ Lets a host display driver watch the glyph, color, and palette maps and repaint 
 ## Requirements
 
 ### Requirement: Screen stores notify the display device
-A store into glyph RAM `$0400`–`$0B7F`, color RAM `$D800`–`$DF7F`, or palette `$E000`–`$E03F` MUST notify the attached display device. A store outside those ranges MUST NOT notify it.
+A store into glyph RAM `$0400`–`$0B7F`, color RAM `$D800`–`$DF7F`, palette `$E000`–`$E3FF`, aux pixels (RAMWRT window `$2000`–`$9FFF`), or mode byte `$28` MUST notify the attached display device. A store outside those ranges MUST NOT notify it.
 
 #### Scenario: Glyph write is dirty
 - **WHEN** the processor stores a byte at `$0400` with a display device attached
+- **THEN** the device records that the picture is dirty
+
+#### Scenario: Bitmap write is dirty
+- **GIVEN** RAMWRT selects aux
+- **WHEN** the processor stores a byte at `$2000` with a display device attached
 - **THEN** the device records that the picture is dirty
 
 #### Scenario: Zero page is not video
@@ -18,7 +23,7 @@ A store into glyph RAM `$0400`–`$0B7F`, color RAM `$D800`–`$DF7F`, or palett
 - **THEN** the device does not record a dirty picture from that store
 
 ### Requirement: Dirty video RAM is painted to the host
-When the picture is dirty, the display device MUST paint the current text page to its host output. After a successful paint, the picture MUST not stay dirty until another mapped store. When a text window is attached, that paint MUST update the window from glyph RAM and color RAM. When no window is attached, the paint MUST NOT erase the host terminal before drawing; it MUST move the cursor to the home position and overwrite the page.
+When the picture is dirty, the display device MUST paint according to `$28`: `$00` is the text page, `$01` is the 320×200 aux bitmap. After a successful paint, the picture MUST not stay dirty until another mapped store. When a window is attached, that paint MUST update the window. When no window is attached and the mode is text, the paint MUST NOT erase the host terminal before drawing; it MUST move the cursor to the home position and overwrite the page.
 
 #### Scenario: Paint then clean
 - **GIVEN** glyph `$0400` was stored with a device attached
@@ -36,7 +41,13 @@ When the picture is dirty, the display device MUST paint the current text page t
 #### Scenario: Window paint
 - **GIVEN** glyph `$0400` was stored with a device attached to a text window
 - **AND** color `$D800` is `$17`
+- **AND** `$28` is `$00`
 - **WHEN** the device paints
 - **THEN** the window shows that glyph with palette foreground 1 and background 7
 - **AND** the paint does not require CSI sequences
 
+#### Scenario: Bitmap window paint
+- **GIVEN** `$28` is `$01`
+- **AND** aux offset 0 was stored `$80` with a device attached to a window
+- **WHEN** the device paints
+- **THEN** the window shows pixel (0,0) using palette slot `$80`

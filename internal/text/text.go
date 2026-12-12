@@ -15,6 +15,8 @@ const (
 	TextCells         = TextColumns * TextRows
 	RowBytes          = TextColumns
 	PaletteEntryBytes = 4
+	PaletteSlots      = 256
+	PaletteBytes      = PaletteSlots * PaletteEntryBytes
 )
 
 var defaultPalette = []byte{
@@ -68,8 +70,8 @@ func PackColor(fg, bg int) (byte, error) {
 }
 
 func paletteAddress(index int) (int, error) {
-	if err := requireNibble("palette", index); err != nil {
-		return 0, err
+	if index < 0 || index >= PaletteSlots {
+		return 0, fmt.Errorf("invalid text palette: %d", index)
 	}
 	return PaletteBase + index*PaletteEntryBytes, nil
 }
@@ -84,6 +86,14 @@ func ReadPalette(c *cpu.CPU, index int) ([4]byte, error) {
 
 func InitPalette(c *cpu.CPU) {
 	copy(c.Memory[PaletteBase:PaletteBase+len(defaultPalette)], defaultPalette)
+	for i := len(defaultPalette) / PaletteEntryBytes; i < PaletteSlots; i++ {
+		g := byte((i * 255) / (PaletteSlots - 1))
+		base := PaletteBase + i*PaletteEntryBytes
+		c.Memory[base] = g
+		c.Memory[base+1] = g
+		c.Memory[base+2] = g
+		c.Memory[base+3] = 255
+	}
 }
 
 func cellIndex(row, col int) (int, error) {

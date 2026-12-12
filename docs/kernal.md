@@ -2,7 +2,7 @@
 
 `createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFEF`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
-The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM `$E000`–`$E03F` is video firmware (host default). SETPAL writes one slot; GETPAL reads one. Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
+The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM `$E000`–`$E3FF` is 256×RGBA on main (host default). SETPAL writes one slot; GETPAL reads one. Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
 Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map.md](memory-map.md).
 
@@ -11,6 +11,13 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | Name | JSR | Role |
 | --- | --- | --- |
 | RDKEY | `$FD0C` | Return one host key in A |
+| UMUL | `$FFB0` | Unsigned 16×16 → 32-bit product |
+| SMUL | `$FFB3` | Signed 16×16 → 32-bit product |
+| TEXT | `$FFC0` | `$28` = 0 (text page) |
+| GRAPH | `$FFC3` | `$28` = 1 (aux 8 bpp) |
+| BCLS | `$FFC6` | Fill the 320×200 aux plane with 0 |
+| HPLOT | `$FFC9` | `aux[Y×320+X]` = A; X in `$12`/`$13` |
+| HLINE | `$FFCC` | Copy `$14`/`$15` bytes from `$16`/`$17` onto aux at (`$12`/`$13`, Y) |
 | WRAP | `$FFCF` | Word-wrap a NUL-terminated block |
 | CHROUT | `$FFD2` | Write A at the cursor and advance |
 | RSCROLL | `$FFD5` | Move the page down one row |
@@ -24,7 +31,9 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | SCROLL | `$FFEA` | Move the page up one row |
 | PLOT | `$FFED` | Set cursor from X, Y |
 
-`$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
+`$FFB0`, `$FFB3`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
+
+IIe-style switches: RAMRD `$C002`/`$C003`, RAMWRT `$C004`/`$C005`, PAGE2 `$C054`/`$C055`. The CPU window `$2000`–`$9FFF` is 32KiB of the aux plane.
 
 ## Zero page
 
@@ -34,11 +43,18 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 | `$0C`/`$0D` | RND seed | 16-bit xorshift state; a zero seed becomes 1 |
 | `$0E`/`$0F` | WRAP pointer | NUL-terminated text for WRAP |
 | `$10`/`$11` | WRAP margin / last column | Live WRAP state; SCROLL does not use these |
+| `$12`/`$13` | HPLOT/HLINE X | 16-bit column 0–319 |
+| `$14`/`$15` | HLINE length | Byte count to copy |
+| `$16`/`$17` | HLINE source | Pointer on main to the pixel indexes |
 | `$24` | column | 0–79 |
 | `$25` | row | 0–23 in range; CHROUT treats 24 as “scroll then write on row 23” |
 | `$26` | packed color | `(fg << 4) \| bg`; each nibble 0–15 names an `$E000` palette slot |
 | `$27` | key latch | `$00` empty; otherwise bit 7 set and the key in bits 0–6 |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, and WRAP |
+| `$28` | video mode / monitor yield | `$00` text, `$01` bitmap; the monitor also yields request codes here |
+| `$00`/`$01` | UMUL/SMUL A | 16-bit factor; also general scratch |
+| `$02`/`$03` | UMUL/SMUL B | 16-bit factor |
+| `$04`–`$07` | product | 32-bit little-endian result |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, and SMUL |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -61,6 +77,36 @@ When `$27` is already nonzero, the routine strips bit 7 (`AND #$7F`) and returns
 When `$27` is `$00`, `runHosted` / `jsrHosted` pause at `$FD0C` before executing the instruction. The host stores `key | $80` at `$27` and resumes without changing PC. If no key is ready, the pause returns to the event loop so the CPU does not spin. Bare `runFromMemory` without a pause hook just executes the load of `$00`.
 
 The resident monitor reads the `*` line through RDKEY into `$0200`. User programs may JSR `$FD0C` the same way.
+
+## UMUL — `$FFB0`
+
+Unsigned 16×16 multiply. `$00`/`$01` × `$02`/`$03` → `$04`–`$07` (little-endian 32-bit). Two bits are unrolled per pass (Y = 8). After each multiplier bit, if `$02`/`$03` is zero the remaining shifts are skipped. The body is at `$FE00`; `$FFB0` is a JMP stub.
+
+| | |
+| --- | --- |
+| In | `$00`/`$01` A; `$02`/`$03` B |
+| Out | `$04`–`$07` product |
+| Clobbers | A, Y, `$00`–`$09` |
+
+## SMUL — `$FFB3`
+
+Signed 16×16 multiply. Takes absolute values of the same ZP factors, JSRs UMUL, then two’s-complements the 32-bit product when the input signs differed. The body is at `$FE80`; `$FFB3` is a JMP stub.
+
+| | |
+| --- | --- |
+| In | `$00`/`$01` A; `$02`/`$03` B (two’s complement) |
+| Out | `$04`–`$07` signed product |
+| Clobbers | A, Y, `$00`–`$09` |
+
+## HLINE — `$FFCC`
+
+Copies a horizontal run of 8-bit palette indexes from main RAM onto the aux plane. `$12`/`$13` is the start column, Y is the row, `$14`/`$15` is the byte count, `$16`/`$17` is the source pointer. Invalid start (X ≥ 320 or Y ≥ 200) or a zero count leaves aux unchanged. Copy stops at offset 64 000. The window pointer increments each pixel; PAGE2 turns on when the window reaches `$A000`. Clobbers `$00`–`$09` and the length/pointer slots.
+
+| | |
+| --- | --- |
+| In | `$12`/`$13` X; Y row; `$14`/`$15` count; `$16`/`$17` source |
+| Out | aux pixels written; length/pointer advanced |
+| Clobbers | A, Y, `$00`–`$09`, `$14`–`$17` |
 
 ## WRAP — `$FFCF`
 
@@ -192,12 +238,12 @@ Loads `$26` into A. Does not write `$26`, glyph RAM, color RAM, or palette RAM.
 
 ## SETPAL — `$FFDE`
 
-Copies four bytes from (`$0A`, `$0B`) into `$E000 + (X × 4)` when X is 0–15. Does not write `$E040`. When X is 16 or more, palette RAM is unchanged.
+Copies four bytes from (`$0A`, `$0B`) into `$E000 + (X × 4)` for X = 0–255. Does not write `$E400`.
 
 | | |
 | --- | --- |
-| In | X = slot 0–15; `$0A`/`$0B` source pointer |
-| Out | One RGBA slot replaced when in range |
+| In | X = slot 0–255; `$0A`/`$0B` source pointer |
+| Out | One RGBA slot replaced |
 | Clobbers | A, Y, `$08`–`$09` |
 
 ```
@@ -211,12 +257,12 @@ JSR $FFDE
 
 ## GETPAL — `$FFE1`
 
-Copies four bytes from `$E000 + (X × 4)` to (`$0A`, `$0B`) when X is 0–15. When X is 16 or more, the destination is unchanged.
+Copies four bytes from `$E000 + (X × 4)` to (`$0A`, `$0B`) for X = 0–255.
 
 | | |
 | --- | --- |
-| In | X = slot 0–15; `$0A`/`$0B` destination pointer |
-| Out | Four RGBA bytes at the pointer when in range |
+| In | X = slot 0–255; `$0A`/`$0B` destination pointer |
+| Out | Four RGBA bytes at the pointer |
 | Clobbers | A, Y, `$08`–`$09` |
 
 ## RND — `$FFE4`
@@ -236,12 +282,13 @@ Updates the 16-bit seed at `$0C`/`$0D` (xorshift) and returns the low byte in A.
 | Screen write from a program | JSR CHROUT / SCROLL / RSCROLL / CLS / PLOT |
 | Packed color or palette slot | JSR SETCOL / GETCOL / SETPAL / GETPAL |
 | Random byte | JSR RND |
+| 16×16 multiply | JSR UMUL / SMUL |
 | Key from stdin | JSR RDKEY; host fills `$27` |
 | Assemble the image | `internal/assemble` via `computer.New` |
 | Format the page for a terminal | `internal/display` `FormatTextPage` |
 | Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
 
-`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 around a hue wheel until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first).
+`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 around a hue wheel until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp aux pixels then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on the 320×200 aux plane (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set.
 
 ## Not in this image
 

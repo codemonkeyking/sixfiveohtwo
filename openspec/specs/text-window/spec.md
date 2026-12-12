@@ -20,6 +20,15 @@ A text window MUST present 24 rows of 80 characters from glyph RAM `$0400`–`$0
 - **WHEN** the text window paints
 - **THEN** row 0 column 0 is `.`
 
+### Requirement: Bitmap mode shows the 320 by 200 aux plane
+When `$28` is `$01`, the window MUST present 320×200 pixels from the aux bank. Each byte MUST select RGBA at `$E000 + (index × 4)`. It MUST NOT show the 80×24 glyph grid while `$28` is `$01`.
+
+#### Scenario: Indexed pixel at origin
+- **GIVEN** `$28` is `$01`
+- **AND** aux offset 0 is `$02`
+- **WHEN** the window paints
+- **THEN** pixel (0,0) uses palette index 2
+
 ### Requirement: Window keys fill the kernal latch
 A printable ASCII key in the text window MUST become the same byte the keyboard device would store at `$27` with bit 7 set. Enter MUST be `$0D`. The window MUST NOT change the program counter.
 

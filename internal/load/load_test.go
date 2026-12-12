@@ -113,8 +113,31 @@ func TestKernalIncludeWRAP(t *testing.T) {
 	}
 }
 
+func TestKernalIncludeGRAPH(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.asm")
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KGRAPH\nLDA BITX\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0xc3 || c.Memory[0x0c02] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	}
+	if c.Memory[0x0c03] != 0xa5 || c.Memory[0x0c04] != 0x12 {
+		t.Fatalf("BITX %02X %02X", c.Memory[0x0c03], c.Memory[0x0c04])
+	}
+}
+
 func TestExamplesAssemble(t *testing.T) {
-	names := []string{"hello.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm"}
+	names := []string{"hello.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm", "dots.asm", "mandel.asm"}
 	for _, name := range names {
 		c := cpu.New()
 		path := filepath.Join("..", "..", "examples", name)

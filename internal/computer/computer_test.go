@@ -1,12 +1,14 @@
 package computer_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/load"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 )
@@ -303,5 +305,349 @@ func TestWrapAfterScrollKeepsMargin(t *testing.T) {
 	}
 	if !saw {
 		t.Fatal("no x at margin column 5")
+	}
+}
+
+func jsrKernal(t *testing.T, m *computer.Computer, addr uint16, limit int) {
+	t.Helper()
+	cpu.CallFromMemory(m.CPU, addr, cpu.RunOptions{Limit: limit})
+}
+
+func TestRamWrtHitsAuxNotMain(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := m.CPU.Memory[0x2000]
+	cpu.Store(m.CPU, computer.RamWrtOn, 1)
+	cpu.Store(m.CPU, 0x2000, 0xaa)
+	if m.Aux[0] != 0xaa {
+		t.Fatalf("aux %02X", m.Aux[0])
+	}
+	if m.CPU.Memory[0x2000] != was {
+		t.Fatalf("main %02X", m.CPU.Memory[0x2000])
+	}
+}
+
+func TestRamWrtOffLeavesMain(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpu.Store(m.CPU, 0x2000, 0xbb)
+	if m.CPU.Memory[0x2000] != 0xbb {
+		t.Fatalf("%02X", m.CPU.Memory[0x2000])
+	}
+	if m.Aux[0] != 0 {
+		t.Fatalf("aux %02X", m.Aux[0])
+	}
+}
+
+func TestPage2HighHalf(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpu.Store(m.CPU, computer.RamWrtOn, 0)
+	cpu.Store(m.CPU, computer.Page2Sw, 0)
+	cpu.Store(m.CPU, 0x2000, 0x07)
+	if m.Aux[32768] != 0x07 {
+		t.Fatalf("%02X", m.Aux[32768])
+	}
+}
+
+func TestSwitchC000IsNotPixel(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpu.Store(m.CPU, 0xc000, 0xff)
+	if m.Aux[0] != 0 {
+		t.Fatal("pixel")
+	}
+}
+
+func TestMapperStatusAndRamRd(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cpu.Load(m.CPU, computer.RamRdStat) != 0 || cpu.Load(m.CPU, computer.RamWrtSt) != 0 || cpu.Load(m.CPU, computer.Page2Stat) != 0 {
+		t.Fatal("default status")
+	}
+	cpu.Store(m.CPU, computer.RamRdOn, 0)
+	cpu.Store(m.CPU, computer.RamWrtOn, 0)
+	cpu.Store(m.CPU, computer.Page2Sw, 0)
+	if cpu.Load(m.CPU, computer.RamRdStat)&0x80 == 0 || cpu.Load(m.CPU, computer.RamWrtSt)&0x80 == 0 || cpu.Load(m.CPU, computer.Page2Stat)&0x80 == 0 {
+		t.Fatal("on status")
+	}
+	m.Aux[32768] = 0x44
+	if cpu.Load(m.CPU, 0x2000) != 0x44 {
+		t.Fatalf("ramrd page2 %02X", cpu.Load(m.CPU, 0x2000))
+	}
+	cpu.Store(m.CPU, 0x9fff, 0x55)
+	cpu.Store(m.CPU, computer.RamRdOff, 0)
+	cpu.Store(m.CPU, computer.RamWrtOff, 0)
+	cpu.Store(m.CPU, computer.Page1Sw, 0)
+	if cpu.Load(m.CPU, computer.RamRdStat) != 0 {
+		t.Fatal("rd off")
+	}
+	m.Aux[0] = 0x33
+	cpu.Store(m.CPU, computer.RamRdOn, 0)
+	if cpu.Load(m.CPU, 0x2000) != 0x33 {
+		t.Fatalf("ramrd lo %02X", cpu.Load(m.CPU, 0x2000))
+	}
+	cpu.Store(m.CPU, computer.Page2Sw, 0)
+	if cpu.Load(m.CPU, 0x9fff) != 0 {
+		t.Fatalf("tail %02X", cpu.Load(m.CPU, 0x9fff))
+	}
+}
+
+func TestGraphThenText(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsrKernal(t, m, 0xffc3, 64)
+	jsrKernal(t, m, 0xffc0, 64)
+	if m.CPU.Memory[0x28] != 0 {
+		t.Fatalf("$28 %02X", m.CPU.Memory[0x28])
+	}
+}
+
+func TestUmul16(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0] = 2
+	m.CPU.Memory[1] = 0
+	m.CPU.Memory[2] = 3
+	m.CPU.Memory[3] = 0
+	jsrKernal(t, m, 0xffb0, 200000)
+	if m.CPU.Memory[4] != 6 || m.CPU.Memory[5] != 0 || m.CPU.Memory[6] != 0 || m.CPU.Memory[7] != 0 {
+		t.Fatalf("%02X %02X %02X %02X", m.CPU.Memory[4], m.CPU.Memory[5], m.CPU.Memory[6], m.CPU.Memory[7])
+	}
+}
+
+func TestUmulTimesOne(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0] = 7
+	m.CPU.Memory[1] = 0
+	m.CPU.Memory[2] = 1
+	m.CPU.Memory[3] = 0
+	jsrKernal(t, m, 0xffb0, 200000)
+	if m.CPU.Memory[4] != 7 || m.CPU.Memory[5] != 0 || m.CPU.Memory[6] != 0 || m.CPU.Memory[7] != 0 {
+		t.Fatalf("%02X %02X %02X %02X", m.CPU.Memory[4], m.CPU.Memory[5], m.CPU.Memory[6], m.CPU.Memory[7])
+	}
+}
+
+func TestUmul256Square(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0] = 0
+	m.CPU.Memory[1] = 1
+	m.CPU.Memory[2] = 0
+	m.CPU.Memory[3] = 1
+	jsrKernal(t, m, 0xffb0, 200000)
+	if m.CPU.Memory[4] != 0 || m.CPU.Memory[5] != 0 || m.CPU.Memory[6] != 1 || m.CPU.Memory[7] != 0 {
+		t.Fatalf("%02X %02X %02X %02X", m.CPU.Memory[4], m.CPU.Memory[5], m.CPU.Memory[6], m.CPU.Memory[7])
+	}
+}
+
+func TestSmulNegative(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0] = 0xfe
+	m.CPU.Memory[1] = 0xff
+	m.CPU.Memory[2] = 3
+	m.CPU.Memory[3] = 0
+	jsrKernal(t, m, 0xffb3, 200000)
+	if m.CPU.Memory[4] != 0xfa || m.CPU.Memory[5] != 0xff || m.CPU.Memory[6] != 0xff || m.CPU.Memory[7] != 0xff {
+		t.Fatalf("%02X %02X %02X %02X", m.CPU.Memory[4], m.CPU.Memory[5], m.CPU.Memory[6], m.CPU.Memory[7])
+	}
+}
+
+func TestHlineCopiesRow(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0x1000] = 0x11
+	m.CPU.Memory[0x1001] = 0x22
+	m.CPU.Memory[0x1002] = 0x33
+	m.CPU.Memory[0x12] = 1
+	m.CPU.Memory[0x13] = 0
+	m.CPU.Memory[0x14] = 3
+	m.CPU.Memory[0x15] = 0
+	m.CPU.Memory[0x16] = 0x00
+	m.CPU.Memory[0x17] = 0x10
+	m.CPU.Y = 0
+	jsrKernal(t, m, 0xffcc, 200000)
+	if m.Aux[0] != 0 || m.Aux[1] != 0x11 || m.Aux[2] != 0x22 || m.Aux[3] != 0x33 {
+		t.Fatalf("%02X %02X %02X %02X", m.Aux[0], m.Aux[1], m.Aux[2], m.Aux[3])
+	}
+}
+
+func TestHlineNoopBadY(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Aux[0] = 0xaa
+	m.CPU.Memory[0x12] = 0
+	m.CPU.Memory[0x13] = 0
+	m.CPU.Memory[0x14] = 1
+	m.CPU.Memory[0x15] = 0
+	m.CPU.Memory[0x16] = 0x00
+	m.CPU.Memory[0x17] = 0x10
+	m.CPU.Memory[0x1000] = 0x01
+	m.CPU.Y = 200
+	jsrKernal(t, m, 0xffcc, 200000)
+	if m.Aux[0] != 0xaa {
+		t.Fatalf("%02X", m.Aux[0])
+	}
+}
+
+func TestHlineCrossesPage2(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0x1000] = 0x7e
+	m.CPU.Memory[0x1001] = 0x7f
+	m.CPU.Memory[0x12] = 127
+	m.CPU.Memory[0x13] = 0
+	m.CPU.Memory[0x14] = 2
+	m.CPU.Memory[0x15] = 0
+	m.CPU.Memory[0x16] = 0x00
+	m.CPU.Memory[0x17] = 0x10
+	m.CPU.Y = 102
+	jsrKernal(t, m, 0xffcc, 200000)
+	if m.Aux[32767] != 0x7e || m.Aux[32768] != 0x7f {
+		t.Fatalf("%02X %02X", m.Aux[32767], m.Aux[32768])
+	}
+}
+
+func TestHplotOriginAndCorner(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0x12] = 0
+	m.CPU.Memory[0x13] = 0
+	m.CPU.Y = 0
+	m.CPU.A = 0x1a
+	jsrKernal(t, m, 0xffc9, 200000)
+	if m.Aux[0] != 0x1a {
+		t.Fatalf("origin %02X", m.Aux[0])
+	}
+	m.CPU.Memory[0x12] = 0x3f
+	m.CPU.Memory[0x13] = 0x01
+	m.CPU.Y = 199
+	m.CPU.A = 0x02
+	jsrKernal(t, m, 0xffc9, 200000)
+	if m.Aux[63999] != 0x02 {
+		t.Fatalf("corner %02X", m.Aux[63999])
+	}
+}
+
+func TestHplotOffScreen(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0x12] = 0x40
+	m.CPU.Memory[0x13] = 0x01
+	m.CPU.Y = 0
+	m.CPU.A = 0x03
+	jsrKernal(t, m, 0xffc9, 200000)
+	if m.Aux[0] != 0 {
+		t.Fatalf("%02X", m.Aux[0])
+	}
+}
+
+func TestBclsClearsAuxOnly(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Aux[0] = 0xff
+	m.Aux[63999] = 0xff
+	m.CPU.Memory[0x0400] = 'Z'
+	jsrKernal(t, m, 0xffc6, 4000000)
+	if m.Aux[0] != 0 || m.Aux[63999] != 0 {
+		t.Fatalf("%02X %02X", m.Aux[0], m.Aux[63999])
+	}
+	if m.CPU.Memory[0x0400] != 'Z' {
+		t.Fatalf("glyph %q", m.CPU.Memory[0x0400])
+	}
+}
+
+func TestSetpalSlot255(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0x0c00] = 0x51
+	m.CPU.Memory[0x0c01] = 0x52
+	m.CPU.Memory[0x0c02] = 0x53
+	m.CPU.Memory[0x0c03] = 0x54
+	m.CPU.Memory[0x0a] = 0x00
+	m.CPU.Memory[0x0b] = 0x0c
+	m.CPU.X = 0xff
+	jsrKernal(t, m, 0xffde, 200000)
+	if m.CPU.Memory[0xe3fc] != 0x51 || m.CPU.Memory[0xe3ff] != 0x54 {
+		t.Fatalf("%02X %02X", m.CPU.Memory[0xe3fc], m.CPU.Memory[0xe3ff])
+	}
+	if m.CPU.Memory[0xe400] != 0 {
+		t.Fatalf("$E400 %02X", m.CPU.Memory[0xe400])
+	}
+}
+
+func TestDotsPausesAtRDKEY(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "dots.asm")); err != nil {
+		t.Fatal(err)
+	}
+	result := computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	if result.Stop != "pause" || m.CPU.PC != computer.RDKEY {
+		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
+	}
+}
+
+func TestMandelBreaksAfterRow(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "mandel.asm")); err != nil {
+		t.Fatal(err)
+	}
+	result := computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 16000000})
+	if result.Stop != "brk" {
+		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
+	}
+	if m.CPU.Memory[0x28] != 1 {
+		t.Fatalf("$28 %02X", m.CPU.Memory[0x28])
+	}
+	var painted int
+	for x := 0; x < 320; x++ {
+		if m.Aux[x] != 0 {
+			painted++
+		}
+	}
+	if painted < 16 {
+		t.Fatalf("row0 painted %d", painted)
 	}
 }

@@ -5,8 +5,10 @@ const (
 	ModeBitmap = 1
 	Width      = 320
 	Height     = 200
-	BitmapBase = 0x2000
-	BitmapEnd  = 0x3f3f
+	PixelBytes = 64000
+	PageBytes  = 32768
+	WindowBase = 0x2000
+	WindowLast = 0x9fff
 )
 
 type Video struct {

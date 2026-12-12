@@ -14,10 +14,28 @@ type CPU struct {
 	Cycles           uint64
 	Memory           [MemorySize]byte
 	OnStore          func(addr uint16, value byte)
+	MapLoad          func(addr uint16) (byte, bool)
+	MapStore         func(addr uint16, value byte) bool
+}
+
+// Load reads addr, using MapLoad when it handles the address.
+func Load(c *CPU, addr uint16) byte {
+	if c.MapLoad != nil {
+		if value, ok := c.MapLoad(addr); ok {
+			return value
+		}
+	}
+	return c.Memory[addr]
 }
 
 // Store writes value at addr and notifies OnStore when set.
 func Store(c *CPU, addr uint16, value byte) {
+	if c.MapStore != nil && c.MapStore(addr, value) {
+		if c.OnStore != nil {
+			c.OnStore(addr, value)
+		}
+		return
+	}
 	c.Memory[addr] = value
 	if c.OnStore != nil {
 		c.OnStore(addr, value)

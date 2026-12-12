@@ -2,6 +2,7 @@ package window
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"os"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -21,15 +23,17 @@ import (
 )
 
 var (
-	_ display.Sink    = (*Screen)(nil)
-	_ keyboard.Source = (*Screen)(nil)
-	_ keyboard.Tryer  = (*Screen)(nil)
+	_ display.Sink       = (*Screen)(nil)
+	_ display.BitmapSink = (*Screen)(nil)
+	_ keyboard.Source    = (*Screen)(nil)
+	_ keyboard.Tryer     = (*Screen)(nil)
 )
 
 type Screen struct {
 	app        fyne.App
 	win        fyne.Window
 	grid       *widget.TextGrid
+	raster     *canvas.Image
 	ready      chan struct{}
 	once       sync.Once
 	done       chan struct{}
@@ -49,17 +53,21 @@ func Open() (*Screen, error) {
 	grid := widget.NewTextGrid()
 	grid.Scroll = fyne.ScrollNone
 	applyPage(grid, blankCells())
+	raster := canvas.NewImageFromImage(image.NewRGBA(image.Rect(0, 0, 320, 200)))
+	raster.FillMode = canvas.ImageFillStretch
+	raster.SetMinSize(fyne.NewSize(640, 400))
 	w.SetContent(grid)
 	w.Resize(pageSize())
-	w.SetFixedSize(true)
+	w.SetFixedSize(false)
 	s := &Screen{
-		app:   a,
-		win:   w,
-		grid:  grid,
-		ready: make(chan struct{}),
-		done:  make(chan struct{}),
-		keys:  make(chan byte, 16),
-		sig:   make(chan os.Signal, 1),
+		app:    a,
+		win:    w,
+		grid:   grid,
+		raster: raster,
+		ready:  make(chan struct{}),
+		done:   make(chan struct{}),
+		keys:   make(chan byte, 16),
+		sig:    make(chan os.Signal, 1),
 	}
 	go func() {
 		<-s.sig
@@ -96,7 +104,19 @@ func Open() (*Screen, error) {
 func (s *Screen) Paint(page [][]display.Cell) {
 	<-s.ready
 	fyne.DoAndWait(func() {
+		s.win.SetContent(s.grid)
 		applyPage(s.grid, page)
+		s.win.Resize(pageSize())
+	})
+}
+
+func (s *Screen) PaintBitmap(img *image.RGBA) {
+	<-s.ready
+	fyne.DoAndWait(func() {
+		s.raster.Image = img
+		s.raster.Refresh()
+		s.win.SetContent(s.raster)
+		s.win.Resize(fyne.NewSize(640, 400))
 	})
 }
 

@@ -34,7 +34,7 @@ func AbsoluteIndexed(c *CPU, base uint16, index byte, extraOnCross bool) uint16 
 func ReadWordZeroPage(c *CPU, addr byte) uint16 {
 	lo := addr
 	hi := addr + 1
-	return uint16(c.Memory[lo]) | uint16(c.Memory[hi])<<8
+	return uint16(Load(c, uint16(lo))) | uint16(Load(c, uint16(hi)))<<8
 }
 
 func ADC(c *CPU, value byte) {
@@ -82,12 +82,12 @@ func ReadAlu(c *CPU, operand uint16, mode string, extraOnCross bool) byte {
 	if mode == "imm" {
 		return byte(operand)
 	}
-	return c.Memory[ALUAddress(c, operand, mode, extraOnCross)]
+	return Load(c, ALUAddress(c, operand, mode, extraOnCross))
 }
 
 func ReadModifyWrite(c *CPU, operand uint16, mode string, transform func(*CPU, byte) byte) byte {
 	addr := ALUAddress(c, operand, mode, false)
-	result := transform(c, c.Memory[addr])
+	result := transform(c, Load(c, addr))
 	Store(c, addr, result)
 	return result
 }
@@ -218,7 +218,7 @@ func UnpackStatus(c *CPU, value byte) {
 
 func ReadWordSamePage(c *CPU, addr uint16) uint16 {
 	high := addr&0xff00 | uint16(byte(addr)+1)
-	return uint16(c.Memory[addr]) | uint16(c.Memory[high])<<8
+	return uint16(Load(c, addr)) | uint16(Load(c, high))<<8
 }
 
 func ApplyRead(mode string, extra bool, apply func(*CPU, byte)) func(*CPU, uint16) {

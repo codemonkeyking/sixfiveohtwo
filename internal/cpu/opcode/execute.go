@@ -23,11 +23,11 @@ func OperandFromMemory(c *CPU, pc uint16, bytes int) uint16 {
 	if bytes < 2 {
 		return 0
 	}
-	lo := c.Memory[pc+1]
+	lo := Load(c, pc+1)
 	if bytes == 2 {
 		return uint16(lo)
 	}
-	hi := c.Memory[pc+2]
+	hi := Load(c, pc+2)
 	return uint16(lo) | uint16(hi)<<8
 }
 
@@ -120,12 +120,12 @@ func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 		}
 		pc := c.PC
 		if options.Break != nil && options.Break(c) {
-			return Result{Opcode: c.Memory[pc], Stop: "break"}
+			return Result{Opcode: Load(c, pc), Stop: "break"}
 		}
 		if options.Pause != nil && options.Pause(c) {
-			return Result{Opcode: c.Memory[pc], Stop: "pause"}
+			return Result{Opcode: Load(c, pc), Stop: "pause"}
 		}
-		op := c.Memory[pc]
+		op := Load(c, pc)
 		row := Lookup(op)
 		if row == nil {
 			return Result{Opcode: op, Stop: "unknown"}

@@ -2,6 +2,7 @@ package display_test
 
 import (
 	"bytes"
+	"image"
 	"strings"
 	"testing"
 
@@ -64,6 +65,42 @@ func TestFlushPaintsSinkWithoutCSI(t *testing.T) {
 	if len(sink.pages) != 1 {
 		t.Fatalf("second flush %d", len(sink.pages))
 	}
+}
+
+func TestBitmapStoreDirties(t *testing.T) {
+	c := cpu.New()
+	text.InitPalette(c)
+	var out bytes.Buffer
+	dev := display.NewDevice(c, &out)
+	var aux [65536]byte
+	dev.Aux = &aux
+	sink := &recordBitmap{}
+	dev.Sink = sink
+	c.Memory[0x28] = 1
+	aux[0] = 0x02
+	cpu.Store(c, 0x2000, 0x02)
+	dev.Flush()
+	if len(sink.imgs) != 1 {
+		t.Fatalf("paints %d", len(sink.imgs))
+	}
+	r, g, b, a := sink.imgs[0].At(0, 0).RGBA()
+	slot, err := text.ReadPalette(c, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byte(r>>8) != slot[0] || byte(g>>8) != slot[1] || byte(b>>8) != slot[2] || byte(a>>8) != slot[3] {
+		t.Fatalf("pixel %d %d %d %d want %v", r>>8, g>>8, b>>8, a>>8, slot)
+	}
+}
+
+type recordBitmap struct {
+	imgs []*image.RGBA
+}
+
+func (r *recordBitmap) Paint(page [][]display.Cell) {}
+
+func (r *recordBitmap) PaintBitmap(img *image.RGBA) {
+	r.imgs = append(r.imgs, img)
 }
 
 func TestZeroPageDoesNotDirty(t *testing.T) {

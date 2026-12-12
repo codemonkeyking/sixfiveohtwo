@@ -115,11 +115,13 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		if w, err := openTextWindow(); err == nil {
 			win = w
 			screen = display.NewDevice(machine.CPU, out)
+			screen.Aux = &machine.Aux
 			screen.Sink = win
 		}
 	}
 	if screen == nil && tty {
 		screen = display.NewDevice(machine.CPU, out)
+		screen.Aux = &machine.Aux
 	}
 	if len(files) > 0 {
 		if tty {
