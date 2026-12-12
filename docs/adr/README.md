@@ -57,3 +57,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0051](0051-banked-8bpp-bitmap.md) | Banked 8 bpp bitmap with IIe-style aux RAM | Accepted |
 | [0052](0052-kernal-hline.md) | Kernal HLINE copies a scanline onto aux | Accepted |
 | [0053](0053-kernal-umul-smul.md) | Kernal UMUL and SMUL | Accepted |
+| [0054](0054-kernal-div-sqrt-foval.md) | Kernal UDIV, SDIV, USQRT, and FOVAL | Accepted |

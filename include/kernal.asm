@@ -11,8 +11,12 @@
 KRDKEY   = $FD0C ; A = key $00-$7F; clears KEYLAT
 KUMUL    = $FFB0 ; unsigned ($00/$01)*($02/$03) -> $04-$07 (32-bit)
 KSMUL    = $FFB3 ; signed 16x16 -> 32 at $04-$07
+KUDIV    = $FFB6 ; unsigned 32/16 -> quot $04/$05 rem $06/$07; C=1 if /0
+KSDIV    = $FFB9 ; signed 32/16 -> quot $04/$05; C=1 if /0
+KUSQRT   = $FFBC ; floor(sqrt($00/$01)) -> $00/$01
+KFOVAL   = $FF00 ; filled box 2*rx+1 by 2*ry+1; BITX, Y, OVALRX, OVALRY, A
 UMULBD   = $FE00 ; UMUL body (no JMP stub)
-SMULBD   = $FE80 ; SMUL body (no JMP stub)
+SMULBD   = $FFB3 ; SMUL (body follows UMUL at $FE00)
 KTEXT    = $FFC0 ; VIDMOD = 0 (text)
 KGRAPH   = $FFC3 ; VIDMOD = 1 (bitmap)
 KBCLS    = $FFC6 ; fill aux 320x200 with 0
@@ -32,7 +36,7 @@ KSCROLL  = $FFEA ; move the page up one row
 KPLOT    = $FFED ; CURCOL = X, CURROW = Y
 
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
-SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, SMUL
+SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, FOVAL
 MULALO   = $00 ; UMUL/SMUL factor A lo
 MULAHI   = $01
 MULBLO   = $02
@@ -55,6 +59,9 @@ LINLEN   = $14 ; HLINE count lo
 LINLENH  = $15
 LINPTR   = $16 ; HLINE source lo (main)
 LINPTRH  = $17
+OVALRX   = $18 ; FOVAL horizontal radius lo
+OVALRXH  = $19
+OVALRY   = $1A ; FOVAL vertical radius
 CURCOL   = $24 ; 0-79
 CURROW   = $25 ; 0-23 (CHROUT treats 24 as scroll then write on 23)
 PACKCOL  = $26 ; (fg << 4) | bg

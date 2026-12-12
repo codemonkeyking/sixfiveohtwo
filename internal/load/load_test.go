@@ -136,8 +136,48 @@ func TestKernalIncludeGRAPH(t *testing.T) {
 	}
 }
 
+func TestKernalIncludeUDIV(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.asm")
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KUDIV\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0xb6 || c.Memory[0x0c02] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	}
+}
+
+func TestKernalIncludeFOVAL(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.asm")
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KFOVAL\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0x00 || c.Memory[0x0c02] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	}
+}
+
 func TestExamplesAssemble(t *testing.T) {
-	names := []string{"hello.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm", "dots.asm", "mandel.asm"}
+	names := []string{"hello.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm", "dots.asm", "mandel.asm", "orbits.asm"}
 	for _, name := range names {
 		c := cpu.New()
 		path := filepath.Join("..", "..", "examples", name)

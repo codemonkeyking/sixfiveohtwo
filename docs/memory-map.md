@@ -24,7 +24,7 @@ $E000 ─┤          256 × RGBA (1024 bytes)
 $E3FF ─┤
 $E400 ─┼─ $EFFF   free RAM
 $F000 ─┼─ $F7FF   resident hex monitor (yield `$F7F0`)
-$F800 ─┤          kernal text I/O (see [kernal.md](kernal.md): UMUL `$FFB0`, SMUL `$FFB3`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
+$F800 ─┤          kernal text I/O (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
 $FFEF ─┤
 $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ```

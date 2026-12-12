@@ -200,6 +200,10 @@ mandel: ## Run examples/mandel.asm (Mandelbrot on aux 8 bpp)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/mandel.asm$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 examples/mandel.asm
 
+orbits: ## Run examples/orbits.asm (Sun and Mercury–Saturn on aux 8 bpp)
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/orbits.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/orbits.asm
+
 dots: ## Run examples/dots.asm (8 bpp aux HPLOT)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/dots.asm$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 examples/dots.asm

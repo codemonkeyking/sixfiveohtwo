@@ -1,6 +1,7 @@
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
-; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 RDKEY $FD0C.
+; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
+; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C.
 
 * = $F800
 chrout:
@@ -812,7 +813,7 @@ hline_ron:
   STA $C005
   RTS
 
-; After COUT at $FDED; two unrolled bits × eight passes; SMUL body at $FE80.
+; After COUT at $FDED. 16-pass UMUL so SDIV/USQRT/FOVAL fit before $FFB0.
 * = $FE00
 umul:
   LDA #0
@@ -822,7 +823,7 @@ umul:
   STA $07
   STA $08
   STA $09
-  LDY #8
+  LDY #16
 umul_bit:
   LSR $03
   ROR $02
@@ -848,36 +849,11 @@ umul_a:
   ROL $01
   ROL $08
   ROL $09
-  LSR $03
-  ROR $02
-  BCC umul_b
-  CLC
-  LDA $04
-  ADC $00
-  STA $04
-  LDA $05
-  ADC $01
-  STA $05
-  LDA $06
-  ADC $08
-  STA $06
-  LDA $07
-  ADC $09
-  STA $07
-umul_b:
-  LDA $02
-  ORA $03
-  BEQ umul_rts
-  ASL $00
-  ROL $01
-  ROL $08
-  ROL $09
   DEY
   BNE umul_bit
 umul_rts:
   RTS
 
-* = $FE80
 smul:
   LDA $01
   EOR $03
@@ -921,11 +897,202 @@ smul_b:
 smul_ok:
   RTS
 
+; 32-bit $04-$07 / 16-bit $00/$01 -> quot $04/$05 rem $06/$07. C=1 if divisor 0.
+udiv:
+  LDA $00
+  ORA $01
+  BNE udiv_go
+  SEC
+  RTS
+udiv_go:
+  LDX #16
+udiv_bit:
+  ASL $04
+  ROL $05
+  ROL $06
+  ROL $07
+  LDA $07
+  CMP $01
+  BNE udiv_hi
+  LDA $06
+  CMP $00
+udiv_hi:
+  BCC udiv_nx
+  SEC
+  LDA $06
+  SBC $00
+  STA $06
+  LDA $07
+  SBC $01
+  STA $07
+  INC $04
+udiv_nx:
+  DEX
+  BNE udiv_bit
+  CLC
+  RTS
+
+; Center $12/$13, Y, rx $18, ry $1A, A color. Filled 2r+1 box; HPLOT clips.
+foval:
+  STA $1C
+  STY $1B
+  LDA $12
+  STA $1E
+  LDA $13
+  STA $1F
+  LDA $1A
+  ASL A
+  CLC
+  ADC #1
+  STA $2F
+  LDA $1B
+  SEC
+  SBC $1A
+  STA $22
+fy:
+  LDA $1E
+  SEC
+  SBC $18
+  STA $12
+  LDA $1F
+  SBC #0
+  STA $13
+  LDA $18
+  ASL A
+  CLC
+  ADC #1
+  TAX
+fx:
+  LDA $1C
+  LDY $22
+  JSR hplot
+  INC $12
+  BNE fx1
+  INC $13
+fx1:
+  DEX
+  BNE fx
+  INC $22
+  DEC $2F
+  BNE fy
+  RTS
+
+* = $FF00
+  JMP foval
+
+sdiv:
+  LDA $00
+  ORA $01
+  BNE sdiv_go
+  SEC
+  RTS
+sdiv_go:
+  LDA $07
+  EOR $01
+  PHA
+  LDA $01
+  BPL sdiv_n
+  LDA #0
+  SEC
+  SBC $00
+  STA $00
+  LDA #0
+  SBC $01
+  STA $01
+sdiv_n:
+  LDA $07
+  BPL sdiv_d
+  LDA #0
+  SEC
+  SBC $04
+  STA $04
+  LDA #0
+  SBC $05
+  STA $05
+  LDA #0
+  SBC $06
+  STA $06
+  LDA #0
+  SBC $07
+  STA $07
+sdiv_d:
+  JSR udiv
+  PLA
+  BCC sdiv_s
+  RTS
+sdiv_s:
+  BPL sdiv_ok
+  LDA #0
+  SEC
+  SBC $04
+  STA $04
+  LDA #0
+  SBC $05
+  STA $05
+sdiv_ok:
+  CLC
+  RTS
+
+usqrt:
+  LDA $00
+  STA $20
+  LDA $01
+  STA $21
+  LDX #0
+  LDA #$80
+usqrt_lp:
+  PHA
+  STX $00
+  ORA $00
+  STA $00
+  STA $02
+  LDA #0
+  STA $01
+  STA $03
+  JSR umul
+  LDA $06
+  ORA $07
+  BNE usqrt_hi
+  LDA $05
+  CMP $21
+  BNE usqrt_c
+  LDA $04
+  CMP $20
+usqrt_c:
+  BEQ usqrt_ok
+  BCC usqrt_ok
+usqrt_hi:
+  PLA
+  JMP usqrt_nx
+usqrt_ok:
+  PLA
+  PHA
+  STX $00
+  ORA $00
+  TAX
+  PLA
+usqrt_nx:
+  LSR A
+  BNE usqrt_lp
+  STX $00
+  LDA #0
+  STA $01
+  RTS
+
 * = $FFB0
   JMP umul
 
 * = $FFB3
   JMP smul
+
+* = $FFB6
+  JMP udiv
+
+* = $FFB9
+  JMP sdiv
+
+* = $FFBC
+  JMP usqrt
 
 * = $FFC0
   JMP textm

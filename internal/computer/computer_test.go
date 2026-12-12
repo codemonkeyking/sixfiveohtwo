@@ -460,6 +460,115 @@ func TestUmul256Square(t *testing.T) {
 	}
 }
 
+func TestUdiv1000By10(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[4] = 0xe8
+	m.CPU.Memory[5] = 0x03
+	m.CPU.Memory[6] = 0
+	m.CPU.Memory[7] = 0
+	m.CPU.Memory[0] = 0x0a
+	m.CPU.Memory[1] = 0
+	jsrKernal(t, m, 0xffb6, 200000)
+	if m.CPU.Memory[4] != 0x64 || m.CPU.Memory[5] != 0 || m.CPU.Memory[6] != 0 || m.CPU.Memory[7] != 0 {
+		t.Fatalf("quot/rem %02X %02X %02X %02X", m.CPU.Memory[4], m.CPU.Memory[5], m.CPU.Memory[6], m.CPU.Memory[7])
+	}
+	if m.CPU.C {
+		t.Fatal("carry")
+	}
+}
+
+func TestUdivByZero(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[4] = 1
+	m.CPU.Memory[0] = 0
+	m.CPU.Memory[1] = 0
+	jsrKernal(t, m, 0xffb6, 200000)
+	if m.CPU.Memory[4] != 1 {
+		t.Fatalf("$04 %02X", m.CPU.Memory[4])
+	}
+	if !m.CPU.C {
+		t.Fatal("carry")
+	}
+}
+
+func TestSdivNegOverPos(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[4] = 0xfe
+	m.CPU.Memory[5] = 0xff
+	m.CPU.Memory[6] = 0xff
+	m.CPU.Memory[7] = 0xff
+	m.CPU.Memory[0] = 2
+	m.CPU.Memory[1] = 0
+	jsrKernal(t, m, 0xffb9, 200000)
+	if m.CPU.Memory[4] != 0xff || m.CPU.Memory[5] != 0xff {
+		t.Fatalf("%02X %02X", m.CPU.Memory[4], m.CPU.Memory[5])
+	}
+	if m.CPU.C {
+		t.Fatal("carry")
+	}
+}
+
+func TestUsqrt100(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0] = 100
+	m.CPU.Memory[1] = 0
+	jsrKernal(t, m, 0xffbc, 200000)
+	if m.CPU.Memory[0] != 10 || m.CPU.Memory[1] != 0 {
+		t.Fatalf("%02X %02X", m.CPU.Memory[0], m.CPU.Memory[1])
+	}
+}
+
+func TestFovalDiskCenter(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0x12] = 0x10
+	m.CPU.Memory[0x13] = 0
+	m.CPU.Memory[0x18] = 3
+	m.CPU.Memory[0x19] = 0
+	m.CPU.Memory[0x1a] = 3
+	m.CPU.A = 0x0e
+	m.CPU.Y = 0x10
+	jsrKernal(t, m, 0xff00, 2000000)
+	if m.Aux[16*320+16] != 0x0e {
+		t.Fatalf("aux %02X", m.Aux[16*320+16])
+	}
+}
+
+func TestFovalClipsNegative(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[0x12] = 0
+	m.CPU.Memory[0x13] = 0
+	m.CPU.Memory[0x18] = 5
+	m.CPU.Memory[0x19] = 0
+	m.CPU.Memory[0x1a] = 5
+	m.CPU.A = 1
+	m.CPU.Y = 0
+	jsrKernal(t, m, 0xff00, 2000000)
+	if m.Aux[0] != 1 {
+		t.Fatalf("origin %02X", m.Aux[0])
+	}
+	if m.Aux[319] != 0 {
+		t.Fatalf("wrapped %02X", m.Aux[319])
+	}
+}
+
 func TestSmulNegative(t *testing.T) {
 	m, err := computer.New()
 	if err != nil {
@@ -649,5 +758,149 @@ func TestMandelBreaksAfterRow(t *testing.T) {
 	}
 	if painted < 16 {
 		t.Fatalf("row0 painted %d", painted)
+	}
+}
+
+func countAux(m *computer.Computer, color byte) int {
+	n := 0
+	for i := 0; i < 64000; i++ {
+		if m.Aux[i] == color {
+			n++
+		}
+	}
+	return n
+}
+
+func TestOrbitsFirstFramePaintsSun(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	result := computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	if result.Stop != "brk" {
+		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
+	}
+	if countAux(m, 14) == 0 {
+		t.Fatal("no sun pixels")
+	}
+}
+
+func TestOrbitsSunIsDisk(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	if m.Aux[100*320+160] != 14 {
+		t.Fatalf("center %02X", m.Aux[100*320+160])
+	}
+	if m.Aux[104*320+164] == 14 {
+		t.Fatal("sun bbox corner filled")
+	}
+}
+
+func TestOrbitsBodySizes(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	sun, jup, earth := countAux(m, 14), countAux(m, 8), countAux(m, 3)
+	if sun <= jup || jup <= earth {
+		t.Fatalf("sun %d jup %d earth %d", sun, jup, earth)
+	}
+	if countAux(m, 6) == 0 || countAux(m, 7) == 0 || countAux(m, 2) == 0 || countAux(m, 11) == 0 {
+		t.Fatal("missing Mercury, Venus, Mars, or Saturn")
+	}
+}
+
+func TestOrbitsVoyagerGreen(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	if countAux(m, 5) == 0 {
+		t.Fatal("no voyager pixel")
+	}
+	pc := m.CPU.PC
+	for i := 0; i < 8; i++ {
+		result := computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
+		if result.Stop != "brk" {
+			t.Fatalf("step %d stop %q", i, result.Stop)
+		}
+		pc = m.CPU.PC
+	}
+	if countAux(m, 5) == 0 {
+		t.Fatal("voyager trail cleared")
+	}
+}
+
+func TestOrbitsEarthOnScreenAfterSteps(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	pc := uint16(0x0c00)
+	for i := 0; i < 8; i++ {
+		result := computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
+		if result.Stop != "brk" {
+			t.Fatalf("step %d stop %q", i, result.Stop)
+		}
+		pc = m.CPU.PC
+	}
+	if countAux(m, 3) == 0 {
+		t.Fatal("earth left the bitmap")
+	}
+}
+
+func TestOrbitsFrameFitsOneMinuteYear(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	afterFirst := m.CPU.Cycles
+	computer.CallFromMemory(m.CPU, m.CPU.PC, computer.HostedOptions{Limit: 4000000})
+	delta := m.CPU.Cycles - afterFirst
+	if delta < 800000 || delta > 1100000 {
+		t.Fatalf("frame cycles %d (STEPL/STEPH assume ~907000 for a 1 minute year)", delta)
+	}
+}
+
+func TestOrbitsKeylatText(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	m.CPU.Memory[0x27] = 0x80
+	result := computer.CallFromMemory(m.CPU, m.CPU.PC, computer.HostedOptions{Limit: 4000000})
+	if result.Stop != "rts" {
+		t.Fatalf("stop %q", result.Stop)
+	}
+	if m.CPU.Memory[0x28] != 0 {
+		t.Fatalf("$28 %02X", m.CPU.Memory[0x28])
 	}
 }
