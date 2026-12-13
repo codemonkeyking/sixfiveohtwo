@@ -17,7 +17,7 @@ Changing an `.asm` file meant leaving the emulator. The monitor already keeps co
 - Add host requests: `7` opens the path in `$0200` (status `$29`: 0 ok, 1 new, 2 error with text in `$0200`; length `$2A`/`$2B`; text stored at `$A000 - length`, CR before LF and one trailing LF dropped, more than 32768 bytes refused). `8` writes `$2000`..`$2000+length`, adding a final LF. `9` and `10` enter and leave full screen. Codes start at 7 so `$28` never reads as VIDMOD 1.
 - In full screen `internal/monitor` mutes COUT tracing and calls a `Screen` (`Enter`, `Paint`, `Leave`) before it waits for each key. `monitor.Start` uses `ANSIScreen` on its output; `Attach` leaves it nil so tests feed keys without a terminal. The session already reads stdin raw.
 - Key bytes stay 7-bit: Left `$08`, Right `$15`, Up `$10`, Down `$0E`, Escape `$1B`, Backspace `$7F`. Terminal `ESC [ A`–`D` (or `ESC O`) that arrive in one read become one arrow key, and terminal `$08` becomes `$7F`.
-- The editor redraws all 24 rows into glyph and color RAM after every key and marks the cursor by swapping the `$26` color nibbles.
+- The editor redraws all 24 rows into glyph and color RAM after every key and paints every cell light gray on black (`$70`), marking the cursor as `$07`. It does not use `$26`, which is `$00` (black on black) after reset.
 
 ## Consequences
 

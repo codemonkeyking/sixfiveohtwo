@@ -141,10 +141,9 @@ func TestEditorShowsFile(t *testing.T) {
 
 func TestEditorCursorHighlight(t *testing.T) {
 	s := openEditor(t, "t.asm", []byte("LDA #1\n"))
-	pack := s.m.CPU.Memory[0x26]
-	swapped := pack<<4 | pack>>4
-	if s.m.CPU.Memory[0xd800] != swapped || s.m.CPU.Memory[0xd801] != pack {
-		t.Fatalf("colors %02X %02X pack %02X", s.m.CPU.Memory[0xd800], s.m.CPU.Memory[0xd801], pack)
+	// $26 is $00 (black on black) after reset; the editor uses its own colors.
+	if s.m.CPU.Memory[0xd800] != 0x07 || s.m.CPU.Memory[0xd801] != 0x70 || s.m.CPU.Memory[0xdf7f] != 0x70 {
+		t.Fatalf("colors %02X %02X %02X", s.m.CPU.Memory[0xd800], s.m.CPU.Memory[0xd801], s.m.CPU.Memory[0xdf7f])
 	}
 }
 
