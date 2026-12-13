@@ -7,19 +7,19 @@ Gives programs and a later display driver a packed 80×24 glyph-and-color page i
 ## Requirements
 
 ### Requirement: Glyphs at $0400 and colors at $D800
-Glyphs MUST occupy `$0400` through `$0B7F` (80×24, one byte per cell). Color RAM MUST occupy `$D800` through `$DF7F` at the same index. The color byte high nibble is foreground 0–15 and the low nibble is background 0–15. Each index MUST select RGBA at `$E000 + (n × 4)`. Row `r` column `c` MUST use index `(r × 80) + c`. There MUST be no LORES, HIRES, or Apple AUX mapping.
+Glyphs MUST occupy `$0400` through `$0B7F` (80×24, one byte per cell). Color RAM MUST occupy `$0B80` through `$12FF` at the same index. The color byte high nibble is foreground 0–15 and the low nibble is background 0–15. Each index MUST select RGBA at `$1300 + (n × 4)`. Row `r` column `c` MUST use index `(r × 80) + c`. There MUST be no LORES, HIRES, or Apple AUX mapping.
 
 #### Scenario: Home cell
 - **GIVEN** a reset processor
 - **WHEN** a cell is written at row 0 column 0 with glyph `$41` and color `$07`
 - **THEN** memory `$0400` is `$41`
 - **AND** memory `$0401` is `$00`
-- **AND** memory `$D800` is `$07`
+- **AND** memory `$0B80` is `$07`
 
 #### Scenario: Last cell
 - **WHEN** the glyph address of row 23 column 79 is computed
 - **THEN** it is `$0B7F`
-- **AND** the color address is `$DF7F`
+- **AND** the color address is `$12FF`
 
 ### Requirement: Out of range cells leave memory unchanged
 A write, copy, or fill whose row is not 0–23 or whose column is not 0–79 MUST throw and MUST NOT change memory.
@@ -37,13 +37,13 @@ Copying `n` rows MUST copy `n × 80` glyph bytes and `n × 80` color bytes. Over
 - **GIVEN** row 0 column 0 holds glyph `$41` color `$07`
 - **WHEN** 1 row is copied from row 0 to row 1
 - **THEN** memory `$0450` is `$41`
-- **AND** memory `$D850` is `$07`
+- **AND** memory `$0BD0` is `$07`
 
 #### Scenario: Scroll up overlaps
 - **GIVEN** row 1 column 0 holds glyph `$42` color `$01`
 - **WHEN** 1 row is copied from row 1 to row 0
 - **THEN** memory `$0400` is `$42`
-- **AND** memory `$D800` is `$01`
+- **AND** memory `$0B80` is `$01`
 
 ### Requirement: Fill writes a glyph and color across a cell range
 A fill of `count` cells starting at row `r` column `c` MUST write that glyph and color into each cell in row-major order and MUST wrap only within the text page bounds already validated.
@@ -55,11 +55,11 @@ A fill of `count` cells starting at row `r` column `c` MUST write that glyph and
 - **AND** memory `$0401` is `$20`
 
 ### Requirement: Kernal text occupies $F800–$FFEF
-The map MUST reserve `$F800`–`$FFEF` for kernal text routines. Text-aware user programs MUST still load at `$0C00`. Cursor column `$24`, row `$25`, and packed color `$26` MUST be the kernal zero-page slots. Palette pointer `$0A`/`$0B` MUST be named. RND seed `$0C`/`$0D` MUST be named. SCROLL MUST be named at `$FFEA`. PLOT MUST be named at `$FFED`. RSCROLL MUST be named at `$FFD5`. SETCOL MUST be named at `$FFD8`. GETCOL MUST be named at `$FFDB`. SETPAL MUST be named at `$FFDE`. GETPAL MUST be named at `$FFE1`. RND MUST be named at `$FFE4`. The map MUST name `$F000`–`$F7FF` as the monitor, `$FD0C` as RDKEY, `$0200`–`$02FF` as the monitor line buffer, and `$27` as the key latch.
+The map MUST reserve `$F800`–`$FFEF` for kernal text routines. Text-aware user programs MUST load at `$A000`. Cursor column `$24`, row `$25`, and packed color `$26` MUST be the kernal zero-page slots. Palette pointer `$0A`/`$0B` MUST be named. RND seed `$0C`/`$0D` MUST be named. SCROLL MUST be named at `$FFEA`. PLOT MUST be named at `$FFED`. RSCROLL MUST be named at `$FFD5`. SETCOL MUST be named at `$FFD8`. GETCOL MUST be named at `$FFDB`. SETPAL MUST be named at `$FFDE`. GETPAL MUST be named at `$FFE1`. RND MUST be named at `$FFE4`. The map MUST name `$F000`–`$F7FF` as the monitor, `$FD0C` as RDKEY, `$0200`–`$02FF` as the monitor line buffer, and `$27` as the key latch.
 
 #### Scenario: Program origin stays $0C00
 - **WHEN** a reader looks at the memory map
-- **THEN** `$0C00` is named for programs and `$F800` is named for kernal text
+- **THEN** `$A000` is named for programs and `$F800` is named for kernal text
 - **AND** `$FFEA` is named for SCROLL
 - **AND** `$FFED` is named for PLOT
 - **AND** `$FFD5` is named for RSCROLL

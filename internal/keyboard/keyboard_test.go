@@ -10,7 +10,7 @@ import (
 
 func TestFillDigitSetsLatch(t *testing.T) {
 	c := cpu.New()
-	c.PC = 0x0c00
+	c.PC = 0xa000
 	dev := keyboard.NewDevice(c, strings.NewReader("\x31"))
 	if !dev.Fill() {
 		t.Fatal("expected fill")
@@ -18,7 +18,7 @@ func TestFillDigitSetsLatch(t *testing.T) {
 	if c.Memory[0x27] != 0xb1 {
 		t.Fatalf("$27=%02X", c.Memory[0x27])
 	}
-	if c.PC != 0x0c00 {
+	if c.PC != 0xa000 {
 		t.Fatalf("PC=%04X", c.PC)
 	}
 }

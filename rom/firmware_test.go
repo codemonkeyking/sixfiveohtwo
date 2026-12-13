@@ -97,7 +97,28 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 			t.Fatalf("editor overlaps kernal at $%04X", addr)
 		}
 	}
-	if !m[0xefad] || !m[0xefff] {
-		t.Fatal("rdkey_cur segment not at $EFAD-$EFFF")
+	source, err := rom.MonExt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := usedBytes(t, source)
+	if !x[0xd100] {
+		t.Fatal("monitor extension does not start at $D100")
+	}
+	for addr := 0xd000; addr <= 0xd0ff; addr++ {
+		if k[addr] || m[addr] || e[addr] || x[addr] {
+			t.Fatalf("firmware image in the I/O page at $%04X", addr)
+		}
+	}
+	for addr := range x {
+		if !x[addr] {
+			continue
+		}
+		if addr < 0xd100 || addr >= 0xe400 {
+			t.Fatalf("monitor extension outside $D100-$E3FF at $%04X", addr)
+		}
+		if k[addr] || m[addr] || e[addr] {
+			t.Fatalf("monitor extension overlaps another image at $%04X", addr)
+		}
 	}
 }

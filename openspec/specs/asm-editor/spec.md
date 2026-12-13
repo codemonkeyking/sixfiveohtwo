@@ -163,12 +163,12 @@ Escape on the `:` line MUST return to normal mode without running anything. An u
 - **THEN** row 23 shows `unknown command` and the buffer is unchanged
 
 ### Requirement: Editing leaves main RAM alone
-Opening, editing, and leaving the editor MUST NOT change main memory `$0C00`–`$D7FF` or the operator's registers.
+Opening, editing, and leaving the editor MUST NOT change main memory `$1800`–`$CFFF` or the operator's registers.
 
 #### Scenario: Deposited program survives an edit
-- **GIVEN** the operator deposited `A9 42 60` at `$0C00`
+- **GIVEN** the operator deposited `A9 42 60` at `$A000`
 - **WHEN** the operator opens a file, edits it, and quits with `:q!`
-- **THEN** `$0C00`–`$0C02` still hold `A9 42 60`
+- **THEN** `$A000`–`$A002` still hold `A9 42 60`
 
 ### Requirement: Normal mode yanks characters
 `yw` MUST copy from the cursor to where `w` would move, and `Nyw` to where `w` would move after N repeats. `y$` MUST copy from the cursor to the end of the line. Neither MUST copy past the end of the line or move the cursor. After a character yank, `p` MUST insert the text after the cursor character and `P` before it, leaving the cursor on the last inserted character.

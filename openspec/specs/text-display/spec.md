@@ -7,7 +7,7 @@ Turns the 80×24 packed text page into a 24-line terminal picture with 16 foregr
 ## Requirements
 
 ### Requirement: Display formats 24 lines of 80 glyphs
-Formatting the text page MUST return 24 lines of 80 characters, joined by newlines. Printable ASCII `$20`–`$7E` MUST appear as that character. Other glyphs MUST appear as `.`. Each cell MUST look up its fg and bg nibbles in the `$E000` RGBA table and emit truecolor ANSI SGR from those RGB bytes. Formatting MUST NOT change processor memory or registers.
+Formatting the text page MUST return 24 lines of 80 characters, joined by newlines. Printable ASCII `$20`–`$7E` MUST appear as that character. Other glyphs MUST appear as `.`. Each cell MUST look up its fg and bg nibbles in the `$1300` RGBA table and emit truecolor ANSI SGR from those RGB bytes. Formatting MUST NOT change processor memory or registers.
 
 #### Scenario: A written letter is visible
 - **GIVEN** a reset processor

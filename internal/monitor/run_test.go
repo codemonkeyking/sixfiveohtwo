@@ -53,17 +53,17 @@ func repoInclude(t *testing.T) string {
 	return filepath.Join(filepath.Dir(file), "..", "..", "include", "kernal.asm")
 }
 
-const loadA42 = "* = $0C00\n  LDA #$42\n  RTS\n"
+const loadA42 = "* = $A000\n  LDA #$42\n  RTS\n"
 
 func TestAssembleFilePrintsOrigin(t *testing.T) {
 	s := newFileSession(t)
 	path := s.write("t.asm", loadA42)
 	got := s.enter("A " + path)
-	if !strings.Contains(got, "\n$0C00\n* ") {
+	if !strings.Contains(got, "\n$A000\n* ") {
 		t.Fatalf("%q", got)
 	}
-	if !bytes.Equal(s.m.CPU.Memory[0x0c00:0x0c03], []byte{0xa9, 0x42, 0x60}) {
-		t.Fatalf("% X", s.m.CPU.Memory[0x0c00:0x0c03])
+	if !bytes.Equal(s.m.CPU.Memory[0xa000:0xa003], []byte{0xa9, 0x42, 0x60}) {
+		t.Fatalf("% X", s.m.CPU.Memory[0xa000:0xa003])
 	}
 	if s.h.A() != 0 {
 		t.Fatalf("A ran the program: A=%02X", s.h.A())
@@ -104,13 +104,13 @@ func TestBareAExamines(t *testing.T) {
 
 func TestAssembleErrorLeavesMemory(t *testing.T) {
 	s := newFileSession(t)
-	path := s.write("bad.asm", "* = $0C00\n  NOP\n  LDQ #1\n")
+	path := s.write("bad.asm", "* = $A000\n  NOP\n  LDQ #1\n")
 	before := s.m.CPU.Memory
 	got := s.enter("A " + path)
-	if !strings.Contains(got, "LDQ") || strings.Contains(got, "$0C00") {
+	if !strings.Contains(got, "LDQ") || strings.Contains(got, "$A000") {
 		t.Fatalf("%q", got)
 	}
-	if s.m.CPU.Memory[0x0c00] != before[0x0c00] {
+	if s.m.CPU.Memory[0xa000] != before[0xa000] {
 		t.Fatal("memory changed")
 	}
 	if !strings.HasSuffix(got, "\n* ") {
@@ -128,13 +128,13 @@ func TestAssembleMissingFile(t *testing.T) {
 
 func TestAssembleRefusesFirmware(t *testing.T) {
 	s := newFileSession(t)
-	path := s.write("rom.asm", "* = $0C00\n  NOP\n* = $F000\n  NOP\n")
+	path := s.write("rom.asm", "* = $A000\n  NOP\n* = $F000\n  NOP\n")
 	monByte := s.m.CPU.Memory[0xf000]
 	got := s.enter("RUN " + path)
 	if !strings.Contains(got, "$F000") {
 		t.Fatalf("%q", got)
 	}
-	if s.m.CPU.Memory[0xf000] != monByte || s.m.CPU.Memory[0x0c00] == 0xea {
+	if s.m.CPU.Memory[0xf000] != monByte || s.m.CPU.Memory[0xa000] == 0xea {
 		t.Fatal("memory changed")
 	}
 	if got := s.enter("R"); !strings.Contains(got, "A=$00") {
@@ -171,7 +171,7 @@ func TestRunReturnsToPrompt(t *testing.T) {
 
 func TestRunServesRDKEY(t *testing.T) {
 	s := newFileSession(t)
-	path := s.write("k.asm", "* = $0C00\n  JSR $FD0C\n  STA $0C80\n  LDA #$0D\n  JSR $FDED\n  RTS\n")
+	path := s.write("k.asm", "* = $A000\n  JSR $FD0C\n  STA $A080\n  LDA #$0D\n  JSR $FDED\n  RTS\n")
 	got := s.enter("RUN " + path)
 	if strings.Contains(got, "PC=") {
 		t.Fatalf("returned before a key: %q", got)
@@ -179,8 +179,8 @@ func TestRunServesRDKEY(t *testing.T) {
 	start := s.out.Len()
 	s.h.Keys("x")
 	got = s.out.String()[start:]
-	if s.m.CPU.Memory[0x0c80] != 'x'|0x80 && s.m.CPU.Memory[0x0c80] != 'x' {
-		t.Fatalf("key %02X", s.m.CPU.Memory[0x0c80])
+	if s.m.CPU.Memory[0xa080] != 'x'|0x80 && s.m.CPU.Memory[0xa080] != 'x' {
+		t.Fatalf("key %02X", s.m.CPU.Memory[0xa080])
 	}
 	if !strings.HasSuffix(got, "\n* ") {
 		t.Fatalf("%q", got)
@@ -190,14 +190,14 @@ func TestRunServesRDKEY(t *testing.T) {
 func TestRunLongProgramInSlices(t *testing.T) {
 	s := newFileSession(t)
 	// About 33,000 instructions, so several GOSlice slices.
-	path := s.write("loop.asm", "* = $0C00\n  LDY #$40\nouter:\n  LDX #0\ninner:\n  DEX\n  BNE inner\n  DEY\n  BNE outer\n  LDA #$77\n  RTS\n")
+	path := s.write("loop.asm", "* = $A000\n  LDY #$40\nouter:\n  LDX #0\ninner:\n  DEX\n  BNE inner\n  DEY\n  BNE outer\n  LDA #$77\n  RTS\n")
 	if got := s.enter("RUN " + path); !strings.Contains(got, "A=$77") {
 		t.Fatalf("%q", got)
 	}
 }
 
 // frameLoop BRKs once per frame until KEYLAT is set, then returns the key.
-const frameLoop = "* = $0C00\nframe:\n  INC $0C80\n  BRK\n  LDA $27\n  BEQ frame\n  RTS\n"
+const frameLoop = "* = $A000\nframe:\n  INC $A080\n  BRK\n  LDA $27\n  BEQ frame\n  RTS\n"
 
 func TestRunBRKContinuesUntilKey(t *testing.T) {
 	s := newFileSession(t)
@@ -208,8 +208,8 @@ func TestRunBRKContinuesUntilKey(t *testing.T) {
 	}
 	s.h.Keys("")
 	s.h.Keys("")
-	if s.m.CPU.Memory[0x0c80] < 2 {
-		t.Fatalf("frames %d", s.m.CPU.Memory[0x0c80])
+	if s.m.CPU.Memory[0xa080] < 2 {
+		t.Fatalf("frames %d", s.m.CPU.Memory[0xa080])
 	}
 	start := s.out.Len()
 	s.h.Keys("q")
@@ -260,14 +260,14 @@ func TestRunBRKHaltFromTryKeyBreaks(t *testing.T) {
 func TestRunRestoresPalette(t *testing.T) {
 	s := newFileSession(t)
 	inc := repoInclude(t)
-	before := append([]byte(nil), s.m.CPU.Memory[0xe01c:0xe020]...)
-	path := s.write("p.asm", ".include \""+inc+"\"\n* = $0C00\n  LDA #<tan\n  STA PALPTR\n  LDA #>tan\n  STA PALPTRH\n  LDX #7\n  JSR KSETPAL\n  LDA $E01C\n  RTS\ntan:\n  .byte 230, 210, 160, 255\n")
+	before := append([]byte(nil), s.m.CPU.Memory[0x131c:0x1320]...)
+	path := s.write("p.asm", ".include \""+inc+"\"\n* = $A000\n  LDA #<tan\n  STA PALPTR\n  LDA #>tan\n  STA PALPTRH\n  LDX #7\n  JSR KSETPAL\n  LDA $131C\n  RTS\ntan:\n  .byte 230, 210, 160, 255\n")
 	got := s.enter("RUN " + path)
 	if !strings.Contains(got, "A=$E6") {
 		t.Fatalf("SETPAL did not run: %q", got)
 	}
-	if !bytes.Equal(s.m.CPU.Memory[0xe01c:0xe020], before) {
-		t.Fatalf("slot 7 % X want % X", s.m.CPU.Memory[0xe01c:0xe020], before)
+	if !bytes.Equal(s.m.CPU.Memory[0x131c:0x1320], before) {
+		t.Fatalf("slot 7 % X want % X", s.m.CPU.Memory[0x131c:0x1320], before)
 	}
 }
 
@@ -295,7 +295,7 @@ func TestRunHooksPaceAndBreak(t *testing.T) {
 	if hooks.starts != 1 || hooks.syncs < 1 || hooks.dones != 1 {
 		t.Fatalf("%+v", hooks)
 	}
-	spin := s.write("spin.asm", "* = $0C00\nspin:\n  JMP spin\n")
+	spin := s.write("spin.asm", "* = $A000\nspin:\n  JMP spin\n")
 	hooks.breakAfter = 3
 	got := s.enter("RUN " + spin)
 	if !strings.Contains(got, "\n* ") || hooks.dones != 2 {
@@ -314,7 +314,7 @@ func TestRunFramedProgramSyncsOnlyAtBRK(t *testing.T) {
 		return 'q', polls == 3, false
 	}))
 	// Each frame runs about 33,000 instructions, several GOSlice slices.
-	path := s.write("w.asm", "* = $0C00\nframe:\n  BRK\n  LDA $27\n  BNE done\n  LDY #$40\nouter:\n  LDX #0\ninner:\n  DEX\n  BNE inner\n  DEY\n  BNE outer\n  JMP frame\ndone:\n  RTS\n")
+	path := s.write("w.asm", "* = $A000\nframe:\n  BRK\n  LDA $27\n  BNE done\n  LDY #$40\nouter:\n  LDX #0\ninner:\n  DEX\n  BNE inner\n  DEY\n  BNE outer\n  JMP frame\ndone:\n  RTS\n")
 	s.enter("RUN " + path)
 	s.h.Keys("")
 	s.h.Keys("")
@@ -334,7 +334,7 @@ func TestWindowRunPaintsAtKeyWait(t *testing.T) {
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "k.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	screen := &fakeScreen{}
@@ -376,10 +376,10 @@ func rowStarting(s *fileSession, prefix string) int {
 }
 
 func colorAt(s *fileSession, r, col int) byte {
-	return s.m.CPU.Memory[0xd800+r*80+col]
+	return s.m.CPU.Memory[0x0b80+r*80+col]
 }
 
-const colorHI = "* = $0C00\n  LDA #$1E\n  STA $26\n  LDA #$48\n  JSR $FDED\n  LDA #$49\n  JSR $FDED\n"
+const colorHI = "* = $A000\n  LDA #$1E\n  STA $26\n  LDA #$48\n  JSR $FDED\n  LDA #$49\n  JSR $FDED\n"
 
 func TestRunEndsMidLineStartsFreshLineInMonitorColor(t *testing.T) {
 	s := newFileSession(t)
@@ -424,7 +424,7 @@ func TestRunEndingWithCRAddsNoBlankRow(t *testing.T) {
 
 func TestRunUnknownOpcodeReportsAtColumnZeroInMonitorColor(t *testing.T) {
 	s := newFileSession(t)
-	path := s.write("u.asm", "* = $0C00\n  LDA #$1E\n  STA $26\n  LDA #$58\n  JSR $FDED\n  .byte $02\n")
+	path := s.write("u.asm", "* = $A000\n  LDA #$1E\n  STA $26\n  LDA #$58\n  JSR $FDED\n  .byte $02\n")
 	got := s.enter("RUN " + path)
 	if !strings.Contains(got, "X\nA=") {
 		t.Fatalf("%q", got)
@@ -438,7 +438,7 @@ func TestRunUnknownOpcodeReportsAtColumnZeroInMonitorColor(t *testing.T) {
 func TestFailedRunKeepsPACKCOL(t *testing.T) {
 	s := newFileSession(t)
 	s.m.CPU.Memory[0x26] = 0x1e
-	path := s.write("bad.asm", "* = $0C00\n  LDQ #1\n")
+	path := s.write("bad.asm", "* = $A000\n  LDQ #1\n")
 	s.enter("RUN " + path)
 	if s.m.CPU.Memory[0x26] != 0x1e {
 		t.Fatalf("PACKCOL %02X", s.m.CPU.Memory[0x26])

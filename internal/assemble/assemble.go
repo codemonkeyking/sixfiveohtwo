@@ -593,7 +593,7 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 }
 
 // Assemble writes source into cpu memory. On error memory is unchanged.
-// The returned origin is the first `* =` / `.org`, or $0C00 if none was set.
+// The returned origin is the first `* =` / `.org`, or $A000 if none was set.
 // Relative .include lines fail: use AssembleFile so paths resolve from the source file.
 func Assemble(c *cpu.CPU, source string) (uint16, error) {
 	return assembleExpanded(c, source, "")
@@ -624,8 +624,8 @@ func assembleExpanded(c *cpu.CPU, source, dir string) (uint16, error) {
 	}
 	labels := map[string]int{}
 	pc := uint16(0)
-	lastOrg := uint16(0x0c00)
-	firstOrg := uint16(0x0c00)
+	lastOrg := uint16(0xa000)
+	firstOrg := uint16(0xa000)
 	sawOrg := false
 	var goAddr *uint16
 	for _, line := range lines {

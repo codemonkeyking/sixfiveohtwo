@@ -6,6 +6,8 @@ Date: 2026-12-07
 
 Superseded by ADR 0023 for layout (split glyph and color planes). Color-byte meaning is ADR 0022 as revised by 0023.
 
+Addresses superseded by [ADR 0064](0064-rom-above-d000.md).
+
 ## Context
 
 A later display driver needs a place in the 64KiB map for an 80×24 text screen with extended ASCII glyphs and 256 colors. Apple IIe 80-column text is split across MAIN and AUX with a non-linear store. C64 uses 40×25 linear screen RAM plus a separate color RAM. This simulator has one flat `Uint8Array` and no graphics hardware. GO examples conventionally start at `$0800`.

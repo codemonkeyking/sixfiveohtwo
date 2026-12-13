@@ -27,8 +27,9 @@ mise exec -- go run ./cmd/go65 examples/life.asm
 | `800` | Examine one address |
 | `800.80F` | Dump a range |
 | `800: A9 42 60` | Deposit bytes (does not run them) |
-| `800: LDA #01` | Assemble one instruction (hex operands; optional `$`); stays at the next address until an empty line |
+| `800: LDA #01` | Assemble one instruction in ROM (hex operands; optional `$`; `A` is the accumulator); stays at the next address until an empty line |
 | `R` | Print A, N, Z, PC, and cycle total |
+| `CLS` | Clear the screen in the monitor color, back to text mode, then print the registers and the prompt |
 | `G 800` or `800G` | Run from that address |
 | `S 800.801 image.bin` | Save a memory range to a host file |
 | `L 800 image.bin` | Load a host file into memory |
@@ -67,15 +68,15 @@ Bytes outside printable ASCII show as `.` and are written back unchanged. There 
 
 ## Memory
 
-64KiB main plus 64KiB aux. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, 256×RGBA `$E000`–`$E3FF`. Text-aware programs load at `$0C00`. Editor `$E400`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Aux 320×200 8 bpp via IIe RAMWRT `$C005`. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB main plus 64KiB aux. Glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Data RAM and the aux window `$2000`–`$9FFF`. Programs load at `$A000`–`$CFFF`. I/O page (soft switches) `$D000`–`$D0FF`. ROM `$D100`–`$FFFF`: stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D100`. Editor `$E400`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Aux 320×200 8 bpp via RAMWRT `$D005`. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
-$0000 ZP  $0100 stack  $0200 line  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA  $F000 monitor  $F800 kernal
+$0000 ZP  $0100 stack  $0200 line  $0400 glyphs  $0B80 indices  $1300 RGBA  $2000 data/aux  $A000 programs  $D000 I/O  $D100 ROM  $F000 monitor  $F800 kernal
 ```
 
 ```mermaid
 flowchart LR
-  zp["$0000 ZP"] --> st["$0100 stack"] --> line["$0200 line"] --> glyphs["$0400 glyphs"] --> load["$0C00+"] --> colors["$D800 indices"] --> pal["$E000 RGBA"] --> mon["$F000 monitor"] --> kern["$F800 kernal"]
+  zp["$0000 ZP"] --> st["$0100 stack"] --> line["$0200 line"] --> glyphs["$0400 glyphs"] --> colors["$0B80 indices"] --> pal["$1300 RGBA"] --> data["$2000 data/aux"] --> load["$A000 programs"] --> io["$D000 I/O"] --> rom["$D100 ROM"] --> mon["$F000 monitor"] --> kern["$F800 kernal"]
 ```
 
 ## Layout
@@ -87,17 +88,18 @@ flowchart LR
 | `internal/cpu` | Public processor (tests import this package, not opcode families) |
 | `internal/cpu/{registers,flags,branches,math,control}` | Opcode families |
 | `internal/monitor` | Host adapter for the resident monitor |
-| `internal/computer` | Machine: CPU, kernal, monitor ROM, default `$E000` palette |
+| `internal/computer` | Machine: CPU, kernal, monitor ROM, default `$1300` palette |
 | `internal/assemble` | Two-pass host assembler; `.include "path"` relative to the including file; `GO` / `GO addr` runs after encode |
-| `internal/load` | Load assembly into a computer and GO from `$0C00` |
-| `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
+| `internal/load` | Load assembly into a computer and GO from `$A000` |
+| `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
 | `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
 | `rom/firmware.go` | Embeds `kernal.asm`, `monitor.asm`, and `editor.asm` for `internal/computer` |
 | `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
 | `rom/kernal.asm` | FOVAL `$FF00`, UMUL `$FFB0`, UDIV `$FFB6`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, … PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
 | `rom/editor.asm` | Resident vi-style editor at `$E400` |
-| `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT, then RDKEY (`make lorem`) |
+| `rom/monext.asm` | Monitor extension at `$D100`: opcode tables, D listing, one-line assembler, CLS |
+| `examples/lorem.asm` | Lorem Ipsum at `$A000`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
 | `examples/hello.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |

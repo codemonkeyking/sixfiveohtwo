@@ -13,7 +13,7 @@ func TestFormatCellsUsesPalette(t *testing.T) {
 	c := cpu.New()
 	text.InitPalette(c)
 	c.Memory[0x0400] = 0x41
-	c.Memory[0xd800] = 0x17
+	c.Memory[0x0b80] = 0x17
 	page := display.FormatCells(c)
 	if len(page) != 24 || len(page[0]) != 80 {
 		t.Fatalf("size %d x %d", len(page), len(page[0]))
@@ -38,7 +38,7 @@ func TestFormatCellsUsesPalette(t *testing.T) {
 func TestFormatGlyphPageIgnoresColorRAM(t *testing.T) {
 	c := cpu.New()
 	c.Memory[0x0400] = 0x41
-	c.Memory[0xd800] = 0x17
+	c.Memory[0x0b80] = 0x17
 	page := display.FormatGlyphPage(c)
 	if strings.Contains(page, "\x1b") {
 		t.Fatalf("SGR in glyph page %q", page[:32])

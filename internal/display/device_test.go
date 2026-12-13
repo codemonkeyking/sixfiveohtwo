@@ -43,7 +43,7 @@ func (r *recordSink) Paint(page [][]display.Cell) {
 func TestFlushPaintsSinkWithoutCSI(t *testing.T) {
 	c := cpu.New()
 	text.InitPalette(c)
-	c.Memory[0xd800] = 0x17
+	c.Memory[0x0b80] = 0x17
 	var out bytes.Buffer
 	dev := display.NewDevice(c, &out)
 	sink := &recordSink{}

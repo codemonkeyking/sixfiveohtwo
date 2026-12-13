@@ -21,11 +21,11 @@ func TestNewLoadsMonitorAndPalette(t *testing.T) {
 	if m.CPU.Memory[0xf000] == 0 {
 		t.Fatal("monitor empty")
 	}
-	if m.CPU.Memory[0xe000] == 0 && m.CPU.Memory[0xe003] != 255 {
+	if m.CPU.Memory[text.PaletteBase] == 0 && m.CPU.Memory[text.PaletteBase+3] != 255 {
 		t.Fatal("palette")
 	}
-	if m.CPU.Memory[0xe003] != 255 {
-		t.Fatalf("alpha %d", m.CPU.Memory[0xe003])
+	if m.CPU.Memory[text.PaletteBase+3] != 255 {
+		t.Fatalf("alpha %d", m.CPU.Memory[text.PaletteBase+3])
 	}
 	if m.Video.Mode != video.ModeText {
 		t.Fatal("default video")
@@ -74,12 +74,20 @@ func TestHostPause(t *testing.T) {
 		t.Fatal("rdkey")
 	}
 	c.PC = computer.YIELD
+	c.Memory[0x28] = 0
+	if computer.HostPause(c) {
+		t.Fatal("VIDMOD is not a request")
+	}
 	c.Memory[0x28] = 1
+	if computer.HostPause(c) {
+		t.Fatal("bitmap mode is not a request")
+	}
+	c.Memory[computer.ReqByte] = 1
 	if !computer.HostPause(c) {
 		t.Fatal("yield")
 	}
 	c.PC = 0x1000
-	c.Memory[0x28] = 0
+	c.Memory[computer.ReqByte] = 0
 	if computer.HostPause(c) {
 		t.Fatal("no pause")
 	}
@@ -89,7 +97,7 @@ func TestHostPause(t *testing.T) {
 		t.Fatal("key present")
 	}
 	c.PC = computer.YIELD
-	c.Memory[0x28] = 0
+	c.Memory[computer.ReqByte] = 0
 	if computer.HostPause(c) {
 		t.Fatal("no yield request")
 	}
@@ -356,14 +364,89 @@ func TestPage2HighHalf(t *testing.T) {
 	}
 }
 
-func TestSwitchC000IsNotPixel(t *testing.T) {
+func TestC000IsPlainRAM(t *testing.T) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cpu.Store(m.CPU, 0xc000, 0xff)
-	if m.Aux[0] != 0 {
-		t.Fatal("pixel")
+	cpu.Store(m.CPU, 0xc005, 0x5a)
+	if m.CPU.Memory[0xc005] != 0x5a || m.Aux[0] != 0 {
+		t.Fatalf("$C005 %02X aux %02X", m.CPU.Memory[0xc005], m.Aux[0])
+	}
+	cpu.Store(m.CPU, 0x2000, 0x11)
+	if m.Aux[0] != 0 || m.CPU.Memory[0x2000] != 0x11 {
+		t.Fatal("$C005 turned RAMWRT on")
+	}
+}
+
+func TestIOPageSwitchesAndReads(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpu.Store(m.CPU, 0xd005, 0)
+	cpu.Store(m.CPU, 0x2000, 0xaa)
+	if m.Aux[0] != 0xaa || cpu.Load(m.CPU, 0xd014) != 0x80 {
+		t.Fatalf("aux %02X status %02X", m.Aux[0], cpu.Load(m.CPU, 0xd014))
+	}
+	cpu.Load(m.CPU, 0xd055)
+	if cpu.Load(m.CPU, 0xd01c) != 0 {
+		t.Fatal("reading $D055 flipped PAGE2")
+	}
+	if cpu.Load(m.CPU, 0xd080) != 0 {
+		t.Fatal("unused I/O byte reads nonzero")
+	}
+	cpu.Store(m.CPU, 0xd080, 0x77)
+	if cpu.Load(m.CPU, 0xd080) != 0 {
+		t.Fatal("unused I/O byte kept a store")
+	}
+}
+
+func TestROMStoresIgnored(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, addr := range []uint16{0xd100, 0xe400, 0xf000, 0xffff} {
+		was := m.CPU.Memory[addr]
+		cpu.Store(m.CPU, addr, was^0xff)
+		if m.CPU.Memory[addr] != was {
+			t.Fatalf("$%04X changed", addr)
+		}
+	}
+	// LDA #0, STA $F000, STA $CFFF, RTS
+	copy(m.CPU.Memory[0xa000:], []byte{0xa9, 0x00, 0x8d, 0x00, 0xf0, 0x8d, 0xff, 0xcf, 0x60})
+	m.CPU.Memory[0xcfff] = 0x99
+	f000 := m.CPU.Memory[0xf000]
+	result := computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 100})
+	if result.Stop != "rts" || m.CPU.Memory[0xf000] != f000 || m.CPU.Memory[0xcfff] != 0 {
+		t.Fatalf("stop %q $F000 %02X $CFFF %02X", result.Stop, m.CPU.Memory[0xf000], m.CPU.Memory[0xcfff])
+	}
+}
+
+func TestFirstFirmware(t *testing.T) {
+	if _, bad := computer.FirstFirmware(0xa000, 0x3000); bad {
+		t.Fatal("$A000-$CFFF flagged")
+	}
+	if addr, bad := computer.FirstFirmware(0xcfff, 2); !bad || addr != 0xd000 {
+		t.Fatalf("$%04X %v", addr, bad)
+	}
+	if addr, bad := computer.FirstFirmware(0xffff, 2); !bad || addr != 0xffff {
+		t.Fatalf("wrap $%04X %v", addr, bad)
+	}
+	var a, b [65536]byte
+	if _, bad := computer.FirstFirmwareChange(&a, &b); bad {
+		t.Fatal("no change flagged")
+	}
+	b[0xcfff], b[0xe000] = 1, 1
+	if addr, bad := computer.FirstFirmwareChange(&a, &b); !bad || addr != 0xe000 {
+		t.Fatalf("$%04X %v", addr, bad)
+	}
+	for addr := uint16(0xd000); addr != 0xd100; addr++ {
+		want := addr == 0xd002 || addr == 0xd003 || addr == 0xd004 || addr == 0xd005 || addr == 0xd054 || addr == 0xd055
+		if computer.IsSwitch(addr) != want {
+			t.Fatalf("IsSwitch $%04X", addr)
+		}
 	}
 }
 
@@ -705,20 +788,20 @@ func TestSetpalSlot255(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.CPU.Memory[0x0c00] = 0x51
-	m.CPU.Memory[0x0c01] = 0x52
-	m.CPU.Memory[0x0c02] = 0x53
-	m.CPU.Memory[0x0c03] = 0x54
+	m.CPU.Memory[0xa000] = 0x51
+	m.CPU.Memory[0xa001] = 0x52
+	m.CPU.Memory[0xa002] = 0x53
+	m.CPU.Memory[0xa003] = 0x54
 	m.CPU.Memory[0x0a] = 0x00
-	m.CPU.Memory[0x0b] = 0x0c
+	m.CPU.Memory[0x0b] = 0xa0
 	m.CPU.X = 0xff
-	before := m.CPU.Memory[0xe400]
+	before := m.CPU.Memory[0x1700]
 	jsrKernal(t, m, 0xffde, 200000)
-	if m.CPU.Memory[0xe3fc] != 0x51 || m.CPU.Memory[0xe3ff] != 0x54 {
-		t.Fatalf("%02X %02X", m.CPU.Memory[0xe3fc], m.CPU.Memory[0xe3ff])
+	if m.CPU.Memory[0x16fc] != 0x51 || m.CPU.Memory[0x16ff] != 0x54 {
+		t.Fatalf("%02X %02X", m.CPU.Memory[0x16fc], m.CPU.Memory[0x16ff])
 	}
-	if m.CPU.Memory[0xe400] != before {
-		t.Fatalf("$E400 %02X", m.CPU.Memory[0xe400])
+	if m.CPU.Memory[0x1700] != before {
+		t.Fatalf("$1700 %02X", m.CPU.Memory[0x1700])
 	}
 }
 
@@ -730,7 +813,7 @@ func TestDotsPausesAtRDKEY(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "dots.asm")); err != nil {
 		t.Fatal(err)
 	}
-	result := computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	result := computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
 	if result.Stop != "pause" || m.CPU.PC != computer.RDKEY {
 		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
 	}
@@ -744,7 +827,7 @@ func TestMandelBreaksAfterRow(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "mandel.asm")); err != nil {
 		t.Fatal(err)
 	}
-	result := computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 16000000})
+	result := computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 16000000})
 	if result.Stop != "brk" {
 		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
 	}
@@ -780,7 +863,7 @@ func TestOrbitsFirstFramePaintsSun(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	result := computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	result := computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
 	if result.Stop != "brk" {
 		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
 	}
@@ -797,7 +880,7 @@ func TestOrbitsSunIsDisk(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
 	if m.Aux[100*320+160] != 14 {
 		t.Fatalf("center %02X", m.Aux[100*320+160])
 	}
@@ -814,7 +897,7 @@ func TestOrbitsBodySizes(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
 	sun, jup, earth := countAux(m, 14), countAux(m, 8), countAux(m, 3)
 	if sun <= jup || jup <= earth {
 		t.Fatalf("sun %d jup %d earth %d", sun, jup, earth)
@@ -832,7 +915,7 @@ func TestOrbitsVoyagerGreen(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
 	if countAux(m, 5) == 0 {
 		t.Fatal("no voyager pixel")
 	}
@@ -857,7 +940,7 @@ func TestOrbitsEarthOnScreenAfterSteps(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	pc := uint16(0x0c00)
+	pc := uint16(0xa000)
 	for i := 0; i < 8; i++ {
 		result := computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
 		if result.Stop != "brk" {
@@ -878,7 +961,7 @@ func TestOrbitsFrameFitsOneMinuteYear(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
 	afterFirst := m.CPU.Cycles
 	computer.CallFromMemory(m.CPU, m.CPU.PC, computer.HostedOptions{Limit: 4000000})
 	delta := m.CPU.Cycles - afterFirst
@@ -895,7 +978,7 @@ func TestOrbitsKeylatText(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0x0c00, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
 	m.CPU.Memory[0x27] = 0x80
 	result := computer.CallFromMemory(m.CPU, m.CPU.PC, computer.HostedOptions{Limit: 4000000})
 	if result.Stop != "rts" {

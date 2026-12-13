@@ -8,8 +8,8 @@ import (
 
 const (
 	TextBase          = 0x0400
-	ColorBase         = 0xd800
-	PaletteBase       = 0xe000
+	ColorBase         = 0x0b80
+	PaletteBase       = 0x1300
 	TextColumns       = 80
 	TextRows          = 24
 	TextCells         = TextColumns * TextRows

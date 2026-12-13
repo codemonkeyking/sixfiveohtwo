@@ -82,7 +82,7 @@ func TestMonitorRunBreaksFromWindowInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "spin.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nspin:\n  JMP spin\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nspin:\n  JMP spin\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	clk := clock.New()

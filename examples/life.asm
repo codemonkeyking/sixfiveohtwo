@@ -1,6 +1,6 @@
 ; life.asm — Conway's Game of Life on the 80x24 text page.
 ;
-; Loads at $0C00. CLS, SETPAL a dim-green to bright-yellow health ramp,
+; Loads at $A000. CLS, SETPAL a dim-green to bright-yellow health ramp,
 ; paint a static rules panel, seed a Gosper glider gun of O, then BRK
 ; each generation until $27 is set (any key or window close).
 ;
@@ -26,9 +26,9 @@ LIFE_LASTX = 49
 LIFE_FIRST = 1
 LIFE_LAST  = 23
 GLYPH      = $0400
-COLORRAM   = $D800
-NEXTG      = $2000
-NEXTC      = $2800
+COLORRAM   = $0B80
+NEXTG      = $B000
+NEXTC      = $B800
 SPACE      = $20
 HEALTH1    = $10
 HEALTHMAX  = $0F
@@ -77,7 +77,7 @@ NROWGP     = $44
 NROWGH     = $45
 
 ; Entry: packed color 0, CLS, SETPAL slots 1-15 from pal, panel, gun, loop.
-* = $0C00
+* = $A000
   LDA #ZERO
   STA PACKCOL
   JSR KCLS

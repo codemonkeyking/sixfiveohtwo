@@ -187,7 +187,7 @@ func TestGetArgs(t *testing.T) {
 
 func TestFilesTTYBanner(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "prog.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	started := false
@@ -212,7 +212,7 @@ func TestFilesTTYBanner(t *testing.T) {
 
 func TestRdkeyKeyThenRts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "key.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var last *computer.Computer
@@ -247,7 +247,7 @@ func TestRdkeyKeyThenRts(t *testing.T) {
 
 func TestTTYFileRunUsesRaw(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "prog.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	called := false
@@ -308,7 +308,7 @@ func TestHelpFlags(t *testing.T) {
 
 func TestBrkFrameShowsTextPage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brk.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	started := false
@@ -337,7 +337,7 @@ func TestBrkFrameShowsTextPage(t *testing.T) {
 
 func TestGraphicalFileRunPaintsWindow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brk.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{})}
@@ -365,7 +365,7 @@ func TestGraphicalFileRunPaintsWindow(t *testing.T) {
 
 func TestBrkPeeksWindowKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brkkey.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nBRK\nLDA $27\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nBRK\nLDA $27\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 1)}
@@ -399,7 +399,7 @@ func TestBrkPeeksWindowKey(t *testing.T) {
 
 func TestBrkPeekEmptyLeavesLatch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brkempty.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nBRK\nLDA $27\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nBRK\nLDA $27\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 1)}
@@ -432,7 +432,7 @@ func TestBrkPeekEmptyLeavesLatch(t *testing.T) {
 
 func TestNonTTYWindowRdkey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "key.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$41\nSTA $0400\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nSTA $0400\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 1)}
@@ -490,7 +490,7 @@ func TestHaltReader(t *testing.T) {
 
 func TestLoadAsmDoesNotStartMonitor(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "prog.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$42\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$42\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var last *computer.Computer
@@ -535,7 +535,7 @@ func TestUnknownFlag(t *testing.T) {
 
 func TestLoadBrkThenRts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brk.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nLDA #$07\nBRK\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$07\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	var last *computer.Computer
@@ -572,7 +572,7 @@ func TestLoadBrkThenRts(t *testing.T) {
 
 func TestUnknownOpcodeStop(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "badop.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\n.byte $02\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\n.byte $02\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	started := false
@@ -591,7 +591,7 @@ func TestUnknownOpcodeStop(t *testing.T) {
 
 func TestBadAsmDoesNotStart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nZZZ\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nZZZ\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	started := false
@@ -697,5 +697,31 @@ func TestMonitorRunsInWindow(t *testing.T) {
 	}
 	if !editorSeen {
 		t.Fatal("editor page never painted")
+	}
+}
+
+func TestFirmwareOriginRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rom.asm")
+	if err := os.WriteFile(path, []byte("* = $F000\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	origStart := startSession
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
+		started = true
+		origStart(c, in, out, hooks)
+	}
+	origNew := newComputer
+	newComputer = computer.New
+	t.Cleanup(func() {
+		startSession = origStart
+		newComputer = origNew
+	})
+	err := run([]string{path})
+	if err == nil || !strings.Contains(err.Error(), "writes firmware at $F000") {
+		t.Fatalf("err %v", err)
+	}
+	if started {
+		t.Fatal("started monitor")
 	}
 }
