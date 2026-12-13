@@ -31,6 +31,7 @@ RLENLO   = $2A
 RLENHI   = $2B
 EDCOLOR  = $70 ; light gray on black; the cursor swaps the nibbles
 YANK     = $0300
+YANKEND  = $02FF ; YANK - 1, for the last byte at YANKEND,X
 PATH     = $0B80
 STROW    = $0B30
 STCOLR   = $DF30
@@ -65,6 +66,10 @@ CURY     = $85
 EDKEY      = $86
 JMPV     = $87
 WCLS     = $89
+COUNT    = $8A
+REPT     = $8C
+LCOUNT   = $8D
+NREP     = 13
 
 * = $E400
 editor:
@@ -641,36 +646,85 @@ norm_key:
   BEQ nk_one
   LDX #0
   STX PEND
-  CMP #$72
-  BEQ k_rch
-  CMP EDKEY
-  BNE nk_out
-  CMP #$67
-  BNE nk_d
-  JMP to_start
-nk_d:
-  CMP #$64
-  BNE nk_y
-  JMP do_dd
-nk_y:
-  JMP do_yy
+  JSR nk_pair
+  JMP nk_clr
 nk_one:
+  LDA EDKEY
+  CMP #$3A
+  BCS nk_find0
+  CMP #$31
+  BCS nk_dig
+  CMP #$30
+  BNE nk_find0
+  LDX COUNT
+  BNE nk_dig
+  LDX COUNT+1
+  BEQ nk_find0
+nk_dig:
+  AND #$0F
+  LDX #COUNT
+  JMP mul10
+nk_find0:
   LDX #0
 nk_find:
   LDA nkeys,X
-  BEQ nk_out
+  BEQ nk_clr
   CMP EDKEY
   BEQ nk_hit
   INX
-  JMP nk_find
+  BNE nk_find
 nk_hit:
   LDA nlo,X
   STA JMPV
   LDA nhi,X
   STA JMPV+1
-  JMP (JMPV)
+  LDA #1
+  CPX #NREP
+  BCS nk_once
+  JSR cnt8
+nk_once:
+  STA REPT
+nk_rep:
+  JSR nk_call
+  DEC REPT
+  BNE nk_rep
+  LDA PEND
+  BNE nk_out
+nk_clr:
+  LDA #0
+  STA COUNT
+  STA COUNT+1
 nk_out:
   RTS
+nk_call:
+  JMP (JMPV)
+
+; Second key of a pair: A = the first key.
+nk_pair:
+  CMP #$72
+  BEQ k_rch
+  CMP #$79
+  BNE np_same
+  LDX EDKEY
+  CPX #$77
+  BNE np_dol
+  JMP do_yw
+np_dol:
+  CPX #$24
+  BNE np_same
+  JMP do_ydol
+np_same:
+  CMP EDKEY
+  BNE nk_out
+  CMP #$67
+  BNE np_d
+  JMP k_gg
+np_d:
+  CMP #$64
+  BNE np_y
+  JMP do_dd
+np_y:
+  JMP do_yy
 
 ; r then a printable key: replace the character under the cursor.
 k_rch:
@@ -687,6 +741,64 @@ k_rch:
   LDA EDKEY
   JSR insa
   JMP left1
+
+; A = the count, 1 when none was typed, 255 at most.
+cnt8:
+  LDA COUNT+1
+  BNE c8_max
+  LDA COUNT
+  BNE c8_out
+  LDA #1
+c8_out:
+  RTS
+c8_max:
+  LDA #$FF
+  RTS
+
+; Word at zero page X = word * 10 + A.
+mul10:
+  PHA
+  ASL $00,X
+  ROL $01,X
+  LDA $00,X
+  LDY $01,X
+  ASL $00,X
+  ROL $01,X
+  ASL $00,X
+  ROL $01,X
+  CLC
+  ADC $00,X
+  STA $00,X
+  TYA
+  ADC $01,X
+  STA $01,X
+  PLA
+  CLC
+  ADC $00,X
+  STA $00,X
+  BCC m10_out
+  INC $01,X
+m10_out:
+  RTS
+
+; With a count N, go to line N and C=0; with none, C=1.
+cnt_goto:
+  LDA COUNT
+  ORA COUNT+1
+  BEQ gc_none
+  LDA COUNT
+  SEC
+  SBC #1
+  STA NUMV
+  LDA COUNT+1
+  SBC #0
+  STA NUMV+1
+  JSR goto_line
+  CLC
+  RTS
+gc_none:
+  SEC
+  RTS
 
 k_left:
   JSR peekp
@@ -712,8 +824,16 @@ k_pend:
   RTS
 
 k_bigg:
+  JSR cnt_goto
+  BCC kg_out
   JSR to_end
   JMP line_start
+k_gg:
+  JSR cnt_goto
+  BCC kg_out
+  JMP to_start
+kg_out:
+  RTS
 
 k_ins:
   LDA #1
@@ -766,6 +886,8 @@ kx_out:
 
 do_dd:
   JSR line_start
+  JSR cnt8
+  STA LCOUNT
   LDA #0
   STA YLEN
   LDA #1
@@ -774,7 +896,10 @@ dd_lp:
   JSR deln
   BCS dd_eof
   CMP #$0A
+  BNE dd_st
+  DEC LCOUNT
   BEQ dd_out
+dd_st:
   LDX YLEN
   CPX #$FF
   BEQ dd_lp
@@ -782,6 +907,13 @@ dd_lp:
   INC YLEN
   JMP dd_lp
 dd_eof:
+  LDX YLEN
+  BEQ dd_eof2
+  LDA YANKEND,X
+  CMP #$0A
+  BNE dd_eof2
+  DEC YLEN
+dd_eof2:
   JSR delp
   BCS dd_out
   JSR decline
@@ -789,41 +921,128 @@ dd_eof:
 dd_out:
   RTS
 
+; yy, Y: copy COUNT lines (at least 1) into the register as lines.
 do_yy:
   JSR colcalc
   LDA COLN
   STA SCOL
   JSR line_start
-  LDA #0
-  STA YLEN
   LDA #1
   STA YSET
+  JSR cnt8
+  JSR yank_scan
+  JMP adv_col
+
+; y$: copy to the end of the line as characters.
+do_ydol:
+  LDA #1
+  JSR yank_scan
+  JMP char_kind
+
+; Copy bytes after the cursor into the register until the A-th LF (not
+; copied), the buffer end, or 255 bytes.
+yank_scan:
+  STA LCOUNT
+  LDA #0
+  STA YLEN
   LDA GAPE
   STA PTRA
   LDA GAPE+1
   STA PTRA+1
-yy_lp:
+ys_lp:
   LDA PTRA
-  BNE yy_c
+  BNE ys_c
   LDA PTRA+1
   CMP #$A0
-  BEQ yy_done
-yy_c:
+  BEQ ys_out
+ys_c:
   LDY #0
   LDA (PTRA),Y
   CMP #$0A
-  BEQ yy_done
+  BNE ys_st
+  DEC LCOUNT
+  BEQ ys_out
+ys_st:
   LDX YLEN
   CPX #$FF
-  BEQ yy_done
+  BEQ ys_out
   STA YANK,X
   INC YLEN
-  INC PTRA
-  BNE yy_lp
-  INC PTRA+1
-  JMP yy_lp
-yy_done:
-  JMP adv_col
+  JSR ladv
+  JMP ys_lp
+ys_out:
+  RTS
+
+; yw: copy up to where w (COUNT times) lands, not past the line end.
+do_yw:
+  LDA GAPS
+  STA SAVEI
+  LDA GAPS+1
+  STA SAVEI+1
+  LDA LINE
+  PHA
+  LDA LINE+1
+  PHA
+  JSR cnt8
+  STA LCOUNT
+yw_w:
+  JSR k_w
+  DEC LCOUNT
+  BNE yw_w
+  LDA #0
+  STA YLEN
+  LDA SAVEI
+  STA PTRA
+  LDA SAVEI+1
+  STA PTRA+1
+yw_cp:
+  LDA PTRA
+  CMP GAPS
+  BNE yw_c
+  LDA PTRA+1
+  CMP GAPS+1
+  BEQ yw_back
+yw_c:
+  LDY #0
+  LDA (PTRA),Y
+  CMP #$0A
+  BEQ yw_back
+  LDX YLEN
+  CPX #$FF
+  BEQ yw_back
+  STA YANK,X
+  INC YLEN
+  JSR ladv
+  JMP yw_cp
+yw_back:
+  JSR back_save
+  PLA
+  STA LINE+1
+  PLA
+  STA LINE
+; A character yank that copied nothing empties the register.
+char_kind:
+  LDX #2
+  LDA YLEN
+  BNE ck_set
+  LDX #0
+ck_set:
+  STX YSET
+  RTS
+
+; Move left until the gap start is SAVEI again.
+back_save:
+  LDA GAPS
+  CMP SAVEI
+  BNE bs_l
+  LDA GAPS+1
+  CMP SAVEI+1
+  BEQ bs_out
+bs_l:
+  JSR left1
+  JMP back_save
+bs_out:
+  RTS
 
 ; C=1 (and buffer full message) unless YLEN+1 bytes are free.
 room:
@@ -866,12 +1085,24 @@ k_p:
   BEQ kp_out
   JSR room
   BCS kp_out
+  LDA YSET
+  CMP #2
+  BEQ kp_char
   JSR line_end
   LDA #$0A
   JSR insa
   JSR incline
   JSR ins_yank
-  JMP line_start
+  JMP back_yank
+kp_char:
+  JSR peekn
+  BCS kp_ins
+  CMP #$0A
+  BEQ kp_ins
+  JSR right1
+kp_ins:
+  JSR ins_yank
+  JMP left1
 kp_out:
   RTS
 
@@ -880,14 +1111,23 @@ k_bigp:
   BEQ kp_out
   JSR room
   BCS kp_out
+  LDA YSET
+  CMP #2
+  BEQ kp_ins
   JSR line_start
   JSR ins_yank
   LDA #$0A
   JSR insa
-  JSR incline
-  LDA #0
-  STA SCOL
-  JMP ups
+  JSR left1
+; Step left over the YLEN bytes ins_yank just put (TMPA = YLEN).
+back_yank:
+  LDA TMPA
+  BEQ by_out
+  JSR left1
+  DEC TMPA
+  JMP back_yank
+by_out:
+  RTS
 
 ; ---- insert mode ----
 
@@ -963,6 +1203,8 @@ ik_out:
 
 k_colon:
   LDA #0
+  STA COUNT
+  STA COUNT+1
   STA LINELEN
 cm_lp:
   JSR draw_cmd
@@ -1009,32 +1251,10 @@ cm_num:
   SBC #$30
   CMP #10
   BCS cm_word
-  STA TMPA
-  LDA NUMV
-  ASL A
-  STA CNTR
-  LDA NUMV+1
-  ROL A
-  STA CNTR+1
-  ASL CNTR
-  ROL CNTR+1
-  ASL CNTR
-  ROL CNTR+1
-  LDA NUMV
-  ASL A
-  ROL NUMV+1
-  CLC
-  ADC CNTR
-  STA NUMV
-  LDA NUMV+1
-  ADC CNTR+1
-  STA NUMV+1
-  LDA NUMV
-  CLC
-  ADC TMPA
-  STA NUMV
-  BCC cm_nx
-  INC NUMV+1
+  STX TMPB
+  LDX #NUMV
+  JSR mul10
+  LDX TMPB
 cm_nx:
   INX
   CPX LINELEN
@@ -1125,16 +1345,7 @@ wr_mv:
   LDA #8
   STA EDREQ
   JSR YIELD
-wr_back:
-  LDA GAPS
-  CMP SAVEI
-  BNE wr_l
-  LDA GAPS+1
-  CMP SAVEI+1
-  BEQ wr_done
-wr_l:
-  JSR left1
-  JMP wr_back
+  JSR back_save
 wr_done:
   LDA RSTAT
   BNE wr_err
@@ -1542,19 +1753,21 @@ pd_nx:
 ; ---- tables ----
 
 nkeys:
-  .byte $68, $08, $6C, $15, $6A, $0E, $6B, $10, $30, $24, $67, $47, $69, $61, $49, $41
-  .byte $6F, $4F, $78, $64, $79, $70, $50, $3A, $06, $02, $48, $4C, $77, $62, $52, $72
-  .byte $0F, 0
+  .byte $68, $08, $6C, $15, $6A, $0E, $6B, $10, $77, $62, $78, $70, $50
+  .byte $30, $24, $67, $47, $69, $61, $49, $41, $6F, $4F, $64, $79, $3A
+  .byte $06, $02, $48, $4C, $52, $72, $0F, $59, 0
 nlo:
   .byte <k_left, <k_left, <k_right, <k_right, <down, <down, <up, <up
+  .byte <k_w, <k_b, <k_x, <k_p, <k_bigp
   .byte <line_start, <line_end, <k_pend, <k_bigg, <k_ins, <k_app, <k_bigi, <k_biga
-  .byte <k_o, <k_bigo, <k_x, <k_pend, <k_pend, <k_p, <k_bigp, <k_colon
-  .byte <k_pgdn, <k_pgup, <k_bigh, <k_bigl, <k_w, <k_b, <k_bigr, <k_pend, <k_ins
+  .byte <k_o, <k_bigo, <k_pend, <k_pend, <k_colon
+  .byte <k_pgdn, <k_pgup, <k_bigh, <k_bigl, <k_bigr, <k_pend, <k_ins, <do_yy
 nhi:
   .byte >k_left, >k_left, >k_right, >k_right, >down, >down, >up, >up
+  .byte >k_w, >k_b, >k_x, >k_p, >k_bigp
   .byte >line_start, >line_end, >k_pend, >k_bigg, >k_ins, >k_app, >k_bigi, >k_biga
-  .byte >k_o, >k_bigo, >k_x, >k_pend, >k_pend, >k_p, >k_bigp, >k_colon
-  .byte >k_pgdn, >k_pgup, >k_bigh, >k_bigl, >k_w, >k_b, >k_bigr, >k_pend, >k_ins
+  .byte >k_o, >k_bigo, >k_pend, >k_pend, >k_colon
+  .byte >k_pgdn, >k_pgup, >k_bigh, >k_bigl, >k_bigr, >k_pend, >k_ins, >do_yy
 
 rowlo:
   .byte $00, $50, $A0, $F0, $40, $90, $E0, $30, $80, $D0, $20, $70

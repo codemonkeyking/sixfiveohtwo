@@ -83,3 +83,29 @@ Feature: Resident vi-style editor
     When I edit "t.asm"
     And I press "llrY:w\r"
     Then the file "t.asm" holds text "LDY #1\n"
+
+  Scenario: Yank two lines and put them above
+    Given I write text "A\nB\nC\nD\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "j2YGP:w\r"
+    Then the file "t.asm" holds text "A\nB\nC\nB\nC\nD\n"
+
+  Scenario: Yank a word and put it after the cursor
+    Given I write text "LDA #1\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "yw$p:w\r"
+    Then the file "t.asm" holds text "LDA #1LDA \n"
+
+  Scenario: Yank to the end of the line
+    Given I write text "STA $0400\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "4ly$0P:w\r"
+    Then the file "t.asm" holds text "$0400STA $0400\n"
+
+  Scenario: A count moves and jumps
+    Given I write 50 numbered lines to "t.asm"
+    When I edit "t.asm"
+    And I press "10j"
+    Then the editor status shows "line 11"
+    When I press "25G"
+    Then the editor status shows "line 25"

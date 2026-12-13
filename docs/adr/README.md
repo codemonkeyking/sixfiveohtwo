@@ -63,6 +63,6 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0057](0057-nmos-decimal-mode.md) | NMOS decimal mode for ADC and SBC | Accepted |
 | [0058](0058-project-openspec-skills.md) | Commit the OpenSpec skills and install the CLI in cloud sessions | Accepted |
 | [0059](0059-resident-vi-editor.md) | Resident vi-style editor at $E400 with an aux gap buffer | Accepted |
-| [0060](0060-vi-paging-and-replace-mode.md) | Paging, word motions, and replace mode in the resident editor | Accepted |
+| [0060](0060-vi-paging-and-replace-mode.md) | Paging, word motions, replace mode, yanks, and counts in the resident editor | Accepted |
 | [0061](0061-cout-return-and-backspace.md) | COUT treats Return and Backspace as cursor moves | Accepted |
 | [0062](0062-monitor-assemble-and-run-files.md) | Monitor A and RUN assemble host .asm files | Accepted |
