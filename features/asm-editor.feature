@@ -53,3 +53,33 @@ Feature: Resident vi-style editor
     When I enter the monitor command "E"
     Then the monitor reports an error
     And the editor is closed
+
+  Scenario: Page forward and back
+    Given I write 100 numbered lines to "t.asm"
+    When I edit "t.asm"
+    And I press "^F"
+    Then editor row 0 is "line 22"
+    And the editor status shows "line 22"
+    When I press "^B"
+    Then editor row 0 is "line 1"
+    And the editor status shows "line 23"
+
+  Scenario: Go to the last line from the command line
+    Given I write 50 numbered lines to "t.asm"
+    When I edit "t.asm"
+    And I press ":$\r"
+    Then the editor status shows "line 50"
+
+  Scenario: Replace mode overwrites an operand
+    Given I write text "LDA #1\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "$R"
+    Then the editor status shows "-- REPLACE --"
+    When I press "42\e:w\r"
+    Then the file "t.asm" holds text "LDA #42\n"
+
+  Scenario: Replace one character
+    Given I write text "LDX #1\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "llrY:w\r"
+    Then the file "t.asm" holds text "LDY #1\n"

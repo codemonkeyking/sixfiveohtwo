@@ -288,7 +288,15 @@ func (w *world) fileHolds(name, hex string) error {
 }
 
 func unescapeKeys(text string) string {
-	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f").Replace(text)
+	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f", `^F`, "\x06", `^B`, "\x02").Replace(text)
+}
+
+func (w *world) writeNumbered(n int, name string) error {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&b, "line %d\n", i)
+	}
+	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(b.String()), 0o644)
 }
 
 func (w *world) writeText(text, name string) error {
@@ -386,6 +394,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I load "([^"]*)" from "([^"]*)"$`, w.load)
 	ctx.Step(`^the file "([^"]*)" holds hex "([^"]*)"$`, w.fileHolds)
 	ctx.Step(`^I write text "([^"]*)" to "([^"]*)"$`, w.writeText)
+	ctx.Step(`^I write (\d+) numbered lines to "([^"]*)"$`, w.writeNumbered)
 	ctx.Step(`^I edit "([^"]*)"$`, w.edit)
 	ctx.Step(`^I press "([^"]*)"$`, w.press)
 	ctx.Step(`^editor row (\d+) is "([^"]*)"$`, w.rowIs)

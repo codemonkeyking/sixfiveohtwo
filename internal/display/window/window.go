@@ -93,6 +93,11 @@ func Open() (*Screen, error) {
 			s.Enqueue(b)
 		}
 	})
+	for name, b := range CtrlKeys {
+		w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
+			s.Enqueue(b)
+		})
+	}
 	w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
 		s.closeKeys()
 		s.app.Quit()
@@ -248,9 +253,13 @@ func blankCells() [][]display.Cell {
 	return page
 }
 
+// CtrlKeys are the Ctrl+letter chords the window sends as control bytes:
+// Ctrl+F $06 (page forward) and Ctrl+B $02 (page back), ADR 0060.
+var CtrlKeys = map[fyne.KeyName]byte{fyne.KeyF: 0x06, fyne.KeyB: 0x02}
+
 // KeyByte maps a non-printing window key to the byte RDKEY sees: Enter
-// $0D, Escape $1B, Backspace $7F, and the arrows Left $08, Right $15,
-// Up $10, Down $0E (ADR 0059).
+// $0D, Escape $1B, Backspace $7F, the arrows Left $08, Right $15, Up $10,
+// Down $0E (ADR 0059), PageDown $06, PageUp $02, and Insert $0F (ADR 0060).
 func KeyByte(name fyne.KeyName) (byte, bool) {
 	switch name {
 	case fyne.KeyReturn, fyne.KeyEnter:
@@ -267,6 +276,12 @@ func KeyByte(name fyne.KeyName) (byte, bool) {
 		return 0x10, true
 	case fyne.KeyDown:
 		return 0x0e, true
+	case fyne.KeyPageDown:
+		return 0x06, true
+	case fyne.KeyPageUp:
+		return 0x02, true
+	case fyne.KeyInsert:
+		return 0x0f, true
 	}
 	return 0, false
 }

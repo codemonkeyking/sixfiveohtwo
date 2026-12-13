@@ -46,9 +46,14 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | --- | --- |
 | `h` `j` `k` `l` or arrows | Move left, down, up, right |
 | `0` / `$` | Start / end of the line |
-| `gg` / `G` / `:N` | First line / last line / line N |
+| `w` / `b` | Next word / start of this or the previous word |
+| `gg` / `G` / `:N` / `:$` | First line / last line / line N / last line |
+| `Ctrl-F` / `Ctrl-B` or PageDown / PageUp | Page forward / back (21 lines) |
+| `H` / `L` | Top / bottom row of the screen |
 | `i` `a` `I` `A` `o` `O` | Insert before, after, at line start, at line end, on a new line below, above |
-| Esc | Back to normal mode (from insert mode or the `:` line) |
+| `R` / `r` | Replace mode (overwrite as you type) / replace one character |
+| Insert | Switch between insert and replace while editing; like `i` in normal mode |
+| Esc | Back to normal mode (from insert or replace mode or the `:` line) |
 | `x` / `dd` | Delete the character / the line (the line goes to the register) |
 | `yy` / `p` / `P` | Copy the line / put it below / above |
 | `:w` / `:w path` | Write the file (LF line ends) / write to another path |

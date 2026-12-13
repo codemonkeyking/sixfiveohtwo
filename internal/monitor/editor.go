@@ -39,6 +39,9 @@ const (
 	KeyDown      = 0x0e
 	KeyEscape    = 0x1b
 	KeyBackspace = 0x7f
+	KeyPageDown  = 0x06
+	KeyPageUp    = 0x02
+	KeyInsert    = 0x0f
 )
 
 // Screen shows the 80x24 text page while the editor is open.
@@ -147,12 +150,34 @@ func arrowKey(final byte) (byte, bool) {
 	return 0, false
 }
 
+// tildeKey maps the digit of ESC [ n ~ to Insert (2), PageUp (5), or
+// PageDown (6).
+func tildeKey(digit byte) (byte, bool) {
+	switch digit {
+	case '2':
+		return KeyInsert, true
+	case '5':
+		return KeyPageUp, true
+	case '6':
+		return KeyPageDown, true
+	}
+	return 0, false
+}
+
 // TranslateKeys turns terminal bytes into key bytes: ESC [ A-D (or ESC O
-// A-D) become one arrow key, Backspace $08 becomes $7F, and LF becomes CR.
+// A-D) become one arrow key, ESC [ 2|5|6 ~ become Insert, PageUp, or
+// PageDown, Backspace $08 becomes $7F, and LF becomes CR.
 func TranslateKeys(raw []byte) []byte {
 	var keys []byte
 	for i := 0; i < len(raw); i++ {
 		b := raw[i]
+		if b == KeyEscape && i+3 < len(raw) && raw[i+1] == '[' && raw[i+3] == '~' {
+			if k, ok := tildeKey(raw[i+2]); ok {
+				keys = append(keys, k)
+				i += 3
+				continue
+			}
+		}
 		if b == KeyEscape && i+2 < len(raw) && (raw[i+1] == '[' || raw[i+1] == 'O') {
 			if k, ok := arrowKey(raw[i+2]); ok {
 				keys = append(keys, k)
@@ -173,12 +198,21 @@ func translateKey(b byte) byte {
 	return code
 }
 
-// readKey reads one key from a terminal, folding an arrow sequence that
-// arrived in the same read into one key. A lone ESC stays $1B.
+// readKey reads one key from a terminal, folding an arrow or ESC [ n ~
+// sequence that arrived in the same read into one key. A lone ESC stays $1B.
 func readKey(reader *bufio.Reader) (byte, error) {
 	b, err := reader.ReadByte()
 	if err != nil {
 		return 0, err
+	}
+	if b == KeyEscape && reader.Buffered() >= 3 {
+		next, _ := reader.Peek(3)
+		if next[0] == '[' && next[2] == '~' {
+			if k, ok := tildeKey(next[1]); ok {
+				_, _ = reader.Discard(3)
+				return k, nil
+			}
+		}
 	}
 	if b == KeyEscape && reader.Buffered() >= 2 {
 		next, _ := reader.Peek(2)
