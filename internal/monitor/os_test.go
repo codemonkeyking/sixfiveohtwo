@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
@@ -186,6 +187,115 @@ func TestShellBinPrograms(t *testing.T) {
 	}
 }
 
+// binaryOf assembles a source file into a /bin binary: the load address,
+// then the image, whose extent is where two memory fills differ.
+func binaryOf(t *testing.T, path string) []byte {
+	t.Helper()
+	var mems [2]*cpu.CPU
+	var origin uint16
+	for i, fill := range []byte{0x00, 0xff} {
+		c := cpu.New()
+		for a := range c.Memory {
+			c.Memory[a] = fill
+		}
+		o, err := assemble.AssembleFile(c, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		origin, mems[i] = o, c
+	}
+	end := int(origin)
+	for a := int(origin); a < 0xd000; a++ {
+		if mems[0].Memory[a] != 0x00 || mems[1].Memory[a] != 0xff {
+			end = a + 1
+		}
+	}
+	return append([]byte{byte(origin), byte(origin >> 8)}, mems[0].Memory[origin:end]...)
+}
+
+func TestShellRunsByPath(t *testing.T) {
+	inc := repoInclude(t)
+	echo := binaryOf(t, "../../examples/bin/echo.asm")
+	var titles []string
+	s := newOS(t, map[string]string{
+		"games/hi.asm": ".include \"" + inc + "\"\n* = $A000\n  LDA #$48\n  JSR KCOUT\n  LDA #$49\n  JSR KCOUT\n  LDA #$0D\n  JMP KCOUT\n",
+		"tools/echo":   string(echo),
+		"bin/hi.asm":   "* = $A000\nRTS\n",
+		"bad.asm":      "* = $F000\nRTS\n",
+		"lone.asm":     "* = $A000\nRTS\n",
+	}, monitor.WithTitle(func(name string) { titles = append(titles, name) }))
+	s.want("cd games", "cd games\n/games$ ")
+	s.want("./hi.asm", "./hi.asm\nHI\n/games$ ")
+	s.want("/tools/echo one two", "/tools/echo one two\none two\n/games$ ")
+	s.want("cd ..", "cd ..\n/$ ")
+	s.want("x/hi", "x/hi\nx/hi: No such file or directory\n/$ ")
+	s.want("./bin", "./bin\n./bin: Is a directory\n/$ ")
+	s.want("./bad.asm", "./bad.asm\n./bad.asm: writes firmware at $F000\n/$ ")
+	s.want("lone.asm", "lone.asm\nlone.asm: command not found\n/$ ")
+	s.want("hi.asm", "hi.asm\n/$ ")
+	if s.m.CPU.Memory[0xf000] == 0x60 {
+		t.Fatal("firmware written")
+	}
+	if strings.Join(titles, ",") != "hi,echo,hi" {
+		t.Fatalf("titles %v", titles)
+	}
+}
+
+const framesAsm = "* = $A000\nloop:\n  INC $3000\n  BRK\n  LDA $27\n  BPL loop\n  RTS\n"
+
+func TestShellProgramDrawsFramesUntilKey(t *testing.T) {
+	s := newOS(t, map[string]string{"bin/frames.asm": framesAsm})
+	s.enter("frames")
+	if s.m.CPU.Memory[0x3000] != 1 || strings.HasSuffix(s.out.String(), "/$ ") {
+		t.Fatalf("first frame: $3000=%d out %q", s.m.CPU.Memory[0x3000], s.out.String())
+	}
+	s.h.Keys("x")
+	if s.m.CPU.Memory[0x3000] != 2 || !strings.HasSuffix(s.out.String(), "frames\n/$ ") {
+		t.Fatalf("$3000=%d out %q", s.m.CPU.Memory[0x3000], s.out.String())
+	}
+	if s.m.CPU.Memory[0x27] != 0 {
+		t.Fatal("key left latched")
+	}
+	s.want("ls", "ls\nbin/\n/$ ")
+}
+
+func TestShellProgramCtrlCAndCrash(t *testing.T) {
+	s := newOS(t, map[string]string{
+		"bin/frames.asm": framesAsm,
+		"bin/crash":      string([]byte{0x00, 0xa0, 0xea, 0x02}),
+	})
+	s.enter("frames")
+	s.h.Keys("\x03")
+	if !strings.HasSuffix(s.out.String(), "frames: interrupted\n/$ ") {
+		t.Fatalf("out %q", s.out.String())
+	}
+	s.want("crash", "crash\ncrash: stopped at $A001 (unknown)\n/$ ")
+	s.want("ls", "ls\nbin/\n/$ ")
+}
+
+func TestShellRunsLifeByPath(t *testing.T) {
+	fsys, err := osfs.Open("../../examples")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	h.Keys("")
+	h.Type("./life.asm")
+	if strings.Contains(out.String(), "life.asm:") || strings.HasSuffix(out.String(), "/$ ") {
+		t.Fatalf("life did not keep running: %q", out.String())
+	}
+	h.Keys("q")
+	if !strings.HasSuffix(out.String(), "/$ ") {
+		t.Fatalf("no prompt after a key: %q", out.String())
+	}
+}
+
 func TestShellExamplesRoot(t *testing.T) {
 	fsys, err := osfs.Open("../../examples")
 	if err != nil {
@@ -236,11 +346,49 @@ func TestShellScreenSyscall(t *testing.T) {
 	}
 }
 
+func TestShellMonLoadsFile(t *testing.T) {
+	s := newOS(t, map[string]string{
+		"hi.asm":      "* = $A100\nLDA #$42\nRTS\n",
+		"img":         string([]byte{0x00, 0xb0, 0xa9, 0x07, 0x60}),
+		"bad.asm":     "* = $F000\nRTS\n",
+		"bin/x.asm":   "* = $A000\nRTS\n",
+		"games/g.asm": "* = $A200\nRTS\n",
+	})
+	if got := s.enter("mon hi.asm"); !strings.HasSuffix(got, "mon hi.asm\n$A100\n* ") {
+		t.Fatalf("mon hi.asm %q", got)
+	}
+	if s.m.CPU.Memory[0xa100] != 0xa9 || s.m.CPU.Memory[0xa101] != 0x42 || s.m.CPU.Memory[0xa102] != 0x60 {
+		t.Fatal("not loaded")
+	}
+	s.enter("X")
+	if got := s.enter("mon img"); !strings.HasSuffix(got, "$B000\n* ") || s.m.CPU.Memory[0xb000] != 0xa9 {
+		t.Fatalf("mon img %q", got)
+	}
+	s.enter("X")
+	s.want("cd games", "cd games\n/games$ ")
+	if got := s.enter("mon ../games/g.asm"); !strings.HasSuffix(got, "$A200\n* ") {
+		t.Fatalf("relative %q", got)
+	}
+	s.enter("X")
+	s.want("mon nope.asm", "mon nope.asm\nmon: nope.asm: No such file or directory\n/games$ ")
+	s.want("mon x.asm", "mon x.asm\nmon: x.asm: No such file or directory\n/games$ ")
+	s.want("mon ../bad.asm", "mon ../bad.asm\nmon: ../bad.asm: writes firmware at $F000\n/games$ ")
+	s.want("mon ..", "mon ..\nmon: ..: Is a directory\n/games$ ")
+}
+
 func TestShellMonAndExit(t *testing.T) {
 	s := newOS(t, nil)
 	if got := s.enter("mon"); !strings.HasSuffix(got, "* ") {
 		t.Fatalf("mon %q", got)
 	}
+	if got := s.enter("X"); !strings.HasSuffix(got, "/$ ") {
+		t.Fatalf("X from mon %q", got)
+	}
+	s.enter("mon")
+	if got := s.enter("Q"); !strings.HasSuffix(got, "/$ ") {
+		t.Fatalf("Q from mon %q", got)
+	}
+	s.want("mkdir d", "mkdir d\n/$ ")
 	s2 := newOS(t, nil)
 	s2.enter("exit")
 	before := s2.out.Len()

@@ -6,6 +6,8 @@ Date: 2026-12-13
 
 Accepted
 
+Amended by the run-by-path change: `/bin` and path programs now draw BRK frames, and Ctrl+C or an unknown opcode returns to the shell prompt (`docs/os.md`).
+
 ## Context
 
 The monitor works on host files by absolute path (`S`, `L`, `A`, `RUN`) and had no notion of a directory, a current location, or commands that live in files. We want a small Linux-style system: a shell with `cd`, `mkdir`, `ls`, and `cat`, other commands loaded from `/bin`, and every file inside one mounted host directory. The free ROM after the monitor extension (`$D95D`–`$E3FF`, about 2.7 KB) was too small for a shell and its line reader, while the resident editor filled `$E400`–`$EFA9`.

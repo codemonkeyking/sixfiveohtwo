@@ -32,18 +32,18 @@ mise exec -- go run ./cmd/go65 -root examples
 | `R` | Print A, N, Z, PC, and cycle total |
 | `CLS` | Clear the screen in the monitor color, back to text mode, then print the registers and the prompt |
 | `G 800` or `800G` | Run from that address |
-| `S 800.801 image.bin` | Save a memory range to a host file |
-| `L 800 image.bin` | Load a host file into memory |
+| `S 800.801 image.bin` | Save a memory range to a host file as a load image: the start address (2 bytes, low first), then the bytes |
+| `L image.bin` or `L 800 image.bin` | Load a load image at its saved address, or at `800`, and print the address |
 | `D 800` or `D 800.80F` | List instructions at an address or range |
 | `A hello.asm` | Assemble a `.asm` file into memory (includes resolve from its folder) and print its origin |
 | `RUN hello.asm` | Assemble and run it like `go65 hello.asm`, then return to `*` (Ctrl+C stops it) |
-| `X` or `Q` | Quit |
+| `X` or `Q` | Quit (back to the OS shell when entered with its `mon`) |
 
 GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unknown opcode, or Ctrl+C (`SIGINT`). Ctrl+C at the `*` prompt ends the session.
 
 ## OS shell
 
-`go65 -root dir` (or `make os`, which mounts `examples/`) boots a small Linux-style shell in ROM at `$DA00`. The host directory `dir` is mounted as `/`; no path, `..` or symlink reaches outside it. The prompt shows the current directory, as in `/bin$ `.
+`go65 -root dir` (or `make run`, which mounts `examples/`) boots a small Linux-style shell in ROM at `$DA00`. The host directory `dir` is mounted as `/`; no path, `..` or symlink reaches outside it. The prompt shows the current directory, as in `/bin$ `.
 
 | Command | What it does |
 | --- | --- |
@@ -53,9 +53,10 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | `cat file...` | Print files |
 | `cat > file` | Write typed lines to `file` until Ctrl+D on an empty line |
 | `cat file... > file` | Copy files into `file` |
-| `mon` | Enter the hex monitor |
+| `mon [path]` | Enter the hex monitor; its `X` or `Q` comes back to the shell. With a path, first load that `.asm` or binary and print its load address (then `G` it in the monitor) |
 | `exit` | End the session |
-| anything else | Run `/bin/<name>`: a binary whose first two bytes are its load address, else `/bin/<name>.asm` assembled at its origin |
+| a path, e.g. `./hello.asm` | Run that file: `.asm` is assembled at its origin, anything else is a binary whose first two bytes are its load address |
+| anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm` |
 
 `/bin` programs load at `$A000`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo` and `vi`. See [docs/os.md](docs/os.md).
 

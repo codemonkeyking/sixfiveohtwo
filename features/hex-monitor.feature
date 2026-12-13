@@ -174,7 +174,7 @@ Feature: Hex monitor
     And I poke $A9 into memory $0800
     And I poke $42 into memory $0801
     When I save "800.801" to "image.bin"
-    Then the file "image.bin" holds hex "A9 42"
+    Then the file "image.bin" holds hex "00 08 A9 42"
     And the accumulator is $00
     And the cycle total is 0
 
@@ -184,23 +184,40 @@ Feature: Hex monitor
     And I poke $AA into memory $FFFF
     And I poke $BB into memory $0000
     When I save "FFFF.0000" to "wrap.bin"
-    Then the file "wrap.bin" holds hex "AA BB"
+    Then the file "wrap.bin" holds hex "FF FF AA BB"
+
+  Scenario: Load at the saved address
+    Given a reset processor
+    And a file workspace
+    And I write hex "00 08 A9 42" to "image.bin"
+    When I load the image "image.bin"
+    Then memory $0800 is $A9
+    And memory $0801 is $42
+    And the monitor reports "$0800"
+    And the accumulator is $00
+    And the cycle total is 0
 
   Scenario: Load at an address
     Given a reset processor
     And a file workspace
-    And I write hex "A9 42" to "image.bin"
-    When I load "800" from "image.bin"
-    Then memory $0800 is $A9
-    And memory $0801 is $42
-    And the accumulator is $00
-    And the cycle total is 0
+    And I write hex "00 08 A9 42" to "image.bin"
+    When I load "900" from "image.bin"
+    Then memory $0900 is $A9
+    And memory $0800 is $00
+
+  Scenario: L of a file without a load address
+    Given a reset processor
+    And a file workspace
+    And I write hex "A9 42" to "raw.bin"
+    When I load the image "raw.bin"
+    Then the monitor reports "not a load image"
+    And memory $0800 is $00
 
   Scenario: Load wraps the address space
     Given a reset processor
     And a file workspace
-    And I write hex "AA BB" to "wrap.bin"
-    When I load "FFFF" from "wrap.bin"
+    And I write hex "FF FF AA BB" to "wrap.bin"
+    When I load the image "wrap.bin"
     Then the monitor reports "load writes firmware at $FFFF"
 
   Scenario: Load of a missing file
@@ -389,7 +406,7 @@ Feature: Hex monitor
   Scenario: Load into the I/O page is refused
     Given a reset processor
     And a file workspace
-    And I write hex "11 22" to "two.bin"
+    And I write hex "00 00 11 22" to "two.bin"
     When I load "CFFF" from "two.bin"
     Then the monitor reports "load writes firmware at $D000"
     And memory $CFFF is $00

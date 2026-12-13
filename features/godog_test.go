@@ -296,6 +296,12 @@ func (w *world) load(addr, name string) error {
 	return nil
 }
 
+func (w *world) loadImage(name string) error {
+	w.ensureHost()
+	w.host.Type("L " + filepath.Join(w.fileDir, name))
+	return nil
+}
+
 func (w *world) fileHolds(name, hex string) error {
 	want, err := cpu.ParseHexBytes(hex)
 	if err != nil {
@@ -497,6 +503,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I write hex "([^"]*)" to "([^"]*)"$`, w.writeHex)
 	ctx.Step(`^I save "([^"]*)" to "([^"]*)"$`, w.save)
 	ctx.Step(`^I load "([^"]*)" from "([^"]*)"$`, w.load)
+	ctx.Step(`^I load the image "([^"]*)"$`, w.loadImage)
 	ctx.Step(`^the file "([^"]*)" holds hex "([^"]*)"$`, w.fileHolds)
 	ctx.Step(`^I write text "([^"]*)" to "([^"]*)"$`, w.writeText)
 	ctx.Step(`^I write (\d+) numbered lines to "([^"]*)"$`, w.writeNumbered)

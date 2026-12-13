@@ -338,30 +338,87 @@ func (f *FS) CloseAll() {
 	}
 }
 
-// Exec loads the /bin program name into memory and returns its entry:
-// /bin/name as a binary whose first two bytes are its load address, else
-// /bin/name.asm assembled at its origin. Programs that would write
-// $D000-$FFFF are refused and memory is left unchanged. The message
-// explains any error other than ENOENT.
+// Message is the Linux-style text for e.
+func (e Errno) Message() string {
+	switch e {
+	case ENOENT:
+		return "No such file or directory"
+	case ENOTDIR:
+		return "Not a directory"
+	case EISDIR:
+		return "Is a directory"
+	case EACCES:
+		return "Permission denied"
+	case EMFILE:
+		return "Too many open files"
+	}
+	return "I/O error"
+}
+
+// Exec loads a program into memory and returns its entry. A name without
+// "/" is looked up in /bin: /bin/name (a binary whose first two bytes are
+// its load address, or source when name ends in .asm), else /bin/name.asm
+// assembled at its origin, and ENOENT
+// with no message when neither exists. A name with "/" is a path resolved
+// from the current directory: a .asm file is assembled, anything else
+// loads as a binary, and errors carry their message. Programs that would
+// write $D000-$FFFF are refused and memory is left unchanged.
 func (f *FS) Exec(c *cpu.CPU, name string) (uint16, Errno, string) {
-	if name == "" || strings.ContainsAny(name, "/") {
+	if name == "" {
 		return 0, ENOENT, ""
+	}
+	if strings.Contains(name, "/") {
+		return f.execPath(c, name)
 	}
 	bin := "/bin/" + name
 	if info, e := f.stat(bin); e == OK && info.Mode().IsRegular() {
+		if path.Ext(bin) == ".asm" {
+			return f.assembleFile(c, bin)
+		}
 		return f.loadBinary(c, bin)
 	}
 	src := bin + ".asm"
-	info, e := f.stat(src)
-	if e != OK || !info.Mode().IsRegular() {
+	if info, e := f.stat(src); e != OK || !info.Mode().IsRegular() {
 		return 0, ENOENT, ""
 	}
-	body, err := f.root.ReadFile(rel(src))
+	return f.assembleFile(c, src)
+}
+
+// Load loads the file at path p without looking in /bin: a .asm file is
+// assembled at its origin and anything else loads as a binary. Every
+// error carries its message.
+func (f *FS) Load(c *cpu.CPU, p string) (uint16, Errno, string) {
+	if p == "" {
+		return 0, ENOENT, ENOENT.Message()
+	}
+	return f.execPath(c, p)
+}
+
+func (f *FS) execPath(c *cpu.CPU, p string) (uint16, Errno, string) {
+	abs := f.Resolve(p)
+	info, e := f.stat(abs)
+	if e != OK {
+		return 0, e, e.Message()
+	}
+	if info.IsDir() {
+		return 0, EISDIR, EISDIR.Message()
+	}
+	if path.Ext(abs) == ".asm" {
+		return f.assembleFile(c, abs)
+	}
+	return f.loadBinary(c, abs)
+}
+
+// assembleFile assembles the source at abs with .include resolved from its
+// host directory.
+func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
+	body, err := f.root.ReadFile(rel(abs))
 	if err != nil {
 		return 0, errno(err), err.Error()
 	}
 	saved := c.Memory
-	origin, err := assemble.AssembleIn(c, string(body), filepath.Join(f.hostDir, "bin"))
+	dir := filepath.Join(f.hostDir, filepath.FromSlash(path.Dir(abs)))
+	origin, err := assemble.AssembleIn(c, string(body), dir)
 	if err != nil {
 		c.Memory = saved
 		return 0, ENOEXEC, err.Error()
