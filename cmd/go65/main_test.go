@@ -725,3 +725,87 @@ func TestFirmwareOriginRefused(t *testing.T) {
 		t.Fatal("started monitor")
 	}
 }
+
+// titledWindow records SetTitle calls.
+type titledWindow struct {
+	*fakeWindow
+	mu     sync.Mutex
+	titles []string
+}
+
+func (w *titledWindow) SetTitle(name string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.titles = append(w.titles, name)
+}
+
+func (w *titledWindow) got() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Join(w.titles, ",")
+}
+
+func useWindow(t *testing.T, w textWindow) {
+	t.Helper()
+	openTextWindow = func() (textWindow, error) {
+		return w, nil
+	}
+	origNew := newComputer
+	newComputer = computer.New
+	t.Cleanup(func() {
+		newComputer = origNew
+		openTextWindow = func() (textWindow, error) {
+			return nil, io.EOF
+		}
+	})
+}
+
+func TestProgramName(t *testing.T) {
+	if got := programName("examples/hello.asm"); got != "hello" {
+		t.Fatalf("%q", got)
+	}
+	if got := programName("/tmp/a.b.asm"); got != "a.b" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestMonitorRunTitlesWindow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hello.asm")
+	if err := os.WriteFile(path, []byte("* = $A000\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keys := []byte("RUN " + path + "\rX\r")
+	tw := &titledWindow{fakeWindow: &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(keys))}}
+	useWindow(t, tw)
+	for _, b := range keys {
+		tw.keys <- b
+	}
+	if err := startWithFiles(strings.NewReader(""), io.Discard, true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := tw.got(); got != "hello" {
+		t.Fatalf("titles %q", got)
+	}
+}
+
+func TestLaunchFileTitlesWindow(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "orbits.asm")
+	second := filepath.Join(dir, "extra.asm")
+	if err := os.WriteFile(first, []byte("* = $A000\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, []byte("* = $B000\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tw := &titledWindow{fakeWindow: &fakeWindow{ready: make(chan struct{}), done: make(chan struct{})}}
+	useWindow(t, tw)
+	in, writer := io.Pipe()
+	_ = writer.Close()
+	if err := startWithFiles(in, io.Discard, true, []string{first, second}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := tw.got(); got != "orbits" {
+		t.Fatalf("titles %q", got)
+	}
+}

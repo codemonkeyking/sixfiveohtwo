@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -45,6 +47,16 @@ type textWindow interface {
 	Ready() <-chan struct{}
 }
 
+// titler is a window that can name the loaded program in its title.
+type titler interface {
+	SetTitle(name string)
+}
+
+// programName is a file's base name without its extension.
+func programName(path string) string {
+	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+}
+
 var openTextWindow = func() (textWindow, error) {
 	return window.Open()
 }
@@ -80,6 +92,9 @@ var startWindowSession = func(c *cpu.CPU, keys keyboard.Source, screen monitor.S
 	opts := []monitor.Option{monitor.WithRunHooks(hooks)}
 	if t, ok := keys.(keyboard.Tryer); ok {
 		opts = append(opts, monitor.WithTryKey(t.TryRead))
+	}
+	if t, ok := keys.(titler); ok {
+		opts = append(opts, monitor.WithTitle(t.SetTitle))
 	}
 	monitor.StartWindow(c, keys.Read, screen, opts...)
 }
@@ -170,6 +185,9 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 			errc := make(chan error, 1)
 			go func() {
 				<-win.Ready()
+				if t, ok := win.(titler); ok {
+					t.SetTitle(programName(files[0]))
+				}
 				errc <- hosted()
 				win.Close()
 			}()

@@ -238,6 +238,7 @@ type Host struct {
 	always bool
 	hooks  RunHooks
 	tryKey KeyPoll
+	title  func(name string)
 	run    *runState
 }
 
