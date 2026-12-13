@@ -7,6 +7,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
 // Monitor file requests (ADR 0062). A path stores ReqAssemble at $28 and
@@ -19,6 +20,9 @@ const (
 	FirmwareBase = 0xe400
 
 	runFailed = 0xff
+
+	ctrlC       = 0x03
+	paletteSize = text.PaletteSlots * text.PaletteEntryBytes
 )
 
 // RunHooks lets the launcher pace a RUN program and stop it. Start is
@@ -30,6 +34,15 @@ type RunHooks interface {
 	Sync(cycles uint64)
 	Break() bool
 	Done()
+}
+
+// KeyPoll reads a key without waiting: ready is false when none is
+// pending, and halt is true when the source closed or the key is Ctrl+C.
+type KeyPoll func() (b byte, ready bool, halt bool)
+
+// WithTryKey lets a RUN program take a pending key at each BRK.
+func WithTryKey(poll KeyPoll) Option {
+	return func(h *Host) { h.tryKey = poll }
 }
 
 // Option configures a Host.
@@ -44,6 +57,8 @@ type runState struct {
 	ctx     goCtx
 	opts    cpu.RunOptions
 	started bool
+	framed  bool
+	palette [paletteSize]byte
 }
 
 // assembleFile assembles the path after the command word into memory. It
@@ -109,9 +124,23 @@ func (h *Host) serviceRun(line string) {
 			return c.PC == RDKEY && c.Memory[0x27] == 0
 		},
 	}}
+	copy(h.run.palette[:], h.CPU.Memory[text.PaletteBase:text.PaletteBase+paletteSize])
 	if h.hooks != nil {
 		h.hooks.Start(h.CPU.Cycles)
 	}
+}
+
+// pollKey takes a queued key, else asks tryKey without waiting.
+func (h *Host) pollKey() (b byte, ready bool, halt bool) {
+	if k, ok := h.takeKey(); ok {
+		return k, true, k == ctrlC
+	}
+	if h.tryKey == nil {
+		return 0, false, false
+	}
+	b, ready, halt = h.tryKey()
+	b = normalizeKey(b)
+	return b, ready, halt || ready && b == ctrlC
 }
 
 // stepRun runs the program one slice or one key further. It returns false
@@ -131,13 +160,35 @@ func (h *Host) stepRun(wait bool, waitKey func() (byte, bool)) bool {
 		r.started = true
 		result = cpu.CallFromMemory(c, r.ctx.addr, r.opts)
 	}
-	if h.hooks != nil {
+	// After its first BRK a program draws in frames, so pace and paint only
+	// at BRK and at the end, as go65 path does, never in mid-frame.
+	if result.Stop == "brk" {
+		r.framed = true
+	}
+	midFrame := r.framed && result.Stop == "slice" && c.PC != r.ctx.resume
+	if h.hooks != nil && !midFrame {
 		h.hooks.Sync(c.Cycles)
 	}
 	switch {
 	case result.Stop == "slice" && c.PC == r.ctx.resume:
 		h.finishRun(cpu.Result{Stop: "rts"})
 	case result.Stop == "slice":
+	case result.Stop == "brk":
+		// BRK ends a frame, as in go65 path: show the page, latch a
+		// pending key, and continue after the BRK.
+		if h.always && h.Screen != nil {
+			h.Screen.Paint(c)
+		}
+		k, ready, halt := h.pollKey()
+		if halt {
+			h.finishRun(cpu.Result{Stop: "break"})
+			return true
+		}
+		if ready {
+			FillKey(c, k)
+		} else if !wait {
+			return false
+		}
 	case result.Stop == "pause":
 		if h.always && h.Screen != nil {
 			h.Screen.Paint(c)
@@ -163,6 +214,9 @@ func (h *Host) stepRun(wait bool, waitKey func() (byte, bool)) bool {
 }
 
 func (h *Host) finishRun(result cpu.Result) {
+	copy(h.CPU.Memory[text.PaletteBase:text.PaletteBase+paletteSize], h.run.palette[:])
+	// A key the program left latched must not become monitor input.
+	h.CPU.Memory[0x27] = 0
 	h.shadow, _ = applyGoStop(h.CPU, h.run.ctx, result)
 	h.run = nil
 	if h.hooks != nil {

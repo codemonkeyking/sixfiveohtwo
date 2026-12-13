@@ -3,6 +3,8 @@
 ; E path jumps to the resident editor at $E400 (ADR 0059).
 ; A path (request 11) assembles a host .asm file; RUN path (request 12)
 ; assembles and runs it, then reports like GO. $2D = $FF: nothing ran.
+; After a program ran, RUN resets PACKCOL to MONCOL and starts a new line
+; when CURCOL is not 0 (run_reset).
 ; Stop $2D opcode $2E. Operator shadow $2F-$36.
 ; Assemble continue $1F; next PC $20/$21.
 ; Input cursor (rdkey_cur, below $F000): color pointer $90/$91, saved
@@ -16,6 +18,7 @@ KSCROLL = $FFEA
 CURPTR = $90
 CURSAV = $92
 EDITOR = $E400
+MONCOL = $70
 
 * = $F000
 monitor:
@@ -62,7 +65,17 @@ gl_bs:
   LDA #$08
   JSR COUT
   JMP gl_rd
+
+; After RUN: restore the monitor text color, then CR unless at column 0.
+run_reset:
+  LDA #MONCOL
+  STA $26
+  LDA $24
+  BNE crout
+  RTS
+
 gl_done:
+crout:
   LDA #$0D
   JMP COUT
 
@@ -162,8 +175,7 @@ bd_line:
   INY
   JMP bd_line
 bd_cr:
-  LDA #$0D
-  JMP COUT
+  JMP crout
 
 skipsp:
   LDY $3C
@@ -732,22 +744,19 @@ cg_brk:
   LDA #<s_brk
   LDX #>s_brk
   JSR print_ax
-  LDA #$0D
-  JMP COUT
+  JMP crout
 cg_int:
   LDA #<s_int
   LDX #>s_int
   JSR print_ax
-  LDA #$0D
-  JMP COUT
+  JMP crout
 cg_unk:
   LDA #<s_unk
   LDX #>s_unk
   JSR print_ax
   LDA $2E
   JSR print_hex
-  LDA #$0D
-  JMP COUT
+  JMP crout
 cg_out:
   RTS
 
@@ -871,8 +880,7 @@ dr_pr:
   LDX $37
   JMP dr_pr
 dr_cr:
-  LDA #$0D
-  JSR COUT
+  JSR crout
   JMP dump_row
 dump_out:
   RTS
@@ -1008,8 +1016,7 @@ print_state:
   LDA #$3D
   JSR COUT
   JSR print_cyc
-  LDA #$0D
-  JMP COUT
+  JMP crout
 
 print_cyc:
   LDA $34
@@ -1091,6 +1098,7 @@ cmd_run:
   LDA $2D
   CMP #$FF
   BEQ run_out
+  JSR run_reset
   JMP go_done
 run_out:
   RTS
