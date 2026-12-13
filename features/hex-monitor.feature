@@ -302,3 +302,10 @@ Feature: Hex monitor
     Given a reset processor
     When I enter the monitor command "RUN"
     Then the monitor reports an error
+
+  Scenario: Cursor after the prompt
+    Given a reset processor
+    And I poke $70 into memory $0026
+    When the operator enters an empty line
+    Then memory $D852 is $07
+    And memory $D802 is $00

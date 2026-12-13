@@ -3,6 +3,8 @@ package monitor_test
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -133,5 +135,99 @@ func TestTerminalBackspaceErases(t *testing.T) {
 	h.Keys("10X\x7f\r")
 	if !strings.Contains(out.String(), "* 10X\b \b\n$0010:") {
 		t.Fatalf("%q", out.String())
+	}
+}
+
+// colorScreen records color RAM at every paint; the window paints at each
+// RDKEY wait, so shots[i] is the screen while waiting for key i.
+type colorScreen struct{ shots [][]byte }
+
+func (s *colorScreen) Enter() {}
+func (s *colorScreen) Leave() {}
+func (s *colorScreen) Paint(c *cpu.CPU) {
+	s.shots = append(s.shots, append([]byte(nil), c.Memory[0xd800:0xdf80]...))
+}
+
+func cursorShots(t *testing.T, m *computer.Computer, keys string) [][]byte {
+	t.Helper()
+	screen := &colorScreen{}
+	queue := []byte(keys)
+	monitor.StartWindow(m.CPU, func() (byte, bool) {
+		if len(queue) == 0 {
+			return 0, false
+		}
+		k := queue[0]
+		queue = queue[1:]
+		return k, true
+	}, screen)
+	return screen.shots
+}
+
+func newComputer(t *testing.T) *computer.Computer {
+	t.Helper()
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// cursorCells lists the indexes of cells colored $07 (PACKCOL $70 swapped).
+func cursorCells(shot []byte) []int {
+	var cells []int
+	for i, b := range shot {
+		if b == 0x07 {
+			cells = append(cells, i)
+		}
+	}
+	return cells
+}
+
+func TestWindowCursorFollowsTyping(t *testing.T) {
+	shots := cursorShots(t, newComputer(t), "12\x7f\r")
+	if len(shots) < 5 {
+		t.Fatalf("paints %d", len(shots))
+	}
+	want := [][]int{{2}, {3}, {4}, {3}, {162}} // "1" dumps $0001 on row 1
+	for i, cells := range want {
+		got := cursorCells(shots[i])
+		if len(got) != 1 || got[0] != cells[0] {
+			t.Fatalf("wait %d cursor at %v, want %v", i, got, cells)
+		}
+	}
+	if shots[1][2] != 0x70 || shots[4][4] != 0x70 {
+		t.Fatalf("restored %02X %02X", shots[1][2], shots[4][4])
+	}
+}
+
+func TestWindowCursorScrollsAfterWrap(t *testing.T) {
+	m := newComputer(t)
+	keys := strings.Repeat("\r", 23) + strings.Repeat("x", 78) + "\x7f"
+	shots := cursorShots(t, m, keys)
+	atWrap, afterBS := shots[23+78], shots[23+78+1]
+	if got := cursorCells(atWrap); len(got) != 1 || got[0] != 23*80 {
+		t.Fatalf("wrap cursor %v", got)
+	}
+	if got := cursorCells(afterBS); len(got) != 1 || got[0] != 22*80+79 {
+		t.Fatalf("backspace cursor %v", got)
+	}
+	row22 := string(m.CPU.Memory[0x0400+22*80 : 0x0400+23*80])
+	if row22 != "* "+strings.Repeat("x", 77)+" " {
+		t.Fatalf("row 22 %q", row22)
+	}
+}
+
+func TestWindowRunKeyWaitHasNoCursor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "k.asm")
+	if err := os.WriteFile(path, []byte("* = $0C00\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	line := "RUN " + path + "\r"
+	shots := cursorShots(t, newComputer(t), line+"q")
+	if len(shots) <= len(line) {
+		t.Fatalf("paints %d", len(shots))
+	}
+	if got := cursorCells(shots[len(line)]); len(got) != 0 {
+		t.Fatalf("program key wait shows cursor at %v", got)
 	}
 }
