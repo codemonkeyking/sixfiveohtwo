@@ -104,7 +104,7 @@ The README MUST name WRAP and its JSR address `$FFCF`.
 - **THEN** the README names WRAP `$FFCF`
 
 ### Requirement: README names the color-wheel example
-The README MUST name `examples/wheel.asm` as a program that fills one palette color and walks that slot through a hue wheel until a key.
+The README MUST name `examples/wheel.asm` as a program that fills one palette color and walks that slot through the visible spectrum, violet to red, until a key.
 
 #### Scenario: Wheel in the README
 - **WHEN** a reader looks for palette animation

@@ -72,7 +72,7 @@ flowchart LR
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
 | `examples/hello.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |
-| `examples/wheel.asm` | Solid slot 0, SETPAL hue wheel until a key (`make wheel`) |
+| `examples/wheel.asm` | Solid slot 0, SETPAL violet-to-red spectrum until a key (`make wheel`) |
 | `examples/life.asm` | Conway Life on a 50×23 board (exit banner on row 0), Gosper glider gun of `O`, fg health, 26-column rules panel, until a key (`make life`) |
 | `examples/dots.asm` | GRAPH/BCLS/HPLOT 8 bpp aux dots, then RDKEY (`make dots`) |
 | `examples/mandel.asm` | Mandelbrot set on the 320×200 8 bpp aux plane, dim palette, HLINE per row (`make mandel`) |
