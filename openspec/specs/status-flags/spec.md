@@ -53,7 +53,7 @@ A newly created processor MUST report decimal and interrupt-disable as clear.
 - **AND** interrupt-disable is clear
 
 ### Requirement: CLD and SED toggle decimal
-`CLD` `$D8` MUST clear D. `SED` `$F8` MUST set D. Each MUST be one byte and MUST NOT change A, N, Z, C, V, or I. ADC and SBC MUST keep binary arithmetic while D is set.
+`CLD` `$D8` MUST clear D. `SED` `$F8` MUST set D. Each MUST be one byte and MUST NOT change A, N, Z, C, V, or I. While D is set, ADC and SBC MUST use decimal arithmetic (see `add-subtract`).
 
 #### Scenario: SED then CLD
 - **GIVEN** a reset processor
@@ -61,11 +61,11 @@ A newly created processor MUST report decimal and interrupt-disable as clear.
 - **THEN** decimal is set
 - **AND** the program counter is $0001
 
-#### Scenario: ADC stays binary after SED
+#### Scenario: ADC is decimal after SED
 - **GIVEN** the accumulator is $09
 - **AND** carry is clear
 - **WHEN** the processor executes `$F8 $69 $01`
-- **THEN** the accumulator is $0A
+- **THEN** the accumulator is $10
 - **AND** decimal is set
 
 ### Requirement: CLI and SEI toggle interrupt-disable

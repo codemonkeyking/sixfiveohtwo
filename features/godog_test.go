@@ -181,6 +181,15 @@ func (w *world) cycles(total int) error {
 	return nil
 }
 
+func (w *world) flagIs(name, state string) error {
+	c := w.proc()
+	got := map[string]bool{"carry": c.C, "zero": c.Z, "negative": c.N, "overflow": c.V, "decimal": c.D}[name]
+	if got != (state == "set") {
+		return fmt.Errorf("%s is %v want %s", name, got, state)
+	}
+	return nil
+}
+
 func (w *world) pcIs(hex string) error {
 	want, err := parseHexWord(hex)
 	if err != nil {
@@ -302,6 +311,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the operator enters an empty line$`, w.emptyLine)
 	ctx.Step(`^the monitor is at the \* prompt$`, w.atStar)
 	ctx.Step(`^the monitor output is "([^"]*)"$`, w.outputIs)
+	ctx.Step(`^the (carry|zero|negative|overflow|decimal) flag is (set|clear)$`, w.flagIs)
 	ctx.Step(`^the program counter is \$([0-9A-Fa-f]{4})$`, w.pcIs)
 	ctx.Step(`^the monitor reports "([^"]*)"$`, w.reports)
 	ctx.Step(`^the monitor reports an error$`, w.reportsError)
