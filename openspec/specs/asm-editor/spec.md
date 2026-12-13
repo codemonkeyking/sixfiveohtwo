@@ -52,12 +52,17 @@ In normal mode `h`, `j`, `k`, `l` and the Left, Down, Up, Right key bytes MUST m
 - **THEN** the cursor is at column 5
 
 ### Requirement: Normal mode jumps between lines
-`gg` MUST move to line 1, `G` MUST move to the last line, and the command `:N` MUST move to line N, clamped to the last line. Each jump MUST put the cursor at column 0.
+`gg` MUST move to line 1, `G` MUST move to the last line, the command `:N` MUST move to line N, clamped to the last line, and the command `:$` MUST move to the last line. Each jump MUST put the cursor at column 0.
 
 #### Scenario: Go to line by number
 - **GIVEN** a 50-line buffer
 - **WHEN** the operator types `:30` and Return
 - **THEN** the cursor is on line 30 at column 0
+
+#### Scenario: Go to the last line from the command line
+- **GIVEN** a 50-line buffer with the cursor on line 1
+- **WHEN** the operator types `:$` and Return
+- **THEN** the cursor is on line 50 at column 0
 
 ### Requirement: The view follows the cursor
 When the cursor leaves rows 0–22 the view MUST scroll so the cursor line is visible. When the cursor column is past column 79 the view MUST shift horizontally so the cursor is visible; otherwise a line longer than 80 characters MUST be cut at column 79.
@@ -96,20 +101,30 @@ In insert mode a printable key MUST insert at the cursor, Return MUST split the 
 - **THEN** line 1 is `NOPRTS` and the cursor is at column 3
 
 ### Requirement: Normal mode deletes text
-`x` MUST delete the character under the cursor. `dd` MUST delete the cursor line and copy it into the line register.
+`x` MUST delete the character under the cursor. `dd` MUST delete the cursor line and copy it into the register as lines. With a count N, `Nx` MUST delete N characters, stopping at the end of the line, and `Ndd` MUST delete N lines, or as many as remain.
 
 #### Scenario: Delete a line
 - **GIVEN** the buffer `NOP\nRTS\n` with the cursor on line 1
 - **WHEN** the operator presses `dd`
 - **THEN** the buffer is `RTS\n`
 
+#### Scenario: Delete two lines
+- **GIVEN** the buffer `A\nB\nC\n` with the cursor on line 1
+- **WHEN** the operator presses `2dd` then `p`
+- **THEN** the buffer is `C\nA\nB\n`
+
 ### Requirement: Normal mode yanks and puts lines
-`yy` MUST copy the cursor line into the line register. `p` MUST insert the register as a new line below the cursor line and `P` above it. `p` with an empty register MUST leave the buffer unchanged.
+`yy` and `Y` MUST copy the cursor line into the register as lines, and `Nyy` or `NY` MUST copy N lines, or as many as remain. `p` MUST insert register lines below the cursor line and `P` above it, leaving the cursor at column 0 of the first put line. `p` with an empty register MUST leave the buffer unchanged. The register MUST keep at most 255 bytes.
 
 #### Scenario: Duplicate a line
 - **GIVEN** the buffer `NOP\n` with the cursor on line 1
 - **WHEN** the operator presses `yy` then `p`
 - **THEN** the buffer is `NOP\nNOP\n` and the cursor is on line 2
+
+#### Scenario: Yank two lines and put them above
+- **GIVEN** the buffer `A\nB\nC\nD\n` with the cursor on line 2
+- **WHEN** the operator presses `2Y`, `G`, then `P`
+- **THEN** the buffer is `A\nB\nC\nB\nC\nD\n` and the cursor is on line 4
 
 ### Requirement: A full buffer refuses inserts
 An edit that would grow the buffer past 32768 bytes MUST leave the buffer unchanged and show `buffer full` on the status line.
@@ -154,3 +169,109 @@ Opening, editing, and leaving the editor MUST NOT change main memory `$0C00`–`
 - **GIVEN** the operator deposited `A9 42 60` at `$0C00`
 - **WHEN** the operator opens a file, edits it, and quits with `:q!`
 - **THEN** `$0C00`–`$0C02` still hold `A9 42 60`
+
+### Requirement: Normal mode yanks characters
+`yw` MUST copy from the cursor to where `w` would move, and `Nyw` to where `w` would move after N repeats. `y$` MUST copy from the cursor to the end of the line. Neither MUST copy past the end of the line or move the cursor. After a character yank, `p` MUST insert the text after the cursor character and `P` before it, leaving the cursor on the last inserted character.
+
+#### Scenario: Yank a word and put it
+- **GIVEN** the line `LDA #1` with the cursor at column 0
+- **WHEN** the operator presses `yw`, `$`, then `p`
+- **THEN** the line is `LDA #1LDA ` and the cursor is at column 9
+
+#### Scenario: Yank to the end of the line
+- **GIVEN** the line `STA $0400` with the cursor at column 4
+- **WHEN** the operator presses `y$`, `0`, then `P`
+- **THEN** the line is `$0400STA $0400`
+
+### Requirement: A count repeats or extends a normal-mode command
+Digits typed in normal mode MUST build a count, where `0` counts only after another digit. The count MUST repeat `h`, `j`, `k`, `l`, the arrow keys, `w`, `b`, `x`, `p`, and `P`. It MUST set the number of lines for `yy`, `Y`, and `dd`, and the number of words for `yw`. `NG` and `Ngg` MUST move to line N. Any other key MUST clear the count.
+
+#### Scenario: Count a motion
+- **GIVEN** a 50-line buffer with the cursor on line 1
+- **WHEN** the operator presses `10j`
+- **THEN** the cursor is on line 11
+
+#### Scenario: Go to a line with a count
+- **GIVEN** a 50-line buffer
+- **WHEN** the operator presses `25G`
+- **THEN** the cursor is on line 25 at column 0
+
+### Requirement: Normal mode pages through the buffer
+`Ctrl-F` (`$06`) MUST move the view forward 21 lines (one screen less two lines of overlap) and put the cursor on the top row. `Ctrl-B` (`$02`) MUST move the view back 21 lines, not before line 1, and put the cursor on the bottom row. Each page move MUST put the cursor at column 0 and stop at the first or last line.
+
+#### Scenario: Page forward
+- **GIVEN** a 100-line buffer with line 1 on row 0 and the cursor on line 1
+- **WHEN** the operator presses `Ctrl-F`
+- **THEN** row 0 shows line 22 and the cursor is on line 22 at column 0
+
+#### Scenario: Page back
+- **GIVEN** a 100-line buffer with line 22 on row 0 and the cursor on line 22
+- **WHEN** the operator presses `Ctrl-B`
+- **THEN** row 0 shows line 1 and the cursor is on line 23 at column 0
+
+#### Scenario: Page forward near the end
+- **GIVEN** a 30-line buffer with line 1 on row 0
+- **WHEN** the operator presses `Ctrl-F` twice
+- **THEN** the cursor is on line 30
+
+### Requirement: Normal mode moves by word
+`w` MUST move to the start of the next word and `b` MUST move to the start of the current or previous word. A word is a run of letters, digits, and `_`, or a run of other non-blank characters. Both motions MUST cross line ends, and they MUST stop at the start or end of the buffer.
+
+#### Scenario: Word forward over punctuation
+- **GIVEN** the line `LDA #$20` with the cursor at column 0
+- **WHEN** the operator presses `w` twice
+- **THEN** the cursor is at column 6
+
+#### Scenario: Word forward to the next line
+- **GIVEN** the buffer `NOP\nRTS\n` with the cursor at line 1 column 0
+- **WHEN** the operator presses `w`
+- **THEN** the cursor is on line 2 at column 0
+
+#### Scenario: Word back
+- **GIVEN** the line `STA $0400` with the cursor at column 6
+- **WHEN** the operator presses `b`
+- **THEN** the cursor is at column 5
+
+### Requirement: Normal mode jumps within the view
+`H` MUST move the cursor to the line on row 0 and `L` MUST move it to the last line shown on rows 0–22, each at column 0. The view MUST NOT scroll.
+
+#### Scenario: Bottom of the view
+- **GIVEN** a 50-line buffer with line 1 on row 0 and the cursor on line 1
+- **WHEN** the operator presses `L`
+- **THEN** the cursor is on line 23 and row 0 still shows line 1
+
+### Requirement: Replace mode overwrites text
+`R` MUST enter replace mode and the status line MUST show `-- REPLACE --`. In replace mode a printable key MUST overwrite the character under the cursor and move right. At the end of the line it MUST insert instead. Return MUST split the line as in insert mode. Backspace MUST move the cursor left one column, not before column 0, without changing the text. Escape MUST return to normal mode with the cursor one column left, not before column 0. Any change MUST mark the buffer `[+]`.
+
+#### Scenario: Overwrite an operand
+- **GIVEN** the line `LDA #1` with the cursor at column 5
+- **WHEN** the operator presses `R`, types `42`, then Escape
+- **THEN** the line is `LDA #42` and the cursor is at column 6 in normal mode
+
+#### Scenario: Overwrite in the middle of a line
+- **GIVEN** the line `LDA #1` with the cursor at column 0
+- **WHEN** the operator presses `R`, types `ST`, then Escape
+- **THEN** the line is `STA #1`
+
+### Requirement: Normal mode replaces one character
+`r` followed by a printable key MUST replace the character under the cursor and stay in normal mode with the cursor unmoved. On an empty line, or when the second key is Escape or not printable, `r` MUST leave the buffer unchanged.
+
+#### Scenario: Replace one character
+- **GIVEN** the line `LDX #1` with the cursor at column 2
+- **WHEN** the operator presses `r` then `Y`
+- **THEN** the line is `LDY #1`, the cursor is at column 2, and the editor is in normal mode
+
+### Requirement: The Insert key switches the editing mode
+The Insert key (`$0F`) MUST switch insert mode to replace mode and replace mode to insert mode, and the status line MUST follow. In normal mode it MUST enter insert mode as `i` does.
+
+#### Scenario: Toggle to replace while typing
+- **GIVEN** the line `ABC` in insert mode with the cursor at column 0
+- **WHEN** the operator presses Insert and types `X`
+- **THEN** the line is `XBC` and row 23 shows `-- REPLACE --`
+
+### Requirement: Paging and editing keys reach the editor
+The text window MUST send `$06` for `Ctrl-F` and PageDown, `$02` for `Ctrl-B` and PageUp, and `$0F` for Insert. A terminal sequence `ESC [ 6 ~`, `ESC [ 5 ~`, or `ESC [ 2 ~` that arrives in one read MUST become `$06`, `$02`, or `$0F`. Raw `Ctrl-F` and `Ctrl-B` bytes from a terminal MUST pass through unchanged.
+
+#### Scenario: Terminal PageDown
+- **WHEN** a terminal sends `ESC [ 6 ~` in one read
+- **THEN** the editor receives the single key `$06`
