@@ -239,7 +239,7 @@ func (w *world) outputIs(text string) error {
 
 func (w *world) reports(text string) error {
 	got := visible(w.out.String())
-	if strings.Contains(got, text) {
+	if strings.Contains(got, expectedText(text)) {
 		return nil
 	}
 	return fmt.Errorf("output %q does not contain %q", got, text)

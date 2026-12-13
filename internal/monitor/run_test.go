@@ -196,11 +196,78 @@ func TestRunLongProgramInSlices(t *testing.T) {
 	}
 }
 
-func TestRunBRKReports(t *testing.T) {
+// frameLoop BRKs once per frame until KEYLAT is set, then returns the key.
+const frameLoop = "* = $0C00\nframe:\n  INC $0C80\n  BRK\n  LDA $27\n  BEQ frame\n  RTS\n"
+
+func TestRunBRKContinuesUntilKey(t *testing.T) {
 	s := newFileSession(t)
-	path := s.write("b.asm", "* = $0C00\n  LDA #1\n  BRK\n")
-	if got := s.enter("RUN " + path); !strings.Contains(got, "BRK stopped execution") {
+	path := s.write("f.asm", frameLoop)
+	got := s.enter("RUN " + path)
+	if strings.Contains(got, "BRK stopped") || strings.Contains(got, "PC=") {
+		t.Fatalf("stopped at BRK: %q", got)
+	}
+	s.h.Keys("")
+	s.h.Keys("")
+	if s.m.CPU.Memory[0x0c80] < 2 {
+		t.Fatalf("frames %d", s.m.CPU.Memory[0x0c80])
+	}
+	start := s.out.Len()
+	s.h.Keys("q")
+	got = s.out.String()[start:]
+	if !strings.Contains(got, "A=$F1") || strings.Contains(got, "BRK stopped") || !strings.HasSuffix(got, "\n* ") {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestRunCtrlCAtBRKBreaks(t *testing.T) {
+	s := newFileSession(t)
+	path := s.write("f.asm", frameLoop)
+	s.enter("RUN " + path)
+	start := s.out.Len()
+	s.h.Keys("\x03")
+	if got := s.out.String()[start:]; !strings.HasSuffix(got, "\n* ") || strings.Contains(got, "BRK stopped") {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestRunBRKPollsTryKey(t *testing.T) {
+	polls := 0
+	s := newFileSession(t, monitor.WithTryKey(func() (byte, bool, bool) {
+		polls++
+		if polls < 3 {
+			return 0, false, false
+		}
+		return 'q', true, false
+	}))
+	path := s.write("f.asm", frameLoop)
+	s.enter("RUN " + path)
+	// Type does not wait, so each Keys call resumes the program one poll on.
+	s.h.Keys("")
+	s.h.Keys("")
+	if got := s.out.String(); !strings.Contains(got, "A=$F1") || polls != 3 {
+		t.Fatalf("polls %d %q", polls, got)
+	}
+}
+
+func TestRunBRKHaltFromTryKeyBreaks(t *testing.T) {
+	s := newFileSession(t, monitor.WithTryKey(func() (byte, bool, bool) { return 0, false, true }))
+	path := s.write("f.asm", frameLoop)
+	if got := s.enter("RUN " + path); !strings.HasSuffix(got, "\n* ") {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestRunRestoresPalette(t *testing.T) {
+	s := newFileSession(t)
+	inc := repoInclude(t)
+	before := append([]byte(nil), s.m.CPU.Memory[0xe01c:0xe020]...)
+	path := s.write("p.asm", ".include \""+inc+"\"\n* = $0C00\n  LDA #<tan\n  STA PALPTR\n  LDA #>tan\n  STA PALPTRH\n  LDX #7\n  JSR KSETPAL\n  LDA $E01C\n  RTS\ntan:\n  .byte 230, 210, 160, 255\n")
+	got := s.enter("RUN " + path)
+	if !strings.Contains(got, "A=$E6") {
+		t.Fatalf("SETPAL did not run: %q", got)
+	}
+	if !bytes.Equal(s.m.CPU.Memory[0xe01c:0xe020], before) {
+		t.Fatalf("slot 7 % X want % X", s.m.CPU.Memory[0xe01c:0xe020], before)
 	}
 }
 
@@ -239,6 +306,27 @@ func TestRunHooksPaceAndBreak(t *testing.T) {
 	}
 }
 
+func TestRunFramedProgramSyncsOnlyAtBRK(t *testing.T) {
+	hooks := &countHooks{}
+	polls := 0
+	s := newFileSession(t, monitor.WithRunHooks(hooks), monitor.WithTryKey(func() (byte, bool, bool) {
+		polls++
+		return 'q', polls == 3, false
+	}))
+	// Each frame runs about 33,000 instructions, several GOSlice slices.
+	path := s.write("w.asm", "* = $0C00\nframe:\n  BRK\n  LDA $27\n  BNE done\n  LDY #$40\nouter:\n  LDX #0\ninner:\n  DEX\n  BNE inner\n  DEY\n  BNE outer\n  JMP frame\ndone:\n  RTS\n")
+	s.enter("RUN " + path)
+	s.h.Keys("")
+	s.h.Keys("")
+	if !strings.HasSuffix(s.out.String(), "\n* ") {
+		t.Fatalf("%q", s.out.String())
+	}
+	// One sync per BRK (3) and one when the program returns.
+	if hooks.syncs != 4 {
+		t.Fatalf("syncs %d, want 4", hooks.syncs)
+	}
+}
+
 func TestWindowRunPaintsAtKeyWait(t *testing.T) {
 	m, err := computer.New()
 	if err != nil {
@@ -269,4 +357,111 @@ func TestWindowRunPaintsAtKeyWait(t *testing.T) {
 	if !strings.HasPrefix(row(1), "A=") && !strings.Contains(row(1)+row(2), "PC=") {
 		t.Fatalf("rows %q %q %q", row(0), row(1), row(2))
 	}
+}
+
+// pageRow returns text row r of the page with trailing blanks removed.
+func pageRow(s *fileSession, r int) string {
+	base := 0x0400 + r*80
+	return strings.TrimRight(string(s.m.CPU.Memory[base:base+80]), " \x00")
+}
+
+// rowStarting returns the first row that starts with prefix, or -1.
+func rowStarting(s *fileSession, prefix string) int {
+	for r := 0; r < 24; r++ {
+		if strings.HasPrefix(pageRow(s, r), prefix) {
+			return r
+		}
+	}
+	return -1
+}
+
+func colorAt(s *fileSession, r, col int) byte {
+	return s.m.CPU.Memory[0xd800+r*80+col]
+}
+
+const colorHI = "* = $0C00\n  LDA #$1E\n  STA $26\n  LDA #$48\n  JSR $FDED\n  LDA #$49\n  JSR $FDED\n"
+
+func TestRunEndsMidLineStartsFreshLineInMonitorColor(t *testing.T) {
+	s := newFileSession(t)
+	path := s.write("c.asm", colorHI+"  RTS\n")
+	got := s.enter("RUN " + path)
+	if !strings.Contains(got, "HI\nA=") {
+		t.Fatalf("%q", got)
+	}
+	hi := rowStarting(s, "HI")
+	if hi < 0 || !strings.HasPrefix(pageRow(s, hi+1), "A=") {
+		t.Fatalf("HI row %d next %q", hi, pageRow(s, hi+1))
+	}
+	if s.m.CPU.Memory[0x26] != 0x70 {
+		t.Fatalf("PACKCOL %02X", s.m.CPU.Memory[0x26])
+	}
+	if c := colorAt(s, hi+1, 0); c != 0x70 {
+		t.Fatalf("state color %02X", c)
+	}
+	prompt := rowStarting(s, "*")
+	for r := hi + 1; r < 24; r++ {
+		if strings.HasPrefix(pageRow(s, r), "*") {
+			prompt = r
+		}
+	}
+	if colorAt(s, prompt, 0) != 0x70 {
+		t.Fatalf("prompt row %d color %02X", prompt, colorAt(s, prompt, 0))
+	}
+}
+
+func TestRunEndingWithCRAddsNoBlankRow(t *testing.T) {
+	s := newFileSession(t)
+	path := s.write("n.asm", colorHI+"  LDA #$0D\n  JSR $FDED\n  RTS\n")
+	got := s.enter("RUN " + path)
+	if !strings.Contains(got, "HI\nA=") {
+		t.Fatalf("%q", got)
+	}
+	hi := rowStarting(s, "HI")
+	if hi < 0 || !strings.HasPrefix(pageRow(s, hi+1), "A=") {
+		t.Fatalf("HI row %d next %q", hi, pageRow(s, hi+1))
+	}
+}
+
+func TestRunUnknownOpcodeReportsAtColumnZeroInMonitorColor(t *testing.T) {
+	s := newFileSession(t)
+	path := s.write("u.asm", "* = $0C00\n  LDA #$1E\n  STA $26\n  LDA #$58\n  JSR $FDED\n  .byte $02\n")
+	got := s.enter("RUN " + path)
+	if !strings.Contains(got, "X\nA=") {
+		t.Fatalf("%q", got)
+	}
+	r := rowStarting(s, "unimplemented opcode")
+	if r < 0 || colorAt(s, r, 0) != 0x70 {
+		t.Fatalf("unknown row %d %q", r, got)
+	}
+}
+
+func TestFailedRunKeepsPACKCOL(t *testing.T) {
+	s := newFileSession(t)
+	s.m.CPU.Memory[0x26] = 0x1e
+	path := s.write("bad.asm", "* = $0C00\n  LDQ #1\n")
+	s.enter("RUN " + path)
+	if s.m.CPU.Memory[0x26] != 0x1e {
+		t.Fatalf("PACKCOL %02X", s.m.CPU.Memory[0x26])
+	}
+}
+
+// The window's starting color and the color RUN restores are the same byte.
+func TestRunRestoresWindowStartColor(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	monitor.StartWindow(m.CPU, func() (byte, bool) { return 0, false }, &fakeScreen{})
+	seed := m.CPU.Memory[0x26]
+	// run_reset: LDA #MONCOL / STA $26 / LDA $24 / BNE crout
+	pattern := []byte{0x85, 0x26, 0xa5, 0x24, 0xd0}
+	for addr := 0xf002; addr < 0xf7f0; addr++ {
+		if bytes.Equal(m.CPU.Memory[addr:addr+5], pattern) && m.CPU.Memory[addr-2] == 0xa9 {
+			if got := m.CPU.Memory[addr-1]; got != seed {
+				t.Fatalf("run_reset loads %02X, StartWindow seeds %02X", got, seed)
+			}
+			return
+		}
+	}
+	t.Fatal("run_reset not found in the monitor image")
 }

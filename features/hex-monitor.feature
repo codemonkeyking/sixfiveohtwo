@@ -289,6 +289,25 @@ Feature: Hex monitor
     Then the monitor reports "A=$42"
     And the monitor is at the * prompt
 
+  Scenario: RUN returns on a fresh line in the monitor color
+    Given a reset processor
+    And a file workspace
+    And I write text "* = $0C00\n  LDA #$1E\n  STA $26\n  LDA #$48\n  JSR $FDED\n  LDA #$49\n  JSR $FDED\n  RTS\n" to "c.asm"
+    When I enter "RUN" with the file "c.asm"
+    Then the monitor reports "HI\nA="
+    And memory $0026 is $70
+    And the monitor is at the * prompt
+
+  Scenario: BRK ends a frame in a RUN program
+    Given a reset processor
+    And a file workspace
+    And I write text "* = $0C00\nframe:\n  BRK\n  LDA $27\n  BEQ frame\n  RTS\n" to "f.asm"
+    When I enter "RUN" with the file "f.asm"
+    And I press "q"
+    Then the monitor reports "A=$F1"
+    And memory $0027 is $00
+    And the monitor is at the * prompt
+
   Scenario: RUN serves RDKEY to the program
     Given a reset processor
     And a file workspace

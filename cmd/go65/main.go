@@ -77,7 +77,11 @@ var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.R
 }
 
 var startWindowSession = func(c *cpu.CPU, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
-	monitor.StartWindow(c, keys.Read, screen, monitor.WithRunHooks(hooks))
+	opts := []monitor.Option{monitor.WithRunHooks(hooks)}
+	if t, ok := keys.(keyboard.Tryer); ok {
+		opts = append(opts, monitor.WithTryKey(t.TryRead))
+	}
+	monitor.StartWindow(c, keys.Read, screen, opts...)
 }
 
 // windowScreen paints the text page through the display device's sink.

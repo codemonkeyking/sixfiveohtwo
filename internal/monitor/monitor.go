@@ -357,6 +357,7 @@ type Host struct {
 	full   bool
 	always bool
 	hooks  RunHooks
+	tryKey KeyPoll
 	run    *runState
 }
 
@@ -521,9 +522,17 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer, opts ...Option) *Session {
 	session := &Session{}
 	restore := tty.Raw(in)
 	defer restore()
-	host := Attach(c, out, opts...)
-	host.Screen = ANSIScreen{Out: out}
 	keys := make(chan byte, 256)
+	poll := func() (byte, bool, bool) {
+		select {
+		case k, ok := <-keys:
+			return k, ok, !ok
+		default:
+			return 0, false, false
+		}
+	}
+	host := Attach(c, out, append([]Option{WithTryKey(poll)}, opts...)...)
+	host.Screen = ANSIScreen{Out: out}
 	go func() {
 		reader := bufio.NewReader(in)
 		for {
