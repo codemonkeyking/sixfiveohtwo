@@ -5,11 +5,16 @@
 ; assembles and runs it, then reports like GO. $2D = $FF: nothing ran.
 ; Stop $2D opcode $2E. Operator shadow $2F-$36.
 ; Assemble continue $1F; next PC $20/$21.
+; Input cursor (rdkey_cur, below $F000): color pointer $90/$91, saved
+; color $92. Only live while get_line waits at RDKEY.
 
 buffer = $0200
 KERNOUT = $FDED
 RDKEY = $FD0C
 YIELD = $F7F0
+KSCROLL = $FFEA
+CURPTR = $90
+CURSAV = $92
 EDITOR = $E400
 
 * = $F000
@@ -32,7 +37,7 @@ get_line:
   LDA #0
   STA $3B
 gl_rd:
-  JSR RDKEY
+  JSR rdkey_cur
   CMP #$0D
   BEQ gl_done
   CMP #$08
@@ -1163,4 +1168,59 @@ c_rs:
   RTS
 
 * = $F7F0
+  RTS
+
+; RDKEY with a cursor. The main segment is full, so this sits in the free
+; space between the editor image and $F000. Save the color at CURCOL,
+; CURROW, store PACKCOL with its nibbles swapped, wait in RDKEY, then put
+; the color back and return the key in A. Row 24 (after a wrap) scrolls
+; first, as CHROUT would on its next write.
+* = $EFAD
+rdkey_cur:
+  LDA $25
+  CMP #24
+  BCC rc_row
+  JSR KSCROLL
+  LDA #23
+  STA $25
+rc_row:
+  ASL A
+  ASL A
+  CLC
+  ADC $25
+  STA CURPTR
+  LDA #0
+  STA CURPTR+1
+  ASL CURPTR
+  ROL CURPTR+1
+  ASL CURPTR
+  ROL CURPTR+1
+  ASL CURPTR
+  ROL CURPTR+1
+  ASL CURPTR
+  ROL CURPTR+1
+  CLC
+  LDA CURPTR
+  ADC $24
+  STA CURPTR
+  LDA CURPTR+1
+  ADC #$D8
+  STA CURPTR+1
+  LDY #0
+  LDA (CURPTR),Y
+  STA CURSAV
+  LDA $26
+  ASL A
+  ADC #$80
+  ROL A
+  ASL A
+  ADC #$80
+  ROL A
+  STA (CURPTR),Y
+  JSR RDKEY
+  PHA
+  LDY #0
+  LDA CURSAV
+  STA (CURPTR),Y
+  PLA
   RTS
