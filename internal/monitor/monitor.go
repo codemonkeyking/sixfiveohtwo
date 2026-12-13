@@ -356,13 +356,19 @@ type Host struct {
 	closed bool
 	full   bool
 	always bool
+	hooks  RunHooks
+	run    *runState
 }
 
-func Attach(c *cpu.CPU, out io.Writer) *Host {
+func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
 	shadow := snapshot(c)
 	writeShadow(c, shadow)
 	c.PC = MON
-	return &Host{CPU: c, Out: out, shadow: shadow}
+	h := &Host{CPU: c, Out: out, shadow: shadow}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
 }
 
 func normalizeKey(b byte) byte {
@@ -425,6 +431,12 @@ func (h *Host) hosted() computer.HostedOptions {
 func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	hosted := h.hosted()
 	for !h.closed {
+		if h.run != nil {
+			if !h.stepRun(wait, waitKey) {
+				return
+			}
+			continue
+		}
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
 		if result.Stop == "pause" && h.CPU.PC == RDKEY {
 			if (h.full || h.always) && h.Screen != nil {
@@ -489,6 +501,10 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 				h.Screen.Enter()
 			}
 			h.CPU.Memory[0x28] = 0
+		case ReqAssemble:
+			h.serviceAssemble(line)
+		case ReqRun:
+			h.serviceRun(line)
 		case ReqScreenOff:
 			h.full = false
 			if h.Screen != nil {
@@ -501,11 +517,11 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	}
 }
 
-func Start(c *cpu.CPU, in io.Reader, out io.Writer) *Session {
+func Start(c *cpu.CPU, in io.Reader, out io.Writer, opts ...Option) *Session {
 	session := &Session{}
 	restore := tty.Raw(in)
 	defer restore()
-	host := Attach(c, out)
+	host := Attach(c, out, opts...)
 	host.Screen = ANSIScreen{Out: out}
 	keys := make(chan byte, 256)
 	go func() {
@@ -534,7 +550,7 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer) *Session {
 // readKey, nothing is traced to an output stream, and screen paints the
 // text page before every key wait. The text page starts blank in light
 // gray on black so the monitor's CHROUT text is visible.
-func StartWindow(c *cpu.CPU, readKey func() (byte, bool), screen Screen) *Session {
+func StartWindow(c *cpu.CPU, readKey func() (byte, bool), screen Screen, opts ...Option) *Session {
 	session := &Session{}
 	c.Memory[0x26] = 0x70
 	for i := 0; i < text.TextCells; i++ {
@@ -543,7 +559,7 @@ func StartWindow(c *cpu.CPU, readKey func() (byte, bool), screen Screen) *Sessio
 	}
 	c.Memory[0x24] = 0
 	c.Memory[0x25] = 0
-	host := Attach(c, io.Discard)
+	host := Attach(c, io.Discard, opts...)
 	host.Screen = screen
 	host.always = true
 	host.pump(true, func() (byte, bool) {

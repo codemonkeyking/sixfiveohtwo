@@ -112,3 +112,19 @@ func TestCtrlKeysPage(t *testing.T) {
 		t.Fatalf("%v", CtrlKeys)
 	}
 }
+
+func TestSetInterrupt(t *testing.T) {
+	s := &Screen{keys: make(chan byte, 1), done: make(chan struct{})}
+	if s.interrupted() {
+		t.Fatal("interrupted with no hook")
+	}
+	stop := false
+	s.SetInterrupt(func() bool { return stop })
+	if s.interrupted() {
+		t.Fatal("hook returned false")
+	}
+	stop = true
+	if !s.interrupted() {
+		t.Fatal("hook returned true")
+	}
+}

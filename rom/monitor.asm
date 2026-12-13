@@ -1,6 +1,8 @@
 ; Resident hex monitor at $F000. Yield RTS at $F7F0.
 ; Line $0200 length $3B. Latch $27. Request $28. Addrs $29-$2C.
 ; E path jumps to the resident editor at $E400 (ADR 0059).
+; A path (request 11) assembles a host .asm file; RUN path (request 12)
+; assembles and runs it, then reports like GO. $2D = $FF: nothing ran.
 ; Stop $2D opcode $2E. Operator shadow $2F-$36.
 ; Assemble continue $1F; next PC $20/$21.
 
@@ -76,6 +78,14 @@ ds_go:
   STA $28
   JMP YIELD
 ds_notq:
+  JSR is_run
+  BCS ds_notrun
+  JMP cmd_run
+ds_notrun:
+  JSR is_a
+  BCS ds_nota
+  JMP cmd_a
+ds_nota:
   JSR is_r
   BCS ds_notr
   JMP print_state
@@ -443,6 +453,45 @@ is_g_only:
   LDX #>w_g
   JMP word_at
 
+; A followed by a space; a bare A still examines $000A.
+is_a:
+  JSR peek
+  JSR toupper
+  CMP #$41
+  BNE flag_no
+  LDY $3C
+  INY
+  CPY $3B
+  BEQ flag_no
+  LDA buffer,Y
+  CMP #$20
+  BNE flag_no
+  STY $3C
+  CLC
+  RTS
+
+; RUN alone or followed by a space.
+is_run:
+  LDY $3C
+  LDX #0
+ir_lp:
+  CPY $3B
+  BEQ flag_no
+  LDA buffer,Y
+  JSR toupper
+  CMP w_run,X
+  BNE flag_no
+  INY
+  INX
+  CPX #3
+  BNE ir_lp
+  CPY $3B
+  BEQ s_yes
+  LDA buffer,Y
+  CMP #$20
+  BNE flag_no
+  JMP s_yes
+
 is_s:
   JSR peek
   JSR toupper
@@ -665,6 +714,7 @@ do_go:
   LDA #1
   STA $28
   JSR YIELD
+go_done:
   JSR print_state
   LDA $2D
   BEQ cg_out
@@ -1013,6 +1063,35 @@ d10s:
   LDA $37
   RTS
 
+; C=1 when no path follows the command word.
+file_arg:
+  JSR skipsp
+  LDA $3C
+  CMP $3B
+  RTS
+
+cmd_a:
+  JSR file_arg
+  BCS fa_bad
+  LDA #11
+  STA $28
+  JMP YIELD
+
+cmd_run:
+  JSR file_arg
+  BCS fa_bad
+  LDA #12
+  STA $28
+  JSR YIELD
+  LDA $2D
+  CMP #$FF
+  BEQ run_out
+  JMP go_done
+run_out:
+  RTS
+fa_bad:
+  JMP bad
+
 print_ax:
   STA $22
   STX $23
@@ -1039,6 +1118,9 @@ w_r:
   .byte 0
 w_g:
   .text "G"
+  .byte 0
+w_run:
+  .text "RUN"
   .byte 0
 w_quit:
   .text "QUIT"

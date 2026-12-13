@@ -303,6 +303,12 @@ func (w *world) writeText(text, name string) error {
 	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(unescapeKeys(text)), 0o644)
 }
 
+func (w *world) fileCommand(cmd, name string) error {
+	w.ensureHost()
+	w.host.Type(cmd + " " + filepath.Join(w.fileDir, name))
+	return nil
+}
+
 func (w *world) edit(name string) error {
 	w.ensureHost()
 	w.host.Type("E " + filepath.Join(w.fileDir, name))
@@ -396,6 +402,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I write text "([^"]*)" to "([^"]*)"$`, w.writeText)
 	ctx.Step(`^I write (\d+) numbered lines to "([^"]*)"$`, w.writeNumbered)
 	ctx.Step(`^I edit "([^"]*)"$`, w.edit)
+	ctx.Step(`^I enter "(A|RUN)" with the file "([^"]*)"$`, w.fileCommand)
 	ctx.Step(`^I press "([^"]*)"$`, w.press)
 	ctx.Step(`^editor row (\d+) is "([^"]*)"$`, w.rowIs)
 	ctx.Step(`^the editor status shows "([^"]*)"$`, w.statusShows)
