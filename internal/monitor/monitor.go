@@ -349,9 +349,11 @@ func (s *Session) Close() {
 type Host struct {
 	CPU    *cpu.CPU
 	Out    io.Writer
+	Screen Screen
 	shadow cpu.CPU
 	keys   []byte
 	closed bool
+	full   bool
 }
 
 func Attach(c *cpu.CPU, out io.Writer) *Host {
@@ -379,6 +381,16 @@ func (h *Host) Type(line string) {
 	h.pump(false, nil)
 }
 
+// Keys feeds raw terminal bytes to the session without adding Return,
+// translating arrow sequences the way a terminal session does.
+func (h *Host) Keys(raw string) {
+	h.keys = append(h.keys, TranslateKeys([]byte(raw))...)
+	h.pump(false, nil)
+}
+
+// FullScreen reports whether the editor has the screen.
+func (h *Host) FullScreen() bool { return h.full }
+
 func (h *Host) A() byte        { return h.shadow.A }
 func (h *Host) X() byte        { return h.shadow.X }
 func (h *Host) Y() byte        { return h.shadow.Y }
@@ -401,7 +413,7 @@ func (h *Host) hosted() computer.HostedOptions {
 			return h.takeKey()
 		},
 		Trace: func(state *cpu.CPU) {
-			if state.PC == COUT || state.PC == CHROUT {
+			if !h.full && (state.PC == COUT || state.PC == CHROUT) {
 				writeCout(h.Out, state.A)
 			}
 		},
@@ -413,6 +425,9 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	for !h.closed {
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
 		if result.Stop == "pause" && h.CPU.PC == RDKEY {
+			if h.full && h.Screen != nil {
+				h.Screen.Paint(h.CPU)
+			}
 			k, ok := h.takeKey()
 			if !ok {
 				if !wait {
@@ -460,6 +475,24 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case 6:
 			serviceAssemble(h.CPU, line, hosted)
 			h.CPU.Memory[0x28] = 0
+		case ReqOpen:
+			serviceOpen(h.CPU, line)
+			h.CPU.Memory[0x28] = 0
+		case ReqWrite:
+			serviceWrite(h.CPU, line)
+			h.CPU.Memory[0x28] = 0
+		case ReqScreenOn:
+			h.full = true
+			if h.Screen != nil {
+				h.Screen.Enter()
+			}
+			h.CPU.Memory[0x28] = 0
+		case ReqScreenOff:
+			h.full = false
+			if h.Screen != nil {
+				h.Screen.Leave()
+			}
+			h.CPU.Memory[0x28] = 0
 		default:
 			h.CPU.Memory[0x28] = 0
 		}
@@ -471,16 +504,17 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer) *Session {
 	restore := tty.Raw(in)
 	defer restore()
 	host := Attach(c, out)
+	host.Screen = ANSIScreen{Out: out}
 	keys := make(chan byte, 256)
 	go func() {
 		reader := bufio.NewReader(in)
 		for {
-			b, err := reader.ReadByte()
+			k, err := readKey(reader)
 			if err != nil {
 				close(keys)
 				return
 			}
-			keys <- normalizeKey(b)
+			keys <- k
 		}
 	}()
 	host.pump(true, func() (byte, bool) {

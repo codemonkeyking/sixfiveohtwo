@@ -6,12 +6,12 @@ The processor owns one 64KiB main array plus a second 64KiB aux bank. Addresses 
 $0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`)
 $0100 ─┼─ $01FF   hardware stack (S)
 $0200 ─┼─ $02FF   monitor line buffer
-$0300 ─┼─ $03FF   free RAM
+$0300 ─┼─ $03FF   free RAM (editor line register while E runs)
 $0400 ─┤
        │          glyph plane 80×24 (1920 bytes)
 $0800 ─┤          (legacy GO samples sit inside glyphs)
 $0B7F ─┤          last glyph
-$0B80 ─┼─ $0BFF   free
+$0B80 ─┼─ $0BFF   free (editor path while E runs)
 $0C00 ─┼─ $D7FF   text-aware program load / free RAM (main)
 $2000 ─┼─ $9FFF   RAMWRT/RAMRD window into aux 8 bpp (32KiB; PAGE2 = high half)
 $C002 ─┼─ $C005   IIe RAMRD / RAMWRT
@@ -22,7 +22,7 @@ $DF7F ─┤          last color index
 $DF80 ─┼─ $DFFF   free
 $E000 ─┤          256 × RGBA (1024 bytes)
 $E3FF ─┤
-$E400 ─┼─ $EFFF   free RAM
+$E400 ─┼─ $EFFF   resident editor (ADR 0059; gap buffer in aux page 1 via RAMRD/RAMWRT)
 $F000 ─┼─ $F7FF   resident hex monitor (yield `$F7F0`)
 $F800 ─┤          kernal text I/O (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
 $FFEF ─┤

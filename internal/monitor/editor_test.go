@@ -1,0 +1,593 @@
+package monitor_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+)
+
+type editSession struct {
+	t    *testing.T
+	m    *computer.Computer
+	h    *monitor.Host
+	out  *bytes.Buffer
+	path string
+}
+
+type fakeScreen struct {
+	calls []string
+}
+
+func (f *fakeScreen) Enter()         { f.calls = append(f.calls, "enter") }
+func (f *fakeScreen) Paint(*cpu.CPU) { f.calls = append(f.calls, "paint") }
+func (f *fakeScreen) Leave()         { f.calls = append(f.calls, "leave") }
+
+func newSession(t *testing.T) *editSession {
+	t.Helper()
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	h := monitor.Attach(m.CPU, &out)
+	h.Type("")
+	return &editSession{t: t, m: m, h: h, out: &out}
+}
+
+// openEditor writes content (nil for no file) to name in a temp dir and
+// enters E name.
+func openEditor(t *testing.T, name string, content []byte) *editSession {
+	t.Helper()
+	s := newSession(t)
+	s.path = filepath.Join(t.TempDir(), name)
+	if content != nil {
+		if err := os.WriteFile(s.path, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.h.Type("E " + s.path)
+	if !s.h.FullScreen() {
+		t.Fatalf("editor did not open: %q", s.out.String())
+	}
+	return s
+}
+
+func (s *editSession) keys(raw string) {
+	s.h.Keys(raw)
+}
+
+func (s *editSession) row(r int) string {
+	base := 0x0400 + r*80
+	return strings.TrimRight(string(s.m.CPU.Memory[base:base+80]), " ")
+}
+
+func (s *editSession) word(addr uint16) int {
+	return int(s.m.CPU.Memory[addr]) | int(s.m.CPU.Memory[addr+1])<<8
+}
+
+func (s *editSession) text() string {
+	gs := s.word(0x60) - 0x2000
+	ge := s.word(0x62) - 0x2000
+	return string(s.m.Aux[:gs]) + string(s.m.Aux[ge:0x8000])
+}
+
+// cursor returns the 0-based line and column.
+func (s *editSession) cursor() (int, int) {
+	return s.word(0x68), int(s.m.CPU.Memory[0x6d])
+}
+
+func (s *editSession) mode() byte {
+	return s.m.CPU.Memory[0x6e]
+}
+
+func (s *editSession) wantCursor(line, col int) {
+	s.t.Helper()
+	l, c := s.cursor()
+	if l != line || c != col {
+		s.t.Fatalf("cursor line %d col %d, want %d %d", l, c, line, col)
+	}
+}
+
+func (s *editSession) wantText(want string) {
+	s.t.Helper()
+	if got := s.text(); got != want {
+		s.t.Fatalf("buffer %q, want %q", got, want)
+	}
+}
+
+func lines(n int) []byte {
+	var b strings.Builder
+	for i := 1; i <= n; i++ {
+		b.WriteString("L")
+		b.WriteString(strings.Repeat("x", i%7))
+		b.WriteString(itoa(i))
+		b.WriteString("\n")
+	}
+	return []byte(b.String())
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var d []byte
+	for n > 0 {
+		d = append([]byte{byte('0' + n%10)}, d...)
+		n /= 10
+	}
+	return string(d)
+}
+
+func TestEditorShowsFile(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #1\nRTS\n"))
+	if s.row(0) != "LDA #1" || s.row(1) != "RTS" || s.row(2) != "" {
+		t.Fatalf("rows %q %q %q", s.row(0), s.row(1), s.row(2))
+	}
+	status := s.row(23)
+	if !strings.HasPrefix(status, s.path) || !strings.Contains(status, "line 1") || strings.Contains(status, "[+]") {
+		t.Fatalf("status %q", status)
+	}
+	s.wantCursor(0, 0)
+	if s.mode() != 0 {
+		t.Fatalf("mode %d", s.mode())
+	}
+}
+
+func TestEditorCursorHighlight(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #1\n"))
+	pack := s.m.CPU.Memory[0x26]
+	swapped := pack<<4 | pack>>4
+	if s.m.CPU.Memory[0xd800] != swapped || s.m.CPU.Memory[0xd801] != pack {
+		t.Fatalf("colors %02X %02X pack %02X", s.m.CPU.Memory[0xd800], s.m.CPU.Memory[0xd801], pack)
+	}
+}
+
+func TestEditorNewFile(t *testing.T) {
+	s := openEditor(t, "new.asm", nil)
+	if !strings.Contains(s.row(23), "new.asm [new]") {
+		t.Fatalf("status %q", s.row(23))
+	}
+	if _, err := os.Stat(s.path); !os.IsNotExist(err) {
+		t.Fatalf("file created: %v", err)
+	}
+	s.wantText("")
+}
+
+func TestEditorRefusesOversizedFile(t *testing.T) {
+	s := newSession(t)
+	path := filepath.Join(t.TempDir(), "big.asm")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("A"), 40000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := s.m.CPU.Memory[0x0c00]
+	s.out.Reset()
+	s.h.Type("E " + path)
+	if s.h.FullScreen() {
+		t.Fatal("editor opened")
+	}
+	if !strings.Contains(s.out.String(), "40000") || !strings.HasSuffix(s.out.String(), "* ") {
+		t.Fatalf("out %q", s.out.String())
+	}
+	if s.m.CPU.Memory[0x0c00] != before || s.m.Aux[0x7fff] != 0 {
+		t.Fatal("memory changed")
+	}
+}
+
+func TestEditorOpenErrorIsPrinted(t *testing.T) {
+	s := newSession(t)
+	s.out.Reset()
+	s.h.Type("E " + t.TempDir())
+	if s.h.FullScreen() || !strings.Contains(s.out.String(), "is a directory") {
+		t.Fatalf("out %q", s.out.String())
+	}
+}
+
+func TestEditorDownClampsColumn(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #1\nRTS\n"))
+	s.keys("$")
+	s.wantCursor(0, 5)
+	s.keys("j")
+	s.wantCursor(1, 2)
+	s.keys("j")
+	s.wantCursor(1, 2)
+	s.keys("k")
+	s.wantCursor(0, 2)
+	s.keys("0")
+	s.wantCursor(0, 0)
+	s.keys("h")
+	s.wantCursor(0, 0)
+	s.keys("lll")
+	s.wantCursor(0, 3)
+	s.keys("llllllll")
+	s.wantCursor(0, 5)
+}
+
+func TestEditorArrowKeys(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #1\nRTS\n"))
+	s.keys("\x1b[C\x1b[C\x1b[B")
+	s.wantCursor(1, 2)
+	s.keys("\x1b[D\x1b[A")
+	s.wantCursor(0, 1)
+}
+
+func TestEditorLineJumps(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(50))
+	s.keys("G")
+	s.wantCursor(49, 0)
+	s.keys("gg")
+	s.wantCursor(0, 0)
+	s.keys("ll:30\r")
+	s.wantCursor(29, 0)
+	s.keys(":999\r")
+	s.wantCursor(49, 0)
+	s.keys(":1\r")
+	s.wantCursor(0, 0)
+	s.keys("gx")
+	s.wantCursor(0, 0)
+}
+
+func TestEditorScrollsVertically(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(50))
+	s.keys(":23\r")
+	if s.row(0) != "Lx1" {
+		t.Fatalf("row 0 %q", s.row(0))
+	}
+	s.keys("j")
+	if s.row(0) != "Lxx2" || s.row(22) != "Lxxx24" {
+		t.Fatalf("rows %q %q", s.row(0), s.row(22))
+	}
+	if !strings.Contains(s.row(23), "line 24") {
+		t.Fatalf("status %q", s.row(23))
+	}
+	s.keys("G")
+	if s.row(22) != "Lx50" {
+		t.Fatalf("row 22 %q", s.row(22))
+	}
+	s.keys("gg")
+	if s.row(0) != "Lx1" {
+		t.Fatalf("row 0 %q", s.row(0))
+	}
+}
+
+func TestEditorScrollsHorizontally(t *testing.T) {
+	long := strings.Repeat("0123456789", 10)
+	s := openEditor(t, "t.asm", []byte(long+"\nRTS\n"))
+	if s.row(0) != long[:80] {
+		t.Fatalf("row 0 %q", s.row(0))
+	}
+	s.keys("$")
+	s.wantCursor(0, 99)
+	if s.row(0) != long[20:] || s.row(1) != "" {
+		t.Fatalf("rows %q %q", s.row(0), s.row(1))
+	}
+	s.keys("0")
+	if s.row(0) != long[:80] {
+		t.Fatalf("row 0 %q", s.row(0))
+	}
+}
+
+func TestEditorShowsControlBytesAsDots(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("NOP\r\nA\tB\r\n"))
+	if s.row(0) != "NOP" || s.row(1) != "A.B" {
+		t.Fatalf("rows %q %q", s.row(0), s.row(1))
+	}
+	s.keys(":w\r")
+	got, _ := os.ReadFile(s.path)
+	if string(got) != "NOP\nA\tB\n" {
+		t.Fatalf("file %q", got)
+	}
+}
+
+func TestEditorInsertModes(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("NOP\nRTS\n"))
+	s.keys("o")
+	s.wantText("NOP\n\nRTS")
+	s.wantCursor(1, 0)
+	if s.mode() != 1 || !strings.Contains(s.row(23), "-- INSERT --") {
+		t.Fatalf("mode %d status %q", s.mode(), s.row(23))
+	}
+	s.keys("CLC\x1b")
+	s.wantText("NOP\nCLC\nRTS")
+	s.wantCursor(1, 2)
+	s.keys("O;x\x1b")
+	s.wantText("NOP\n;x\nCLC\nRTS")
+	s.wantCursor(1, 1)
+	s.keys("jIa\x1b")
+	s.wantText("NOP\n;x\naCLC\nRTS")
+	s.keys("Az\x1b")
+	s.wantText("NOP\n;x\naCLCz\nRTS")
+	s.wantCursor(2, 4)
+	s.keys("0ab\x1b")
+	s.wantText("NOP\n;x\nabCLCz\nRTS")
+	s.keys("0iq\x1b")
+	s.wantText("NOP\n;x\nqabCLCz\nRTS")
+}
+
+func TestEditorTypeThenEscape(t *testing.T) {
+	s := openEditor(t, "t.asm", nil)
+	s.keys("iRTS\x1b")
+	s.wantText("RTS")
+	s.wantCursor(0, 2)
+	if s.mode() != 0 || !strings.Contains(s.row(23), "[+]") {
+		t.Fatalf("mode %d status %q", s.mode(), s.row(23))
+	}
+}
+
+func TestEditorReturnAndBackspace(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("NOPRTS\n"))
+	s.keys("llli\r")
+	s.wantText("NOP\nRTS")
+	s.wantCursor(1, 0)
+	s.keys("\x7f")
+	s.wantText("NOPRTS")
+	s.wantCursor(0, 3)
+	s.keys("\x08\x08")
+	s.wantText("NRTS")
+	s.keys("\x1b")
+	s.wantCursor(0, 0)
+}
+
+func TestEditorInsertArrows(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("AB\nCD\n"))
+	s.keys("i\x1b[C\x1b[C\x1b[B")
+	s.wantCursor(1, 2)
+	s.keys("\x1b[A\x1b[D")
+	s.wantCursor(0, 1)
+	s.keys("\x0bx\x1b")
+	s.wantText("AxB\nCD")
+}
+
+func TestEditorDeletes(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("NOP\nRTS\n"))
+	s.keys("x")
+	s.wantText("OP\nRTS")
+	s.keys("$x")
+	s.wantText("O\nRTS")
+	s.wantCursor(0, 0)
+	s.keys("xx")
+	s.wantText("\nRTS")
+	s.keys("dd")
+	s.wantText("RTS")
+	s.keys("dd")
+	s.wantText("")
+	s.keys("ddx")
+	s.wantText("")
+}
+
+func TestEditorDeleteLastLine(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("NOP\nRTS\n"))
+	s.keys("jldd")
+	s.wantText("NOP")
+	s.wantCursor(0, 0)
+	s.keys("P")
+	s.wantText("RTS\nNOP")
+	s.wantCursor(0, 0)
+}
+
+func TestEditorYankPut(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("NOP\n"))
+	s.keys("p")
+	s.wantText("NOP")
+	s.keys("lyy")
+	s.wantCursor(0, 1)
+	s.keys("p")
+	s.wantText("NOP\nNOP")
+	s.wantCursor(1, 0)
+	s.keys("ddkP")
+	s.wantText("NOP\nNOP")
+	s.wantCursor(0, 0)
+	s.keys("dy")
+	s.wantText("NOP\nNOP")
+}
+
+func TestEditorBufferFull(t *testing.T) {
+	full := bytes.Repeat([]byte("A"), monitor.EditorBufBytes)
+	s := openEditor(t, "t.asm", full)
+	s.keys("iA")
+	if s.text() != string(full) || !strings.Contains(s.row(23), "buffer full") {
+		t.Fatalf("status %q len %d", s.row(23), len(s.text()))
+	}
+	s.keys("\x1byyp")
+	if !strings.Contains(s.row(23), "buffer full") || s.text() != string(full) {
+		t.Fatalf("status %q", s.row(23))
+	}
+}
+
+func TestEditorWrite(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("RTS\n"))
+	s.keys("ONOP\x1b:w\r")
+	got, _ := os.ReadFile(s.path)
+	if string(got) != "NOP\nRTS\n" {
+		t.Fatalf("file %q", got)
+	}
+	if strings.Contains(s.row(23), "[+]") || !strings.Contains(s.row(23), "written") {
+		t.Fatalf("status %q", s.row(23))
+	}
+	s.wantCursor(0, 2)
+	s.wantText("NOP\nRTS")
+}
+
+func TestEditorWritePath(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("RTS\n"))
+	other := filepath.Join(filepath.Dir(s.path), "u.asm")
+	s.keys("x:w " + other + "\r")
+	got, _ := os.ReadFile(other)
+	if string(got) != "TS\n" || !strings.HasPrefix(s.row(23), other) {
+		t.Fatalf("file %q status %q", got, s.row(23))
+	}
+	orig, _ := os.ReadFile(s.path)
+	if string(orig) != "RTS\n" {
+		t.Fatalf("original %q", orig)
+	}
+}
+
+func TestEditorWriteNewEmpty(t *testing.T) {
+	s := openEditor(t, "new.asm", nil)
+	s.keys(":w\r")
+	got, err := os.ReadFile(s.path)
+	if err != nil || len(got) != 0 || strings.Contains(s.row(23), "[new]") {
+		t.Fatalf("file %q %v status %q", got, err, s.row(23))
+	}
+}
+
+func TestEditorWriteFailure(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("RTS\n"))
+	bad := filepath.Join(s.path, "nope.asm")
+	s.keys("x:w " + bad + "\r")
+	msg := string(s.m.CPU.Memory[0x0200:0x02c0])
+	if !strings.Contains(s.row(23), "[+]") || !strings.Contains(msg, "not a directory") {
+		t.Fatalf("status %q message %q", s.row(23), msg)
+	}
+	s.keys(":wq\r")
+	if !s.h.FullScreen() {
+		t.Fatal("wq quit after a failed write")
+	}
+}
+
+func TestEditorQuit(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("RTS\n"))
+	s.keys("x:q\r")
+	if !s.h.FullScreen() || !strings.Contains(s.row(23), "unsaved changes") {
+		t.Fatalf("status %q", s.row(23))
+	}
+	s.out.Reset()
+	s.keys(":q!\r")
+	if s.h.FullScreen() || !strings.HasSuffix(s.out.String(), "* ") {
+		t.Fatalf("out %q", s.out.String())
+	}
+	got, _ := os.ReadFile(s.path)
+	if string(got) != "RTS\n" {
+		t.Fatalf("file %q", got)
+	}
+	if s.row(0) != "*" {
+		t.Fatalf("row 0 %q", s.row(0))
+	}
+}
+
+func TestEditorQuitClean(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("RTS\n"))
+	s.keys(":q\r")
+	if s.h.FullScreen() {
+		t.Fatal("still open")
+	}
+	s.out.Reset()
+	s.h.Type("0C00")
+	if !strings.Contains(s.out.String(), "0C00") {
+		t.Fatalf("monitor after quit %q", s.out.String())
+	}
+}
+
+func TestEditorWriteQuit(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("RTS\n"))
+	s.keys("ONOP\x1b:wq\r")
+	got, _ := os.ReadFile(s.path)
+	if string(got) != "NOP\nRTS\n" || s.h.FullScreen() {
+		t.Fatalf("file %q", got)
+	}
+}
+
+func TestEditorCommandLine(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("RTS\n"))
+	s.keys(":zz")
+	if s.row(23) != ":zz" {
+		t.Fatalf("command row %q", s.row(23))
+	}
+	s.keys("\r")
+	if !strings.Contains(s.row(23), "unknown command") {
+		t.Fatalf("status %q", s.row(23))
+	}
+	for _, cmd := range []string{":qq\r", ":q?\r", ":wx\r", ":x\r", ":w\x7f\x7f", ":ab\x1b", ":\r", ":\x01\r"} {
+		s.keys(cmd)
+	}
+	s.wantText("RTS")
+	if !s.h.FullScreen() {
+		t.Fatal("left the editor")
+	}
+}
+
+func TestEditorKeepsMainRAM(t *testing.T) {
+	s := newSession(t)
+	s.h.Type("0C00: A9 42 60")
+	s.h.Type("R")
+	a, x, y := s.h.A(), s.h.X(), s.h.Y()
+	path := filepath.Join(t.TempDir(), "t.asm")
+	if err := os.WriteFile(path, []byte("RTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.h.Type("E " + path)
+	s.keys("ONOP\x1bdd:q!\r")
+	if s.m.CPU.Memory[0x0c00] != 0xa9 || s.m.CPU.Memory[0x0c01] != 0x42 || s.m.CPU.Memory[0x0c02] != 0x60 {
+		t.Fatal("deposit changed")
+	}
+	if s.h.A() != a || s.h.X() != x || s.h.Y() != y {
+		t.Fatal("registers changed")
+	}
+	if cpu.Load(s.m.CPU, 0xc013) != 0 {
+		t.Fatal("RAMRD left on")
+	}
+}
+
+func TestEditorRejectsBareE(t *testing.T) {
+	s := newSession(t)
+	s.out.Reset()
+	s.h.Type("E")
+	if !strings.Contains(s.out.String(), "invalid command: E") || s.h.FullScreen() {
+		t.Fatalf("out %q", s.out.String())
+	}
+	s.out.Reset()
+	s.h.Type("E   ")
+	if !strings.Contains(s.out.String(), "invalid command") {
+		t.Fatalf("out %q", s.out.String())
+	}
+}
+
+func TestEditorScreenHooks(t *testing.T) {
+	s := newSession(t)
+	screen := &fakeScreen{}
+	s.h.Screen = screen
+	path := filepath.Join(t.TempDir(), "t.asm")
+	s.out.Reset()
+	s.h.Type("E " + path)
+	for _, k := range []string{"j", ":", "q", "\r"} {
+		s.keys(k)
+	}
+	got := strings.Join(screen.calls, ",")
+	if !strings.HasPrefix(got, "enter,paint,paint") || !strings.HasSuffix(got, "leave") {
+		t.Fatalf("calls %s", got)
+	}
+	if strings.Contains(s.out.String(), "line") {
+		t.Fatalf("editor text traced to output %q", s.out.String())
+	}
+}
+
+func TestTranslateKeys(t *testing.T) {
+	got := monitor.TranslateKeys([]byte("\x1b[A\x1b[B\x1bOC\x1b[D\x1b\x1b[Zq\x08\x7f\n"))
+	want := []byte{0x10, 0x0e, 0x15, 0x08, 0x1b, 0x1b, '[', 'Z', 'q', 0x7f, 0x7f, 0x0d}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("% X", got)
+	}
+}
+
+func TestANSIScreen(t *testing.T) {
+	var out bytes.Buffer
+	screen := monitor.ANSIScreen{Out: &out}
+	c := cpu.New()
+	screen.Enter()
+	screen.Paint(c)
+	screen.Leave()
+	if !strings.HasPrefix(out.String(), "\x1b[2J\x1b[H\x1b[H") || !strings.HasSuffix(out.String(), "\x1b[0m\x1b[2J\x1b[H") {
+		t.Fatalf("%q", out.String())
+	}
+}
+
+func TestEditorText(t *testing.T) {
+	if got := string(monitor.EditorText([]byte("a\r\nb\r\n"))); got != "a\nb" {
+		t.Fatalf("%q", got)
+	}
+}

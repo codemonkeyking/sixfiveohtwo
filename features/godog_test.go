@@ -287,6 +287,71 @@ func (w *world) fileHolds(name, hex string) error {
 	return nil
 }
 
+func unescapeKeys(text string) string {
+	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f").Replace(text)
+}
+
+func (w *world) writeText(text, name string) error {
+	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(unescapeKeys(text)), 0o644)
+}
+
+func (w *world) edit(name string) error {
+	w.ensureHost()
+	w.host.Type("E " + filepath.Join(w.fileDir, name))
+	return nil
+}
+
+func (w *world) press(keys string) error {
+	w.ensureHost()
+	w.host.Keys(unescapeKeys(keys))
+	return nil
+}
+
+func (w *world) screenRow(row int) string {
+	base := 0x0400 + row*80
+	return strings.TrimRight(string(w.proc().Memory[base:base+80]), " ")
+}
+
+func (w *world) rowIs(row int, text string) error {
+	if got := w.screenRow(row); got != text {
+		return fmt.Errorf("row %d = %q want %q", row, got, text)
+	}
+	return nil
+}
+
+func (w *world) statusShows(text string) error {
+	if got := w.screenRow(23); !strings.Contains(got, text) {
+		return fmt.Errorf("status %q does not contain %q", got, text)
+	}
+	return nil
+}
+
+func (w *world) editorState(state string) error {
+	w.ensureHost()
+	if open := w.host.FullScreen(); open != (state == "open") {
+		return fmt.Errorf("editor open = %v", open)
+	}
+	return nil
+}
+
+func (w *world) fileText(name, text string) error {
+	got, err := os.ReadFile(filepath.Join(w.fileDir, name))
+	if err != nil {
+		return err
+	}
+	if want := unescapeKeys(text); string(got) != want {
+		return fmt.Errorf("%s = %q want %q", name, got, want)
+	}
+	return nil
+}
+
+func (w *world) noFile(name string) error {
+	if _, err := os.Stat(filepath.Join(w.fileDir, name)); !os.IsNotExist(err) {
+		return fmt.Errorf("%s exists (%v)", name, err)
+	}
+	return nil
+}
+
 func InitializeScenario(ctx *godog.ScenarioContext) {
 	w := &world{}
 	ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
@@ -320,6 +385,14 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I save "([^"]*)" to "([^"]*)"$`, w.save)
 	ctx.Step(`^I load "([^"]*)" from "([^"]*)"$`, w.load)
 	ctx.Step(`^the file "([^"]*)" holds hex "([^"]*)"$`, w.fileHolds)
+	ctx.Step(`^I write text "([^"]*)" to "([^"]*)"$`, w.writeText)
+	ctx.Step(`^I edit "([^"]*)"$`, w.edit)
+	ctx.Step(`^I press "([^"]*)"$`, w.press)
+	ctx.Step(`^editor row (\d+) is "([^"]*)"$`, w.rowIs)
+	ctx.Step(`^the editor status shows "([^"]*)"$`, w.statusShows)
+	ctx.Step(`^the editor is (open|closed)$`, w.editorState)
+	ctx.Step(`^the file "([^"]*)" holds text "([^"]*)"$`, w.fileText)
+	ctx.Step(`^there is no file "([^"]*)"$`, w.noFile)
 }
 
 func TestFeatures(t *testing.T) {

@@ -1,0 +1,55 @@
+Feature: Resident vi-style editor
+
+  Background:
+    Given a reset processor
+    And a file workspace
+
+  Scenario: Open a two-line file
+    Given I write text "LDA #1\nRTS\n" to "t.asm"
+    When I edit "t.asm"
+    Then the editor is open
+    And editor row 0 is "LDA #1"
+    And editor row 1 is "RTS"
+    And the editor status shows "t.asm  line 1"
+
+  Scenario: A missing file opens an empty buffer
+    When I edit "new.asm"
+    Then the editor status shows "new.asm [new]"
+    And there is no file "new.asm"
+
+  Scenario: Down onto a shorter line clamps the column
+    Given I write text "LDA #1\nRTS\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "$jx"
+    Then editor row 1 is "RT"
+
+  Scenario: Type, write, and quit
+    Given I write text "RTS\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "ONOP\e"
+    Then the editor status shows "[+]"
+    When I press ":wq\r"
+    Then the editor is closed
+    And the file "t.asm" holds text "NOP\nRTS\n"
+    And the monitor is at the * prompt
+
+  Scenario: Duplicate a line
+    Given I write text "NOP\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "yyp:w\r"
+    Then the file "t.asm" holds text "NOP\nNOP\n"
+
+  Scenario: Quit is refused with unsaved changes
+    Given I write text "RTS\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "x:q\r"
+    Then the editor is open
+    And the editor status shows "unsaved changes"
+    When I press ":q!\r"
+    Then the editor is closed
+    And the file "t.asm" holds text "RTS\n"
+
+  Scenario: E without a path is rejected
+    When I enter the monitor command "E"
+    Then the monitor reports an error
+    And the editor is closed
