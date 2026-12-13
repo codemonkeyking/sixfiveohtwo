@@ -2,7 +2,7 @@
 
 A MOS NMOS 6502 simulator with an Apple IIe–style hex monitor. You deposit bytes into a 64KiB address space, inspect memory and registers, and GO until RTS, BRK, or an unimplemented opcode.
 
-Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not execute undocumented encodings. Decimal mode is not implemented. Instruction cycle costs follow the MOS 6502 tables as published at [masswerk](https://www.masswerk.at/6502/6502_instruction_set.html).
+Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not execute undocumented encodings. Decimal mode (`SED`) follows NMOS ADC and SBC behavior, including its N, V, and Z quirks. Instruction cycle costs follow the MOS 6502 tables as published at [masswerk](https://www.masswerk.at/6502/6502_instruction_set.html).
 
 ## Run
 

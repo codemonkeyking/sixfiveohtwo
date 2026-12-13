@@ -60,3 +60,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0054](0054-kernal-div-sqrt-foval.md) | Kernal UDIV, SDIV, USQRT, and FOVAL | Accepted |
 | [0055](0055-headless-linux-ci.md) | Install Fyne build headers in Linux CI | Accepted |
 | [0056](0056-per-job-ci-caches.md) | Per-job Go caches in CI, seeded from main | Accepted |
+| [0057](0057-nmos-decimal-mode.md) | NMOS decimal mode for ADC and SBC | Accepted |

@@ -37,7 +37,18 @@ func ReadWordZeroPage(c *CPU, addr byte) uint16 {
 	return uint16(Load(c, uint16(lo))) | uint16(Load(c, uint16(hi)))<<8
 }
 
+// ADC adds value and carry into A. With D set it follows NMOS 6502 decimal
+// mode (ADR 0057): A and C are BCD-corrected, Z comes from the binary sum,
+// and N and V come from the intermediate result before the high-nibble fix.
 func ADC(c *CPU, value byte) {
+	if c.D {
+		decimalADC(c, value)
+		return
+	}
+	binaryADC(c, value)
+}
+
+func binaryADC(c *CPU, value byte) {
 	sum := uint16(c.A) + uint16(value)
 	if c.C {
 		sum++
@@ -48,8 +59,51 @@ func ADC(c *CPU, value byte) {
 	LoadAccumulator(c, result)
 }
 
+// SBC subtracts value and the borrow (inverted carry) from A. With D set A is
+// BCD-corrected while N, V, Z, and C keep their binary values, as on NMOS.
 func SBC(c *CPU, value byte) {
-	ADC(c, ^value)
+	a := c.A
+	borrow := 0
+	if !c.C {
+		borrow = 1
+	}
+	binaryADC(c, ^value)
+	if !c.D {
+		return
+	}
+	lo := int(a&0x0f) - int(value&0x0f) - borrow
+	if lo < 0 {
+		lo = ((lo - 0x06) & 0x0f) - 0x10
+	}
+	full := int(a&0xf0) - int(value&0xf0) + lo
+	if full < 0 {
+		full -= 0x60
+	}
+	c.A = byte(full)
+}
+
+// decimalADC follows sequences 1 and 2 of Bruce Clark's "Decimal Mode in
+// NMOS 6500 series" (6502.org, appendix A).
+func decimalADC(c *CPU, value byte) {
+	a := c.A
+	carry := 0
+	if c.C {
+		carry = 1
+	}
+	lo := int(a&0x0f) + int(value&0x0f) + carry
+	if lo >= 0x0a {
+		lo = ((lo + 0x06) & 0x0f) + 0x10
+	}
+	signed := int(int8(a&0xf0)) + int(int8(value&0xf0)) + lo
+	full := int(a&0xf0) + int(value&0xf0) + lo
+	if full >= 0xa0 {
+		full += 0x60
+	}
+	c.Z = byte(int(a)+int(value)+carry) == 0
+	c.N = signed&0x80 != 0
+	c.V = signed < -128 || signed > 127
+	c.C = full >= 0x100
+	c.A = byte(full)
 }
 
 func Compare(c *CPU, left, value byte) {
