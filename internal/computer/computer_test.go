@@ -712,11 +712,12 @@ func TestSetpalSlot255(t *testing.T) {
 	m.CPU.Memory[0x0a] = 0x00
 	m.CPU.Memory[0x0b] = 0x0c
 	m.CPU.X = 0xff
+	before := m.CPU.Memory[0xe400]
 	jsrKernal(t, m, 0xffde, 200000)
 	if m.CPU.Memory[0xe3fc] != 0x51 || m.CPU.Memory[0xe3ff] != 0x54 {
 		t.Fatalf("%02X %02X", m.CPU.Memory[0xe3fc], m.CPU.Memory[0xe3ff])
 	}
-	if m.CPU.Memory[0xe400] != 0 {
+	if m.CPU.Memory[0xe400] != before {
 		t.Fatalf("$E400 %02X", m.CPU.Memory[0xe400])
 	}
 }

@@ -1,5 +1,6 @@
 ; Resident hex monitor at $F000. Yield RTS at $F7F0.
 ; Line $0200 length $3B. Latch $27. Request $28. Addrs $29-$2C.
+; E path jumps to the resident editor at $E400 (ADR 0059).
 ; Stop $2D opcode $2E. Operator shadow $2F-$36.
 ; Assemble continue $1F; next PC $20/$21.
 
@@ -7,6 +8,7 @@ buffer = $0200
 KERNOUT = $FDED
 RDKEY = $FD0C
 YIELD = $F7F0
+EDITOR = $E400
 
 * = $F000
 monitor:
@@ -82,6 +84,10 @@ ds_nots:
   BCS ds_notl
   JMP cmd_l
 ds_notl:
+  JSR is_e
+  BCS ds_note
+  JMP cmd_e
+ds_note:
   JSR is_d
   BCS ds_notdcmd
   JMP cmd_d
@@ -469,6 +475,22 @@ is_lcmd:
   CLC
   RTS
 
+is_e:
+  JSR peek
+  JSR toupper
+  CMP #$45
+  BNE flag_no
+  LDY $3C
+  INY
+  CPY $3B
+  BEQ s_yes
+  LDA buffer,Y
+  CMP #$20
+  BNE flag_no
+  STY $3C
+  CLC
+  RTS
+
 is_d:
   JSR peek
   JSR toupper
@@ -700,6 +722,13 @@ cmd_l:
   LDA #3
   STA $28
   JMP YIELD
+
+cmd_e:
+  JSR skipsp
+  LDA $3C
+  CMP $3B
+  BEQ bad_jmp
+  JMP EDITOR
 
 cmd_d:
   JSR parse_addr

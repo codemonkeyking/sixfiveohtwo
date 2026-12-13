@@ -2,7 +2,7 @@ package rom
 
 import "embed"
 
-//go:embed kernal.asm monitor.asm
+//go:embed kernal.asm monitor.asm editor.asm
 var FS embed.FS
 
 func Kernal() (string, error) {
@@ -15,6 +15,14 @@ func Kernal() (string, error) {
 
 func Monitor() (string, error) {
 	b, err := FS.ReadFile("monitor.asm")
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func Editor() (string, error) {
+	b, err := FS.ReadFile("editor.asm")
 	if err != nil {
 		return "", err
 	}

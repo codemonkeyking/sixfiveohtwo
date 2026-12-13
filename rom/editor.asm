@@ -1,0 +1,1377 @@
+; Resident vi-style editor at $E400 (ADR 0059). The monitor's E command
+; jumps here with the path in the $0200 line buffer from offset $3C to
+; length $3B. The editor returns to the monitor with RTS.
+;
+; Text lives in aux page 1 through RAMRD/RAMWRT: CPU $2000-$9FFF is a gap
+; buffer. Bytes before the cursor sit at $2000..GAPS, bytes after it at
+; GAPE..$A000. Lines are split by LF; the buffer holds no trailing LF.
+;
+; Host requests through $28 and the yield RTS at $F7F0:
+;   7 open path in $0200 -> status $29 (0 ok, 1 new, 2 error text in
+;     $0200), length $2A/$2B, text stored at $A000-length
+;   8 write $2000..$2000+length ($2A/$2B) to path in $0200 -> status $29
+;   9 enter full screen, 10 leave full screen
+; Zero page $60-$8F belongs to the editor while it runs.
+
+YIELD    = $F7F0
+EDRDKEY  = $FD0C
+EDCOUT   = $FDED
+EDCLS    = $FFE7
+RDOFF    = $C002
+RDON     = $C003
+WROFF    = $C004
+WRON     = $C005
+PAGE1    = $C054
+LINEBUF  = $0200
+LINELEN  = $3B
+LINEPOS  = $3C
+EDREQ      = $28
+RSTAT    = $29
+RLENLO   = $2A
+RLENHI   = $2B
+PACK     = $26
+YANK     = $0300
+PATH     = $0B80
+STROW    = $0B30
+STCOLR   = $DF30
+
+GAPS     = $60
+GAPE     = $62
+PTRA     = $64
+PTRB     = $66
+LINE     = $68
+TOPL     = $6A
+LEFTC    = $6C
+COLN     = $6D
+MODE     = $6E
+DIRTY    = $6F
+NEWF     = $70
+PEND     = $71
+YLEN     = $72
+YSET     = $73
+MSGP     = $74
+QUITF    = $76
+TMPA     = $77
+TMPB     = $78
+ROWN     = $79
+CNTR     = $7A
+COLP     = $7C
+SAVEI    = $7E
+SCOL     = $80
+NUMV     = $81
+DIGF     = $83
+CURX     = $84
+CURY     = $85
+EDKEY      = $86
+JMPV     = $87
+
+* = $E400
+editor:
+  LDY LINEPOS
+  LDX #0
+ed_path:
+  CPY LINELEN
+  BEQ ed_pathz
+  LDA LINEBUF,Y
+  STA PATH,X
+  INY
+  INX
+  CPX #127
+  BNE ed_path
+ed_pathz:
+  LDA #0
+  STA PATH,X
+  STA PAGE1
+  STA RDON
+  STA WRON
+  LDX #$2F
+ed_zero:
+  STA $60,X
+  DEX
+  BPL ed_zero
+  LDA #$20
+  STA GAPS+1
+  JSR path_line
+  LDA #7
+  STA EDREQ
+  JSR YIELD
+  LDA RSTAT
+  CMP #2
+  BNE ed_opened
+  STA RDOFF
+  STA WROFF
+  LDX #0
+ed_err:
+  LDA LINEBUF,X
+  BEQ ed_errz
+  STX TMPA
+  JSR EDCOUT
+  LDX TMPA
+  INX
+  BNE ed_err
+ed_errz:
+  LDA #$0D
+  JMP EDCOUT
+ed_opened:
+  AND #1
+  STA NEWF
+  LDA #0
+  SEC
+  SBC RLENLO
+  STA GAPE
+  LDA #$A0
+  SBC RLENHI
+  STA GAPE+1
+  LDA #9
+  STA EDREQ
+  JSR YIELD
+ed_loop:
+  JSR redraw
+  JSR EDRDKEY
+  STA EDKEY
+  LDA #0
+  STA MSGP
+  STA MSGP+1
+  LDA MODE
+  BEQ ed_norm
+  JSR ins_key
+  JMP ed_after
+ed_norm:
+  JSR norm_key
+ed_after:
+  LDA MODE
+  BNE ed_chkq
+  JSR clamp
+ed_chkq:
+  LDA QUITF
+  BEQ ed_loop
+  JSR EDCLS
+  LDA #10
+  STA EDREQ
+  JSR YIELD
+  STA RDOFF
+  STA WROFF
+  RTS
+
+; ---- gap primitives (each leaves A = the byte involved) ----
+
+left1:
+  LDA GAPS
+  BNE l1_go
+  LDA GAPS+1
+  CMP #$20
+  BNE l1_go
+  SEC
+  RTS
+l1_go:
+  LDA GAPS
+  BNE l1_a
+  DEC GAPS+1
+l1_a:
+  DEC GAPS
+  LDA GAPE
+  BNE l1_b
+  DEC GAPE+1
+l1_b:
+  DEC GAPE
+  LDY #0
+  LDA (GAPS),Y
+  STA (GAPE),Y
+  CLC
+  RTS
+
+right1:
+  JSR peekn
+  BCS r1_out
+  STA (GAPS),Y
+  INC GAPS
+  BNE r1_a
+  INC GAPS+1
+r1_a:
+  INC GAPE
+  BNE r1_b
+  INC GAPE+1
+r1_b:
+  CLC
+r1_out:
+  RTS
+
+peekn:
+  LDA GAPE
+  BNE pn_go
+  LDA GAPE+1
+  CMP #$A0
+  BNE pn_go
+  SEC
+  RTS
+pn_go:
+  LDY #0
+  LDA (GAPE),Y
+  CLC
+  RTS
+
+peekp:
+  LDA GAPS
+  BNE pp_go
+  LDA GAPS+1
+  CMP #$20
+  BNE pp_go
+  SEC
+  RTS
+pp_go:
+  LDA GAPS
+  SEC
+  SBC #1
+  STA PTRA
+  LDA GAPS+1
+  SBC #0
+  STA PTRA+1
+  LDY #0
+  LDA (PTRA),Y
+  CLC
+  RTS
+
+insa:
+  LDX GAPS
+  CPX GAPE
+  BNE ia_go
+  LDX GAPS+1
+  CPX GAPE+1
+  BNE ia_go
+  JSR msg_full
+  SEC
+  RTS
+ia_go:
+  LDY #0
+  STA (GAPS),Y
+  INC GAPS
+  BNE ia_a
+  INC GAPS+1
+ia_a:
+  LDX #1
+  STX DIRTY
+  CLC
+  RTS
+
+deln:
+  JSR peekn
+  BCS dn_out
+  INC GAPE
+  BNE dn_a
+  INC GAPE+1
+dn_a:
+  LDX #1
+  STX DIRTY
+  CLC
+dn_out:
+  RTS
+
+delp:
+  JSR peekp
+  BCS dp_out
+  LDX PTRA
+  STX GAPS
+  LDX PTRA+1
+  STX GAPS+1
+  LDX #1
+  STX DIRTY
+  CLC
+dp_out:
+  RTS
+
+incline:
+  INC LINE
+  BNE il_out
+  INC LINE+1
+il_out:
+  RTS
+
+decline:
+  LDA LINE
+  BNE dl_a
+  DEC LINE+1
+dl_a:
+  DEC LINE
+  RTS
+
+; ---- lines ----
+
+; COLN = column of the cursor (255 at most); PTRA = start of its line.
+colcalc:
+  LDA GAPS
+  STA PTRA
+  LDA GAPS+1
+  STA PTRA+1
+  LDA #0
+  STA CNTR
+  STA CNTR+1
+cc_lp:
+  LDA PTRA
+  BNE cc_chk
+  LDA PTRA+1
+  CMP #$20
+  BEQ cc_done
+cc_chk:
+  LDA PTRA
+  BNE cc_d
+  DEC PTRA+1
+cc_d:
+  DEC PTRA
+  LDY #0
+  LDA (PTRA),Y
+  CMP #$0A
+  BEQ cc_lf
+  INC CNTR
+  BNE cc_lp
+  INC CNTR+1
+  JMP cc_lp
+cc_lf:
+  INC PTRA
+  BNE cc_done
+  INC PTRA+1
+cc_done:
+  LDA CNTR
+  LDX CNTR+1
+  BEQ cc_s
+  LDA #$FF
+cc_s:
+  STA COLN
+  RTS
+
+line_start:
+  JSR peekp
+  BCS ls_out
+  CMP #$0A
+  BEQ ls_out
+  JSR left1
+  JMP line_start
+ls_out:
+  RTS
+
+line_end:
+  JSR peekn
+  BCS le_out
+  CMP #$0A
+  BEQ le_out
+  JSR right1
+  JMP line_end
+le_out:
+  RTS
+
+; Move right up to SCOL columns without leaving the line.
+adv_col:
+  LDA SCOL
+  STA TMPA
+ac_lp:
+  LDA TMPA
+  BEQ ac_out
+  JSR peekn
+  BCS ac_out
+  CMP #$0A
+  BEQ ac_out
+  JSR right1
+  DEC TMPA
+  JMP ac_lp
+ac_out:
+  RTS
+
+down:
+  JSR colcalc
+  LDA COLN
+  STA SCOL
+downs:
+  LDA GAPE
+  STA PTRA
+  LDA GAPE+1
+  STA PTRA+1
+dw_lp:
+  LDA PTRA
+  BNE dw_c
+  LDA PTRA+1
+  CMP #$A0
+  BNE dw_c
+  SEC
+  RTS
+dw_c:
+  LDY #0
+  LDA (PTRA),Y
+  CMP #$0A
+  BEQ dw_yes
+  INC PTRA
+  BNE dw_lp
+  INC PTRA+1
+  JMP dw_lp
+dw_yes:
+  JSR line_end
+  JSR right1
+  JSR incline
+  JSR adv_col
+  CLC
+  RTS
+
+up:
+  JSR colcalc
+  LDA COLN
+  STA SCOL
+ups:
+  LDA LINE
+  ORA LINE+1
+  BNE up_go
+  SEC
+  RTS
+up_go:
+  JSR line_start
+  JSR left1
+  JSR line_start
+  JSR decline
+  JSR adv_col
+  CLC
+  RTS
+
+; In normal mode the cursor sits on a character, never past the last one.
+clamp:
+  JSR peekn
+  BCS cl_end
+  CMP #$0A
+  BNE cl_out
+cl_end:
+  JSR peekp
+  BCS cl_out
+  CMP #$0A
+  BEQ cl_out
+  JSR left1
+cl_out:
+  RTS
+
+to_start:
+  JSR left1
+  BCC to_start
+  LDA #0
+  STA LINE
+  STA LINE+1
+  RTS
+
+to_end:
+  JSR right1
+  BCS te_out
+  CMP #$0A
+  BNE to_end
+  JSR incline
+  JMP to_end
+te_out:
+  RTS
+
+; ---- normal mode ----
+
+norm_key:
+  LDA PEND
+  BEQ nk_one
+  LDX #0
+  STX PEND
+  CMP EDKEY
+  BNE nk_out
+  CMP #$67
+  BNE nk_d
+  JMP to_start
+nk_d:
+  CMP #$64
+  BNE nk_y
+  JMP do_dd
+nk_y:
+  JMP do_yy
+nk_one:
+  LDX #0
+nk_find:
+  LDA nkeys,X
+  BEQ nk_out
+  CMP EDKEY
+  BEQ nk_hit
+  INX
+  JMP nk_find
+nk_hit:
+  LDA nlo,X
+  STA JMPV
+  LDA nhi,X
+  STA JMPV+1
+  JMP (JMPV)
+nk_out:
+  RTS
+
+k_left:
+  JSR peekp
+  BCS kl_out
+  CMP #$0A
+  BEQ kl_out
+  JMP left1
+kl_out:
+  RTS
+
+k_right:
+  JSR peekn
+  BCS kr_out
+  CMP #$0A
+  BEQ kr_out
+  JMP right1
+kr_out:
+  RTS
+
+k_pend:
+  LDA EDKEY
+  STA PEND
+  RTS
+
+k_bigg:
+  JSR to_end
+  JMP line_start
+
+k_ins:
+  LDA #1
+  STA MODE
+  RTS
+
+k_app:
+  JSR k_right
+  JMP k_ins
+
+k_bigi:
+  JSR line_start
+  JMP k_ins
+
+k_biga:
+  JSR line_end
+  JMP k_ins
+
+k_o:
+  JSR line_end
+  LDA #$0A
+  JSR insa
+  BCS ko_out
+  JSR incline
+  JMP k_ins
+ko_out:
+  RTS
+
+k_bigo:
+  JSR line_start
+  LDA #$0A
+  JSR insa
+  BCS ko_out
+  JSR left1
+  JMP k_ins
+
+k_x:
+  JSR peekn
+  BCS kx_out
+  CMP #$0A
+  BEQ kx_out
+  JMP deln
+kx_out:
+  RTS
+
+do_dd:
+  JSR line_start
+  LDA #0
+  STA YLEN
+  LDA #1
+  STA YSET
+dd_lp:
+  JSR deln
+  BCS dd_eof
+  CMP #$0A
+  BEQ dd_out
+  LDX YLEN
+  CPX #$FF
+  BEQ dd_lp
+  STA YANK,X
+  INC YLEN
+  JMP dd_lp
+dd_eof:
+  JSR delp
+  BCS dd_out
+  JSR decline
+  JMP line_start
+dd_out:
+  RTS
+
+do_yy:
+  JSR colcalc
+  LDA COLN
+  STA SCOL
+  JSR line_start
+  LDA #0
+  STA YLEN
+  LDA #1
+  STA YSET
+  LDA GAPE
+  STA PTRA
+  LDA GAPE+1
+  STA PTRA+1
+yy_lp:
+  LDA PTRA
+  BNE yy_c
+  LDA PTRA+1
+  CMP #$A0
+  BEQ yy_done
+yy_c:
+  LDY #0
+  LDA (PTRA),Y
+  CMP #$0A
+  BEQ yy_done
+  LDX YLEN
+  CPX #$FF
+  BEQ yy_done
+  STA YANK,X
+  INC YLEN
+  INC PTRA
+  BNE yy_lp
+  INC PTRA+1
+  JMP yy_lp
+yy_done:
+  JMP adv_col
+
+; C=1 (and buffer full message) unless YLEN+1 bytes are free.
+room:
+  LDA GAPE
+  SEC
+  SBC GAPS
+  STA CNTR
+  LDA GAPE+1
+  SBC GAPS+1
+  BNE rm_ok
+  LDA CNTR
+  CMP YLEN
+  BEQ rm_full
+  BCC rm_full
+rm_ok:
+  CLC
+  RTS
+rm_full:
+  JSR msg_full
+  SEC
+  RTS
+
+ins_yank:
+  LDA #0
+  STA TMPA
+iy_lp:
+  LDA TMPA
+  CMP YLEN
+  BEQ iy_out
+  TAX
+  LDA YANK,X
+  JSR insa
+  INC TMPA
+  JMP iy_lp
+iy_out:
+  RTS
+
+k_p:
+  LDA YSET
+  BEQ kp_out
+  JSR room
+  BCS kp_out
+  JSR line_end
+  LDA #$0A
+  JSR insa
+  JSR incline
+  JSR ins_yank
+  JMP line_start
+kp_out:
+  RTS
+
+k_bigp:
+  LDA YSET
+  BEQ kp_out
+  JSR room
+  BCS kp_out
+  JSR line_start
+  JSR ins_yank
+  LDA #$0A
+  JSR insa
+  JSR incline
+  LDA #0
+  STA SCOL
+  JMP ups
+
+; ---- insert mode ----
+
+ins_key:
+  LDA EDKEY
+  CMP #$1B
+  BNE ik_cr
+  LDA #0
+  STA MODE
+  JMP k_left
+ik_cr:
+  CMP #$0D
+  BNE ik_bs
+  LDA #$0A
+  JSR insa
+  BCS ik_out
+  JMP incline
+ik_bs:
+  CMP #$7F
+  BNE ik_lt
+  JSR delp
+  BCS ik_out
+  CMP #$0A
+  BNE ik_out
+  JMP decline
+ik_lt:
+  CMP #$08
+  BNE ik_rt
+  JMP k_left
+ik_rt:
+  CMP #$15
+  BNE ik_dn
+  JMP k_right
+ik_dn:
+  CMP #$0E
+  BNE ik_up
+  JMP down
+ik_up:
+  CMP #$10
+  BNE ik_ch
+  JMP up
+ik_ch:
+  CMP #$20
+  BCC ik_out
+  CMP #$7F
+  BCS ik_out
+  JMP insa
+ik_out:
+  RTS
+
+; ---- command line ----
+
+k_colon:
+  LDA #0
+  STA LINELEN
+cm_lp:
+  JSR draw_cmd
+  JSR EDRDKEY
+  CMP #$1B
+  BEQ cm_out
+  CMP #$0D
+  BEQ cm_exec
+  CMP #$7F
+  BNE cm_ch
+  LDX LINELEN
+  BEQ cm_out
+  DEC LINELEN
+  JMP cm_lp
+cm_ch:
+  CMP #$20
+  BCC cm_lp
+  CMP #$7F
+  BCS cm_lp
+  LDX LINELEN
+  CPX #78
+  BEQ cm_lp
+  STA LINEBUF,X
+  INC LINELEN
+  JMP cm_lp
+cm_out:
+  RTS
+cm_exec:
+  LDX LINELEN
+  BEQ cm_out
+  LDX #0
+  STX NUMV
+  STX NUMV+1
+cm_num:
+  LDA LINEBUF,X
+  SEC
+  SBC #$30
+  CMP #10
+  BCS cm_word
+  STA TMPA
+  LDA NUMV
+  ASL A
+  STA CNTR
+  LDA NUMV+1
+  ROL A
+  STA CNTR+1
+  ASL CNTR
+  ROL CNTR+1
+  ASL CNTR
+  ROL CNTR+1
+  LDA NUMV
+  ASL A
+  ROL NUMV+1
+  CLC
+  ADC CNTR
+  STA NUMV
+  LDA NUMV+1
+  ADC CNTR+1
+  STA NUMV+1
+  LDA NUMV
+  CLC
+  ADC TMPA
+  STA NUMV
+  BCC cm_nx
+  INC NUMV+1
+cm_nx:
+  INX
+  CPX LINELEN
+  BNE cm_num
+  JSR to_start
+  LDA #0
+  STA SCOL
+cm_go:
+  LDA NUMV+1
+  BNE cm_dn
+  LDA NUMV
+  CMP #2
+  BCC cm_out
+cm_dn:
+  JSR downs
+  BCS cm_out
+  LDA NUMV
+  BNE cm_dec
+  DEC NUMV+1
+cm_dec:
+  DEC NUMV
+  JMP cm_go
+cm_word:
+  LDA LINEBUF
+  LDX LINELEN
+  CMP #$71
+  BNE cm_w
+  CPX #1
+  BEQ cm_q
+  CPX #2
+  BNE cm_bad
+  LDA LINEBUF+1
+  CMP #$21
+  BNE cm_bad
+  STA QUITF
+  RTS
+cm_q:
+  LDA DIRTY
+  BNE cm_unsv
+  INC QUITF
+  RTS
+cm_unsv:
+  LDA #<s_unsaved
+  LDX #>s_unsaved
+  JMP set_msg
+cm_w:
+  CMP #$77
+  BNE cm_bad
+  CPX #1
+  BEQ do_write
+  LDA LINEBUF+1
+  CPX #2
+  BNE cm_wpath
+  CMP #$71
+  BNE cm_bad
+  JSR do_write
+  BCS cm_wout
+  INC QUITF
+cm_wout:
+  RTS
+cm_wpath:
+  CMP #$20
+  BNE cm_bad
+  LDY #2
+  LDX #0
+cm_cp:
+  LDA LINEBUF,Y
+  STA PATH,X
+  INX
+  INY
+  CPY LINELEN
+  BNE cm_cp
+  LDA #0
+  STA PATH,X
+  JMP do_write
+cm_bad:
+  LDA #<s_unknown
+  LDX #>s_unknown
+  JMP set_msg
+
+; Write the buffer to PATH. C=0 on success.
+do_write:
+  LDA GAPS
+  STA SAVEI
+  LDA GAPS+1
+  STA SAVEI+1
+wr_mv:
+  JSR right1
+  BCC wr_mv
+  LDA GAPS
+  STA RLENLO
+  LDA GAPS+1
+  SEC
+  SBC #$20
+  STA RLENHI
+  JSR path_line
+  LDA #8
+  STA EDREQ
+  JSR YIELD
+wr_back:
+  LDA GAPS
+  CMP SAVEI
+  BNE wr_l
+  LDA GAPS+1
+  CMP SAVEI+1
+  BEQ wr_done
+wr_l:
+  JSR left1
+  JMP wr_back
+wr_done:
+  LDA RSTAT
+  BNE wr_err
+  STA DIRTY
+  STA NEWF
+  LDA #<s_written
+  LDX #>s_written
+  JSR set_msg
+  CLC
+  RTS
+wr_err:
+  LDA #<LINEBUF
+  LDX #>LINEBUF
+  JSR set_msg
+  SEC
+  RTS
+
+path_line:
+  LDX #0
+pl_lp:
+  LDA PATH,X
+  BEQ pl_out
+  STA LINEBUF,X
+  INX
+  BNE pl_lp
+pl_out:
+  STX LINELEN
+  RTS
+
+msg_full:
+  LDA #<s_full
+  LDX #>s_full
+set_msg:
+  STA MSGP
+  STX MSGP+1
+  RTS
+
+; ---- screen ----
+
+; Logical text pointer PTRA: A = byte, C=1 at end. Skips the gap.
+lget:
+  LDA PTRA
+  CMP GAPS
+  BNE lg_a
+  LDA PTRA+1
+  CMP GAPS+1
+  BNE lg_a
+  LDA GAPE
+  STA PTRA
+  LDA GAPE+1
+  STA PTRA+1
+lg_a:
+  LDA PTRA
+  BNE lg_b
+  LDA PTRA+1
+  CMP #$A0
+  BNE lg_b
+  SEC
+  RTS
+lg_b:
+  LDY #0
+  LDA (PTRA),Y
+  CLC
+  RTS
+
+ladv:
+  INC PTRA
+  BNE la_out
+  INC PTRA+1
+la_out:
+  RTS
+
+; Status-row output: PTRB row, TMPB column.
+putc:
+  LDY TMPB
+  CPY #80
+  BCS pc_out
+  STA (PTRB),Y
+  INC TMPB
+pc_out:
+  RTS
+
+puts:
+  STA PTRA
+  STX PTRA+1
+pu_lp:
+  LDY #0
+  LDA (PTRA),Y
+  BEQ pu_out
+  JSR putc
+  INC PTRA
+  BNE pu_lp
+  INC PTRA+1
+  JMP pu_lp
+pu_out:
+  RTS
+
+; Pad the row with spaces and paint its colors from PACK at COLP.
+pad_row:
+  LDA #$20
+  JSR putc
+  LDA TMPB
+  CMP #80
+  BNE pad_row
+  LDY #79
+  LDA PACK
+pr_lp:
+  STA (COLP),Y
+  DEY
+  BPL pr_lp
+  RTS
+
+; Highlight column A of the row at COLP by swapping PACK's nibbles.
+hilite:
+  TAY
+  LDA PACK
+  ASL A
+  ADC #$80
+  ROL A
+  ASL A
+  ADC #$80
+  ROL A
+  STA (COLP),Y
+  RTS
+
+status_row:
+  LDA #<STROW
+  STA PTRB
+  LDA #>STROW
+  STA PTRB+1
+  LDA #<STCOLR
+  STA COLP
+  LDA #>STCOLR
+  STA COLP+1
+  LDA #0
+  STA TMPB
+  RTS
+
+draw_cmd:
+  JSR status_row
+  LDA #$3A
+  JSR putc
+  LDX #0
+dc_lp:
+  CPX LINELEN
+  BEQ dc_pad
+  LDA LINEBUF,X
+  JSR putc
+  INX
+  JMP dc_lp
+dc_pad:
+  JSR pad_row
+  LDA LINELEN
+  CLC
+  ADC #1
+  JMP hilite
+
+redraw:
+  JSR colcalc
+  LDA LINE+1
+  CMP TOPL+1
+  BCC rd_top
+  BNE rd_bot
+  LDA LINE
+  CMP TOPL
+  BCS rd_bot
+rd_top:
+  LDA LINE
+  STA TOPL
+  LDA LINE+1
+  STA TOPL+1
+  JMP rd_h
+rd_bot:
+  LDA LINE
+  SEC
+  SBC TOPL
+  STA TMPA
+  LDA LINE+1
+  SBC TOPL+1
+  BNE rd_sbot
+  LDA TMPA
+  CMP #23
+  BCC rd_h
+rd_sbot:
+  LDA LINE
+  SEC
+  SBC #22
+  STA TOPL
+  LDA LINE+1
+  SBC #0
+  STA TOPL+1
+rd_h:
+  LDA COLN
+  CMP LEFTC
+  BCS rd_h2
+  STA LEFTC
+  JMP rd_pos
+rd_h2:
+  SEC
+  SBC LEFTC
+  CMP #80
+  BCC rd_pos
+  LDA COLN
+  SEC
+  SBC #79
+  STA LEFTC
+rd_pos:
+  LDA LINE
+  SEC
+  SBC TOPL
+  STA CURY
+  STA TMPA
+  LDA COLN
+  SEC
+  SBC LEFTC
+  STA CURX
+rd_back:
+  LDA TMPA
+  BEQ rd_draw
+  LDA PTRA
+  BNE rb_a
+  DEC PTRA+1
+rb_a:
+  DEC PTRA
+rb_lp:
+  LDA PTRA
+  BNE rb_c
+  LDA PTRA+1
+  CMP #$20
+  BEQ rb_next
+rb_c:
+  LDA PTRA
+  SEC
+  SBC #1
+  STA PTRB
+  LDA PTRA+1
+  SBC #0
+  STA PTRB+1
+  LDY #0
+  LDA (PTRB),Y
+  CMP #$0A
+  BEQ rb_next
+  LDA PTRB
+  STA PTRA
+  LDA PTRB+1
+  STA PTRA+1
+  JMP rb_lp
+rb_next:
+  DEC TMPA
+  JMP rd_back
+rd_draw:
+  LDA #0
+  STA ROWN
+rd_row:
+  LDX ROWN
+  LDA rowlo,X
+  STA PTRB
+  STA COLP
+  LDA rowhi,X
+  STA PTRB+1
+  CLC
+  ADC #$D4
+  STA COLP+1
+  LDA LEFTC
+  STA TMPA
+rr_skip:
+  LDA TMPA
+  BEQ rr_put
+  JSR lget
+  BCS rr_put
+  CMP #$0A
+  BEQ rr_put
+  JSR ladv
+  DEC TMPA
+  JMP rr_skip
+rr_put:
+  LDA #0
+  STA TMPB
+rr_lp:
+  LDA TMPB
+  CMP #80
+  BEQ rr_eat
+  JSR lget
+  BCS rr_pad
+  CMP #$0A
+  BEQ rr_pad
+  JSR ladv
+  CMP #$20
+  BCC rr_dot
+  CMP #$7F
+  BCC rr_ch
+rr_dot:
+  LDA #$2E
+rr_ch:
+  JSR putc
+  JMP rr_lp
+rr_eat:
+  JSR lget
+  BCS rr_pad
+  CMP #$0A
+  BEQ rr_pad
+  JSR ladv
+  JMP rr_eat
+rr_pad:
+  JSR lget
+  BCS rr_fill
+  JSR ladv
+rr_fill:
+  JSR pad_row
+  INC ROWN
+  LDA ROWN
+  CMP #23
+  BNE rd_row
+  JSR status_row
+  LDA #<PATH
+  LDX #>PATH
+  JSR puts
+  LDA NEWF
+  BEQ st_dirty
+  LDA #<s_new
+  LDX #>s_new
+  JSR puts
+st_dirty:
+  LDA DIRTY
+  BEQ st_line
+  LDA #<s_plus
+  LDX #>s_plus
+  JSR puts
+st_line:
+  LDA #<s_line
+  LDX #>s_line
+  JSR puts
+  LDA LINE
+  CLC
+  ADC #1
+  STA NUMV
+  LDA LINE+1
+  ADC #0
+  STA NUMV+1
+  JSR putdec
+  LDA #$20
+  JSR putc
+  LDA #$20
+  JSR putc
+  LDA MSGP+1
+  BEQ st_mode
+  LDA MSGP
+  LDX MSGP+1
+  JSR puts
+  JMP st_pad
+st_mode:
+  LDA MODE
+  BEQ st_pad
+  LDA #<s_insert
+  LDX #>s_insert
+  JSR puts
+st_pad:
+  JSR pad_row
+  LDX CURY
+  LDA rowlo,X
+  STA COLP
+  LDA rowhi,X
+  CLC
+  ADC #$D4
+  STA COLP+1
+  LDA CURX
+  JMP hilite
+
+; Print NUMV in decimal without leading zeros.
+putdec:
+  LDA #0
+  STA DIGF
+  LDX #0
+pd_lp:
+  LDA #0
+  STA TMPA
+pd_sub:
+  LDA NUMV
+  SEC
+  SBC declo,X
+  STA CNTR
+  LDA NUMV+1
+  SBC dechi,X
+  BCC pd_dig
+  STA NUMV+1
+  LDA CNTR
+  STA NUMV
+  INC TMPA
+  JMP pd_sub
+pd_dig:
+  LDA TMPA
+  ORA DIGF
+  BEQ pd_nx
+  STA DIGF
+  LDA TMPA
+  ORA #$30
+  JSR putc
+pd_nx:
+  INX
+  CPX #4
+  BNE pd_lp
+  LDA NUMV
+  ORA #$30
+  JMP putc
+
+; ---- tables ----
+
+nkeys:
+  .byte $68, $08, $6C, $15, $6A, $0E, $6B, $10, $30, $24, $67, $47, $69, $61, $49, $41
+  .byte $6F, $4F, $78, $64, $79, $70, $50, $3A, 0
+nlo:
+  .byte <k_left, <k_left, <k_right, <k_right, <down, <down, <up, <up
+  .byte <line_start, <line_end, <k_pend, <k_bigg, <k_ins, <k_app, <k_bigi, <k_biga
+  .byte <k_o, <k_bigo, <k_x, <k_pend, <k_pend, <k_p, <k_bigp, <k_colon
+nhi:
+  .byte >k_left, >k_left, >k_right, >k_right, >down, >down, >up, >up
+  .byte >line_start, >line_end, >k_pend, >k_bigg, >k_ins, >k_app, >k_bigi, >k_biga
+  .byte >k_o, >k_bigo, >k_x, >k_pend, >k_pend, >k_p, >k_bigp, >k_colon
+
+rowlo:
+  .byte $00, $50, $A0, $F0, $40, $90, $E0, $30, $80, $D0, $20, $70
+  .byte $C0, $10, $60, $B0, $00, $50, $A0, $F0, $40, $90, $E0, $30
+rowhi:
+  .byte $04, $04, $04, $04, $05, $05, $05, $06, $06, $06, $07, $07
+  .byte $07, $08, $08, $08, $09, $09, $09, $09, $0A, $0A, $0A, $0B
+
+declo:
+  .byte $10, $E8, $64, $0A
+dechi:
+  .byte $27, $03, $00, $00
+
+s_new:
+  .text " [new]"
+  .byte 0
+s_plus:
+  .text " [+]"
+  .byte 0
+s_line:
+  .text "  line "
+  .byte 0
+s_insert:
+  .text "-- INSERT --"
+  .byte 0
+s_full:
+  .text "buffer full"
+  .byte 0
+s_unsaved:
+  .text "unsaved changes"
+  .byte 0
+s_unknown:
+  .text "unknown command"
+  .byte 0
+s_written:
+  .text "written"
+  .byte 0

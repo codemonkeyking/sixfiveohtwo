@@ -26,6 +26,7 @@ type Computer struct {
 var (
 	kernalSource  = rom.Kernal
 	monitorSource = rom.Monitor
+	editorSource  = rom.Editor
 	assembleMem   = assemble.Assemble
 )
 
@@ -44,6 +45,13 @@ func New() (*Computer, error) {
 		return nil, err
 	}
 	if _, err := assembleMem(c, monitor); err != nil {
+		return nil, err
+	}
+	editor, err := editorSource()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := assembleMem(c, editor); err != nil {
 		return nil, err
 	}
 	m := &Computer{CPU: c, Video: video.New()}

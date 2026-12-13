@@ -62,3 +62,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0056](0056-per-job-ci-caches.md) | Per-job Go caches in CI, seeded from main | Accepted |
 | [0057](0057-nmos-decimal-mode.md) | NMOS decimal mode for ADC and SBC | Accepted |
 | [0058](0058-project-openspec-skills.md) | Commit the OpenSpec skills and install the CLI in cloud sessions | Accepted |
+| [0059](0059-resident-vi-editor.md) | Resident vi-style editor at $E400 with an aux gap buffer | Accepted |

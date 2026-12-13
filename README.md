@@ -33,13 +33,32 @@ mise exec -- go run ./cmd/go65 examples/life.asm
 | `S 800.801 image.bin` | Save a memory range to a host file |
 | `L 800 image.bin` | Load a host file into memory |
 | `D 800` or `D 800.80F` | List instructions at an address or range |
+| `E hello.asm` | Edit a text file full screen in the resident vi-style editor |
 | `X` or `Q` | Quit |
 
 GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unknown opcode, or Ctrl+C (`SIGINT`). Ctrl+C at the `*` prompt ends the session.
 
+### Editor
+
+`E path` opens the resident editor (6502 code at `$E400`) on a host text file of up to 32 KiB. The terminal switches to the 80×24 text page until you leave. The file is held in aux RAM, so programs in main RAM are left alone. A missing file opens as `[new]` and is created on the first write.
+
+| Keys | What they do |
+| --- | --- |
+| `h` `j` `k` `l` or arrows | Move left, down, up, right |
+| `0` / `$` | Start / end of the line |
+| `gg` / `G` / `:N` | First line / last line / line N |
+| `i` `a` `I` `A` `o` `O` | Insert before, after, at line start, at line end, on a new line below, above |
+| Esc | Back to normal mode (from insert mode or the `:` line) |
+| `x` / `dd` | Delete the character / the line (the line goes to the register) |
+| `yy` / `p` / `P` | Copy the line / put it below / above |
+| `:w` / `:w path` | Write the file (LF line ends) / write to another path |
+| `:q` / `:q!` / `:wq` | Quit (refused with unsaved changes) / quit without writing / write and quit |
+
+Bytes outside printable ASCII show as `.` and are written back unchanged. There is no undo, search, or count prefix. A yanked line keeps its first 255 bytes, and columns past 255 are not reachable.
+
 ## Memory
 
-64KiB main plus 64KiB aux. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, 256×RGBA `$E000`–`$E3FF`. Text-aware programs load at `$0C00`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Aux 320×200 8 bpp via IIe RAMWRT `$C005`. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB main plus 64KiB aux. Glyphs `$0400`–`$0B7F`, fg/bg indices `$D800`–`$DF7F`, 256×RGBA `$E000`–`$E3FF`. Text-aware programs load at `$0C00`. Editor `$E400`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Aux 320×200 8 bpp via IIe RAMWRT `$C005`. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
 $0000 ZP  $0100 stack  $0200 line  $0400 glyphs  $0C00 programs  $D800 indices  $E000 RGBA  $F000 monitor  $F800 kernal
@@ -64,10 +83,11 @@ flowchart LR
 | `internal/load` | Load assembly into a computer and GO from `$0C00` |
 | `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$D800`–`$DF7F`, RGBA palette `$E000`–`$E03F` |
 | `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
-| `rom/firmware.go` | Embeds `kernal.asm` and `monitor.asm` for `internal/computer` |
+| `rom/firmware.go` | Embeds `kernal.asm`, `monitor.asm`, and `editor.asm` for `internal/computer` |
 | `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
 | `rom/kernal.asm` | FOVAL `$FF00`, UMUL `$FFB0`, UDIV `$FFB6`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, … PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
+| `rom/editor.asm` | Resident vi-style editor at `$E400` |
 | `examples/lorem.asm` | Lorem Ipsum at `$0C00`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |

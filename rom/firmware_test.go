@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/rom"
 )
 
@@ -24,6 +26,26 @@ func TestEmbedsFirmware(t *testing.T) {
 	if !strings.Contains(monitor, "$F000") && !strings.Contains(monitor, "F000") {
 		if len(monitor) < 100 {
 			t.Fatalf("monitor too small %d", len(monitor))
+		}
+	}
+}
+
+func TestEditorFitsBelowMonitor(t *testing.T) {
+	source, err := rom.Editor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	origin, err := assemble.Assemble(c, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if origin != 0xe400 {
+		t.Fatalf("origin $%04X", origin)
+	}
+	for addr := 0xf000; addr <= 0xffff; addr++ {
+		if c.Memory[addr] != 0 {
+			t.Fatalf("editor image reaches $%04X", addr)
 		}
 	}
 }
