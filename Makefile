@@ -71,7 +71,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: help test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check
+.PHONY: help test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check functional-rom functional
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -167,6 +167,17 @@ bdd: ## Run Gherkin features with Godog
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Godog features$(C_RESET)\n'
 	@$(GO) test ./features
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Godog passed\n'
+
+FUNCTIONAL_ROM     := internal/cpu/testdata/6502_functional_test.bin
+FUNCTIONAL_ROM_URL := https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/6502_functional_test.bin
+
+functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not committed)
+	@mkdir -p $(dir $(FUNCTIONAL_ROM))
+	@curl -fsSL -o $(FUNCTIONAL_ROM) $(FUNCTIONAL_ROM_URL)
+	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched $(FUNCTIONAL_ROM)\n'
+
+functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
+	@$(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
 
 run: ## Run the Go monitor (cmd/go65)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65$(C_RESET)\n'
