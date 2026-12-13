@@ -6,6 +6,8 @@ Date: 2026-12-12
 
 Accepted
 
+Addresses superseded by [ADR 0064](0064-rom-above-d000.md).
+
 ## Context
 
 A 320×200 8 bpp plane is 64 000 palette indexes. The 6502 bus is 16 bits. The Apple IIe maps a second 64K chip (aux) through RAMRD/RAMWRT/PAGE2. A 1 bpp plane at `$2000`–`$3F3F` could not hold 256 colors.

@@ -6,6 +6,8 @@ Date: 2026-12-07
 
 Accepted
 
+Addresses superseded by [ADR 0064](0064-rom-above-d000.md).
+
 ## Context
 
 Foreground and background nibbles were treated as ANSI color numbers (0–15). That makes the 16 names fixed (red, blue, …) and is not something a 6502 program can retune. A later display wants real colors. 256×256 RGBA per cell would explode the color plane.

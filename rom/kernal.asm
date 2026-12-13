@@ -55,9 +55,10 @@ chrout_go:
   STA $03
   CLC
   LDA $02
+  ADC #$80
   STA $04
   LDA $03
-  ADC #$D4
+  ADC #$07
   STA $05
   PLA
   LDY #0
@@ -83,13 +84,13 @@ scroll:
   STA $02
   LDA #$04
   STA $03
-  LDA #$50
+  LDA #$D0
   STA $04
-  LDA #$D8
+  LDA #$0B
   STA $05
-  LDA #0
+  LDA #$80
   STA $06
-  LDA #$D8
+  LDA #$0B
   STA $07
   LDA #$30
   STA $08
@@ -131,9 +132,9 @@ scroll_fill:
   STA $00
   LDA #$0B
   STA $01
-  LDA #$30
+  LDA #$B0
   STA $02
-  LDA #$DF
+  LDA #$12
   STA $03
   LDX #80
 scroll_blank:
@@ -163,13 +164,13 @@ rscroll:
   STA $02
   LDA #$0B
   STA $03
-  LDA #$2F
+  LDA #$AF
   STA $04
-  LDA #$DF
+  LDA #$12
   STA $05
-  LDA #$7F
+  LDA #$FF
   STA $06
-  LDA #$DF
+  LDA #$12
   STA $07
   LDA #$30
   STA $08
@@ -215,9 +216,9 @@ rscroll_fill:
   STA $00
   LDA #$04
   STA $01
-  LDA #0
+  LDA #$80
   STA $02
-  LDA #$D8
+  LDA #$0B
   STA $03
   LDX #80
 rscroll_blank:
@@ -243,10 +244,11 @@ cls:
   STA $24
   STA $25
   STA $00
-  STA $02
   LDA #$04
   STA $01
-  LDA #$D8
+  LDA #$80
+  STA $02
+  LDA #$0B
   STA $03
   LDA #$80
   STA $08
@@ -307,7 +309,7 @@ setpal:
   ROL $09
   CLC
   LDA $09
-  ADC #$E0
+  ADC #$13
   STA $09
   LDY #0
 setpal_copy:
@@ -329,7 +331,7 @@ getpal:
   ROL $09
   CLC
   LDA $09
-  ADC #$E0
+  ADC #$13
   STA $09
   LDY #0
 getpal_copy:
@@ -557,29 +559,29 @@ graph:
   RTS
 
 bcls:
-  LDA $C014
+  LDA $D014
   PHA
-  LDA $C01C
+  LDA $D01C
   PHA
   LDA #0
-  STA $C005
-  STA $C054
+  STA $D005
+  STA $D054
   JSR bcls_fill
-  STA $C055
+  STA $D055
   JSR bcls_fill
   PLA
   BMI bcls_p2
-  STA $C054
+  STA $D054
   JMP bcls_wr
 bcls_p2:
-  STA $C055
+  STA $D055
 bcls_wr:
   PLA
   BMI bcls_on
-  STA $C004
+  STA $D004
   RTS
 bcls_on:
-  STA $C005
+  STA $D005
   RTS
 
 bcls_fill:
@@ -606,14 +608,14 @@ hplot:
   JSR bitaddr
   BCS hplot_rts
 hplot_ok:
-  LDA $C014
+  LDA $D014
   PHA
-  LDA $C01C
+  LDA $D01C
   PHA
   LDA $03
   AND #$80
   BEQ hplot_lo
-  STA $C055
+  STA $D055
   LDA $03
   AND #$7F
   CLC
@@ -623,7 +625,7 @@ hplot_ok:
   STA $06
   JMP hplot_st
 hplot_lo:
-  STA $C054
+  STA $D054
   LDA $02
   STA $06
   CLC
@@ -632,24 +634,24 @@ hplot_lo:
   STA $07
 hplot_st:
   LDA #0
-  STA $C005
+  STA $D005
   LDA $00
   LDY #0
   STA ($06),Y
   PLA
   BMI hplot_rp
-  STA $C054
+  STA $D054
   JMP hplot_rw
 hplot_rp:
-  STA $C055
+  STA $D055
 hplot_rw:
   PLA
   BMI hplot_ron
-  STA $C004
+  STA $D004
 hplot_rts:
   RTS
 hplot_ron:
-  STA $C005
+  STA $D005
   RTS
 
 ; $01 = Y, $12/$13 = X. C=0 and $02/$03 = Y*320+X, or C=1 invalid.
@@ -780,16 +782,16 @@ hline_go:
   BCC hline_ok
   RTS
 hline_ok:
-  LDA $C014
+  LDA $D014
   PHA
-  LDA $C01C
+  LDA $D01C
   PHA
   LDA #0
-  STA $C005
+  STA $D005
   LDA $03
   AND #$80
   BEQ hline_lo
-  STA $C055
+  STA $D055
   LDA $03
   AND #$7F
   CLC
@@ -797,7 +799,7 @@ hline_ok:
   STA $07
   JMP hline_w0
 hline_lo:
-  STA $C054
+  STA $D054
   CLC
   LDA $03
   ADC #$20
@@ -825,7 +827,7 @@ hline_s1:
   LDA $07
   CMP #$A0
   BNE hline_s2
-  STA $C055
+  STA $D055
   LDA #$20
   STA $07
 hline_s2:
@@ -842,17 +844,17 @@ hline_s4:
 hline_done:
   PLA
   BMI hline_rp
-  STA $C054
+  STA $D054
   JMP hline_rw
 hline_rp:
-  STA $C055
+  STA $D055
 hline_rw:
   PLA
   BMI hline_ron
-  STA $C004
+  STA $D004
   RTS
 hline_ron:
-  STA $C005
+  STA $D005
   RTS
 
 ; After COUT at $FDED. 16-pass UMUL so SDIV/USQRT/FOVAL fit before $FFB0.

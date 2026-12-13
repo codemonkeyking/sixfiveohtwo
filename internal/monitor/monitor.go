@@ -7,21 +7,23 @@ import (
 	"os"
 	"strings"
 
-	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
-	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
 )
 
 const (
 	MON     = 0xf000
+	COLDCLR = 0xd109
 	YIELD   = 0xf7f0
 	RDKEY   = 0xfd0c
 	COUT    = 0xfded
 	CHROUT  = 0xffd2
 	GOLimit = 1048576
 	GOSlice = 8192
+	// MonSlice bounds one run of the resident monitor between host checks,
+	// so a listing of any length never reaches HostLimit.
+	MonSlice = 1 << 20
 )
 
 func hexByte(value byte) string {
@@ -109,7 +111,7 @@ func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) (cpu.CPU, cpu.Result)
 	copy(c.Memory[0x0100:0x0200], ctx.stackSave[:])
 	c.S = ctx.monS + 2
 	c.PC = ctx.afterYield
-	c.Memory[0x28] = 0
+	c.Memory[computer.ReqByte] = 0
 	goStop := byte(0)
 	if result.Stop == "brk" {
 		goStop = 1
@@ -126,42 +128,14 @@ func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) (cpu.CPU, cpu.Result)
 	return shadow, result
 }
 
-func restAfterCommand(trimmed string) string {
-	i := strings.IndexFunc(trimmed, func(r rune) bool { return r == ' ' || r == '\t' })
-	if i < 0 {
+// pathArg is the path the monitor left in the line buffer from the scan
+// position $3C to the line length $3B, with surrounding spaces removed.
+func pathArg(c *cpu.CPU) string {
+	start, length := int(c.Memory[0x3c]), int(c.Memory[0x3b])
+	if start > length {
 		return ""
 	}
-	return strings.TrimSpace(trimmed[i+1:])
-}
-
-func splitToken(text string) (token, rest string) {
-	i := strings.IndexFunc(text, func(r rune) bool { return r == ' ' || r == '\t' })
-	if i < 0 {
-		return text, ""
-	}
-	return text[:i], strings.TrimSpace(text[i+1:])
-}
-
-func parseAddress(text string) (uint16, bool) {
-	body := strings.TrimPrefix(strings.TrimSpace(text), "$")
-	if len(body) < 1 || len(body) > 4 {
-		return 0, false
-	}
-	var v uint64
-	for _, ch := range body {
-		v <<= 4
-		switch {
-		case ch >= '0' && ch <= '9':
-			v |= uint64(ch - '0')
-		case ch >= 'a' && ch <= 'f':
-			v |= uint64(ch - 'a' + 10)
-		case ch >= 'A' && ch <= 'F':
-			v |= uint64(ch - 'A' + 10)
-		default:
-			return 0, false
-		}
-	}
-	return uint16(v), true
+	return strings.TrimSpace(string(c.Memory[0x0200+start : 0x0200+length]))
 }
 
 func rangeLength(start, end uint16) int {
@@ -190,31 +164,34 @@ func pokeBytes(c *cpu.CPU, addr uint16, bytes []byte) {
 	}
 }
 
+// serviceSave writes $29/$2A through $2B/$2C, as the monitor parsed them,
+// to the path at $3C.
 func serviceSave(c *cpu.CPU, line string) error {
-	token, rest := splitToken(restAfterCommand(line))
-	dot := strings.Index(token, ".")
-	start, ok1 := parseAddress(token[:dot])
-	end, ok2 := parseAddress(token[dot+1:])
-	if !ok1 || !ok2 {
+	path := pathArg(c)
+	if path == "" {
 		return fmt.Errorf("invalid command: %s", line)
 	}
-	return os.WriteFile(rest, copyRange(c, start, end), 0o644)
+	return os.WriteFile(path, copyRange(c, wordAt(c, 0x29), wordAt(c, 0x2b)), 0o644)
 }
 
+// serviceLoad reads the path at $3C into memory from $29/$2A.
 func serviceLoad(c *cpu.CPU, line string) error {
-	token, rest := splitToken(restAfterCommand(line))
-	address, ok := parseAddress(token)
-	if !ok {
+	path := pathArg(c)
+	if path == "" {
 		return fmt.Errorf("invalid command: %s", line)
 	}
-	bytes, err := os.ReadFile(rest)
+	bytes, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
 	if len(bytes) == 0 {
 		return fmt.Errorf("invalid command: %s", line)
 	}
-	pokeBytes(c, address, bytes)
+	start := wordAt(c, 0x29)
+	if addr, bad := computer.FirstFirmware(start, len(bytes)); bad {
+		return fmt.Errorf("load writes firmware at $%04X", addr)
+	}
+	pokeBytes(c, start, bytes)
 	return nil
 }
 
@@ -225,109 +202,12 @@ func printChars(c *cpu.CPU, text string, options computer.HostedOptions) {
 	}
 }
 
-func serviceDisassemble(c *cpu.CPU, options computer.HostedOptions) {
-	start := wordAt(c, 0x29)
-	end := wordAt(c, 0x2b)
-	for _, line := range cpu.Disassemble(c, start, end) {
-		printChars(c, line, options)
-		c.A = 0x0d
-		computer.CallFromMemory(c, COUT, options)
-	}
-}
-
-func hexifyAsmOperand(operand string) string {
-	var out strings.Builder
-	hexDigit := func(ch byte) bool {
-		return ch >= '0' && ch <= '9' || ch >= 'A' && ch <= 'F' || ch >= 'a' && ch <= 'f'
-	}
-	hexRun := func(ch byte) bool {
-		return hexDigit(ch) || ch == '$'
-	}
-	i := 0
-	bytes := []byte(operand)
-	for i < len(bytes) {
-		ch := bytes[i]
-		if ch == '$' {
-			out.WriteByte(ch)
-			i++
-			for i < len(bytes) && hexDigit(bytes[i]) {
-				out.WriteByte(bytes[i])
-				i++
-			}
-		} else if hexDigit(ch) && (i == 0 || !hexRun(bytes[i-1])) {
-			out.WriteByte('$')
-			for i < len(bytes) && hexDigit(bytes[i]) {
-				out.WriteByte(bytes[i])
-				i++
-			}
-		} else {
-			out.WriteByte(ch)
-			i++
-		}
-	}
-	return out.String()
-}
-
-func payloadFromLine(line string) string {
-	colon := strings.Index(line, ":")
-	if colon == -1 {
-		return strings.TrimSpace(line)
-	}
-	return strings.TrimSpace(line[colon+1:])
-}
-
-func serviceAssemble(c *cpu.CPU, line string, options computer.HostedOptions) {
-	start := wordAt(c, 0x29)
-	payload := payloadFromLine(line)
-	inst := []byte{}
-	if m := strings.TrimSpace(payload); len(m) >= 3 {
-		parts := strings.Fields(payload)
-		if len(parts) > 0 && len(parts[0]) == 3 {
-			operand := ""
-			if len(parts) > 1 {
-				operand = hexifyAsmOperand(strings.Join(parts[1:], " "))
-			}
-			origin := fmt.Sprintf("%04X", start)
-			source := "* = $" + origin + "\n" + strings.ToUpper(parts[0])
-			if operand != "" {
-				source += " " + operand
-			}
-			if _, err := assemble.Assemble(c, source); err != nil {
-				c.Memory[0x1f] = 0
-				printChars(c, "invalid command: "+line, options)
-				c.A = 0x0d
-				computer.CallFromMemory(c, COUT, options)
-				return
-			}
-			listing := cpu.Disassemble(c, start, start)[0]
-			hexPart := strings.TrimSpace(listing[7:17])
-			for _, token := range strings.Fields(hexPart) {
-				var v int
-				_, _ = fmt.Sscanf(token, "%x", &v)
-				inst = append(inst, byte(v))
-			}
-		}
-	}
-	if len(inst) == 0 {
-		bytes, err := cpu.ParseHexBytes(payload)
-		if err != nil || len(bytes) == 0 {
-			c.Memory[0x1f] = 0
-			printChars(c, "invalid command: "+line, options)
-			c.A = 0x0d
-			computer.CallFromMemory(c, COUT, options)
-			return
-		}
-		pokeBytes(c, start, bytes)
-		inst = bytes
-	}
-	next := start + uint16(len(inst))
-	printChars(c, fmt.Sprintf("$%04X: %s", start, strings.ToUpper(fmt.Sprintf("% X", inst))), options)
-	c.A = 0x0d
-	computer.CallFromMemory(c, COUT, options)
-	printChars(c, fmt.Sprintf("$%04X: ", next), options)
-	c.Memory[0x20] = byte(next)
-	c.Memory[0x21] = byte(next >> 8)
-	c.Memory[0x1f] = 1
+// ClearPage runs the monitor extension's COLDCLR: PACKCOL = $70, the page
+// blanked in that color, and the cursor homed. Registers are kept.
+func ClearPage(c *cpu.CPU) {
+	shadow := snapshot(c)
+	cpu.CallFromMemory(c, COLDCLR, cpu.RunOptions{Limit: computer.HostLimit})
+	restore(c, shadow)
 }
 
 func FillKey(c *cpu.CPU, key byte) {
@@ -418,6 +298,7 @@ func (h *Host) takeKey() (byte, bool) {
 func (h *Host) hosted() computer.HostedOptions {
 	return computer.HostedOptions{
 		Limit: computer.HostLimit,
+		Slice: MonSlice,
 		ReadKey: func() (byte, bool) {
 			return h.takeKey()
 		},
@@ -439,6 +320,9 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			continue
 		}
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
+		if result.Stop == "slice" {
+			continue
+		}
 		if result.Stop == "pause" && h.CPU.PC == RDKEY {
 			if (h.full || h.always) && h.Screen != nil {
 				h.Screen.Paint(h.CPU)
@@ -456,11 +340,11 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			FillKey(h.CPU, k)
 			continue
 		}
-		if result.Stop != "pause" || h.CPU.PC != YIELD || h.CPU.Memory[0x28] == 0 {
+		if result.Stop != "pause" || h.CPU.PC != YIELD || h.CPU.Memory[computer.ReqByte] == 0 {
 			h.closed = true
 			return
 		}
-		req := h.CPU.Memory[0x28]
+		req := h.CPU.Memory[computer.ReqByte]
 		line := commandFromBuffer(h.CPU)
 		switch req {
 		case 4:
@@ -476,32 +360,26 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 				h.CPU.A = 0x0d
 				computer.CallFromMemory(h.CPU, COUT, hosted)
 			}
-			h.CPU.Memory[0x28] = 0
+			h.CPU.Memory[computer.ReqByte] = 0
 		case 3:
 			if err := serviceLoad(h.CPU, line); err != nil {
 				printChars(h.CPU, err.Error(), hosted)
 				h.CPU.A = 0x0d
 				computer.CallFromMemory(h.CPU, COUT, hosted)
 			}
-			h.CPU.Memory[0x28] = 0
-		case 5:
-			serviceDisassemble(h.CPU, hosted)
-			h.CPU.Memory[0x28] = 0
-		case 6:
-			serviceAssemble(h.CPU, line, hosted)
-			h.CPU.Memory[0x28] = 0
+			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqOpen:
 			serviceOpen(h.CPU, line)
-			h.CPU.Memory[0x28] = 0
+			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqWrite:
 			serviceWrite(h.CPU, line)
-			h.CPU.Memory[0x28] = 0
+			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqScreenOn:
 			h.full = true
 			if h.Screen != nil {
 				h.Screen.Enter()
 			}
-			h.CPU.Memory[0x28] = 0
+			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqAssemble:
 			h.serviceAssemble(line)
 		case ReqRun:
@@ -511,9 +389,9 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			if h.Screen != nil {
 				h.Screen.Leave()
 			}
-			h.CPU.Memory[0x28] = 0
+			h.CPU.Memory[computer.ReqByte] = 0
 		default:
-			h.CPU.Memory[0x28] = 0
+			h.CPU.Memory[computer.ReqByte] = 0
 		}
 	}
 }
@@ -557,17 +435,11 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer, opts ...Option) *Session {
 
 // StartWindow runs the monitor session on a text window: keys come from
 // readKey, nothing is traced to an output stream, and screen paints the
-// text page before every key wait. The text page starts blank in light
-// gray on black so the monitor's CHROUT text is visible.
+// text page before every key wait. The firmware's COLDCLR blanks the page
+// in light gray on black first so the monitor's CHROUT text is visible.
 func StartWindow(c *cpu.CPU, readKey func() (byte, bool), screen Screen, opts ...Option) *Session {
 	session := &Session{}
-	c.Memory[0x26] = 0x70
-	for i := 0; i < text.TextCells; i++ {
-		c.Memory[text.TextBase+i] = ' '
-		c.Memory[text.ColorBase+i] = 0x70
-	}
-	c.Memory[0x24] = 0
-	c.Memory[0x25] = 0
+	ClearPage(c)
 	host := Attach(c, io.Discard, opts...)
 	host.Screen = screen
 	host.always = true

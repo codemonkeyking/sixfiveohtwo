@@ -6,7 +6,7 @@
 ; buffer. Bytes before the cursor sit at $2000..GAPS, bytes after it at
 ; GAPE..$A000. Lines are split by LF; the buffer holds no trailing LF.
 ;
-; Host requests through $28 and the yield RTS at $F7F0:
+; Host requests through $93 (ADR 0063) and the yield RTS at $F7F0:
 ;   7 open path in $0200 -> status $29 (0 ok, 1 new, 2 error text in
 ;     $0200), length $2A/$2B, text stored at $A000-length
 ;   8 write $2000..$2000+length ($2A/$2B) to path in $0200 -> status $29
@@ -17,24 +17,24 @@ YIELD    = $F7F0
 EDRDKEY  = $FD0C
 EDCOUT   = $FDED
 EDCLS    = $FFE7
-RDOFF    = $C002
-RDON     = $C003
-WROFF    = $C004
-WRON     = $C005
-PAGE1    = $C054
+RDOFF    = $D002
+RDON     = $D003
+WROFF    = $D004
+WRON     = $D005
+PAGE1    = $D054
 LINEBUF  = $0200
 LINELEN  = $3B
 LINEPOS  = $3C
-EDREQ      = $28
+EDREQ    = $93
 RSTAT    = $29
 RLENLO   = $2A
 RLENHI   = $2B
 EDCOLOR  = $70 ; light gray on black; the cursor swaps the nibbles
 YANK     = $0300
 YANKEND  = $02FF ; YANK - 1, for the last byte at YANKEND,X
-PATH     = $0B80
+PATH     = $1700 ; path buffer (ADR 0064)
 STROW    = $0B30
-STCOLR   = $DF30
+STCOLR   = $12B0 ; color of status row 23
 
 GAPS     = $60
 GAPE     = $62
@@ -1597,11 +1597,12 @@ rd_row:
   LDX ROWN
   LDA rowlo,X
   STA PTRB
+  CLC
+  ADC #$80
   STA COLP
   LDA rowhi,X
   STA PTRB+1
-  CLC
-  ADC #$D4
+  ADC #$07
   STA COLP+1
   LDA LEFTC
   STA TMPA
@@ -1705,10 +1706,11 @@ st_pad:
   JSR pad_row
   LDX CURY
   LDA rowlo,X
+  CLC
+  ADC #$80
   STA COLP
   LDA rowhi,X
-  CLC
-  ADC #$D4
+  ADC #$07
   STA COLP+1
   LDA CURX
   JMP hilite

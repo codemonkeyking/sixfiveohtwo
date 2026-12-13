@@ -7,7 +7,7 @@ Lets a host display driver watch the glyph, color, and palette maps and repaint 
 ## Requirements
 
 ### Requirement: Screen stores notify the display device
-A store into glyph RAM `$0400`–`$0B7F`, color RAM `$D800`–`$DF7F`, palette `$E000`–`$E3FF`, aux pixels (RAMWRT window `$2000`–`$9FFF`), or mode byte `$28` MUST notify the attached display device. A store outside those ranges MUST NOT notify it.
+A store into glyph RAM `$0400`–`$0B7F`, color RAM `$0B80`–`$12FF`, palette `$1300`–`$16FF`, aux pixels (RAMWRT window `$2000`–`$9FFF`), or mode byte `$28` MUST notify the attached display device. A store outside those ranges MUST NOT notify it.
 
 #### Scenario: Glyph write is dirty
 - **WHEN** the processor stores a byte at `$0400` with a display device attached
@@ -40,7 +40,7 @@ When the picture is dirty, the display device MUST paint according to `$28`: `$0
 
 #### Scenario: Window paint
 - **GIVEN** glyph `$0400` was stored with a device attached to a text window
-- **AND** color `$D800` is `$17`
+- **AND** color `$0B80` is `$17`
 - **AND** `$28` is `$00`
 - **WHEN** the device paints
 - **THEN** the window shows that glyph with palette foreground 1 and background 7

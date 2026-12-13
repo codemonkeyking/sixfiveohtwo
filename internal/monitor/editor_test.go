@@ -144,8 +144,8 @@ func TestEditorShowsFile(t *testing.T) {
 func TestEditorCursorHighlight(t *testing.T) {
 	s := openEditor(t, "t.asm", []byte("LDA #1\n"))
 	// $26 is $00 (black on black) after reset; the editor uses its own colors.
-	if s.m.CPU.Memory[0xd800] != 0x07 || s.m.CPU.Memory[0xd801] != 0x70 || s.m.CPU.Memory[0xdf7f] != 0x70 {
-		t.Fatalf("colors %02X %02X %02X", s.m.CPU.Memory[0xd800], s.m.CPU.Memory[0xd801], s.m.CPU.Memory[0xdf7f])
+	if s.m.CPU.Memory[0x0b80] != 0x07 || s.m.CPU.Memory[0x0b81] != 0x70 || s.m.CPU.Memory[0x12ff] != 0x70 {
+		t.Fatalf("colors %02X %02X %02X", s.m.CPU.Memory[0x0b80], s.m.CPU.Memory[0x0b81], s.m.CPU.Memory[0x12ff])
 	}
 }
 
@@ -166,7 +166,7 @@ func TestEditorRefusesOversizedFile(t *testing.T) {
 	if err := os.WriteFile(path, bytes.Repeat([]byte("A"), 40000), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	before := s.m.CPU.Memory[0x0c00]
+	before := s.m.CPU.Memory[0xa000]
 	s.out.Reset()
 	s.h.Type("E " + path)
 	if s.h.FullScreen() {
@@ -175,7 +175,7 @@ func TestEditorRefusesOversizedFile(t *testing.T) {
 	if !strings.Contains(s.out.String(), "40000") || !strings.HasSuffix(s.out.String(), "* ") {
 		t.Fatalf("out %q", s.out.String())
 	}
-	if s.m.CPU.Memory[0x0c00] != before || s.m.Aux[0x7fff] != 0 {
+	if s.m.CPU.Memory[0xa000] != before || s.m.Aux[0x7fff] != 0 {
 		t.Fatal("memory changed")
 	}
 }
@@ -478,8 +478,8 @@ func TestEditorQuitClean(t *testing.T) {
 		t.Fatal("still open")
 	}
 	s.out.Reset()
-	s.h.Type("0C00")
-	if !strings.Contains(s.out.String(), "0C00") {
+	s.h.Type("A000")
+	if !strings.Contains(s.out.String(), "A000") {
 		t.Fatalf("monitor after quit %q", s.out.String())
 	}
 }
@@ -514,7 +514,7 @@ func TestEditorCommandLine(t *testing.T) {
 
 func TestEditorKeepsMainRAM(t *testing.T) {
 	s := newSession(t)
-	s.h.Type("0C00: A9 42 60")
+	s.h.Type("A000: A9 42 60")
 	s.h.Type("R")
 	a, x, y := s.h.A(), s.h.X(), s.h.Y()
 	path := filepath.Join(t.TempDir(), "t.asm")
@@ -523,7 +523,7 @@ func TestEditorKeepsMainRAM(t *testing.T) {
 	}
 	s.h.Type("E " + path)
 	s.keys("ONOP\x1bdd:q!\r")
-	if s.m.CPU.Memory[0x0c00] != 0xa9 || s.m.CPU.Memory[0x0c01] != 0x42 || s.m.CPU.Memory[0x0c02] != 0x60 {
+	if s.m.CPU.Memory[0xa000] != 0xa9 || s.m.CPU.Memory[0xa001] != 0x42 || s.m.CPU.Memory[0xa002] != 0x60 {
 		t.Fatal("deposit changed")
 	}
 	if s.h.A() != a || s.h.X() != x || s.h.Y() != y {

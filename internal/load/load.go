@@ -5,7 +5,8 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 )
 
-const Program = 0x0c00
+// Program is the default origin, above the aux window (ADR 0064).
+const Program = 0xa000
 
 func Source(c *cpu.CPU, source string) (uint16, error) {
 	return assemble.Assemble(c, source)

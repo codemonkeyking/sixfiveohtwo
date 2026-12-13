@@ -150,9 +150,14 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		}
 		var origin uint16
 		for i, path := range files {
+			saved := machine.CPU.Memory
 			fileOrigin, err := load.File(machine.CPU, path)
 			if err != nil {
 				return err
+			}
+			if addr, bad := computer.FirstFirmwareChange(&saved, &machine.CPU.Memory); bad {
+				machine.CPU.Memory = saved
+				return fmt.Errorf("%s writes firmware at $%04X", path, addr)
 			}
 			if i == 0 {
 				origin = fileOrigin

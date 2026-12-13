@@ -1,5 +1,6 @@
 ; Resident hex monitor at $F000. Yield RTS at $F7F0.
-; Line $0200 length $3B. Latch $27. Request $28. Addrs $29-$2C.
+; Line $0200 length $3B. Latch $27. Request $93 (not VIDMOD $28, ADR 0063).
+; Addrs $29-$2C.
 ; E path jumps to the resident editor at $E400 (ADR 0059).
 ; A path (request 11) assembles a host .asm file; RUN path (request 12)
 ; assembles and runs it, then reports like GO. $2D = $FF: nothing ran.
@@ -7,18 +8,27 @@
 ; when CURCOL is not 0 (run_reset).
 ; Stop $2D opcode $2E. Operator shadow $2F-$36.
 ; Assemble continue $1F; next PC $20/$21.
-; Input cursor (rdkey_cur, below $F000): color pointer $90/$91, saved
-; color $92. Only live while get_line waits at RDKEY.
+; Input cursor (RDKCUR in the monitor extension): color pointer $90/$91,
+; saved color $92. Only live while get_line waits at RDKEY.
 
 buffer = $0200
 KERNOUT = $FDED
 RDKEY = $FD0C
 YIELD = $F7F0
+MONREQ = $93
 KSCROLL = $FFEA
 CURPTR = $90
 CURSAV = $92
 EDITOR = $E400
 MONCOL = $70
+; Monitor extension jump table at $D100 (rom/monext.asm, ADR 0063/0064).
+DISLIST = $D100
+ASMLINE = $D103
+CLSCMD = $D106
+COLDCLR = $D109
+ASMCONT = $D10C
+RDKCUR = $D10F
+KTEXT = $FFC0
 
 * = $F000
 monitor:
@@ -40,7 +50,7 @@ get_line:
   LDA #0
   STA $3B
 gl_rd:
-  JSR rdkey_cur
+  JSR RDKCUR
   CMP #$0D
   BEQ gl_done
   CMP #$08
@@ -90,10 +100,14 @@ dispatch:
   STA $1F
   RTS
 ds_go:
+  JSR CLSCMD
+  BCS ds_notcls
+  JMP print_state
+ds_notcls:
   JSR is_quit
   BCS ds_notq
   LDA #4
-  STA $28
+  STA MONREQ
   JMP YIELD
 ds_notq:
   JSR is_run
@@ -142,13 +156,7 @@ ds_notag:
 ds_notd:
   LDA $1F
   BEQ ds_nocont
-  LDA $20
-  STA $29
-  LDA $21
-  STA $2A
-  LDA #6
-  STA $28
-  JMP YIELD
+  JMP ASMCONT
 ds_nocont:
   JSR try_range
   BCS ds_notrng
@@ -593,11 +601,12 @@ is_g_space:
   CLC
   RTS
 
+; $3F keeps the line length: parse_addr's shl4 uses $38.
 try_addr_g:
   LDA $3C
   STA $37
   LDA $3B
-  STA $38
+  STA $3F
   BEQ tag_no
   CMP #1
   BEQ tag_no
@@ -612,17 +621,17 @@ try_addr_g:
   BCS tag_fail
   JSR rest_empty
   BNE tag_fail
-  LDA $38
+  LDA $3F
   STA $3B
   CLC
   RTS
 tag_fail:
-  LDA $38
+  LDA $3F
   STA $3B
 tag_no:
   LDA $37
   STA $3C
-  LDA $38
+  LDA $3F
   STA $3B
   SEC
   RTS
@@ -671,9 +680,7 @@ td_ok:
   RTS
 td_asm:
   PLA
-  LDA #6
-  STA $28
-  JSR YIELD
+  JSR ASMLINE
   CLC
   RTS
 td_no:
@@ -729,9 +736,10 @@ cmd_g:
   BNE bad_jmp
 do_go:
   LDA #1
-  STA $28
+  STA MONREQ
   JSR YIELD
 go_done:
+  JSR KTEXT
   JSR print_state
   LDA $2D
   BEQ cg_out
@@ -777,7 +785,7 @@ cmd_s:
   CMP $3B
   BEQ bad_jmp
   LDA #2
-  STA $28
+  STA MONREQ
   JMP YIELD
 
 cmd_l:
@@ -788,7 +796,7 @@ cmd_l:
   CMP $3B
   BEQ bad_jmp
   LDA #3
-  STA $28
+  STA MONREQ
   JMP YIELD
 
 cmd_e:
@@ -818,9 +826,7 @@ d_one:
   LDA $2A
   STA $2C
 d_go:
-  LDA #5
-  STA $28
-  JMP YIELD
+  JMP DISLIST
 
 dump:
   JSR range_len
@@ -1086,14 +1092,14 @@ cmd_a:
   JSR file_arg
   BCS fa_bad
   LDA #11
-  STA $28
+  STA MONREQ
   JMP YIELD
 
 cmd_run:
   JSR file_arg
   BCS fa_bad
   LDA #12
-  STA $28
+  STA MONREQ
   JSR YIELD
   LDA $2D
   CMP #$FF
@@ -1176,59 +1182,4 @@ c_rs:
   RTS
 
 * = $F7F0
-  RTS
-
-; RDKEY with a cursor. The main segment is full, so this sits in the free
-; space between the editor image and $F000. Save the color at CURCOL,
-; CURROW, store PACKCOL with its nibbles swapped, wait in RDKEY, then put
-; the color back and return the key in A. Row 24 (after a wrap) scrolls
-; first, as CHROUT would on its next write.
-* = $EFAD
-rdkey_cur:
-  LDA $25
-  CMP #24
-  BCC rc_row
-  JSR KSCROLL
-  LDA #23
-  STA $25
-rc_row:
-  ASL A
-  ASL A
-  CLC
-  ADC $25
-  STA CURPTR
-  LDA #0
-  STA CURPTR+1
-  ASL CURPTR
-  ROL CURPTR+1
-  ASL CURPTR
-  ROL CURPTR+1
-  ASL CURPTR
-  ROL CURPTR+1
-  ASL CURPTR
-  ROL CURPTR+1
-  CLC
-  LDA CURPTR
-  ADC $24
-  STA CURPTR
-  LDA CURPTR+1
-  ADC #$D8
-  STA CURPTR+1
-  LDY #0
-  LDA (CURPTR),Y
-  STA CURSAV
-  LDA $26
-  ASL A
-  ADC #$80
-  ROL A
-  ASL A
-  ADC #$80
-  ROL A
-  STA (CURPTR),Y
-  JSR RDKEY
-  PHA
-  LDY #0
-  LDA CURSAV
-  STA (CURPTR),Y
-  PLA
   RTS

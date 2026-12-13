@@ -2,9 +2,9 @@
 
 `createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFEF`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
-The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM `$E000`–`$E3FF` is 256×RGBA on main (host default). SETPAL writes one slot; GETPAL reads one. Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
+The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM `$1300`–`$16FF` is 256×RGBA on main (host default). SETPAL writes one slot; GETPAL reads one. Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
-Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map.md](memory-map.md).
+Text-aware user programs load at `$A000`. `$D100`–`$FFFF` is ROM; stores there are ignored ([ADR 0064](adr/0064-rom-above-d000.md)). Layout of the 80×24 page: [memory-map.md](memory-map.md).
 
 ## Jump table
 
@@ -37,7 +37,7 @@ Text-aware user programs load at `$0C00`. Layout of the 80×24 page: [memory-map
 
 `$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
 
-IIe-style switches: RAMRD `$C002`/`$C003`, RAMWRT `$C004`/`$C005`, PAGE2 `$C054`/`$C055`. The CPU window `$2000`–`$9FFF` is 32KiB of the aux plane.
+IIe-style switches in the I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, PAGE2 `$D054`/`$D055`, status `$D013`/`$D014`/`$D01C`. The CPU window `$2000`–`$9FFF` is 32KiB of the aux plane.
 
 ## Zero page
 
@@ -54,7 +54,7 @@ IIe-style switches: RAMRD `$C002`/`$C003`, RAMWRT `$C004`/`$C005`, PAGE2 `$C054`
 | `$1A` | FOVAL ry | Vertical radius |
 | `$24` | column | 0–79 |
 | `$25` | row | 0–23 in range; CHROUT treats 24 as “scroll then write on row 23” |
-| `$26` | packed color | `(fg << 4) \| bg`; each nibble 0–15 names an `$E000` palette slot |
+| `$26` | packed color | `(fg << 4) \| bg`; each nibble 0–15 names a `$1300` palette slot |
 | `$27` | key latch | `$00` empty; otherwise bit 7 set and the key in bits 0–6 |
 | `$28` | video mode / monitor yield | `$00` text, `$01` bitmap; the monitor also yields request codes here |
 | `$00`/`$01` | UMUL/SMUL A | 16-bit factor; also general scratch |
@@ -66,7 +66,7 @@ Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL
 
 ## Screen cells
 
-Index of row `r`, column `c` is `(r × 80) + c`. Glyph at `$0400 + index`. Color byte at `$D800 + index` is `$26` at write time. Routines that fill or scroll a row write `$20` into glyphs and `$26` into color RAM. They must not write `$0B80` or `$DF80`.
+Index of row `r`, column `c` is `(r × 80) + c`. Glyph at `$0400 + index`. Color byte at `$0B80 + index` is `$26` at write time. Routines that fill or scroll a row write `$20` into glyphs and `$26` into color RAM. They must not write `$1300`, the first palette byte.
 
 ## RDKEY — `$FD0C`
 
@@ -205,7 +205,7 @@ Copies glyph rows 0–22 onto 1–23 from the high end of each plane, then fills
 
 ## CLS — `$FFE7`
 
-Fills glyphs `$0400`–`$0B7F` with `$20` and color RAM `$D800`–`$DF7F` with `$26`, then sets `$24` and `$25` to 0. Does not write `$0B80`.
+Fills glyphs `$0400`–`$0B7F` with `$20` and color RAM `$0B80`–`$12FF` with `$26`, then sets `$24` and `$25` to 0. Does not write `$1300`.
 
 | | |
 | --- | --- |
@@ -260,7 +260,7 @@ Loads `$26` into A. Does not write `$26`, glyph RAM, color RAM, or palette RAM.
 
 ## SETPAL — `$FFDE`
 
-Copies four bytes from (`$0A`, `$0B`) into `$E000 + (X × 4)` for X = 0–255. Does not write `$E400`.
+Copies four bytes from (`$0A`, `$0B`) into `$1300 + (X × 4)` for X = 0–255. Does not write `$1700`.
 
 | | |
 | --- | --- |
@@ -279,7 +279,7 @@ JSR $FFDE
 
 ## GETPAL — `$FFE1`
 
-Copies four bytes from `$E000 + (X × 4)` to (`$0A`, `$0B`) for X = 0–255.
+Copies four bytes from `$1300 + (X × 4)` to (`$0A`, `$0B`) for X = 0–255.
 
 | | |
 | --- | --- |

@@ -1,6 +1,6 @@
 ; hello.asm — Lorem fill, SCROLL it off, then print Hello, World!
 ;
-; Loads at $0C00. Paints lorem via CHROUT with cycling palettes, scrolls
+; Loads at $A000. Paints lorem via CHROUT with cycling palettes, scrolls
 ; the page off, PLOTs Hello, World!, RSCROLLs, then RDKEY.
 
 .include "../include/kernal.asm"
@@ -24,7 +24,7 @@ PALIDX   = $33
 COUNT    = $34
 FGBASE   = $36
 
-* = $0C00
+* = $A000
   LDA #ZERO
   STA CURCOL
   STA CURROW

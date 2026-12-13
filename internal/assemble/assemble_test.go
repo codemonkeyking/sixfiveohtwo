@@ -123,7 +123,7 @@ func TestAssembleErrors(t *testing.T) {
 
 func TestGOAfterLDA(t *testing.T) {
 	c := cpu.New()
-	if _, err := assemble.Assemble(c, "* = $0C00\nLDA #$42\nRTS\nGO\n"); err != nil {
+	if _, err := assemble.Assemble(c, "* = $A000\nLDA #$42\nRTS\nGO\n"); err != nil {
 		t.Fatal(err)
 	}
 	if c.A != 0x42 {
@@ -143,38 +143,38 @@ func TestGOWithAddress(t *testing.T) {
 
 func TestFailedAssembleWithGODoesNotExecute(t *testing.T) {
 	c := cpu.New()
-	if _, err := assemble.Assemble(c, "* = $0C00\nZZZ\nGO\n"); err == nil {
+	if _, err := assemble.Assemble(c, "* = $A000\nZZZ\nGO\n"); err == nil {
 		t.Fatal("expected error")
 	}
-	if c.A != 0 || c.Memory[0x0c00] != 0 {
-		t.Fatalf("A %02X mem %02X", c.A, c.Memory[0x0c00])
+	if c.A != 0 || c.Memory[0xa000] != 0 {
+		t.Fatalf("A %02X mem %02X", c.A, c.Memory[0xa000])
 	}
 }
 
 func TestNoGOLineDoesNotExecute(t *testing.T) {
 	c := cpu.New()
-	if _, err := assemble.Assemble(c, "* = $0C00\nLDA #$42\nRTS\n"); err != nil {
+	if _, err := assemble.Assemble(c, "* = $A000\nLDA #$42\nRTS\n"); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c00] != 0xa9 || c.A != 0 {
-		t.Fatalf("mem %02X A %02X", c.Memory[0x0c00], c.A)
+	if c.Memory[0xa000] != 0xa9 || c.A != 0 {
+		t.Fatalf("mem %02X A %02X", c.Memory[0xa000], c.A)
 	}
 }
 
 func TestAssembleReturnsFirstOrigin(t *testing.T) {
 	c := cpu.New()
-	origin, err := assemble.Assemble(c, "* = $0C00\nLDA #$42\n")
+	origin, err := assemble.Assemble(c, "* = $A000\nLDA #$42\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if origin != 0x0c00 {
+	if origin != 0xa000 {
 		t.Fatalf("origin %04X", origin)
 	}
 	origin, err = assemble.Assemble(c, "LDA #$01\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if origin != 0x0c00 {
+	if origin != 0xa000 {
 		t.Fatalf("default origin %04X", origin)
 	}
 }
@@ -185,15 +185,15 @@ func TestIncludeSplicesEquals(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "main.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\n.include \"defs.asm\"\nLDA #IMMVAL\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\n.include \"defs.asm\"\nLDA #IMMVAL\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := cpu.New()
 	if _, err := assemble.AssembleFile(c, path); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c00] != 0xa9 || c.Memory[0x0c01] != 0x42 {
-		t.Fatalf("%02X %02X", c.Memory[0x0c00], c.Memory[0x0c01])
+	if c.Memory[0xa000] != 0xa9 || c.Memory[0xa001] != 0x42 {
+		t.Fatalf("%02X %02X", c.Memory[0xa000], c.Memory[0xa001])
 	}
 	if err := os.WriteFile(filepath.Join(dir, "inner.asm"), []byte("IMMVAL = $07\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -202,33 +202,33 @@ func TestIncludeSplicesEquals(t *testing.T) {
 		t.Fatal(err)
 	}
 	nest := filepath.Join(dir, "nest.asm")
-	if err := os.WriteFile(nest, []byte("* = $0C00\n.include \"outer.asm\"\nLDA #IMMVAL\n"), 0o644); err != nil {
+	if err := os.WriteFile(nest, []byte("* = $A000\n.include \"outer.asm\"\nLDA #IMMVAL\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c = cpu.New()
 	if _, err := assemble.AssembleFile(c, nest); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c01] != 0x07 {
-		t.Fatalf("%02X", c.Memory[0x0c01])
+	if c.Memory[0xa001] != 0x07 {
+		t.Fatalf("%02X", c.Memory[0xa001])
 	}
 }
 
 func TestIncludeMissingFails(t *testing.T) {
 	c := cpu.New()
-	_, err := assemble.Assemble(c, "* = $0C00\n.include \"no-such.asm\"\nLDA #$01\n")
+	_, err := assemble.Assemble(c, "* = $A000\n.include \"no-such.asm\"\nLDA #$01\n")
 	if err == nil {
 		t.Fatal("expected error")
 	}
 	if !strings.Contains(err.Error(), "no-such.asm") {
 		t.Fatalf("error %q", err)
 	}
-	if c.Memory[0x0c00] != 0 {
+	if c.Memory[0xa000] != 0 {
 		t.Fatal("memory changed")
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "main.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\n.include \"no-such.asm\"\nLDA #$01\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\n.include \"no-such.asm\"\nLDA #$01\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c = cpu.New()
@@ -239,7 +239,7 @@ func TestIncludeMissingFails(t *testing.T) {
 	if !strings.Contains(err.Error(), "no-such.asm") {
 		t.Fatalf("error %q", err)
 	}
-	if c.Memory[0x0c00] != 0 {
+	if c.Memory[0xa000] != 0 {
 		t.Fatal("memory changed")
 	}
 }

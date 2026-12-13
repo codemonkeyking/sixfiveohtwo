@@ -12,7 +12,7 @@ import (
 
 func TestRunImmediateRTS(t *testing.T) {
 	c := cpu.New()
-	result, err := load.Run(c, "* = $0C00\nLDA #$42\nRTS\n", 0)
+	result, err := load.Run(c, "* = $A000\nLDA #$42\nRTS\n", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestRunExplicitOrigin(t *testing.T) {
 
 func TestRunAssembleError(t *testing.T) {
 	c := cpu.New()
-	_, err := load.Run(c, "* = $0C00\nZZZ\n", 0)
+	_, err := load.Run(c, "* = $A000\nZZZ\n", 0)
 	if err == nil {
 		t.Fatal("expected assemble error")
 	}
@@ -49,7 +49,7 @@ func TestRunAssembleError(t *testing.T) {
 func TestFileRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "prog.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\nLDY #$11\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDY #$11\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := cpu.New()
@@ -81,7 +81,7 @@ func TestKernalIncludeCLS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KCLS\n"
+	body := "* = $A000\n.include \"" + inc + "\"\nJSR KCLS\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -89,8 +89,8 @@ func TestKernalIncludeCLS(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0xe7 || c.Memory[0x0c02] != 0xff {
-		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	if c.Memory[0xa000] != 0x20 || c.Memory[0xa001] != 0xe7 || c.Memory[0xa002] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0xa000], c.Memory[0xa001], c.Memory[0xa002])
 	}
 }
 
@@ -101,7 +101,7 @@ func TestKernalIncludeWRAP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KWRAP\n"
+	body := "* = $A000\n.include \"" + inc + "\"\nJSR KWRAP\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -109,8 +109,8 @@ func TestKernalIncludeWRAP(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0xcf || c.Memory[0x0c02] != 0xff {
-		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	if c.Memory[0xa000] != 0x20 || c.Memory[0xa001] != 0xcf || c.Memory[0xa002] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0xa000], c.Memory[0xa001], c.Memory[0xa002])
 	}
 }
 
@@ -121,7 +121,7 @@ func TestKernalIncludeGRAPH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KGRAPH\nLDA BITX\n"
+	body := "* = $A000\n.include \"" + inc + "\"\nJSR KGRAPH\nLDA BITX\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -129,11 +129,11 @@ func TestKernalIncludeGRAPH(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0xc3 || c.Memory[0x0c02] != 0xff {
-		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	if c.Memory[0xa000] != 0x20 || c.Memory[0xa001] != 0xc3 || c.Memory[0xa002] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0xa000], c.Memory[0xa001], c.Memory[0xa002])
 	}
-	if c.Memory[0x0c03] != 0xa5 || c.Memory[0x0c04] != 0x12 {
-		t.Fatalf("BITX %02X %02X", c.Memory[0x0c03], c.Memory[0x0c04])
+	if c.Memory[0xa003] != 0xa5 || c.Memory[0xa004] != 0x12 {
+		t.Fatalf("BITX %02X %02X", c.Memory[0xa003], c.Memory[0xa004])
 	}
 }
 
@@ -144,7 +144,7 @@ func TestKernalIncludeUDIV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KUDIV\n"
+	body := "* = $A000\n.include \"" + inc + "\"\nJSR KUDIV\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -152,8 +152,8 @@ func TestKernalIncludeUDIV(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0xb6 || c.Memory[0x0c02] != 0xff {
-		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	if c.Memory[0xa000] != 0x20 || c.Memory[0xa001] != 0xb6 || c.Memory[0xa002] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0xa000], c.Memory[0xa001], c.Memory[0xa002])
 	}
 }
 
@@ -164,7 +164,7 @@ func TestKernalIncludeFOVAL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := "* = $0C00\n.include \"" + inc + "\"\nJSR KFOVAL\n"
+	body := "* = $A000\n.include \"" + inc + "\"\nJSR KFOVAL\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -172,8 +172,8 @@ func TestKernalIncludeFOVAL(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0c00] != 0x20 || c.Memory[0x0c01] != 0x00 || c.Memory[0x0c02] != 0xff {
-		t.Fatalf("%02X %02X %02X", c.Memory[0x0c00], c.Memory[0x0c01], c.Memory[0x0c02])
+	if c.Memory[0xa000] != 0x20 || c.Memory[0xa001] != 0x00 || c.Memory[0xa002] != 0xff {
+		t.Fatalf("%02X %02X %02X", c.Memory[0xa000], c.Memory[0xa001], c.Memory[0xa002])
 	}
 }
 

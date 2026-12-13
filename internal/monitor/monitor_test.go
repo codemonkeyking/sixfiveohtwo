@@ -145,7 +145,7 @@ type colorScreen struct{ shots [][]byte }
 func (s *colorScreen) Enter() {}
 func (s *colorScreen) Leave() {}
 func (s *colorScreen) Paint(c *cpu.CPU) {
-	s.shots = append(s.shots, append([]byte(nil), c.Memory[0xd800:0xdf80]...))
+	s.shots = append(s.shots, append([]byte(nil), c.Memory[0x0b80:0x1300]...))
 }
 
 func cursorShots(t *testing.T, m *computer.Computer, keys string) [][]byte {
@@ -219,7 +219,7 @@ func TestWindowCursorScrollsAfterWrap(t *testing.T) {
 
 func TestWindowRunKeyWaitHasNoCursor(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "k.asm")
-	if err := os.WriteFile(path, []byte("* = $0C00\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	line := "RUN " + path + "\r"

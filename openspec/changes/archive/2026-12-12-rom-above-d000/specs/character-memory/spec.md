@@ -1,0 +1,52 @@
+## MODIFIED Requirements
+
+### Requirement: Glyphs at $0400 and colors at $D800
+Glyphs MUST occupy `$0400` through `$0B7F` (80×24, one byte per cell). Color RAM MUST occupy `$0B80` through `$12FF` at the same index. The color byte high nibble is foreground 0–15 and the low nibble is background 0–15. Each index MUST select RGBA at `$1300 + (n × 4)`. Row `r` column `c` MUST use index `(r × 80) + c`. There MUST be no LORES, HIRES, or Apple AUX mapping.
+
+#### Scenario: Home cell
+- **GIVEN** a reset processor
+- **WHEN** a cell is written at row 0 column 0 with glyph `$41` and color `$07`
+- **THEN** memory `$0400` is `$41`
+- **AND** memory `$0401` is `$00`
+- **AND** memory `$0B80` is `$07`
+
+#### Scenario: Last cell
+- **WHEN** the glyph address of row 23 column 79 is computed
+- **THEN** it is `$0B7F`
+- **AND** the color address is `$12FF`
+
+### Requirement: Row copy moves both planes including overlap
+Copying `n` rows MUST copy `n × 80` glyph bytes and `n × 80` color bytes. Overlapping ranges MUST keep the source cells (scroll). Copy MUST NOT change registers or the cycle total.
+
+#### Scenario: Copy one row down
+- **GIVEN** row 0 column 0 holds glyph `$41` color `$07`
+- **WHEN** 1 row is copied from row 0 to row 1
+- **THEN** memory `$0450` is `$41`
+- **AND** memory `$0BD0` is `$07`
+
+#### Scenario: Scroll up overlaps
+- **GIVEN** row 1 column 0 holds glyph `$42` color `$01`
+- **WHEN** 1 row is copied from row 1 to row 0
+- **THEN** memory `$0400` is `$42`
+- **AND** memory `$0B80` is `$01`
+
+### Requirement: Kernal text occupies $F800–$FFEF
+The map MUST reserve `$F800`–`$FFEF` for kernal text routines. Text-aware user programs MUST load at `$A000`. Cursor column `$24`, row `$25`, and packed color `$26` MUST be the kernal zero-page slots. Palette pointer `$0A`/`$0B` MUST be named. RND seed `$0C`/`$0D` MUST be named. SCROLL MUST be named at `$FFEA`. PLOT MUST be named at `$FFED`. RSCROLL MUST be named at `$FFD5`. SETCOL MUST be named at `$FFD8`. GETCOL MUST be named at `$FFDB`. SETPAL MUST be named at `$FFDE`. GETPAL MUST be named at `$FFE1`. RND MUST be named at `$FFE4`. The map MUST name `$F000`–`$F7FF` as the monitor, `$FD0C` as RDKEY, `$0200`–`$02FF` as the monitor line buffer, and `$27` as the key latch.
+
+#### Scenario: Program origin stays $0C00
+- **WHEN** a reader looks at the memory map
+- **THEN** `$A000` is named for programs and `$F800` is named for kernal text
+- **AND** `$FFEA` is named for SCROLL
+- **AND** `$FFED` is named for PLOT
+- **AND** `$FFD5` is named for RSCROLL
+- **AND** `$FFD8` is named for SETCOL
+- **AND** `$FFDB` is named for GETCOL
+- **AND** `$FFDE` is named for SETPAL
+- **AND** `$FFE1` is named for GETPAL
+- **AND** `$FFE4` is named for RND
+- **AND** `$F000` is named for the monitor
+- **AND** `$FD0C` is named for RDKEY
+- **AND** `$0200` is named as the monitor line buffer
+- **AND** `$27` is named as the key latch
+- **AND** `$0A` is named as the palette pointer
+- **AND** `$0C` is named as the RND seed

@@ -6,6 +6,8 @@ Date: 2026-12-07
 
 Accepted
 
+Addresses superseded by [ADR 0064](0064-rom-above-d000.md).
+
 ## Context
 
 Packed `[glyph][color]` cells at `$0400`–`$12FF` made a row 160 bytes and put screen memory through `$12FF`. C64 screen RAM is a glyph plane at `$0400` with color RAM at `$D800`. Apple IIe text page 1 also starts at `$0400` (40-column holes; 80-column is MAIN/AUX, not a color table). `$0400`–`$0B7F` is exactly 80×24 glyphs (1920 bytes). Packed cells were unfriendly to both: `$0401` is a color, not the next character, and `$0800` GO samples sat inside a mixed buffer.

@@ -12,6 +12,10 @@ const (
 	RDKEY     = 0xfd0c
 	YIELD     = 0xf7f0
 	HostLimit = 16777216
+
+	// ReqByte is the zero-page byte the monitor and editor store a host
+	// request in before they call YIELD (ADR 0063). It is not VIDMOD ($28).
+	ReqByte = 0x93
 )
 
 type Computer struct {
@@ -27,6 +31,7 @@ var (
 	kernalSource  = rom.Kernal
 	monitorSource = rom.Monitor
 	editorSource  = rom.Editor
+	monExtSource  = rom.MonExt
 	assembleMem   = assemble.Assemble
 )
 
@@ -54,6 +59,13 @@ func New() (*Computer, error) {
 	if _, err := assembleMem(c, editor); err != nil {
 		return nil, err
 	}
+	monExt, err := monExtSource()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := assembleMem(c, monExt); err != nil {
+		return nil, err
+	}
 	m := &Computer{CPU: c, Video: video.New()}
 	m.attachMapper()
 	return m, nil
@@ -63,14 +75,18 @@ func HostPause(c *cpu.CPU) bool {
 	if c.PC == RDKEY && c.Memory[0x27] == 0 {
 		return true
 	}
-	if c.PC == YIELD && c.Memory[0x28] != 0 {
+	if c.PC == YIELD && c.Memory[ReqByte] != 0 {
 		return true
 	}
 	return false
 }
 
 type HostedOptions struct {
-	Limit   int
+	Limit int
+	// Slice, when not 0, returns a "slice" stop after that many
+	// instructions so long firmware work (a large D listing) can go on
+	// across calls instead of reaching Limit.
+	Slice   int
 	Trace   func(*cpu.CPU)
 	ReadKey func() (byte, bool)
 }
@@ -82,6 +98,7 @@ func hostedOptions(options HostedOptions) cpu.RunOptions {
 	}
 	return cpu.RunOptions{
 		Limit: limit,
+		Slice: options.Slice,
 		Pause: func(c *cpu.CPU) bool {
 			if options.Trace != nil {
 				options.Trace(c)

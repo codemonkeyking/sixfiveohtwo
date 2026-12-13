@@ -2,7 +2,6 @@ package monitor
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -10,14 +9,11 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
-// Monitor file requests (ADR 0062). A path stores ReqAssemble at $28 and
+// Monitor file requests (ADR 0062). A path stores ReqAssemble at $93 and
 // RUN path stores ReqRun, then the monitor calls YIELD.
 const (
 	ReqAssemble = 11
 	ReqRun      = 12
-
-	// FirmwareBase is the first address A and RUN refuse to assemble into.
-	FirmwareBase = 0xe400
 
 	runFailed = 0xff
 
@@ -61,11 +57,11 @@ type runState struct {
 	palette [paletteSize]byte
 }
 
-// assembleFile assembles the path after the command word into memory. It
-// leaves memory unchanged and returns an error when the file does not
-// assemble or writes at or above FirmwareBase.
+// assembleFile assembles the path the monitor left after the command word
+// into memory. It leaves memory unchanged and returns an error when the
+// file does not assemble or writes firmware.
 func assembleFile(c *cpu.CPU, line string) (uint16, error) {
-	path := restAfterCommand(strings.TrimSpace(line))
+	path := pathArg(c)
 	if path == "" {
 		return 0, fmt.Errorf("invalid command: %s", line)
 	}
@@ -75,11 +71,9 @@ func assembleFile(c *cpu.CPU, line string) (uint16, error) {
 		c.Memory = saved
 		return 0, err
 	}
-	for addr := FirmwareBase; addr <= 0xffff; addr++ {
-		if c.Memory[addr] != saved[addr] {
-			c.Memory = saved
-			return 0, fmt.Errorf("assembly writes firmware at $%04X", addr)
-		}
+	if addr, bad := computer.FirstFirmwareChange(&saved, &c.Memory); bad {
+		c.Memory = saved
+		return 0, fmt.Errorf("assembly writes firmware at $%04X", addr)
 	}
 	return origin, nil
 }
@@ -98,7 +92,7 @@ func (h *Host) serviceAssemble(line string) {
 	} else {
 		h.printLine(fmt.Sprintf("$%04X", origin))
 	}
-	h.CPU.Memory[0x28] = 0
+	h.CPU.Memory[computer.ReqByte] = 0
 }
 
 // serviceRun assembles the file and, when it assembled, starts the program
@@ -108,13 +102,13 @@ func (h *Host) serviceRun(line string) {
 	if err != nil {
 		h.printLine(err.Error())
 		h.CPU.Memory[0x2d] = runFailed
-		h.CPU.Memory[0x28] = 0
+		h.CPU.Memory[computer.ReqByte] = 0
 		return
 	}
 	h.CPU.Memory[0x29] = byte(origin)
 	h.CPU.Memory[0x2a] = byte(origin >> 8)
 	ctx := captureGo(h.CPU, h.shadow)
-	h.CPU.Memory[0x28] = 0
+	h.CPU.Memory[computer.ReqByte] = 0
 	trace := h.hosted().Trace
 	h.run = &runState{ctx: ctx, opts: cpu.RunOptions{
 		Limit: GOSlice + 1,
