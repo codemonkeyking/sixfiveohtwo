@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -110,23 +111,51 @@ func TestStartTTYAndEOF(t *testing.T) {
 	}
 }
 
+// lockedBuffer lets the test read output while the session goroutine writes it.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func TestStartWaitsAtPromptUntilEOF(t *testing.T) {
 	in, writer := io.Pipe()
-	var out bytes.Buffer
+	t.Cleanup(func() { _ = writer.Close() })
+	out := &lockedBuffer{}
 	done := make(chan struct{})
 	go func() {
-		if err := start(in, &out, true); err != nil {
+		if err := start(in, out, true); err != nil {
 			t.Error(err)
 		}
 		close(done)
 	}()
+	// Booting the monitor runs emulated ROM code, so the prompt can take
+	// hundreds of milliseconds on a slow CI runner. Poll instead of sleeping.
+	deadline := time.After(5 * time.Second)
+	for !strings.Contains(out.String(), "*") {
+		select {
+		case <-done:
+			t.Fatal("session returned before stdin EOF")
+		case <-deadline:
+			t.Fatalf("prompt: %q", out.String())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 	select {
 	case <-done:
 		t.Fatal("session returned before stdin EOF")
-	case <-time.After(150 * time.Millisecond):
-	}
-	if !strings.Contains(out.String(), "*") {
-		t.Fatalf("prompt: %q", out.String())
+	case <-time.After(50 * time.Millisecond):
 	}
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
