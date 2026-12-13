@@ -465,3 +465,15 @@ func TestRunRestoresWindowStartColor(t *testing.T) {
 	}
 	t.Fatal("run_reset not found in the monitor image")
 }
+
+func TestAssembledFileNamesTitle(t *testing.T) {
+	var names []string
+	s := newFileSession(t, monitor.WithTitle(func(name string) { names = append(names, name) }))
+	s.enter("RUN " + s.write("hello.asm", loadA42))
+	s.enter("A " + s.write("ttt.asm", loadA42))
+	s.enter("A " + s.write("bad.asm", "* = $A000\n  LDQ #1\n"))
+	s.enter("A " + s.dir + "/missing.asm")
+	if strings.Join(names, ",") != "hello,ttt" {
+		t.Fatalf("names %q", names)
+	}
+}

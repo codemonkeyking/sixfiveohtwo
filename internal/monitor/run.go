@@ -2,6 +2,8 @@ package monitor
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -41,6 +43,12 @@ func WithTryKey(poll KeyPoll) Option {
 	return func(h *Host) { h.tryKey = poll }
 }
 
+// WithTitle reports the name of each file A or RUN assembles: its base
+// name without the extension. The window uses it as its title.
+func WithTitle(title func(name string)) Option {
+	return func(h *Host) { h.title = title }
+}
+
 // Option configures a Host.
 type Option func(*Host)
 
@@ -78,6 +86,15 @@ func assembleFile(c *cpu.CPU, line string) (uint16, error) {
 	return origin, nil
 }
 
+// named reports a file that assembled to the WithTitle callback.
+func (h *Host) named() {
+	if h.title == nil {
+		return
+	}
+	path := pathArg(h.CPU)
+	h.title(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
+}
+
 func (h *Host) printLine(text string) {
 	hosted := h.hosted()
 	printChars(h.CPU, text, hosted)
@@ -90,6 +107,7 @@ func (h *Host) serviceAssemble(line string) {
 	if err != nil {
 		h.printLine(err.Error())
 	} else {
+		h.named()
 		h.printLine(fmt.Sprintf("$%04X", origin))
 	}
 	h.CPU.Memory[computer.ReqByte] = 0
@@ -105,6 +123,7 @@ func (h *Host) serviceRun(line string) {
 		h.CPU.Memory[computer.ReqByte] = 0
 		return
 	}
+	h.named()
 	h.CPU.Memory[0x29] = byte(origin)
 	h.CPU.Memory[0x2a] = byte(origin >> 8)
 	ctx := captureGo(h.CPU, h.shadow)

@@ -62,7 +62,7 @@ func Open() (*Screen, error) {
 		return nil, err
 	}
 	a := app.NewWithID("github.com.codemonkeyking.sixfiveohtwo")
-	w := a.NewWindow("sixfiveohtwo")
+	w := a.NewWindow(Title(""))
 	grid := widget.NewTextGrid()
 	grid.Scroll = fyne.ScrollNone
 	applyPage(grid, blankCells())
@@ -128,6 +128,23 @@ func (s *Screen) Paint(page [][]display.Cell) {
 		s.win.SetContent(s.grid)
 		applyPage(s.grid, page)
 		s.win.Resize(pageSize())
+	})
+}
+
+// Title is the window title for a loaded program name; an empty name gives
+// the plain title.
+func Title(name string) string {
+	if name == "" {
+		return "sixfiveohtwo"
+	}
+	return "sixfiveohtwo - " + name
+}
+
+// SetTitle names the loaded program in the window title.
+func (s *Screen) SetTitle(name string) {
+	<-s.ready
+	fyne.DoAndWait(func() {
+		s.win.SetTitle(Title(name))
 	})
 }
 

@@ -128,3 +128,17 @@ func TestSetInterrupt(t *testing.T) {
 		t.Fatal("hook returned true")
 	}
 }
+
+func TestTitleNamesProgram(t *testing.T) {
+	if Title("") != "sixfiveohtwo" || Title("hello") != "sixfiveohtwo - hello" {
+		t.Fatalf("%q %q", Title(""), Title("hello"))
+	}
+	a := test.NewApp()
+	defer a.Quit()
+	s := &Screen{app: a, win: a.NewWindow(Title("")), ready: make(chan struct{})}
+	close(s.ready)
+	s.SetTitle("hello")
+	if got := s.win.Title(); got != "sixfiveohtwo - hello" {
+		t.Fatalf("title %q", got)
+	}
+}
