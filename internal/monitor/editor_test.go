@@ -777,3 +777,121 @@ func TestEditorReplaceAtEndOfFullBuffer(t *testing.T) {
 		t.Fatalf("len %d head %q", len(s.text()), s.text()[:2])
 	}
 }
+
+func (s *editSession) wantRegister(kind byte, text string) {
+	s.t.Helper()
+	m := s.m.CPU.Memory
+	got := string(m[0x0300 : 0x0300+int(m[0x72])])
+	if m[0x73] != kind || got != text {
+		s.t.Fatalf("register kind %d %q, want %d %q", m[0x73], got, kind, text)
+	}
+}
+
+func TestEditorCountedMotions(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(50))
+	s.keys("10j")
+	s.wantCursor(10, 0)
+	s.keys("3k")
+	s.wantCursor(7, 0)
+	s.keys("2l")
+	s.wantCursor(7, 2)
+	s.keys("1h")
+	s.wantCursor(7, 1)
+	s.keys("0")
+	s.wantCursor(7, 0)
+	s.keys("25G")
+	s.wantCursor(24, 0)
+	s.keys("3gg")
+	s.wantCursor(2, 0)
+	s.keys("100G")
+	s.wantCursor(49, 0)
+	s.keys("G")
+	s.wantCursor(49, 0)
+	s.keys("2\x1bj")
+	s.wantCursor(49, 0)
+	s.keys("gg2\x1bj")
+	s.wantCursor(1, 0)
+}
+
+func TestEditorCountedWordAndDelete(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #$20 ; hi\n"))
+	s.keys("3w")
+	s.wantCursor(0, 9)
+	s.keys("2b")
+	s.wantCursor(0, 4)
+	s.keys("0" + "3x")
+	s.wantText(" #$20 ; hi")
+	s.keys("20x")
+	s.wantText("")
+}
+
+func TestEditorYankLineVariants(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("A\nB\nC\nD\n"))
+	s.keys("j2Y")
+	s.wantRegister(1, "B\nC")
+	s.keys("GP")
+	s.wantText("A\nB\nC\nB\nC\nD")
+	s.wantCursor(3, 0)
+	s.keys("gg3yyGp")
+	s.wantText("A\nB\nC\nB\nC\nD\nA\nB\nC")
+	s.wantCursor(6, 0)
+	s.keys("9yy")
+	s.wantRegister(1, "A\nB\nC")
+	s.keys("ggY")
+	s.wantRegister(1, "A")
+}
+
+func TestEditorCountedDeleteLines(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("A\nB\nC\n"))
+	s.keys("2dd")
+	s.wantText("C")
+	s.wantRegister(1, "A\nB")
+	s.keys("p")
+	s.wantText("C\nA\nB")
+	s.wantCursor(1, 0)
+	s.keys("5dd")
+	s.wantText("C")
+	s.wantRegister(1, "A\nB")
+}
+
+func TestEditorYankWord(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #1\nRTS\n"))
+	s.keys("yw")
+	s.wantRegister(2, "LDA ")
+	s.wantCursor(0, 0)
+	s.keys("$p")
+	s.wantText("LDA #1LDA \nRTS")
+	s.wantCursor(0, 9)
+	s.keys("04yw")
+	s.wantRegister(2, "LDA #1LDA ")
+	s.wantCursor(0, 0)
+	s.keys("jyw")
+	s.wantRegister(2, "RTS")
+}
+
+func TestEditorYankToEnd(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("STA $0400\n\n"))
+	s.keys("4ly$")
+	s.wantRegister(2, "$0400")
+	s.wantCursor(0, 4)
+	s.keys("0P")
+	s.wantText("$0400STA $0400\n")
+	s.wantCursor(0, 4)
+	s.keys("2p")
+	s.wantText("$0400$0400$0400STA $0400\n")
+	s.keys("jy$")
+	s.wantRegister(0, "")
+	s.keys("p")
+	s.wantText("$0400$0400$0400STA $0400\n")
+	s.wantCursor(1, 0)
+}
+
+func TestEditorColonClearsCount(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(50))
+	s.keys("3:$\r")
+	s.wantCursor(49, 0)
+	s.keys("j")
+	s.wantCursor(49, 0)
+	s.keys(":20\r")
+	s.wantCursor(19, 0)
+}

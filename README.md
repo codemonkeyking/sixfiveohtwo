@@ -57,11 +57,13 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | Insert | Switch between insert and replace while editing; like `i` in normal mode |
 | Esc | Back to normal mode (from insert or replace mode or the `:` line) |
 | `x` / `dd` | Delete the character / the line (the line goes to the register) |
-| `yy` / `p` / `P` | Copy the line / put it below / above |
+| `yy` or `Y` / `yw` / `y$` | Copy the line / to the next word / to the end of the line |
+| `p` / `P` | Put lines below / above the line, or characters after / before the cursor |
+| Count, e.g. `3yy` `2dd` `10j` `25G` | Repeat a motion, `x`, `p`, or `P`; count lines for `yy` `Y` `dd`, words for `yw`; `NG` goes to line N |
 | `:w` / `:w path` | Write the file (LF line ends) / write to another path |
 | `:q` / `:q!` / `:wq` | Quit (refused with unsaved changes) / quit without writing / write and quit |
 
-Bytes outside printable ASCII show as `.` and are written back unchanged. There is no undo, search, or count prefix. A yanked line keeps its first 255 bytes, and columns past 255 are not reachable.
+Bytes outside printable ASCII show as `.` and are written back unchanged. There is no undo or search. The register keeps its first 255 bytes, and columns past 255 are not reachable.
 
 ## Memory
 
