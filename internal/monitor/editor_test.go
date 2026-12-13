@@ -575,7 +575,7 @@ func TestTranslateKeys(t *testing.T) {
 
 func TestTranslateKeysTilde(t *testing.T) {
 	got := monitor.TranslateKeys([]byte("\x1b[6~\x1b[5~\x1b[2~\x1b[3~\x06\x02\x1b[5"))
-	want := []byte{0x06, 0x02, 0x0f, 0x1b, '[', '3', '~', 0x06, 0x02, 0x1b, '[', '5'}
+	want := []byte{0x06, 0x02, 0x0f, 0x7f, 0x06, 0x02, 0x1b, '[', '5'}
 	if !bytes.Equal(got, want) {
 		t.Fatalf("% X", got)
 	}

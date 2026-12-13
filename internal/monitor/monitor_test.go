@@ -76,3 +76,62 @@ func TestStartWaitsAtRDKEYUntilStdinCloses(t *testing.T) {
 		t.Fatal("session did not return after stdin EOF")
 	}
 }
+
+type blankScreen struct{}
+
+func (blankScreen) Enter()         {}
+func (blankScreen) Paint(*cpu.CPU) {}
+func (blankScreen) Leave()         {}
+
+// windowRows runs keys through a window session and returns rows 0-3.
+func windowRows(t *testing.T, keys string) []string {
+	t.Helper()
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := []byte(keys)
+	monitor.StartWindow(m.CPU, func() (byte, bool) {
+		if len(queue) == 0 {
+			return 0, false
+		}
+		k := queue[0]
+		queue = queue[1:]
+		return k, true
+	}, blankScreen{})
+	rows := make([]string, 4)
+	for r := range rows {
+		base := 0x0400 + r*80
+		rows[r] = strings.TrimRight(string(m.CPU.Memory[base:base+80]), " ")
+	}
+	return rows
+}
+
+func TestWindowUnknownCommandIsOnItsOwnLine(t *testing.T) {
+	got := windowRows(t, "zz\r")
+	want := []string{"* zz", "invalid command: zz", "*", ""}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("rows %q", got)
+	}
+}
+
+func TestWindowBackspaceErases(t *testing.T) {
+	got := windowRows(t, "10X\x7f\r")
+	if got[0] != "* 10" || !strings.HasPrefix(got[1], "$0010:") || got[2] != "*" {
+		t.Fatalf("rows %q", got)
+	}
+}
+
+func TestTerminalBackspaceErases(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	h := monitor.Attach(m.CPU, &out)
+	h.Type("")
+	h.Keys("10X\x7f\r")
+	if !strings.Contains(out.String(), "* 10X\b \b\n$0010:") {
+		t.Fatalf("%q", out.String())
+	}
+}

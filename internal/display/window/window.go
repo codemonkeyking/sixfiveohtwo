@@ -258,7 +258,7 @@ func blankCells() [][]display.Cell {
 var CtrlKeys = map[fyne.KeyName]byte{fyne.KeyF: 0x06, fyne.KeyB: 0x02}
 
 // KeyByte maps a non-printing window key to the byte RDKEY sees: Enter
-// $0D, Escape $1B, Backspace $7F, the arrows Left $08, Right $15, Up $10,
+// $0D, Escape $1B, Backspace and Delete $7F, the arrows Left $08, Right $15, Up $10,
 // Down $0E (ADR 0059), PageDown $06, PageUp $02, and Insert $0F (ADR 0060).
 func KeyByte(name fyne.KeyName) (byte, bool) {
 	switch name {
@@ -266,7 +266,7 @@ func KeyByte(name fyne.KeyName) (byte, bool) {
 		return 0x0d, true
 	case fyne.KeyEscape:
 		return 0x1b, true
-	case fyne.KeyBackspace:
+	case fyne.KeyBackspace, fyne.KeyDelete:
 		return 0x7f, true
 	case fyne.KeyLeft:
 		return 0x08, true

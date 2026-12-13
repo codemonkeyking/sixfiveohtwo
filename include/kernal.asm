@@ -30,7 +30,7 @@ KGETCOL  = $FFDB ; A = PACKCOL
 KSETPAL  = $FFDE ; copy 4 bytes at PALPTR into palette slot X
 KGETPAL  = $FFE1 ; copy palette slot X to PALPTR
 KRND     = $FFE4 ; next seed byte in A (RNDSEED / RNDSEEDH)
-KCOUT    = $FDED ; same as KCHROUT
+KCOUT    = $FDED ; KCHROUT, but CR is a new line and BS moves back one cell
 KCLS     = $FFE7 ; blank glyphs/colors; home cursor
 KSCROLL  = $FFEA ; move the page up one row
 KPLOT    = $FFED ; CURCOL = X, CURROW = Y
