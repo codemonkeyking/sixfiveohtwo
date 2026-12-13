@@ -30,8 +30,8 @@ func TestEmbedsFirmware(t *testing.T) {
 	}
 }
 
-func TestEditorFitsBelowMonitor(t *testing.T) {
-	source, err := rom.Editor()
+func TestShellFitsBelowMonitor(t *testing.T) {
+	source, err := rom.Shell()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,12 +40,12 @@ func TestEditorFitsBelowMonitor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if origin != 0xe400 {
+	if origin != 0xda00 {
 		t.Fatalf("origin $%04X", origin)
 	}
 	for addr := 0xf000; addr <= 0xffff; addr++ {
 		if c.Memory[addr] != 0 {
-			t.Fatalf("editor image reaches $%04X", addr)
+			t.Fatalf("shell image reaches $%04X", addr)
 		}
 	}
 }
@@ -81,11 +81,11 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	editor, err := rom.Editor()
+	shell, err := rom.Shell()
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, m, e := usedBytes(t, kernal), usedBytes(t, monitor), usedBytes(t, editor)
+	k, m, e := usedBytes(t, kernal), usedBytes(t, monitor), usedBytes(t, shell)
 	for addr := range m {
 		if m[addr] && (k[addr] || e[addr]) {
 			t.Fatalf("monitor overlaps another image at $%04X", addr)
@@ -94,7 +94,7 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 			t.Fatalf("monitor runs past YIELD at $%04X", addr)
 		}
 		if e[addr] && k[addr] {
-			t.Fatalf("editor overlaps kernal at $%04X", addr)
+			t.Fatalf("shell overlaps kernal at $%04X", addr)
 		}
 	}
 	source, err := rom.MonExt()
@@ -114,8 +114,8 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 		if !x[addr] {
 			continue
 		}
-		if addr < 0xd100 || addr >= 0xe400 {
-			t.Fatalf("monitor extension outside $D100-$E3FF at $%04X", addr)
+		if addr < 0xd100 || addr >= 0xda00 {
+			t.Fatalf("monitor extension outside $D100-$D9FF at $%04X", addr)
 		}
 		if k[addr] || m[addr] || e[addr] {
 			t.Fatalf("monitor extension overlaps another image at $%04X", addr)

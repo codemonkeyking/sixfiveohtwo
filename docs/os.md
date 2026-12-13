@@ -1,0 +1,89 @@
+# OS shell and syscalls
+
+`go65 -root dir` mounts the host directory `dir` as `/` and boots the shell in ROM at `$DA00` instead of the monitor ([ADR 0065](adr/0065-lightweight-os.md)). `make os` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host.
+
+## Shell
+
+The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is split on spaces into at most eight words. Backspace edits the line.
+
+| Command | What it does | Errors |
+| --- | --- | --- |
+| `cd [dir]` | Change directory; no argument goes to `/` | `cd: dir: No such file or directory`, `Not a directory` |
+| `mkdir dir` | Make one directory | `mkdir: dir: File exists`, `No such file or directory`, `missing operand` |
+| `ls [-l] [path]` | List a directory in name order, or name one file. Directories end in `/` | `ls: path: No such file or directory` |
+| `cat file...` | Print each file; a missing one is reported and skipped | `cat: file: No such file or directory`, `Is a directory` |
+| `cat > file` | Write typed lines, each ending in LF, until Ctrl+D on an empty line | `cat: missing operand` |
+| `cat file... > file` | Copy the sources into `file` (created or truncated) | |
+| `mon` | Jump to the hex monitor at `$F000` | |
+| `exit` | End the session | |
+| other | Run `/bin/<name>` | `name: command not found`, loader errors |
+
+`ls -l` prints the type (`-` or `d`), an 8-column size (`-` for directories), and the name:
+
+```
+-        5 a.txt
+d        - bin/
+```
+
+## /bin programs
+
+For a command `name` the host looks for `/bin/name`, then `/bin/name.asm`.
+
+- **Binary:** the first two bytes are the little-endian load address and the rest is the image.
+- **Source:** the file is assembled at its origin (`$A000` by default). `.include` paths resolve from the host `bin` directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm`.
+
+A program that would write `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
+
+The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. Programs run until RTS: BRK frames and Ctrl+C are not supported for `/bin` programs. In the window the title names the running program.
+
+## Syscalls
+
+`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$DA00`. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$1800`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
+
+| Entry | Address | In | Out |
+| --- | --- | --- | --- |
+| `SYSOPEN` | `$DA00` | `PATHPTR`, `OMODE` (0 read, 1 write: create or truncate, 2 append) | `FD`, `SIZE` (3 bytes), `DFLAG` (`$80` for a directory) |
+| `SYSREAD` | `$DA03` | `FD` | Up to 256 bytes in `IOBUF`, `COUNT` (0 at end of file) |
+| `SYSWRITE` | `$DA06` | `FD`, `COUNT` (1–256) bytes in `IOBUF` | |
+| `SYSCLOSE` | `$DA09` | `FD` (`$FF` closes every handle) | |
+| `SYSRDIR` | `$DA0C` | `FD` of an opened directory | Next name in `IOBUF`, NUL-terminated, `COUNT` = name length (0 at the end), `DFLAG`, `SIZE` |
+| `SYSCHDIR` | `$DA0F` | `PATHPTR` | |
+| `SYSMKDIR` | `$DA12` | `PATHPTR` | |
+| `SYSGETCWD` | `$DA15` | | Current directory in `CWDBUF` (`$1900`), NUL-terminated |
+| `SYSEXEC` | `$DA18` | `PATHPTR` = a command name | Program loaded, `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
+| `SYSSCREEN` | `$DA1B` | A nonzero: terminal full screen; A zero: line input | |
+
+Four handles can be open at once. Paths are absolute or relative to the current directory. The shell closes every handle and leaves full screen before each prompt.
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| 2 | `ENOENT` | No such file or directory |
+| 5 | `ERRIO` | I/O error |
+| 8 | `ENOEXEC` | Not an executable, or it writes firmware |
+| 9 | `EBADF` | Bad handle |
+| 13 | `EACCES` | Outside the mounted root |
+| 17 | `EEXIST` | File exists |
+| 20 | `ENOTDIR` | Not a directory |
+| 21 | `EISDIR` | Is a directory |
+| 24 | `EMFILE` | No free handle |
+| 38 | `ENOSYS` | No mounted root |
+
+Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7F0`, like the monitor's host requests.
+
+## Memory
+
+| Range | Use |
+| --- | --- |
+| `$40`–`$4C`, `$B0`–`$BF` | Shell scratch |
+| `$A0`–`$AF` | Syscall arguments and results |
+| `$0200`–`$02FF` | Typed line, split into words in place |
+| `$1800`–`$18FF` | `IOBUF` |
+| `$1900`–`$19FF` | `CWDBUF` |
+| `$1A00`–`$1AFF` | Copy of the typed line; `ARGPTR` points into it |
+| `$1B00`–`$1FFF` | Reserved for the OS |
+| `$A000`–`$CFFF` | `/bin` programs |
+| `$DA00`–`$EFFF` | Shell ROM |
+
+## vi
+
+`vi path` runs `examples/bin/vi.asm`. It reads the file through `SYSOPEN`/`SYSREAD` into an aux gap buffer behind the `$2000`–`$9FFF` window (files over 32768 bytes are refused), uses `SYSSCREEN` for full screen, and writes `:w` through `SYSWRITE` in 256-byte blocks. Keys are listed in the [README](../README.md#vi).

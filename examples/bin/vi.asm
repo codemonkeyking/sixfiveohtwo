@@ -1,40 +1,36 @@
-; Resident vi-style editor at $E400 (ADR 0059). The monitor's E command
-; jumps here with the path in the $0200 line buffer from offset $3C to
-; length $3B. The editor returns to the monitor with RTS.
+; vi — a small vi-style editor, run from the OS shell as `vi path`
+; (ADR 0059, ADR 0065). Loads at $A000 as /bin/vi. The shell passes the
+; argument text at ARGPTR; vi returns to the shell with RTS.
 ;
-; Text lives in aux page 1 through RAMRD/RAMWRT: CPU $2000-$9FFF is a gap
+; Text lives in aux memory through RAMRD/RAMWRT: CPU $2000-$9FFF is a gap
 ; buffer. Bytes before the cursor sit at $2000..GAPS, bytes after it at
 ; GAPE..$A000. Lines are split by LF; the buffer holds no trailing LF.
+; Main memory $2000-$9FFF is never touched.
 ;
-; Host requests through $93 (ADR 0063) and the yield RTS at $F7F0:
-;   7 open path in $0200 -> status $29 (0 ok, 1 new, 2 error text in
-;     $0200), length $2A/$2B, text stored at $A000-length
-;   8 write $2000..$2000+length ($2A/$2B) to path in $0200 -> status $29
-;   9 enter full screen, 10 leave full screen
-; Zero page $60-$8F belongs to the editor while it runs.
+; Files open and save through the OS syscalls (include/os.asm) in
+; 256-byte blocks through IOBUF. CR before LF is dropped on open, one
+; trailing LF is removed, and :w ends the file in LF. SYSSCREEN puts the
+; terminal in full screen while vi runs.
+; Zero page $60-$8F belongs to vi while it runs.
 
-YIELD    = $F7F0
-EDRDKEY  = $FD0C
-EDCOUT   = $FDED
-EDCLS    = $FFE7
-RDOFF    = $D002
-RDON     = $D003
-WROFF    = $D004
-WRON     = $D005
-PAGE1    = $D054
+.include "../../include/kernal.asm"
+.include "../../include/os.asm"
+
 LINEBUF  = $0200
 LINELEN  = $3B
-LINEPOS  = $3C
-EDREQ    = $93
-RSTAT    = $29
-RLENLO   = $2A
-RLENHI   = $2B
 EDCOLOR  = $70 ; light gray on black; the cursor swaps the nibbles
 YANK     = $0300
 YANKEND  = $02FF ; YANK - 1, for the last byte at YANKEND,X
-PATH     = $1700 ; path buffer (ADR 0064)
+PATH     = $1700 ; path buffer
 STROW    = $0B30
 STCOLR   = $12B0 ; color of status row 23
+BUFLO    = $20 ; buffer start page
+BUFHI    = $A0 ; buffer end page (exclusive)
+MAXHI    = $80 ; largest file: $8000 bytes
+PATHMAX  = 127
+CHCR     = $0D
+CHLF     = $0A
+CHSP     = $20
 
 GAPS     = $60
 GAPE     = $62
@@ -66,74 +62,173 @@ CURY     = $85
 EDKEY      = $86
 JMPV     = $87
 WCLS     = $89
-COUNT    = $8A
+VCOUNT   = $8A
 REPT     = $8C
 LCOUNT   = $8D
 NREP     = 13
 
-* = $E400
-editor:
-  LDY LINEPOS
+* = $A000
+vi:
+  LDY #0
+vi_skip:
+  LDA (ARGPTR),Y
+  CMP #CHSP
+  BNE vi_path
+  INY
+  BNE vi_skip
+vi_path:
   LDX #0
-ed_path:
-  CPY LINELEN
-  BEQ ed_pathz
-  LDA LINEBUF,Y
+vi_copy:
+  LDA (ARGPTR),Y
+  BEQ vi_pathz
+  CMP #CHSP
+  BEQ vi_pathz
   STA PATH,X
   INY
   INX
-  CPX #127
-  BNE ed_path
-ed_pathz:
+  CPX #PATHMAX
+  BNE vi_copy
+vi_pathz:
   LDA #0
   STA PATH,X
-  STA PAGE1
-  STA RDON
-  STA WRON
+  CPX #0
+  BNE vi_start
+  LDA #<s_usage
+  LDX #>s_usage
+  JMP cputs
+vi_start:
+  STA PAGE1SW
+  STA RAMRDO
+  STA RAMWRO
   LDX #$2F
 ed_zero:
   STA $60,X
   DEX
   BPL ed_zero
-  LDA #$20
+  LDA #BUFLO
   STA GAPS+1
-  JSR path_line
-  LDA #7
-  STA EDREQ
-  JSR YIELD
-  LDA RSTAT
-  CMP #2
-  BNE ed_opened
-  STA RDOFF
-  STA WROFF
-  LDX #0
-ed_err:
-  LDA LINEBUF,X
-  BEQ ed_errz
-  STX TMPA
-  JSR EDCOUT
-  LDX TMPA
-  INX
-  BNE ed_err
-ed_errz:
-  LDA #$0D
-  JMP EDCOUT
-ed_opened:
-  AND #1
-  STA NEWF
-  LDA #0
-  SEC
-  SBC RLENLO
-  STA GAPE
-  LDA #$A0
-  SBC RLENHI
+  LDA #BUFHI
   STA GAPE+1
-  LDA #9
-  STA EDREQ
-  JSR YIELD
+  JSR setpath
+  LDA #OMREAD
+  STA OMODE
+  JSR SYSOPEN
+  BCC vi_opened
+  CMP #ENOENT
+  BNE vi_fail
+  INC NEWF
+  JMP vi_full
+vi_opened:
+  LDA #EISDIR
+  BIT DFLAG
+  BMI vi_shut
+  LDA SIZE+2
+  BNE vi_big
+  LDA SIZE+1
+  CMP #MAXHI
+  BCC vi_load
+  BNE vi_big
+  LDA SIZE
+  BEQ vi_load
+vi_big:
+  JSR SYSCLOSE
+  JSR vi_name
+  LDA #<s_big
+  LDX #>s_big
+  JSR cputs
+  JSR putsize
+  LDA #<s_bytes
+  LDX #>s_bytes
+  JMP vi_quit
+vi_shut:
+  PHA
+  JSR SYSCLOSE
+  PLA
+vi_fail:
+  JSR errtext
+  PHA
+  TXA
+  PHA
+  JSR vi_name
+  PLA
+  TAX
+  PLA
+vi_quit:
+  JSR cputs
+  LDA #CHCR
+  JSR KCOUT
+  STA RAMRDF
+  STA RAMWRF
+  RTS
+
+; Read the file block by block into $2000.., dropping CR before LF, then
+; move it behind the gap so the cursor starts at line 1.
+vi_load:
+  LDA #BUFLO
+  STA PTRA+1
+  LDA #0
+  STA TMPB
+vi_block:
+  JSR SYSREAD
+  BCS vi_rdfail
+  LDA COUNT
+  ORA COUNT+1
+  BEQ vi_eof
+  LDY #0
+vi_byte:
+  LDA IOBUF,Y
+  JSR putbuf
+  INY
+  BEQ vi_block
+  CPY COUNT
+  BNE vi_byte
+  LDA COUNT+1
+  BNE vi_byte
+  JMP vi_block
+vi_rdfail:
+  PHA
+  JSR SYSCLOSE
+  PLA
+  JMP vi_fail
+vi_eof:
+  JSR SYSCLOSE
+  LDA TMPB
+  BEQ vi_trim
+  LDA #CHCR
+  JSR store
+vi_trim:
+  LDA PTRA
+  BNE vi_tr1
+  LDA PTRA+1
+  CMP #BUFLO
+  BEQ vi_gap
+vi_tr1:
+  LDA PTRA
+  BNE vi_tr2
+  DEC PTRA+1
+vi_tr2:
+  DEC PTRA
+  LDY #0
+  LDA (PTRA),Y
+  CMP #CHLF
+  BEQ vi_gap
+  INC PTRA
+  BNE vi_gap
+  INC PTRA+1
+vi_gap:
+  LDA PTRA
+  STA GAPS
+  LDA PTRA+1
+  STA GAPS+1
+vi_home:
+  JSR left1
+  BCC vi_home
+vi_full:
+  LDA #1
+  JSR SYSSCREEN
 ed_loop:
   JSR redraw
-  JSR EDRDKEY
+  JSR KRDKEY
   STA EDKEY
   LDA #0
   STA MSGP
@@ -151,12 +246,11 @@ ed_after:
 ed_chkq:
   LDA QUITF
   BEQ ed_loop
-  JSR EDCLS
-  LDA #10
-  STA EDREQ
-  JSR YIELD
-  STA RDOFF
-  STA WROFF
+  JSR KCLS
+  LDA #0
+  JSR SYSSCREEN
+  STA RAMRDF
+  STA RAMWRF
   RTS
 
 ; ---- gap primitives (each leaves A = the byte involved) ----
@@ -656,13 +750,13 @@ nk_one:
   BCS nk_dig
   CMP #$30
   BNE nk_find0
-  LDX COUNT
+  LDX VCOUNT
   BNE nk_dig
-  LDX COUNT+1
+  LDX VCOUNT+1
   BEQ nk_find0
 nk_dig:
   AND #$0F
-  LDX #COUNT
+  LDX #VCOUNT
   JMP mul10
 nk_find0:
   LDX #0
@@ -692,8 +786,8 @@ nk_rep:
   BNE nk_out
 nk_clr:
   LDA #0
-  STA COUNT
-  STA COUNT+1
+  STA VCOUNT
+  STA VCOUNT+1
 nk_out:
   RTS
 nk_call:
@@ -744,9 +838,9 @@ k_rch:
 
 ; A = the count, 1 when none was typed, 255 at most.
 cnt8:
-  LDA COUNT+1
+  LDA VCOUNT+1
   BNE c8_max
-  LDA COUNT
+  LDA VCOUNT
   BNE c8_out
   LDA #1
 c8_out:
@@ -783,14 +877,14 @@ m10_out:
 
 ; With a count N, go to line N and C=0; with none, C=1.
 cnt_goto:
-  LDA COUNT
-  ORA COUNT+1
+  LDA VCOUNT
+  ORA VCOUNT+1
   BEQ gc_none
-  LDA COUNT
+  LDA VCOUNT
   SEC
   SBC #1
   STA NUMV
-  LDA COUNT+1
+  LDA VCOUNT+1
   SBC #0
   STA NUMV+1
   JSR goto_line
@@ -921,7 +1015,7 @@ dd_eof2:
 dd_out:
   RTS
 
-; yy, Y: copy COUNT lines (at least 1) into the register as lines.
+; yy, Y: copy VCOUNT lines (at least 1) into the register as lines.
 do_yy:
   JSR colcalc
   LDA COLN
@@ -973,7 +1067,7 @@ ys_st:
 ys_out:
   RTS
 
-; yw: copy up to where w (COUNT times) lands, not past the line end.
+; yw: copy up to where w (VCOUNT times) lands, not past the line end.
 do_yw:
   LDA GAPS
   STA SAVEI
@@ -1203,12 +1297,12 @@ ik_out:
 
 k_colon:
   LDA #0
-  STA COUNT
-  STA COUNT+1
+  STA VCOUNT
+  STA VCOUNT+1
   STA LINELEN
 cm_lp:
   JSR draw_cmd
-  JSR EDRDKEY
+  JSR KRDKEY
   CMP #$1B
   BEQ cm_out
   CMP #$0D
@@ -1335,20 +1429,58 @@ do_write:
 wr_mv:
   JSR right1
   BCC wr_mv
-  LDA GAPS
-  STA RLENLO
-  LDA GAPS+1
-  SEC
-  SBC #$20
-  STA RLENHI
-  JSR path_line
-  LDA #8
-  STA EDREQ
-  JSR YIELD
+  JSR setpath
+  LDA #OMWRITE
+  STA OMODE
+  JSR SYSOPEN
+  BCS wr_fail
+  LDA #0
+  STA PTRA
+  LDA #BUFLO
+  STA PTRA+1
+wr_blk:
+  LDY #0
+wr_byte:
+  LDA PTRA
+  CMP GAPS
+  BNE wr_take
+  LDA PTRA+1
+  CMP GAPS+1
+  BEQ wr_last
+wr_take:
+  LDX #0
+  LDA (PTRA,X)
+  STA IOBUF,Y
+  INC PTRA
+  BNE wr_inc
+  INC PTRA+1
+wr_inc:
+  INY
+  BNE wr_byte
+  LDA #1
+  JSR flush
+  BCC wr_blk
+  BCS wr_close
+wr_last:
+  LDA #0
+  JSR flush
+  BCS wr_close
+  LDA PTRA+1
+  CMP #BUFLO
+  BNE wr_lf
+  LDA PTRA
+  BEQ wr_ok
+wr_lf:
+  LDA #CHLF
+  STA IOBUF
+  LDY #1
+  LDA #0
+  JSR flush
+  BCS wr_close
+wr_ok:
+  JSR SYSCLOSE
   JSR back_save
-wr_done:
-  LDA RSTAT
-  BNE wr_err
+  LDA #0
   STA DIRTY
   STA NEWF
   LDA #<s_written
@@ -1356,23 +1488,155 @@ wr_done:
   JSR set_msg
   CLC
   RTS
-wr_err:
-  LDA #<LINEBUF
-  LDX #>LINEBUF
+wr_close:
+  PHA
+  JSR SYSCLOSE
+  PLA
+wr_fail:
+  JSR errtext
   JSR set_msg
+  JSR back_save
   SEC
   RTS
 
-path_line:
+; Write Y bytes of IOBUF (A = 1 with Y = 0 means 256). C=1, A = errno on
+; failure.
+flush:
+  STA COUNT+1
+  STY COUNT
+  ORA COUNT
+  BEQ fl_none
+  JMP SYSWRITE
+fl_none:
+  CLC
+  RTS
+
+setpath:
+  LDA #<PATH
+  STA PATHPTR
+  LDA #>PATH
+  STA PATHPTR+1
+  RTS
+
+; Store A at PTRA in the buffer unless it is full.
+store:
+  LDX PTRA+1
+  CPX #BUFHI
+  BEQ st_full
   LDX #0
-pl_lp:
-  LDA PATH,X
-  BEQ pl_out
-  STA LINEBUF,X
+  STA (PTRA,X)
+  INC PTRA
+  BNE st_full
+  INC PTRA+1
+st_full:
+  RTS
+
+; Add one file byte: CR waits in TMPB, dropped when LF follows.
+putbuf:
+  LDX TMPB
+  BEQ pb_cr
+  LDX #0
+  STX TMPB
+  CMP #CHLF
+  BEQ store
+  PHA
+  LDA #CHCR
+  JSR store
+  PLA
+pb_cr:
+  CMP #CHCR
+  BNE store
+  STA TMPB
+  RTS
+
+; Print the string at A/X through KCOUT, before full screen.
+cputs:
+  STA PTRB
+  STX PTRB+1
+  LDY #0
+cp_lp:
+  LDA (PTRB),Y
+  BEQ cp_out
+  STY CNTR
+  JSR KCOUT
+  LDY CNTR
+  INY
+  BNE cp_lp
+cp_out:
+  RTS
+
+; Print "vi: PATH: ".
+vi_name:
+  LDA #<s_vi
+  LDX #>s_vi
+  JSR cputs
+  LDA #<PATH
+  LDX #>PATH
+  JSR cputs
+  LDA #<s_colon
+  LDX #>s_colon
+  JMP cputs
+
+; A/X := the message for errno A.
+errtext:
+  LDX #0
+et_find:
+  LDY ecodes,X
+  BEQ et_put
+  CMP ecodes,X
+  BEQ et_put
   INX
-  BNE pl_lp
-pl_out:
-  STX LINELEN
+  BNE et_find
+et_put:
+  LDA emsglo,X
+  PHA
+  LDA emsghi,X
+  TAX
+  PLA
+  RTS
+
+; Print SIZE (24-bit) in decimal through KCOUT.
+putsize:
+  LDX #0
+  STX DIGF
+ps_dig:
+  LDA #0
+  STA CNTR
+ps_sub:
+  SEC
+  LDA SIZE
+  SBC p10lo,X
+  STA TMPA
+  LDA SIZE+1
+  SBC p10md,X
+  STA TMPB
+  LDA SIZE+2
+  SBC p10hi,X
+  BCC ps_put
+  STA SIZE+2
+  LDA TMPB
+  STA SIZE+1
+  LDA TMPA
+  STA SIZE
+  INC CNTR
+  BNE ps_sub
+ps_put:
+  LDA CNTR
+  ORA DIGF
+  BNE ps_out
+  CPX #7
+  BNE ps_next
+ps_out:
+  STA DIGF
+  LDA CNTR
+  ORA #$30
+  STX SAVEI
+  JSR KCOUT
+  LDX SAVEI
+ps_next:
+  INX
+  CPX #8
+  BNE ps_dig
   RTS
 
 msg_full:
@@ -1809,4 +2073,48 @@ s_unknown:
   .byte 0
 s_written:
   .text "written"
+  .byte 0
+s_usage:
+  .text "vi: missing operand"
+  .byte $0D, 0
+s_vi:
+  .text "vi: "
+  .byte 0
+s_colon:
+  .text ": "
+  .byte 0
+s_big:
+  .text "file too large: "
+  .byte 0
+s_bytes:
+  .text " bytes (limit 32768)"
+  .byte 0
+
+p10lo:
+  .byte $80, $40, $A0, $10, $E8, $64, $0A, $01
+p10md:
+  .byte $96, $42, $86, $27, $03, $00, $00, $00
+p10hi:
+  .byte $98, $0F, $01, $00, $00, $00, $00, $00
+
+ecodes:
+  .byte EACCES, ENOTDIR, EISDIR, EMFILE, 0
+emsglo:
+  .byte <m_acces, <m_notdir, <m_isdir, <m_mfile, <m_io
+emsghi:
+  .byte >m_acces, >m_notdir, >m_isdir, >m_mfile, >m_io
+m_acces:
+  .text "Permission denied"
+  .byte 0
+m_notdir:
+  .text "Not a directory"
+  .byte 0
+m_isdir:
+  .text "Is a directory"
+  .byte 0
+m_mfile:
+  .text "Too many open files"
+  .byte 0
+m_io:
+  .text "I/O error"
   .byte 0

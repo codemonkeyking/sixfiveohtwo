@@ -1,0 +1,49 @@
+; OS syscalls and memory (ADR 0065). Include after include/kernal.asm.
+; JSR an entry: carry clear on success; carry set with ERRNO in A on
+; failure. Paths are NUL-terminated strings at PATHPTR, resolved from the
+; current directory inside the mounted root. Data moves through IOBUF.
+; Emits no bytes.
+
+SYSOPEN  = $DA00 ; open PATHPTR with OMODE -> FD, SIZE, DFLAG
+SYSREAD  = $DA03 ; read up to 256 bytes from FD into IOBUF -> COUNT (0 at end)
+SYSWRITE = $DA06 ; write COUNT bytes from IOBUF to FD
+SYSCLOSE = $DA09 ; close FD ($FF closes every handle)
+SYSRDIR  = $DA0C ; next entry of directory FD: name in IOBUF, COUNT = name length (0 at end), DFLAG, SIZE
+SYSCHDIR = $DA0F ; change the current directory to PATHPTR
+SYSMKDIR = $DA12 ; make the directory PATHPTR
+SYSGETCWD = $DA15 ; current directory into CWDBUF, NUL-terminated
+SYSEXEC  = $DA18 ; load the /bin program named at PATHPTR -> ENTRY; error text in IOBUF
+SYSSCREEN = $DA1B ; A nonzero: terminal full screen; A zero: line input
+SHELL    = $DA1E ; shell cold entry
+
+PATHPTR  = $A0 ; path pointer lo (hi at $A1)
+PATHPTRH = $A1
+FD       = $A2 ; file handle 0-3
+OMODE    = $A3 ; open mode: 0 read, 1 write (create/truncate), 2 append
+COUNT    = $A4 ; byte count lo (0-256)
+COUNTH   = $A5
+ERRNO    = $A6 ; 0 or an error code below
+DFLAG    = $A7 ; $80 when the entry is a directory
+SIZE     = $A8 ; file size, 3 bytes little-endian ($A8-$AA)
+ENTRY    = $AB ; EXEC entry address lo (hi at $AC)
+ENTRYH   = $AC
+ARGPTR   = $AE ; argument text after the command word, NUL-terminated (hi at $AF)
+ARGPTRH  = $AF
+
+IOBUF    = $1800 ; 256-byte I/O buffer
+CWDBUF   = $1900 ; current directory text from SYSGETCWD
+OMREAD   = 0
+OMWRITE  = 1
+OMAPPEND = 2
+
+ERRIO    = 5  ; I/O error
+ENOENT   = 2  ; no such file or directory
+ENOEXEC  = 8  ; not an executable (or it writes firmware)
+EBADF    = 9  ; bad file handle
+EACCES   = 13 ; outside the mounted root
+EEXIST   = 17 ; file exists
+ENOTDIR  = 20 ; not a directory
+EISDIR   = 21 ; is a directory
+EMFILE   = 24 ; no free handle
+EFBIG    = 27 ; file too large
+ENOSYS   = 38 ; no mounted root

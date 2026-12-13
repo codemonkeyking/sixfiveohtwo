@@ -68,3 +68,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0062](0062-monitor-assemble-and-run-files.md) | Monitor A and RUN assemble host .asm files | Accepted |
 | [0063](0063-monitor-extension-rom.md) | Monitor extension ROM at $D000 and request byte $93 | Accepted |
 | [0064](0064-rom-above-d000.md) | Video tables low, I/O page at $D000, and read-only ROM from $D100 | Accepted |
+| [0065](0065-lightweight-os.md) | A Linux-style OS shell in ROM over a mounted host directory | Accepted |

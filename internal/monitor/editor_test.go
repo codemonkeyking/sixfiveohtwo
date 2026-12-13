@@ -5,11 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
 
 type editSession struct {
@@ -20,40 +23,83 @@ type editSession struct {
 	path string
 }
 
-type fakeScreen struct {
-	calls []string
+var viImage struct {
+	once sync.Once
+	bin  []byte
+	err  error
 }
 
-func (f *fakeScreen) Enter()         { f.calls = append(f.calls, "enter") }
-func (f *fakeScreen) Paint(*cpu.CPU) { f.calls = append(f.calls, "paint") }
-func (f *fakeScreen) Leave()         { f.calls = append(f.calls, "leave") }
+// viBinary assembles examples/bin/vi.asm once into a /bin binary: the load
+// address, then the image. The image's extent is where two fills differ.
+func viBinary(t *testing.T) []byte {
+	t.Helper()
+	viImage.once.Do(func() {
+		var mems [2]*cpu.CPU
+		var origin uint16
+		for i, fill := range []byte{0x00, 0xff} {
+			c := cpu.New()
+			for a := range c.Memory {
+				c.Memory[a] = fill
+			}
+			origin, viImage.err = assemble.AssembleFile(c, "../../examples/bin/vi.asm")
+			if viImage.err != nil {
+				return
+			}
+			mems[i] = c
+		}
+		end := int(origin)
+		for a := int(origin); a < 0xd000; a++ {
+			if mems[0].Memory[a] != 0x00 || mems[1].Memory[a] != 0xff {
+				end = a + 1
+			}
+		}
+		viImage.bin = append([]byte{byte(origin), byte(origin >> 8)}, mems[0].Memory[origin:end]...)
+	})
+	if viImage.err != nil {
+		t.Fatal(viImage.err)
+	}
+	return viImage.bin
+}
 
+// newSession boots the OS shell on a temp root holding bin/vi and works in
+// that root, so host paths and shell paths are the same relative names.
 func newSession(t *testing.T) *editSession {
 	t.Helper()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "bin", "vi"), viBinary(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	fsys, err := osfs.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	h := monitor.Attach(m.CPU, &out)
-	h.Type("")
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	h.Keys("")
 	return &editSession{t: t, m: m, h: h, out: &out}
 }
 
-// openEditor writes content (nil for no file) to name in a temp dir and
-// enters E name. It works inside that dir with the bare name, so the
-// status line shows a short path wherever TMPDIR is (macOS /var/folders/...).
+// openEditor writes content (nil for no file) to name in the mounted root
+// and enters vi name at the shell.
 func openEditor(t *testing.T, name string, content []byte) *editSession {
 	t.Helper()
 	s := newSession(t)
-	t.Chdir(t.TempDir())
 	s.path = name
 	if content != nil {
 		if err := os.WriteFile(s.path, content, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	s.h.Type("E " + s.path)
+	s.h.Type("vi " + s.path)
 	if !s.h.FullScreen() {
 		t.Fatalf("editor did not open: %q", s.out.String())
 	}
@@ -162,20 +208,18 @@ func TestEditorNewFile(t *testing.T) {
 
 func TestEditorRefusesOversizedFile(t *testing.T) {
 	s := newSession(t)
-	path := filepath.Join(t.TempDir(), "big.asm")
-	if err := os.WriteFile(path, bytes.Repeat([]byte("A"), 40000), 0o644); err != nil {
+	if err := os.WriteFile("big.asm", bytes.Repeat([]byte("A"), 40000), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	before := s.m.CPU.Memory[0xa000]
 	s.out.Reset()
-	s.h.Type("E " + path)
+	s.h.Type("vi big.asm")
 	if s.h.FullScreen() {
 		t.Fatal("editor opened")
 	}
-	if !strings.Contains(s.out.String(), "40000") || !strings.HasSuffix(s.out.String(), "* ") {
+	if !strings.Contains(s.out.String(), "40000") || !strings.HasSuffix(s.out.String(), "/$ ") {
 		t.Fatalf("out %q", s.out.String())
 	}
-	if s.m.CPU.Memory[0xa000] != before || s.m.Aux[0x7fff] != 0 {
+	if s.m.Aux[0x7fff] != 0 || cpu.Load(s.m.CPU, 0xd013) != 0 {
 		t.Fatal("memory changed")
 	}
 }
@@ -183,8 +227,8 @@ func TestEditorRefusesOversizedFile(t *testing.T) {
 func TestEditorOpenErrorIsPrinted(t *testing.T) {
 	s := newSession(t)
 	s.out.Reset()
-	s.h.Type("E " + t.TempDir())
-	if s.h.FullScreen() || !strings.Contains(s.out.String(), "is a directory") {
+	s.h.Type("vi bin")
+	if s.h.FullScreen() || !strings.Contains(s.out.String(), "vi: bin: Is a directory") {
 		t.Fatalf("out %q", s.out.String())
 	}
 }
@@ -416,7 +460,7 @@ func TestEditorWrite(t *testing.T) {
 
 func TestEditorWritePath(t *testing.T) {
 	s := openEditor(t, "t.asm", []byte("RTS\n"))
-	other := filepath.Join(filepath.Dir(s.path), "u.asm")
+	other := "u.asm"
 	s.keys("x:w " + other + "\r")
 	got, _ := os.ReadFile(other)
 	if string(got) != "TS\n" || !strings.HasPrefix(s.row(23), other) {
@@ -439,11 +483,10 @@ func TestEditorWriteNewEmpty(t *testing.T) {
 
 func TestEditorWriteFailure(t *testing.T) {
 	s := openEditor(t, "t.asm", []byte("RTS\n"))
-	bad := filepath.Join(s.path, "nope.asm")
+	bad := s.path + "/nope.asm"
 	s.keys("x:w " + bad + "\r")
-	msg := string(s.m.CPU.Memory[0x0200:0x02c0])
-	if !strings.Contains(s.row(23), "[+]") || !strings.Contains(msg, "not a directory") {
-		t.Fatalf("status %q message %q", s.row(23), msg)
+	if !strings.Contains(s.row(23), "[+]") || !strings.Contains(s.row(23), "Not a directory") {
+		t.Fatalf("status %q", s.row(23))
 	}
 	s.keys(":wq\r")
 	if !s.h.FullScreen() {
@@ -459,14 +502,14 @@ func TestEditorQuit(t *testing.T) {
 	}
 	s.out.Reset()
 	s.keys(":q!\r")
-	if s.h.FullScreen() || !strings.HasSuffix(s.out.String(), "* ") {
+	if s.h.FullScreen() || !strings.HasSuffix(s.out.String(), "/$ ") {
 		t.Fatalf("out %q", s.out.String())
 	}
 	got, _ := os.ReadFile(s.path)
 	if string(got) != "RTS\n" {
 		t.Fatalf("file %q", got)
 	}
-	if s.row(0) != "*" {
+	if s.row(0) != "/$" {
 		t.Fatalf("row 0 %q", s.row(0))
 	}
 }
@@ -478,9 +521,9 @@ func TestEditorQuitClean(t *testing.T) {
 		t.Fatal("still open")
 	}
 	s.out.Reset()
-	s.h.Type("A000")
-	if !strings.Contains(s.out.String(), "A000") {
-		t.Fatalf("monitor after quit %q", s.out.String())
+	s.h.Type("ls")
+	if !strings.Contains(s.out.String(), "bin/") {
+		t.Fatalf("shell after quit %q", s.out.String())
 	}
 }
 
@@ -514,36 +557,25 @@ func TestEditorCommandLine(t *testing.T) {
 
 func TestEditorKeepsMainRAM(t *testing.T) {
 	s := newSession(t)
-	s.h.Type("A000: A9 42 60")
-	s.h.Type("R")
-	a, x, y := s.h.A(), s.h.X(), s.h.Y()
-	path := filepath.Join(t.TempDir(), "t.asm")
-	if err := os.WriteFile(path, []byte("RTS\n"), 0o644); err != nil {
+	copy(s.m.CPU.Memory[0x3000:], []byte{0xa9, 0x42, 0x60})
+	if err := os.WriteFile("t.asm", []byte("RTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s.h.Type("E " + path)
+	s.h.Type("vi t.asm")
 	s.keys("ONOP\x1bdd:q!\r")
-	if s.m.CPU.Memory[0xa000] != 0xa9 || s.m.CPU.Memory[0xa001] != 0x42 || s.m.CPU.Memory[0xa002] != 0x60 {
-		t.Fatal("deposit changed")
+	if s.m.CPU.Memory[0x3000] != 0xa9 || s.m.CPU.Memory[0x3001] != 0x42 || s.m.CPU.Memory[0x3002] != 0x60 {
+		t.Fatal("main RAM changed")
 	}
-	if s.h.A() != a || s.h.X() != x || s.h.Y() != y {
-		t.Fatal("registers changed")
-	}
-	if cpu.Load(s.m.CPU, 0xc013) != 0 {
-		t.Fatal("RAMRD left on")
+	if cpu.Load(s.m.CPU, 0xd013) != 0 || cpu.Load(s.m.CPU, 0xd014) != 0 {
+		t.Fatal("RAMRD or RAMWRT left on")
 	}
 }
 
-func TestEditorRejectsBareE(t *testing.T) {
+func TestViNeedsPath(t *testing.T) {
 	s := newSession(t)
 	s.out.Reset()
-	s.h.Type("E")
-	if !strings.Contains(s.out.String(), "invalid command: E") || s.h.FullScreen() {
-		t.Fatalf("out %q", s.out.String())
-	}
-	s.out.Reset()
-	s.h.Type("E   ")
-	if !strings.Contains(s.out.String(), "invalid command") {
+	s.h.Type("vi")
+	if !strings.Contains(s.out.String(), "vi: missing operand") || s.h.FullScreen() {
 		t.Fatalf("out %q", s.out.String())
 	}
 }
@@ -552,9 +584,8 @@ func TestEditorScreenHooks(t *testing.T) {
 	s := newSession(t)
 	screen := &fakeScreen{}
 	s.h.Screen = screen
-	path := filepath.Join(t.TempDir(), "t.asm")
 	s.out.Reset()
-	s.h.Type("E " + path)
+	s.h.Type("vi t.asm")
 	for _, k := range []string{"j", ":", "q", "\r"} {
 		s.keys(k)
 	}
@@ -592,12 +623,6 @@ func TestANSIScreen(t *testing.T) {
 	screen.Leave()
 	if !strings.HasPrefix(out.String(), "\x1b[2J\x1b[H\x1b[H") || !strings.HasSuffix(out.String(), "\x1b[0m\x1b[2J\x1b[H") {
 		t.Fatalf("%q", out.String())
-	}
-}
-
-func TestEditorText(t *testing.T) {
-	if got := string(monitor.EditorText([]byte("a\r\nb\r\n"))); got != "a\nb" {
-		t.Fatalf("%q", got)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
 )
 
@@ -239,6 +240,7 @@ type Host struct {
 	hooks  RunHooks
 	tryKey KeyPoll
 	title  func(name string)
+	fs     *osfs.FS
 	run    *runState
 }
 
@@ -278,7 +280,7 @@ func (h *Host) Keys(raw string) {
 	h.pump(false, nil)
 }
 
-// FullScreen reports whether the editor has the screen.
+// FullScreen reports whether a full-screen program (vi) has the screen.
 func (h *Host) FullScreen() bool { return h.full }
 
 func (h *Host) A() byte        { return h.shadow.A }
@@ -369,29 +371,20 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 				computer.CallFromMemory(h.CPU, COUT, hosted)
 			}
 			h.CPU.Memory[computer.ReqByte] = 0
-		case ReqOpen:
-			serviceOpen(h.CPU, line)
-			h.CPU.Memory[computer.ReqByte] = 0
-		case ReqWrite:
-			serviceWrite(h.CPU, line)
-			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqScreenOn:
-			h.full = true
-			if h.Screen != nil {
-				h.Screen.Enter()
-			}
+			h.setFull(true)
 			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqAssemble:
 			h.serviceAssemble(line)
 		case ReqRun:
 			h.serviceRun(line)
 		case ReqScreenOff:
-			h.full = false
-			if h.Screen != nil {
-				h.Screen.Leave()
-			}
+			h.setFull(false)
 			h.CPU.Memory[computer.ReqByte] = 0
 		default:
+			if req >= ReqOpenFile && req <= ReqScreen {
+				h.serviceOS(req)
+			}
 			h.CPU.Memory[computer.ReqByte] = 0
 		}
 	}

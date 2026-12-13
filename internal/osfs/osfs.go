@@ -1,0 +1,393 @@
+// Package osfs is the host side of the OS shell's file system (ADR 0065):
+// one host directory mounted as /, a current directory, and a small table
+// of open files and directory listings. Every host access goes through
+// os.Root, so no path, ".." or symlink included, reaches outside the mount.
+package osfs
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+)
+
+// Errno is a Linux-style error number reported to 6502 code.
+type Errno byte
+
+const (
+	OK      Errno = 0
+	ENOENT  Errno = 2
+	EIO     Errno = 5
+	ENOEXEC Errno = 8
+	EBADF   Errno = 9
+	EACCES  Errno = 13
+	EEXIST  Errno = 17
+	ENOTDIR Errno = 20
+	EISDIR  Errno = 21
+	EINVAL  Errno = 22
+	EMFILE  Errno = 24
+	EFBIG   Errno = 27
+	ENOSYS  Errno = 38
+)
+
+// Open modes.
+const (
+	ModeRead   = 0
+	ModeWrite  = 1
+	ModeAppend = 2
+)
+
+// Handles is the number of files or listings open at once.
+const Handles = 4
+
+// BlockSize is the most bytes one read or write moves.
+const BlockSize = 256
+
+// Entry is one directory entry or the result of opening a path.
+type Entry struct {
+	Name string
+	Dir  bool
+	Size int64
+}
+
+type handle struct {
+	file    *os.File
+	dir     bool
+	entries []Entry
+	next    int
+}
+
+// FS is one mounted root and its open handles.
+type FS struct {
+	root    *os.Root
+	hostDir string
+	cwd     string
+	handles [Handles]*handle
+}
+
+// Open mounts the host directory dir as /.
+func Open(dir string) (*FS, error) {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("not a directory: %s", dir)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &FS{root: root, hostDir: abs, cwd: "/"}, nil
+}
+
+// Close closes every handle and the root.
+func (f *FS) Close() error {
+	f.CloseAll()
+	return f.root.Close()
+}
+
+// Cwd is the absolute current directory.
+func (f *FS) Cwd() string { return f.cwd }
+
+// Resolve turns an absolute or cwd-relative path into a clean absolute
+// path. ".." at / stays at /.
+func (f *FS) Resolve(p string) string {
+	if !strings.HasPrefix(p, "/") {
+		p = f.cwd + "/" + p
+	}
+	return path.Clean(p)
+}
+
+// rel is the os.Root name for an absolute path.
+func rel(abs string) string {
+	r := strings.TrimPrefix(abs, "/")
+	if r == "" {
+		return "."
+	}
+	return r
+}
+
+func errno(err error) Errno {
+	switch {
+	case err == nil:
+		return OK
+	case errors.Is(err, fs.ErrNotExist):
+		return ENOENT
+	case errors.Is(err, fs.ErrExist):
+		return EEXIST
+	case errors.Is(err, syscall.ENOTDIR):
+		return ENOTDIR
+	case errors.Is(err, syscall.EISDIR):
+		return EISDIR
+	case errors.Is(err, fs.ErrPermission):
+		return EACCES
+	case strings.Contains(err.Error(), "escapes"):
+		return EACCES
+	}
+	return EIO
+}
+
+func (f *FS) stat(abs string) (fs.FileInfo, Errno) {
+	info, err := f.root.Stat(rel(abs))
+	return info, errno(err)
+}
+
+// Chdir changes the current directory to a directory inside the root.
+func (f *FS) Chdir(p string) Errno {
+	abs := f.Resolve(p)
+	info, e := f.stat(abs)
+	if e != OK {
+		return e
+	}
+	if !info.IsDir() {
+		return ENOTDIR
+	}
+	f.cwd = abs
+	return OK
+}
+
+// Mkdir creates one directory.
+func (f *FS) Mkdir(p string) Errno {
+	abs := f.Resolve(p)
+	if abs == "/" {
+		return EEXIST
+	}
+	return errno(f.root.Mkdir(rel(abs), 0o755))
+}
+
+func (f *FS) slot() (int, Errno) {
+	for i, h := range f.handles {
+		if h == nil {
+			return i, OK
+		}
+	}
+	return 0, EMFILE
+}
+
+// OpenFile opens p for reading (a file or a directory listing), writing
+// (create or truncate), or appending. It reports the handle and the entry.
+func (f *FS) OpenFile(p string, mode int) (int, Entry, Errno) {
+	slot, e := f.slot()
+	if e != OK {
+		return 0, Entry{}, e
+	}
+	abs := f.Resolve(p)
+	name := path.Base(abs)
+	if mode == ModeRead {
+		info, e := f.stat(abs)
+		if e != OK {
+			return 0, Entry{}, e
+		}
+		entry := Entry{Name: name, Dir: info.IsDir(), Size: info.Size()}
+		if info.IsDir() {
+			entries, e := f.list(abs)
+			if e != OK {
+				return 0, Entry{}, e
+			}
+			entry.Size = 0
+			f.handles[slot] = &handle{dir: true, entries: entries}
+			return slot, entry, OK
+		}
+		file, err := f.root.Open(rel(abs))
+		if err != nil {
+			return 0, Entry{}, errno(err)
+		}
+		f.handles[slot] = &handle{file: file}
+		return slot, entry, OK
+	}
+	flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	switch mode {
+	case ModeWrite:
+	case ModeAppend:
+		flags = os.O_WRONLY | os.O_CREATE | os.O_APPEND
+	default:
+		return 0, Entry{}, EINVAL
+	}
+	if info, e := f.stat(abs); e == OK && info.IsDir() {
+		return 0, Entry{}, EISDIR
+	}
+	file, err := f.root.OpenFile(rel(abs), flags, 0o644)
+	if err != nil {
+		return 0, Entry{}, errno(err)
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return 0, Entry{}, errno(err)
+	}
+	f.handles[slot] = &handle{file: file}
+	return slot, Entry{Name: name, Size: info.Size()}, OK
+}
+
+func (f *FS) list(abs string) ([]Entry, Errno) {
+	dir, err := f.root.Open(rel(abs))
+	if err != nil {
+		return nil, errno(err)
+	}
+	defer func() { _ = dir.Close() }()
+	infos, err := dir.Readdir(-1)
+	if err != nil {
+		return nil, errno(err)
+	}
+	entries := make([]Entry, 0, len(infos))
+	for _, info := range infos {
+		entry := Entry{Name: info.Name(), Dir: info.IsDir(), Size: info.Size()}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			if target, e := f.stat(path.Join(abs, info.Name())); e == OK {
+				entry.Dir, entry.Size = target.IsDir(), target.Size()
+			}
+		}
+		if entry.Dir {
+			entry.Size = 0
+		}
+		entries = append(entries, entry)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	return entries, OK
+}
+
+func (f *FS) get(h int) (*handle, Errno) {
+	if h < 0 || h >= Handles || f.handles[h] == nil {
+		return nil, EBADF
+	}
+	return f.handles[h], OK
+}
+
+// Read fills buf (at most BlockSize bytes) from h; 0 means end of file.
+func (f *FS) Read(h int, buf []byte) (int, Errno) {
+	hd, e := f.get(h)
+	if e != OK {
+		return 0, e
+	}
+	if hd.dir {
+		return 0, EISDIR
+	}
+	if len(buf) > BlockSize {
+		buf = buf[:BlockSize]
+	}
+	n, err := io.ReadFull(hd.file, buf)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		err = nil
+	}
+	return n, errno(err)
+}
+
+// Write writes data to h.
+func (f *FS) Write(h int, data []byte) Errno {
+	hd, e := f.get(h)
+	if e != OK {
+		return e
+	}
+	if hd.dir {
+		return EISDIR
+	}
+	_, err := hd.file.Write(data)
+	return errno(err)
+}
+
+// ReadDir returns the next entry of the listing h; ok is false at the end.
+func (f *FS) ReadDir(h int) (Entry, bool, Errno) {
+	hd, e := f.get(h)
+	if e != OK {
+		return Entry{}, false, e
+	}
+	if !hd.dir {
+		return Entry{}, false, ENOTDIR
+	}
+	if hd.next >= len(hd.entries) {
+		return Entry{}, false, OK
+	}
+	entry := hd.entries[hd.next]
+	hd.next++
+	return entry, true, OK
+}
+
+// CloseHandle releases h; CloseAll releases every handle.
+func (f *FS) CloseHandle(h int) Errno {
+	hd, e := f.get(h)
+	if e != OK {
+		return e
+	}
+	f.handles[h] = nil
+	if hd.file != nil {
+		return errno(hd.file.Close())
+	}
+	return OK
+}
+
+func (f *FS) CloseAll() {
+	for i := range f.handles {
+		if f.handles[i] != nil {
+			_ = f.CloseHandle(i)
+		}
+	}
+}
+
+// Exec loads the /bin program name into memory and returns its entry:
+// /bin/name as a binary whose first two bytes are its load address, else
+// /bin/name.asm assembled at its origin. Programs that would write
+// $D000-$FFFF are refused and memory is left unchanged. The message
+// explains any error other than ENOENT.
+func (f *FS) Exec(c *cpu.CPU, name string) (uint16, Errno, string) {
+	if name == "" || strings.ContainsAny(name, "/") {
+		return 0, ENOENT, ""
+	}
+	bin := "/bin/" + name
+	if info, e := f.stat(bin); e == OK && info.Mode().IsRegular() {
+		return f.loadBinary(c, bin)
+	}
+	src := bin + ".asm"
+	info, e := f.stat(src)
+	if e != OK || !info.Mode().IsRegular() {
+		return 0, ENOENT, ""
+	}
+	body, err := f.root.ReadFile(rel(src))
+	if err != nil {
+		return 0, errno(err), err.Error()
+	}
+	saved := c.Memory
+	origin, err := assemble.AssembleIn(c, string(body), filepath.Join(f.hostDir, "bin"))
+	if err != nil {
+		c.Memory = saved
+		return 0, ENOEXEC, err.Error()
+	}
+	if addr, bad := computer.FirstFirmwareChange(&saved, &c.Memory); bad {
+		c.Memory = saved
+		return 0, ENOEXEC, fmt.Sprintf("writes firmware at $%04X", addr)
+	}
+	return origin, OK, ""
+}
+
+func (f *FS) loadBinary(c *cpu.CPU, bin string) (uint16, Errno, string) {
+	body, err := f.root.ReadFile(rel(bin))
+	if err != nil {
+		return 0, errno(err), err.Error()
+	}
+	if len(body) < 3 {
+		return 0, ENOEXEC, "not an executable"
+	}
+	load := uint16(body[0]) | uint16(body[1])<<8
+	image := body[2:]
+	if addr, bad := computer.FirstFirmware(load, len(image)); bad {
+		return 0, ENOEXEC, fmt.Sprintf("writes firmware at $%04X", addr)
+	}
+	for i, b := range image {
+		c.Memory[load+uint16(i)] = b
+	}
+	return load, OK, ""
+}

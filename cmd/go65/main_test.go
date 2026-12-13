@@ -269,16 +269,16 @@ func TestTTYFileRunUsesRaw(t *testing.T) {
 
 func TestHzFlag(t *testing.T) {
 	var out bytes.Buffer
-	files, hz, help, err := parseArgs([]string{"-hz", "1000", "prog.asm"}, &out)
+	l, help, err := parseArgs([]string{"-hz", "1000", "prog.asm"}, &out)
 	if err != nil || help {
 		t.Fatalf("err %v help %v", err, help)
 	}
-	if hz != 1000 || len(files) != 1 || files[0] != "prog.asm" {
-		t.Fatalf("hz=%d files=%v", hz, files)
+	if l.hz != 1000 || len(l.files) != 1 || l.files[0] != "prog.asm" {
+		t.Fatalf("hz=%d files=%v", l.hz, l.files)
 	}
-	_, hz, _, err = parseArgs([]string{"x.asm"}, &out)
-	if err != nil || hz != 0 {
-		t.Fatalf("default hz %d err %v", hz, err)
+	l, _, err = parseArgs([]string{"x.asm"}, &out)
+	if err != nil || l.hz != 0 {
+		t.Fatalf("default hz %d err %v", l.hz, err)
 	}
 }
 
@@ -652,41 +652,52 @@ func pageRow(page [][]display.Cell, row int) string {
 	return strings.TrimRight(b.String(), " ")
 }
 
-func TestMonitorRunsInWindow(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "w.asm")
-	if err := os.WriteFile(path, []byte("NOP\n"), 0o644); err != nil {
+// viRoot makes a root holding bin/vi.asm, with its includes pointing at
+// the repo, and the file name holding body.
+func viRoot(t *testing.T, name, body string) string {
+	t.Helper()
+	root := t.TempDir()
+	src, err := os.ReadFile("../../examples/bin/vi.asm")
+	if err != nil {
 		t.Fatal(err)
 	}
-	// Size the queue to the keys: the temp path can be long (macOS
-	// /var/folders/...), and nothing reads keys until the session starts.
-	keys := append([]byte("E "+path+"\r\x0e"), "ORTS\x1b:wq\rX\r"...)
-	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(keys))}
-	openTextWindow = func() (textWindow, error) {
-		return fw, nil
+	inc, err := filepath.Abs("../../include")
+	if err != nil {
+		t.Fatal(err)
 	}
-	origNew := newComputer
-	newComputer = computer.New
-	t.Cleanup(func() {
-		newComputer = origNew
-		openTextWindow = func() (textWindow, error) {
-			return nil, io.EOF
-		}
-	})
+	text := strings.ReplaceAll(string(src), "\"../../include/", "\""+inc+"/")
+	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "bin", "vi.asm"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestRootShellRunsInWindow(t *testing.T) {
+	root := viRoot(t, "w.asm", "NOP\n")
+	keys := []byte("vi w.asm\r\x0eORTS\x1b:wq\rexit\r")
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(keys))}
+	useWindow(t, fw)
 	for _, b := range keys {
 		fw.keys <- b
 	}
 	var out bytes.Buffer
-	if err := startWithFiles(strings.NewReader(""), &out, true, nil, 0); err != nil {
+	if err := startRoot(strings.NewReader(""), &out, true, root, 0); err != nil {
 		t.Fatal(err)
 	}
-	if out.Len() != 0 {
-		t.Fatalf("terminal output %q", out.String())
+	if out.Len() != 0 || mounted != nil {
+		t.Fatalf("terminal output %q mounted %v", out.String(), mounted)
 	}
-	got, _ := os.ReadFile(path)
+	got, _ := os.ReadFile(filepath.Join(root, "w.asm"))
 	if string(got) != "RTS\nNOP\n" {
 		t.Fatalf("file %q", got)
 	}
-	if len(fw.pages) == 0 || pageRow(fw.pages[0], 0) != "*" {
+	if len(fw.pages) == 0 || pageRow(fw.pages[0], 0) != "/$" {
 		t.Fatalf("first page row 0 %q", pageRow(fw.pages[0], 0))
 	}
 	editorSeen := false
@@ -697,6 +708,56 @@ func TestMonitorRunsInWindow(t *testing.T) {
 	}
 	if !editorSeen {
 		t.Fatal("editor page never painted")
+	}
+}
+
+func TestRootShellInTerminal(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origNew := newComputer
+	newComputer = computer.New
+	t.Cleanup(func() { newComputer = origNew })
+	var out bytes.Buffer
+	if err := startRoot(strings.NewReader("cat a.txt\nexit\n"), &out, false, root, 0); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "6502 monitor") || !strings.Contains(out.String(), "/$ cat a.txt\nhi\n/$ ") {
+		t.Fatalf("%q", out.String())
+	}
+}
+
+func TestRootFlag(t *testing.T) {
+	var out bytes.Buffer
+	l, _, err := parseArgs([]string{"-root", "disk"}, &out)
+	if err != nil || l.root != "disk" || len(l.files) != 0 {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if _, _, err := parseArgs([]string{"-root", "disk", "a.asm"}, &out); err == nil || !strings.Contains(err.Error(), "-root") {
+		t.Fatalf("err %v", err)
+	}
+	missing := filepath.Join(t.TempDir(), "nope")
+	err = startRoot(strings.NewReader(""), &out, false, missing, 0)
+	if err == nil || !strings.Contains(err.Error(), missing) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestRunWithRoot(t *testing.T) {
+	root := t.TempDir()
+	origArgs, origIn, origOut, origNew := getArgs, stdin, stdout, newComputer
+	t.Cleanup(func() { getArgs, stdin, stdout, newComputer = origArgs, origIn, origOut, origNew })
+	getArgs = func() []string { return []string{"-root", root} }
+	stdin = strings.NewReader("mkdir src\nexit\n")
+	var out bytes.Buffer
+	stdout = &out
+	newComputer = computer.New
+	if err := runApp(); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Join(root, "src")); err != nil || !info.IsDir() {
+		t.Fatalf("mkdir %v; out %q", err, out.String())
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/keyboard"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/load"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
 )
 
@@ -84,12 +85,23 @@ func (h haltReader) Read(p []byte) (int, error) {
 	}
 }
 
+// mounted is the -root file system while a shell session runs (ADR 0065).
+var mounted *osfs.FS
+
+// osOptions boots the session at the OS shell when a root is mounted.
+func osOptions() []monitor.Option {
+	if mounted == nil {
+		return nil
+	}
+	return []monitor.Option{monitor.WithFS(mounted), monitor.WithStart(monitor.Shell)}
+}
+
 var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
-	monitor.Start(c, in, out, monitor.WithRunHooks(hooks))
+	monitor.Start(c, in, out, append(osOptions(), monitor.WithRunHooks(hooks))...)
 }
 
 var startWindowSession = func(c *cpu.CPU, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
-	opts := []monitor.Option{monitor.WithRunHooks(hooks)}
+	opts := append(osOptions(), monitor.WithRunHooks(hooks))
 	if t, ok := keys.(keyboard.Tryer); ok {
 		opts = append(opts, monitor.WithTryKey(t.TryRead))
 	}
@@ -108,22 +120,48 @@ func (w windowScreen) Enter()         {}
 func (w windowScreen) Leave()         {}
 func (w windowScreen) Paint(*cpu.CPU) { w.device.Flush() }
 
-func parseArgs(args []string, out io.Writer) (files []string, hz int, help bool, err error) {
+// launch is what the command line asks for.
+type launch struct {
+	files []string
+	hz    int
+	root  string
+}
+
+func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	fs := flag.NewFlagSet("go65", flag.ContinueOnError)
 	fs.SetOutput(out)
 	hzFlag := fs.Int("hz", 0, "CPU clock Hertz (default 1023000)")
+	rootFlag := fs.String("root", "", "boot the OS shell with this host directory mounted as /")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [file.asm ...]\n")
-		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With no files, enter the monitor.\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return nil, 0, true, nil
+			return launch{}, true, nil
 		}
-		return nil, 0, false, err
+		return launch{}, false, err
 	}
-	return fs.Args(), *hzFlag, false, nil
+	l := launch{files: fs.Args(), hz: *hzFlag, root: *rootFlag}
+	if l.root != "" && len(l.files) > 0 {
+		return launch{}, false, fmt.Errorf("-root cannot be combined with .asm files")
+	}
+	return l, false, nil
+}
+
+// startRoot mounts root and boots the OS shell instead of the monitor.
+func startRoot(in io.Reader, out io.Writer, tty bool, root string, hz int) error {
+	fsys, err := osfs.Open(root)
+	if err != nil {
+		return fmt.Errorf("-root: %w", err)
+	}
+	mounted = fsys
+	defer func() {
+		mounted = nil
+		_ = fsys.Close()
+	}()
+	return startWithFiles(in, out, tty, nil, hz)
 }
 
 func start(in io.Reader, out io.Writer, tty bool) error {
@@ -216,7 +254,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		<-done
 		return nil
 	}
-	if tty {
+	if tty && mounted == nil {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
 	startSession(machine.CPU, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1)})
@@ -259,7 +297,7 @@ func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Devic
 }
 
 func run(args []string) error {
-	files, hz, help, err := parseArgs(args, stdout)
+	l, help, err := parseArgs(args, stdout)
 	if err != nil {
 		return err
 	}
@@ -268,7 +306,10 @@ func run(args []string) error {
 	}
 	fi, err := statStdin()
 	tty := err == nil && fi != nil && fi.Mode()&os.ModeCharDevice != 0
-	return startWithFiles(stdin, stdout, tty, files, hz)
+	if l.root != "" {
+		return startRoot(stdin, stdout, tty, l.root, l.hz)
+	}
+	return startWithFiles(stdin, stdout, tty, l.files, l.hz)
 }
 
 func runApp() error {

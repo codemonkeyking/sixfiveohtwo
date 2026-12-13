@@ -1,0 +1,181 @@
+package monitor
+
+import (
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+)
+
+// OS syscall requests (ADR 0065). The shell ROM's syscall stubs store one
+// of these at $93 and call YIELD; arguments and results sit in zero page
+// $A0-$AF and data in IOBUF.
+const (
+	ReqOpenFile = 13
+	ReqRead     = 14
+	ReqWriteFD  = 15
+	ReqClose    = 16
+	ReqReadDir  = 17
+	ReqChdir    = 18
+	ReqMkdir    = 19
+	ReqGetcwd   = 20
+	ReqExec     = 21
+	ReqScreen   = 22
+
+	// Shell is the OS shell's cold entry (rom/shell.asm).
+	Shell = 0xda1e
+
+	osPath   = 0xa0
+	osFD     = 0xa2
+	osMode   = 0xa3
+	osCount  = 0xa4
+	osErrno  = 0xa6
+	osDFlag  = 0xa7
+	osSize   = 0xa8
+	osEntry  = 0xab
+	osIOBuf  = 0x1800
+	osCwdBuf = 0x1900
+	closeAll = 0xff
+)
+
+// WithFS gives the session a mounted root for the OS syscalls.
+func WithFS(fs *osfs.FS) Option {
+	return func(h *Host) { h.fs = fs }
+}
+
+// WithStart starts the session at pc instead of the monitor, such as
+// Shell for go65 -root.
+func WithStart(pc uint16) Option {
+	return func(h *Host) { h.CPU.PC = pc }
+}
+
+func (h *Host) setFull(on bool) {
+	if h.full == on {
+		return
+	}
+	h.full = on
+	if h.Screen == nil {
+		return
+	}
+	if on {
+		h.Screen.Enter()
+	} else {
+		h.Screen.Leave()
+	}
+}
+
+// cString reads the NUL-terminated string at addr (at most 255 bytes).
+func cString(c *cpu.CPU, addr uint16) string {
+	var b []byte
+	for i := 0; i < 255; i++ {
+		ch := c.Memory[addr+uint16(i)]
+		if ch == 0 {
+			break
+		}
+		b = append(b, ch)
+	}
+	return string(b)
+}
+
+// putString writes s and a NUL at addr, cut to 255 bytes.
+func putString(c *cpu.CPU, addr uint16, s string) {
+	if len(s) > 255 {
+		s = s[:255]
+	}
+	for i := 0; i < len(s); i++ {
+		c.Memory[addr+uint16(i)] = s[i]
+	}
+	c.Memory[addr+uint16(len(s))] = 0
+}
+
+func putEntry(c *cpu.CPU, e osfs.Entry) {
+	c.Memory[osDFlag] = 0
+	if e.Dir {
+		c.Memory[osDFlag] = 0x80
+	}
+	size := e.Size
+	if size > 0xffffff {
+		size = 0xffffff
+	}
+	c.Memory[osSize] = byte(size)
+	c.Memory[osSize+1] = byte(size >> 8)
+	c.Memory[osSize+2] = byte(size >> 16)
+}
+
+func setCount(c *cpu.CPU, n int) {
+	c.Memory[osCount] = byte(n)
+	c.Memory[osCount+1] = byte(n >> 8)
+}
+
+// serviceOS performs one syscall and stores ERRNO.
+func (h *Host) serviceOS(req byte) {
+	c := h.CPU
+	if req == ReqScreen {
+		h.setFull(c.Memory[osMode] != 0)
+		c.Memory[osErrno] = 0
+		return
+	}
+	if h.fs == nil {
+		c.Memory[osErrno] = byte(osfs.ENOSYS)
+		return
+	}
+	path := cString(c, wordAt(c, osPath))
+	fd := int(c.Memory[osFD])
+	var e osfs.Errno
+	switch req {
+	case ReqOpenFile:
+		var h2 int
+		var entry osfs.Entry
+		h2, entry, e = h.fs.OpenFile(path, int(c.Memory[osMode]))
+		if e == osfs.OK {
+			c.Memory[osFD] = byte(h2)
+			putEntry(c, entry)
+		}
+	case ReqRead:
+		buf := make([]byte, osfs.BlockSize)
+		var n int
+		n, e = h.fs.Read(fd, buf)
+		copy(c.Memory[osIOBuf:], buf[:n])
+		setCount(c, n)
+	case ReqWriteFD:
+		n := int(wordAt(c, osCount))
+		if n > osfs.BlockSize {
+			n = osfs.BlockSize
+		}
+		e = h.fs.Write(fd, c.Memory[osIOBuf:osIOBuf+n])
+	case ReqClose:
+		if fd == closeAll {
+			h.fs.CloseAll()
+		} else {
+			e = h.fs.CloseHandle(fd)
+		}
+	case ReqReadDir:
+		var entry osfs.Entry
+		var ok bool
+		entry, ok, e = h.fs.ReadDir(fd)
+		setCount(c, 0)
+		if e == osfs.OK && ok {
+			putString(c, osIOBuf, entry.Name)
+			setCount(c, len(entry.Name))
+			putEntry(c, entry)
+		}
+	case ReqChdir:
+		e = h.fs.Chdir(path)
+	case ReqMkdir:
+		e = h.fs.Mkdir(path)
+	case ReqGetcwd:
+		putString(c, osCwdBuf, h.fs.Cwd())
+	case ReqExec:
+		var entry uint16
+		var msg string
+		entry, e, msg = h.fs.Exec(c, path)
+		if e == osfs.OK {
+			c.Memory[osEntry] = byte(entry)
+			c.Memory[osEntry+1] = byte(entry >> 8)
+			if h.title != nil {
+				h.title(path)
+			}
+		} else {
+			putString(c, osIOBuf, msg)
+		}
+	}
+	c.Memory[osErrno] = byte(e)
+}
