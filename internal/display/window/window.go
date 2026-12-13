@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"fyne.io/fyne/v2"
@@ -42,6 +43,18 @@ type Screen struct {
 	keysMu     sync.Mutex
 	keysClosed bool
 	sig        chan os.Signal
+	interrupt  atomic.Pointer[func() bool]
+}
+
+// SetInterrupt makes Ctrl+C call f first; when f reports true the window
+// stays open (a monitor RUN program was stopped instead).
+func (s *Screen) SetInterrupt(f func() bool) {
+	s.interrupt.Store(&f)
+}
+
+func (s *Screen) interrupted() bool {
+	f := s.interrupt.Load()
+	return f != nil && (*f)()
 }
 
 func Open() (*Screen, error) {
@@ -99,6 +112,9 @@ func Open() (*Screen, error) {
 		})
 	}
 	w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
+		if s.interrupted() {
+			return
+		}
 		s.closeKeys()
 		s.app.Quit()
 	})

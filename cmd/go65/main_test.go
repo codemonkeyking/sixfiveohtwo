@@ -13,6 +13,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 )
 
 var defaultGetArgs = getArgs
@@ -191,7 +192,7 @@ func TestFilesTTYBanner(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
 		started = true
 	}
 	t.Cleanup(func() { startSession = origStart })
@@ -223,7 +224,7 @@ func TestRdkeyKeyThenRts(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
 		started = true
 	}
 	t.Cleanup(func() {
@@ -312,7 +313,7 @@ func TestBrkFrameShowsTextPage(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
 		started = true
 	}
 	t.Cleanup(func() { startSession = origStart })
@@ -501,7 +502,7 @@ func TestLoadAsmDoesNotStartMonitor(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
 		started = true
 	}
 	t.Cleanup(func() {
@@ -546,7 +547,7 @@ func TestLoadBrkThenRts(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
 		started = true
 	}
 	t.Cleanup(func() {
@@ -576,7 +577,7 @@ func TestUnknownOpcodeStop(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
 		started = true
 	}
 	t.Cleanup(func() { startSession = origStart })
@@ -595,9 +596,9 @@ func TestBadAsmDoesNotStart(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
+	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
 		started = true
-		origStart(c, in, out)
+		origStart(c, in, out, hooks)
 	}
 	t.Cleanup(func() { startSession = origStart })
 	if err := run([]string{path}); err == nil {

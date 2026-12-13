@@ -34,6 +34,8 @@ mise exec -- go run ./cmd/go65 examples/life.asm
 | `L 800 image.bin` | Load a host file into memory |
 | `D 800` or `D 800.80F` | List instructions at an address or range |
 | `E hello.asm` | Edit a text file full screen in the resident vi-style editor |
+| `A hello.asm` | Assemble a `.asm` file into memory (includes resolve from its folder) and print its origin |
+| `RUN hello.asm` | Assemble and run it like `go65 hello.asm`, then return to `*` (Ctrl+C stops it) |
 | `X` or `Q` | Quit |
 
 GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unknown opcode, or Ctrl+C (`SIGINT`). Ctrl+C at the `*` prompt ends the session.

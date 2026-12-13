@@ -72,12 +72,12 @@ func (h haltReader) Read(p []byte) (int, error) {
 	}
 }
 
-var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
-	monitor.Start(c, in, out)
+var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
+	monitor.Start(c, in, out, monitor.WithRunHooks(hooks))
 }
 
-var startWindowSession = func(c *cpu.CPU, keys keyboard.Source, screen monitor.Screen) {
-	monitor.StartWindow(c, keys.Read, screen)
+var startWindowSession = func(c *cpu.CPU, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
+	monitor.StartWindow(c, keys.Read, screen, monitor.WithRunHooks(hooks))
 }
 
 // windowScreen paints the text page through the display device's sink.
@@ -174,10 +174,14 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		screen := display.NewDevice(machine.CPU, out)
 		screen.Aux = &machine.Aux
 		screen.Sink = w
+		hooks := &runHooks{clk: clk, screen: screen}
+		if iw, ok := w.(interrupter); ok {
+			iw.SetInterrupt(hooks.Interrupt)
+		}
 		done := make(chan struct{})
 		go func() {
 			<-w.Ready()
-			startWindowSession(machine.CPU, w, windowScreen{device: screen})
+			startWindowSession(machine.CPU, w, windowScreen{device: screen}, hooks)
 			w.Close()
 			close(done)
 		}()
@@ -188,7 +192,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	if tty {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
-	startSession(machine.CPU, in, out)
+	startSession(machine.CPU, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1)})
 	return nil
 }
 

@@ -262,3 +262,43 @@ Feature: Hex monitor
     Then the accumulator is $00
     And the program counter is $0000
     And the cycle total is 14
+
+  Scenario: A assembles a file without running it
+    Given a reset processor
+    And a file workspace
+    And I write text "* = $0C00\n  LDA #$42\n  RTS\n" to "t.asm"
+    When I enter "A" with the file "t.asm"
+    Then the monitor reports "$0C00"
+    And memory $0C00 is $A9
+    And memory $0C01 is $42
+    And the monitor is at the * prompt
+
+  Scenario: A failed assembly leaves memory unchanged
+    Given a reset processor
+    And a file workspace
+    And I write text "* = $0C00\n  NOP\n  LDQ #1\n" to "bad.asm"
+    When I enter "A" with the file "bad.asm"
+    Then the monitor reports "LDQ"
+    And memory $0C00 is $00
+
+  Scenario: RUN assembles and runs a file
+    Given a reset processor
+    And a file workspace
+    And I write text "* = $0C00\n  LDA #$42\n  RTS\n" to "t.asm"
+    When I enter "RUN" with the file "t.asm"
+    Then the monitor reports "A=$42"
+    And the monitor is at the * prompt
+
+  Scenario: RUN serves RDKEY to the program
+    Given a reset processor
+    And a file workspace
+    And I write text "* = $0C00\n  JSR $FD0C\n  STA $0C80\n  RTS\n" to "k.asm"
+    When I enter "RUN" with the file "k.asm"
+    And I press "x"
+    Then memory $0C80 is $78
+    And the monitor is at the * prompt
+
+  Scenario: RUN without a path is rejected
+    Given a reset processor
+    When I enter the monitor command "RUN"
+    Then the monitor reports an error
