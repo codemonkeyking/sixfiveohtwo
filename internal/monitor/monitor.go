@@ -10,6 +10,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
 )
 
@@ -354,6 +355,7 @@ type Host struct {
 	keys   []byte
 	closed bool
 	full   bool
+	always bool
 }
 
 func Attach(c *cpu.CPU, out io.Writer) *Host {
@@ -425,7 +427,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	for !h.closed {
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
 		if result.Stop == "pause" && h.CPU.PC == RDKEY {
-			if h.full && h.Screen != nil {
+			if (h.full || h.always) && h.Screen != nil {
 				h.Screen.Paint(h.CPU)
 			}
 			k, ok := h.takeKey()
@@ -523,6 +525,33 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer) *Session {
 			session.closed = true
 		}
 		return k, ok
+	})
+	session.closed = host.closed
+	return session
+}
+
+// StartWindow runs the monitor session on a text window: keys come from
+// readKey, nothing is traced to an output stream, and screen paints the
+// text page before every key wait. The text page starts blank in light
+// gray on black so the monitor's CHROUT text is visible.
+func StartWindow(c *cpu.CPU, readKey func() (byte, bool), screen Screen) *Session {
+	session := &Session{}
+	c.Memory[0x26] = 0x70
+	for i := 0; i < text.TextCells; i++ {
+		c.Memory[text.TextBase+i] = ' '
+		c.Memory[text.ColorBase+i] = 0x70
+	}
+	c.Memory[0x24] = 0
+	c.Memory[0x25] = 0
+	host := Attach(c, io.Discard)
+	host.Screen = screen
+	host.always = true
+	host.pump(true, func() (byte, bool) {
+		k, ok := readKey()
+		if !ok {
+			session.closed = true
+		}
+		return normalizeKey(k), ok
 	})
 	session.closed = host.closed
 	return session

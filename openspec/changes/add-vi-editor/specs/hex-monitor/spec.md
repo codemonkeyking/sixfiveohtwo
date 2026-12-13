@@ -38,3 +38,12 @@ While the editor is open on a terminal, the sequences `ESC [ A`, `ESC [ B`, `ESC
 #### Scenario: Lone escape
 - **WHEN** the terminal sends `ESC` with no following byte ready
 - **THEN** the editor receives `$1B`
+
+### Requirement: The monitor runs in the text window when one opens
+With no files, when a text window opens the monitor session MUST read keys from the window and show its output on the window's 80×24 page, starting from a blank page in light gray on black. It MUST NOT write to the terminal. When no window opens, the session MUST stay on the terminal.
+
+#### Scenario: Edit from the window
+- **GIVEN** a text window opens for a session with no files
+- **WHEN** the operator types `E t.asm`, changes the file, and enters `:wq`
+- **THEN** the window showed the `*` prompt and the editor page
+- **AND** the file holds the change and nothing was written to the terminal

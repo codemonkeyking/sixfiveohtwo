@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -88,4 +89,19 @@ func sameRGB(got, want color.Color) bool {
 	gr, gg, gb, _ := got.RGBA()
 	wr, wg, wb, _ := want.RGBA()
 	return gr == wr && gg == wg && gb == wb
+}
+
+func TestKeyByteMapsEditingKeys(t *testing.T) {
+	cases := map[fyne.KeyName]byte{
+		fyne.KeyReturn: 0x0d, fyne.KeyEnter: 0x0d, fyne.KeyEscape: 0x1b, fyne.KeyBackspace: 0x7f,
+		fyne.KeyLeft: 0x08, fyne.KeyRight: 0x15, fyne.KeyUp: 0x10, fyne.KeyDown: 0x0e,
+	}
+	for name, want := range cases {
+		if got, ok := KeyByte(name); !ok || got != want {
+			t.Fatalf("%s = %02X %v", name, got, ok)
+		}
+	}
+	if _, ok := KeyByte(fyne.KeyF1); ok {
+		t.Fatal("F1 mapped")
+	}
 }

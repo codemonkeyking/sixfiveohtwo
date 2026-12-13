@@ -11,9 +11,10 @@ Today an `.asm` file can only be changed outside the emulator and then re-run wi
 - Text buffer lives in the aux bank through the existing RAMRD/RAMWRT window (`$2000`–`$9FFF`, 32 KiB), so main RAM and any program the operator deposited are left alone.
 - Two new monitor host requests: read a file into the editor buffer and write the buffer back to a file.
 - The monitor session today is line-oriented on stdin/stdout and never shows the text page. While the editor is open the host switches the terminal to full screen: raw single-key input, the 80×24 text page painted with ANSI, and terminal arrow sequences turned into arrow key bytes. Leaving the editor restores line mode.
+- With no files, `go65` now opens the text window for the monitor when a display is available (as file runs already do), so the monitor and editor run there; the window sends Escape, Backspace, and arrow keys as key bytes.
 - New ADR for the editor ROM, its memory placement, and the key codes.
 
-Out of scope: undo, search, multiple buffers, syntax highlighting, assembling or running from inside the editor, editing from the graphical text window (monitor sessions do not open one today), files over 32 KiB.
+Out of scope: undo, search, multiple buffers, syntax highlighting, assembling or running from inside the editor, files over 32 KiB.
 
 ## Capabilities
 
@@ -21,7 +22,8 @@ Out of scope: undo, search, multiple buffers, syntax highlighting, assembling or
 - `asm-editor`: the resident vi-style text editor: modes, cursor movement, editing commands, screen layout, and the `:` command line.
 
 ### Modified Capabilities
-- `hex-monitor`: adds the `E path` command, the file read/write host requests behind it, and the full-screen terminal mode while the editor is open.
+- `hex-monitor`: adds the `E path` command, the file read/write host requests behind it, the full-screen terminal mode while the editor is open, and running the monitor in the text window.
+- `text-window`: adds Escape, Backspace, and arrow keys as key bytes.
 
 ## Impact
 

@@ -29,6 +29,13 @@
 - [x] 4.1 Run `make test`, `make lint`, and `make bdd` together and confirm all pass with coverage gates met
 - [x] 4.2 Edit `examples/hello.asm` in the editor end to end (open, change a string, `:wq`, then `go run ./cmd/go65 examples/hello.asm`) and confirm the change runs; leave the example unchanged afterwards
 
+## 5. Monitor in the window (added after review)
+
+- [x] 5.1 Paint the editor in fixed light gray on black (`$70`, cursor `$07`) because `$26` is black on black after reset; editor color test passes
+- [x] 5.2 Map Escape, Backspace, and arrows in the text window (`window.KeyByte`) and verify with `TestKeyByteMapsEditingKeys`
+- [x] 5.3 Open the text window for no-file sessions in `cmd/go65` and run `monitor.StartWindow` there; `TestMonitorRunsInWindow` edits a file through a fake window with no terminal output
+- [x] 5.4 Update ADR 0059, README, and specs for the window session, and rerun `make test`, `make lint`, `make bdd`
+
 ## Workflow follow-up
 
 - Archive the change after the PR is merged.

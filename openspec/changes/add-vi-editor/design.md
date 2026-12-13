@@ -10,7 +10,7 @@
 
 **Goals:** a vi subset small enough for 3 KiB of 6502; host code stays a file and terminal adapter; every editor behavior testable by feeding keys to `internal/monitor` without a real terminal.
 
-**Non-Goals:** counts (`3dd`), word motions, undo, search, editing in the Fyne window, a generic full-screen API for user programs.
+**Non-Goals:** counts (`3dd`), word motions, undo, search, a generic full-screen API for user programs.
 
 ## Decisions
 
@@ -26,7 +26,9 @@
 
 6. **Screen drawing.** The editor writes glyph and color RAM directly for all 24 rows and redraws the whole page after every key (about 40,000 instructions), which keeps the code small and never calls CHROUT, so nothing is traced to stdout. Cells are light gray on black (`$70`) and the cursor cell is `$07`; `$26` is not used because it is `$00`, black on black, after reset.
 
-7. **ADR 0059** records the editor ROM placement, aux-bank buffer, request codes 7–10, and the terminal hook.
+7. **Monitor in the window.** Added after review: `cmd/go65` opens the text window for a no-file session when it can, and `monitor.StartWindow` runs the same pump with keys from the window, output discarded, and a `Screen` that flushes the display device before every key wait. It seeds `$26` and color RAM with `$70` because reset leaves them black on black. The window maps Escape, Backspace, and arrows to the same bytes as the terminal translator. Without a display the terminal path is unchanged.
+
+8. **ADR 0059** records the editor ROM placement, aux-bank buffer, request codes 7–10, and the terminal hook.
 
 ## Risks / Trade-offs
 
