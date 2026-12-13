@@ -3,6 +3,7 @@ package load_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
@@ -202,5 +203,69 @@ func TestSourceDefaultOrigin(t *testing.T) {
 	}
 	if origin != load.Program {
 		t.Fatalf("origin %04X", origin)
+	}
+}
+
+// TestWheelSpectrum checks that wheel.asm walks hue from violet down to red,
+// like visible light from short to long wavelengths.
+func TestWheelSpectrum(t *testing.T) {
+	dir := t.TempDir()
+	src, err := os.ReadFile(filepath.Join("..", "..", "examples", "wheel.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(src), "../include/kernal.asm", inc, 1)
+	text += "\n* = $2000\n.byte <wheel, >wheel\n"
+	path := filepath.Join(dir, "wheel.asm")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, path); err != nil {
+		t.Fatal(err)
+	}
+	const frames = 32
+	base := int(c.Memory[0x2000]) | int(c.Memory[0x2001])<<8
+	prev := 361.0
+	for i := 0; i < frames; i++ {
+		at := base + i*4
+		r, g, b, a := c.Memory[at], c.Memory[at+1], c.Memory[at+2], c.Memory[at+3]
+		if a != 0xff {
+			t.Fatalf("row %d alpha %d", i, a)
+		}
+		h := hue(r, g, b)
+		if h > prev {
+			t.Fatalf("row %d hue %.1f rises after %.1f", i, h, prev)
+		}
+		prev = h
+		if i == 0 && (h < 260 || b == 0) {
+			t.Fatalf("first row %d,%d,%d is not violet", r, g, b)
+		}
+		if i == frames-1 && (g != 0 || b != 0 || r == 0) {
+			t.Fatalf("last row %d,%d,%d is not red", r, g, b)
+		}
+	}
+}
+
+// hue returns the HSV hue of r,g,b in degrees, with pure red at 0.
+func hue(r, g, b byte) float64 {
+	rf, gf, bf := float64(r), float64(g), float64(b)
+	hi := max(rf, gf, bf)
+	d := hi - min(rf, gf, bf)
+	switch {
+	case d == 0:
+		return 0
+	case hi == rf && bf > gf:
+		return 360 - 60*(bf-gf)/d
+	case hi == rf:
+		return 60 * (gf - bf) / d
+	case hi == gf:
+		return 120 + 60*(bf-rf)/d
+	default:
+		return 240 + 60*(rf-gf)/d
 	}
 }
