@@ -657,7 +657,10 @@ func TestMonitorRunsInWindow(t *testing.T) {
 	if err := os.WriteFile(path, []byte("NOP\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 64)}
+	// Size the queue to the keys: the temp path can be long (macOS
+	// /var/folders/...), and nothing reads keys until the session starts.
+	keys := append([]byte("E "+path+"\r\x0e"), "ORTS\x1b:wq\rX\r"...)
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(keys))}
 	openTextWindow = func() (textWindow, error) {
 		return fw, nil
 	}
@@ -669,11 +672,7 @@ func TestMonitorRunsInWindow(t *testing.T) {
 			return nil, io.EOF
 		}
 	})
-	for _, b := range []byte("E " + path + "\r") {
-		fw.keys <- b
-	}
-	fw.keys <- 0x0e
-	for _, b := range []byte("ORTS\x1b:wq\rX\r") {
+	for _, b := range keys {
 		fw.keys <- b
 	}
 	var out bytes.Buffer
