@@ -150,12 +150,14 @@ func arrowKey(final byte) (byte, bool) {
 	return 0, false
 }
 
-// tildeKey maps the digit of ESC [ n ~ to Insert (2), PageUp (5), or
-// PageDown (6).
+// tildeKey maps the digit of ESC [ n ~ to Insert (2), Delete (3, sent
+// as Backspace), PageUp (5), or PageDown (6).
 func tildeKey(digit byte) (byte, bool) {
 	switch digit {
 	case '2':
 		return KeyInsert, true
+	case '3':
+		return KeyBackspace, true
 	case '5':
 		return KeyPageUp, true
 	case '6':
@@ -165,8 +167,8 @@ func tildeKey(digit byte) (byte, bool) {
 }
 
 // TranslateKeys turns terminal bytes into key bytes: ESC [ A-D (or ESC O
-// A-D) become one arrow key, ESC [ 2|5|6 ~ become Insert, PageUp, or
-// PageDown, Backspace $08 becomes $7F, and LF becomes CR.
+// A-D) become one arrow key, ESC [ 2|3|5|6 ~ become Insert, Backspace,
+// PageUp, or PageDown, Backspace $08 becomes $7F, and LF becomes CR.
 func TranslateKeys(raw []byte) []byte {
 	var keys []byte
 	for i := 0; i < len(raw); i++ {

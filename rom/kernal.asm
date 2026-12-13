@@ -718,6 +718,48 @@ bit_ok:
   CLC
   RTS
 
+; COUT $FDED: CR ($0D) goes to column 0 of the next row, scrolling on the
+; bottom row; BS ($08) moves back one cell, to column 79 of the row above
+; at column 0. Both keep A. Any other byte goes to CHROUT as a glyph.
+cout:
+  CMP #$0D
+  BEQ cout_cr
+  CMP #$08
+  BEQ cout_bs
+  JMP chrout
+cout_cr:
+  PHA
+  LDA #0
+  STA $24
+  LDA $25
+  CMP #23
+  BCS cout_scr
+  INC $25
+  PLA
+  RTS
+cout_scr:
+  JSR scroll
+  LDA #23
+  STA $25
+  PLA
+  RTS
+cout_bs:
+  PHA
+  LDA $24
+  BEQ cout_up
+  DEC $24
+  PLA
+  RTS
+cout_up:
+  LDA $25
+  BEQ cout_bsx
+  DEC $25
+  LDA #79
+  STA $24
+cout_bsx:
+  PLA
+  RTS
+
 * = $FD0C
 rdkey:
   LDA $27
@@ -1134,7 +1176,7 @@ usqrt_nx:
   JMP rnd
 
 * = $FDED
-  JMP chrout
+  JMP cout
 
 * = $FFE7
   JMP cls

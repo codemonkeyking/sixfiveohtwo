@@ -50,6 +50,10 @@ gl_bs:
   DEC $3B
   LDA #$08
   JSR COUT
+  LDA #$20
+  JSR COUT
+  LDA #$08
+  JSR COUT
   JMP gl_rd
 gl_done:
   LDA #$0D

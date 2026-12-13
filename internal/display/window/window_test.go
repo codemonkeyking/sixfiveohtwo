@@ -93,7 +93,7 @@ func sameRGB(got, want color.Color) bool {
 
 func TestKeyByteMapsEditingKeys(t *testing.T) {
 	cases := map[fyne.KeyName]byte{
-		fyne.KeyReturn: 0x0d, fyne.KeyEnter: 0x0d, fyne.KeyEscape: 0x1b, fyne.KeyBackspace: 0x7f,
+		fyne.KeyReturn: 0x0d, fyne.KeyEnter: 0x0d, fyne.KeyEscape: 0x1b, fyne.KeyBackspace: 0x7f, fyne.KeyDelete: 0x7f,
 		fyne.KeyLeft: 0x08, fyne.KeyRight: 0x15, fyne.KeyUp: 0x10, fyne.KeyDown: 0x0e,
 		fyne.KeyPageDown: 0x06, fyne.KeyPageUp: 0x02, fyne.KeyInsert: 0x0f,
 	}
