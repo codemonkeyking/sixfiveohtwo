@@ -24,7 +24,7 @@
 
 5. **Key translation in the host.** The session reader turns `ESC [ A/B/C/D` (and `ESC O A–D`) into `$10/$0E/$15/$08` when the whole sequence is already buffered, and `$08`/`$7F` into `$7F`; a lone `ESC` stays `$1B`. Terminals send a sequence in one write, so no timer is needed. Keys stay 7-bit so RDKEY is unchanged.
 
-6. **Screen drawing.** The editor writes glyph and color RAM directly for all 24 rows and redraws the whole page after every key (about 40,000 instructions), which keeps the code small and never calls CHROUT, so nothing is traced to stdout. The cursor is shown by swapping fg/bg in color RAM at the cursor cell.
+6. **Screen drawing.** The editor writes glyph and color RAM directly for all 24 rows and redraws the whole page after every key (about 40,000 instructions), which keeps the code small and never calls CHROUT, so nothing is traced to stdout. Cells are light gray on black (`$70`) and the cursor cell is `$07`; `$26` is not used because it is `$00`, black on black, after reset.
 
 7. **ADR 0059** records the editor ROM placement, aux-bank buffer, request codes 7–10, and the terminal hook.
 

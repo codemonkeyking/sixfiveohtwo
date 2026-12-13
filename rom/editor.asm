@@ -29,7 +29,7 @@ EDREQ      = $28
 RSTAT    = $29
 RLENLO   = $2A
 RLENHI   = $2B
-PACK     = $26
+EDCOLOR  = $70 ; light gray on black; the cursor swaps the nibbles
 YANK     = $0300
 PATH     = $0B80
 STROW    = $0B30
@@ -1017,7 +1017,7 @@ pu_lp:
 pu_out:
   RTS
 
-; Pad the row with spaces and paint its colors from PACK at COLP.
+; Pad the row with spaces and paint its colors from EDCOLOR at COLP.
 pad_row:
   LDA #$20
   JSR putc
@@ -1025,23 +1025,17 @@ pad_row:
   CMP #80
   BNE pad_row
   LDY #79
-  LDA PACK
+  LDA #EDCOLOR
 pr_lp:
   STA (COLP),Y
   DEY
   BPL pr_lp
   RTS
 
-; Highlight column A of the row at COLP by swapping PACK's nibbles.
+; Highlight column A of the row at COLP with EDCOLOR's nibbles swapped.
 hilite:
   TAY
-  LDA PACK
-  ASL A
-  ADC #$80
-  ROL A
-  ASL A
-  ADC #$80
-  ROL A
+  LDA #$07
   STA (COLP),Y
   RTS
 
