@@ -2,6 +2,7 @@
 ; as /. The image starts with the syscall jump table (include/os.asm), then
 ; the shell: a /path$ prompt, built-ins cd, mkdir, ls [-l], cat (with
 ; > redirection), mon, and exit, and /bin programs for every other name.
+; A command word with / runs the .asm or binary file at that path.
 ;
 ; Syscalls store a request code 13-22 at $93 and call YIELD; the host
 ; works on the mounted root and sets ERRNO, so carry clear means success.
@@ -16,6 +17,7 @@ KCLS     = $FFE7
 MONITOR  = $F000
 OSREQ    = $93
 CURCOL   = $24
+KEYLAT   = $27
 PACK     = $26
 SHCOL    = $70
 
@@ -72,6 +74,9 @@ EMFILE   = 24
   JMP sys_exec
   JMP sys_screen
   JMP shell
+  JMP abort
+  JMP prompt
+  JMP sys_load
 
 sys_open:
   LDA #13
@@ -100,6 +105,9 @@ sys_getcwd:
 sys_exec:
   LDA #21
   BNE syscall
+sys_load:
+  LDA #24
+  BNE syscall
 sys_screen:
   STA OMODE
   LDA #22
@@ -122,16 +130,7 @@ shell:
 prompt:
   LDX #$FF
   TXS
-  STX FD
-  JSR sys_close
-  LDA #0
-  JSR sys_screen
-  JSR KTEXT
-  LDA #SHCOL
-  STA PACK
-  LDA CURCOL
-  BEQ pr_row
-  JSR crout
+  JSR settle
 pr_row:
   JSR sys_getcwd
   LDA #<CWDBUF
@@ -176,6 +175,8 @@ d_bin:
   BCC d_run
   CMP #ENOENT
   BNE d_err
+  LDA IOBUF     ; a path's error has text; a /bin miss has none
+  BNE d_err
   JSR name0
   LDA #<m_cnf
   LDX #>m_cnf
@@ -201,6 +202,36 @@ d_noarg:
   JMP prompt
 d_call:
   JMP (ENTRY)
+
+; The host stops a program here (Ctrl+C, an unknown opcode): it leaves the
+; reason in IOBUF. Print it on a fresh text row, then prompt.
+abort:
+  LDX #$FF
+  TXS
+  JSR settle
+  LDA #<IOBUF
+  LDX #>IOBUF
+  JSR puts
+  JSR crout
+  JMP pr_row
+
+; Close every handle, leave full screen, and start a fresh text row in
+; the shell color.
+settle:
+  LDA #$FF
+  STA FD
+  JSR sys_close
+  LDA #0
+  STA KEYLAT
+  JSR sys_screen
+  JSR KTEXT
+  LDA #SHCOL
+  STA PACK
+  LDA CURCOL
+  BEQ st_ok
+  JSR crout
+st_ok:
+  RTS
 
 ; Print word 0 and ": ".
 name0:
@@ -580,11 +611,60 @@ pb_put:
 pb_done:
   RTS
 
+; mon [path]: load the file at path (printing its load address) and enter
+; the monitor without running it.
 b_mon:
+  LDA WORDN
+  CMP #2
+  BCC mo_go
+  LDX #1
+  JSR setpath
+  JSR sys_load
+  BCC mo_ok
+  JSR name0
+  LDA PATHPTR
+  LDX PATHPTR+1
+  JSR puts
+  LDA #<m_sep
+  LDX #>m_sep
+  JSR puts
+  LDA #<IOBUF
+  LDX #>IOBUF
+  JSR puts
+  JMP prompt
+mo_ok:
+  LDA #$24
+  JSR out
+  LDA ENTRY+1
+  JSR hexout
+  LDA ENTRY
+  JSR hexout
+  JSR crout
+mo_go:
   JMP MONITOR
 
+; Print A as two hex digits.
+hexout:
+  PHA
+  LSR A
+  LSR A
+  LSR A
+  LSR A
+  JSR hexdig
+  PLA
+  AND #$0F
+hexdig:
+  CMP #10
+  BCC hd_num
+  ADC #6
+hd_num:
+  ADC #$30
+  JMP out
+
+; exit ends the session (request 23). The monitor's X and Q (request 4)
+; come back to the prompt instead while a root is mounted.
 b_exit:
-  LDA #4
+  LDA #23
   STA OSREQ
   JSR YIELD
   JMP prompt

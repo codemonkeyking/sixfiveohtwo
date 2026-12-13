@@ -69,3 +69,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0063](0063-monitor-extension-rom.md) | Monitor extension ROM at $D000 and request byte $93 | Accepted |
 | [0064](0064-rom-above-d000.md) | Video tables low, I/O page at $D000, and read-only ROM from $D100 | Accepted |
 | [0065](0065-lightweight-os.md) | A Linux-style OS shell in ROM over a mounted host directory | Accepted |
+| [0066](0066-load-images.md) | Memory images carry a 2-byte load address | Accepted |

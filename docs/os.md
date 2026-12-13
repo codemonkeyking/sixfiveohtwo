@@ -1,6 +1,6 @@
 # OS shell and syscalls
 
-`go65 -root dir` mounts the host directory `dir` as `/` and boots the shell in ROM at `$DA00` instead of the monitor ([ADR 0065](adr/0065-lightweight-os.md)). `make os` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host.
+`go65 -root dir` mounts the host directory `dir` as `/` and boots the shell in ROM at `$DA00` instead of the monitor ([ADR 0065](adr/0065-lightweight-os.md)). `make run` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host.
 
 ## Shell
 
@@ -14,8 +14,9 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 | `cat file...` | Print each file; a missing one is reported and skipped | `cat: file: No such file or directory`, `Is a directory` |
 | `cat > file` | Write typed lines, each ending in LF, until Ctrl+D on an empty line | `cat: missing operand` |
 | `cat file... > file` | Copy the sources into `file` (created or truncated) | |
-| `mon` | Jump to the hex monitor at `$F000` | |
+| `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it | `mon: path: No such file or directory`, loader errors |
 | `exit` | End the session | |
+| a path, e.g. `./hi.asm` | Run that file | `path: No such file or directory`, `Is a directory`, loader errors |
 | other | Run `/bin/<name>` | `name: command not found`, loader errors |
 
 `ls -l` prints the type (`-` or `d`), an 8-column size (`-` for directories), and the name:
@@ -25,16 +26,18 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 d        - bin/
 ```
 
-## /bin programs
+## /bin programs and paths
 
-For a command `name` the host looks for `/bin/name`, then `/bin/name.asm`.
+A command word that contains `/` is a path, resolved from the current directory: `./hi.asm`, `games/life.asm`, or `/tools/echo`. `/bin` is not searched for it. Any other command `name` is looked up as `/bin/name`, then `/bin/name.asm`. A bare name never runs a file from the current directory; type `./name` for that.
 
-- **Binary:** the first two bytes are the little-endian load address and the rest is the image.
-- **Source:** the file is assembled at its origin (`$A000` by default). `.include` paths resolve from the host `bin` directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm`.
+The extension decides the format, for paths and for `/bin` files alike:
+
+- **Binary:** any other file. The first two bytes are the little-endian load address and the rest is the image. The monitor's `S` writes this format ([ADR 0066](adr/0066-load-images.md)).
+- **Source:** a file ending in `.asm` is assembled at its origin (`$A000` by default). `.include` paths resolve from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello.asm` in `examples/` includes `../include/kernal.asm`.
 
 A program that would write `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
 
-The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. Programs run until RTS: BRK frames and Ctrl+C are not supported for `/bin` programs. In the window the title names the running program.
+The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. A program can draw in frames as under the monitor's `RUN`: each BRK shows the page, keeps the clock in step, latches a pending key in `KEYLAT`, and continues after the BRK, so `./life.asm` or `./orbits.asm` runs until a key stops it. Ctrl+C stops a program, and an unknown opcode stops it with `name: stopped at $XXXX (unknown)`; either way the shell prompts again. A key the program leaves latched is cleared at the prompt. In the window the title names the running program.
 
 ## Syscalls
 
@@ -50,8 +53,11 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSCHDIR` | `$DA0F` | `PATHPTR` | |
 | `SYSMKDIR` | `$DA12` | `PATHPTR` | |
 | `SYSGETCWD` | `$DA15` | | Current directory in `CWDBUF` (`$1900`), NUL-terminated |
-| `SYSEXEC` | `$DA18` | `PATHPTR` = a command name | Program loaded, `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
+| `SYSEXEC` | `$DA18` | `PATHPTR` = a command name or a path | Program loaded, `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
 | `SYSSCREEN` | `$DA1B` | A nonzero: terminal full screen; A zero: line input | |
+| `SHABORT` | `$DA21` | (host only) reason in `IOBUF` | Prints it and prompts again; the host resumes a stopped program here |
+| `SHWARM` | `$DA24` | (host only) | Prompts again; the monitor's `X`/`Q` land here |
+| `SYSLOAD` | `$DA27` | `PATHPTR` = a path (never `/bin`) | File loaded, `ENTRY`; error text in `IOBUF` |
 
 Four handles can be open at once. Paths are absolute or relative to the current directory. The shell closes every handle and leaves full screen before each prompt.
 

@@ -1,6 +1,10 @@
 package monitor
 
 import (
+	"fmt"
+	pathpkg "path"
+	"strings"
+
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
@@ -19,9 +23,18 @@ const (
 	ReqGetcwd   = 20
 	ReqExec     = 21
 	ReqScreen   = 22
+	// ReqShellExit ends the session from the shell's exit built-in.
+	ReqShellExit = 23
+	// ReqLoad loads a file by path for mon, without running it.
+	ReqLoad = 24
 
 	// Shell is the OS shell's cold entry (rom/shell.asm).
 	Shell = 0xda1e
+	// ShellAbort prints the reason in IOBUF and prompts again.
+	ShellAbort = 0xda21
+	// ShellWarm prompts again; the monitor's X and Q land here when a root
+	// is mounted.
+	ShellWarm = 0xda24
 
 	osPath   = 0xa0
 	osFD     = 0xa2
@@ -143,6 +156,7 @@ func (h *Host) serviceOS(req byte) {
 		e = h.fs.Write(fd, c.Memory[osIOBuf:osIOBuf+n])
 	case ReqClose:
 		if fd == closeAll {
+			h.prog = ""
 			h.fs.CloseAll()
 		} else {
 			e = h.fs.CloseHandle(fd)
@@ -163,6 +177,20 @@ func (h *Host) serviceOS(req byte) {
 		e = h.fs.Mkdir(path)
 	case ReqGetcwd:
 		putString(c, osCwdBuf, h.fs.Cwd())
+	case ReqLoad:
+		var entry uint16
+		var msg string
+		entry, e, msg = h.fs.Load(c, path)
+		if e == osfs.OK {
+			c.Memory[osEntry] = byte(entry)
+			c.Memory[osEntry+1] = byte(entry >> 8)
+			if h.title != nil {
+				base := pathpkg.Base(path)
+				h.title(strings.TrimSuffix(base, pathpkg.Ext(base)))
+			}
+		} else {
+			putString(c, osIOBuf, msg)
+		}
 	case ReqExec:
 		var entry uint16
 		var msg string
@@ -170,12 +198,54 @@ func (h *Host) serviceOS(req byte) {
 		if e == osfs.OK {
 			c.Memory[osEntry] = byte(entry)
 			c.Memory[osEntry+1] = byte(entry >> 8)
+			base := pathpkg.Base(path)
+			h.prog = path
 			if h.title != nil {
-				h.title(path)
+				h.title(strings.TrimSuffix(base, pathpkg.Ext(base)))
+			}
+			if h.hooks != nil {
+				h.hooks.Start(c.Cycles)
 			}
 		} else {
 			putString(c, osIOBuf, msg)
 		}
 	}
 	c.Memory[osErrno] = byte(e)
+}
+
+// stepProgram handles a stop other than a key wait while a /bin or path
+// program runs. BRK ends a frame, as under RUN: show the page, pace the
+// clock, latch a pending key, and go on after the BRK. Ctrl+C or any other
+// stop returns to the shell prompt. It returns false when pump should
+// return: no key is queued and pump must not wait.
+func (h *Host) stepProgram(result cpu.Result, wait bool) bool {
+	c := h.CPU
+	if result.Stop != "brk" {
+		h.stopProgram(fmt.Sprintf("stopped at $%04X (%s)", c.PC, result.Stop))
+		return true
+	}
+	if h.hooks != nil {
+		h.hooks.Sync(c.Cycles)
+	}
+	if (h.full || h.always) && h.Screen != nil {
+		h.Screen.Paint(c)
+	}
+	k, ready, halt := h.pollKey()
+	if halt || h.hooks != nil && h.hooks.Break() {
+		h.stopProgram("interrupted")
+		return true
+	}
+	if ready {
+		FillKey(c, k)
+		return true
+	}
+	return wait
+}
+
+// stopProgram abandons the running program and resumes the shell at its
+// abort entry, which prints "<name>: <reason>" and prompts again.
+func (h *Host) stopProgram(reason string) {
+	putString(h.CPU, osIOBuf, h.prog+": "+reason)
+	h.prog = ""
+	h.CPU.PC = ShellAbort
 }

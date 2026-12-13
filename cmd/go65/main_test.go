@@ -711,6 +711,36 @@ func TestRootShellRunsInWindow(t *testing.T) {
 	}
 }
 
+func TestRootShellProgramFramesInWindow(t *testing.T) {
+	root := t.TempDir()
+	src := "* = $A000\nloop:\n  INC $3000\n  BRK\n  LDA $27\n  BPL loop\n  RTS\n"
+	if err := os.WriteFile(filepath.Join(root, "frames.asm"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keys := []byte("./frames.asm\rxexit\r")
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(keys))}
+	useWindow(t, fw)
+	var machine *computer.Computer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := computer.New()
+		machine = m
+		return m, err
+	}
+	for _, b := range keys {
+		fw.keys <- b
+	}
+	if err := startRoot(strings.NewReader(""), io.Discard, true, root, 0); err != nil {
+		t.Fatal(err)
+	}
+	if machine.CPU.Memory[0x3000] == 0 {
+		t.Fatal("program never drew a frame")
+	}
+	last := fw.pages[len(fw.pages)-1]
+	if !strings.HasPrefix(pageRow(last, 1), "/$") {
+		t.Fatalf("no prompt after the program: %q %q", pageRow(last, 0), pageRow(last, 1))
+	}
+}
+
 func TestRootShellInTerminal(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hi\n"), 0o644); err != nil {

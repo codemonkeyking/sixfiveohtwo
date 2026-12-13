@@ -253,7 +253,7 @@ func TestExecBinaryAndAsm(t *testing.T) {
 	if _, e, _ := f.Exec(c, "tiny"); e != osfs.ENOEXEC {
 		t.Fatalf("tiny %v", e)
 	}
-	for _, name := range []string{"nope", "dir", "", "../bin/hi"} {
+	for _, name := range []string{"nope", "dir", ""} {
 		if _, e, _ := f.Exec(c, name); e != osfs.ENOENT {
 			t.Fatalf("%q %v", name, e)
 		}
@@ -303,5 +303,82 @@ func TestListFollowsInsideSymlink(t *testing.T) {
 	}
 	if !got["link"].Dir || got["link"].Size != 0 || got["flink"].Dir || got["flink"].Size != 3 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestExecByPath(t *testing.T) {
+	inc, err := filepath.Abs("../../include/kernal.asm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := mount(t, map[string]string{
+		"games/hi.asm":    ".include \"defs.asm\"\n* = $A100\nLDA #VALUE\nJSR KCOUT\nRTS\n",
+		"games/defs.asm":  ".include \"" + inc + "\"\nVALUE = $48\n",
+		"tools/echo":      string([]byte{0x00, 0xb0, 0x60, 0xea}),
+		"tools/echo.asm":  "* = $A000\nRTS\n",
+		"bad.asm":         "* = $F000\nRTS\n",
+		"badbin":          string([]byte{0x00, 0xf0, 0x60}),
+		"hi.asm":          "* = $A000\nRTS\n",
+		"bin/b.asm":       "* = $A200\nRTS\n",
+		"games/notes.txt": "x",
+	})
+	c := cpu.New()
+	if e := f.Chdir("games"); e != osfs.OK {
+		t.Fatal(e)
+	}
+	entry, e, msg := f.Exec(c, "./hi.asm")
+	if e != osfs.OK || entry != 0xa100 || c.Memory[0xa101] != 0x48 {
+		t.Fatalf("relative asm %v %q $%04X", e, msg, entry)
+	}
+	entry, e, _ = f.Exec(c, "/tools/echo")
+	if e != osfs.OK || entry != 0xb000 || c.Memory[0xb000] != 0x60 {
+		t.Fatalf("absolute binary %v $%04X", e, entry)
+	}
+	cases := []struct {
+		name string
+		e    osfs.Errno
+		msg  string
+	}{
+		{"x/hi", osfs.ENOENT, "No such file or directory"},
+		{"../bin", osfs.EISDIR, "Is a directory"},
+		{"./notes.txt/x", osfs.ENOTDIR, "Not a directory"},
+		{"../bad.asm", osfs.ENOEXEC, "writes firmware at $F000"},
+		{"/badbin", osfs.ENOEXEC, "writes firmware at $F000"},
+		{"hi.asm", osfs.ENOENT, ""},
+	}
+	if entry, e, _ := f.Exec(c, "b.asm"); e != osfs.OK || entry != 0xa200 || c.Memory[0xa200] != 0x60 {
+		t.Fatalf("bin source by full name %v $%04X", e, entry)
+	}
+	for _, tc := range cases {
+		if _, e, msg := f.Exec(c, tc.name); e != tc.e || msg != tc.msg {
+			t.Fatalf("%s: %v %q", tc.name, e, msg)
+		}
+	}
+	if c.Memory[0xf000] != 0 {
+		t.Fatal("firmware range written")
+	}
+}
+
+func TestErrnoMessage(t *testing.T) {
+	for e, want := range map[osfs.Errno]string{
+		osfs.ENOENT: "No such file or directory", osfs.ENOTDIR: "Not a directory", osfs.EISDIR: "Is a directory",
+		osfs.EACCES: "Permission denied", osfs.EMFILE: "Too many open files", osfs.EIO: "I/O error",
+	} {
+		if got := e.Message(); got != want {
+			t.Fatalf("%d: %q", e, got)
+		}
+	}
+}
+
+func TestLoadIsAlwaysAPath(t *testing.T) {
+	f, _ := mount(t, map[string]string{"hi.asm": "* = $A100\nRTS\n", "bin/x.asm": "* = $A000\nRTS\n"})
+	c := cpu.New()
+	if entry, e, _ := f.Load(c, "hi.asm"); e != osfs.OK || entry != 0xa100 {
+		t.Fatalf("hi.asm %v $%04X", e, entry)
+	}
+	for _, name := range []string{"x.asm", ""} {
+		if _, e, msg := f.Load(c, name); e != osfs.ENOENT || msg != "No such file or directory" {
+			t.Fatalf("%q: %v %q", name, e, msg)
+		}
 	}
 }

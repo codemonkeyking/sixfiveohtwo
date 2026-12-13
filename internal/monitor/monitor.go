@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -172,28 +173,55 @@ func serviceSave(c *cpu.CPU, line string) error {
 	if path == "" {
 		return fmt.Errorf("invalid command: %s", line)
 	}
-	return os.WriteFile(path, copyRange(c, wordAt(c, 0x29), wordAt(c, 0x2b)), 0o644)
+	start := wordAt(c, 0x29)
+	image := append([]byte{byte(start), byte(start >> 8)}, copyRange(c, start, wordAt(c, 0x2b))...)
+	return os.WriteFile(path, image, 0o644)
 }
 
-// serviceLoad reads the path at $3C into memory from $29/$2A.
-func serviceLoad(c *cpu.CPU, line string) error {
-	path := pathArg(c)
-	if path == "" {
-		return fmt.Errorf("invalid command: %s", line)
+// serviceLoad reads `[addr] path` at $3C. The file is a load image: a
+// little-endian load address, then the bytes. addr, when given, loads the
+// bytes there instead. It returns the address the bytes went to.
+func serviceLoad(c *cpu.CPU, line string) (uint16, error) {
+	args := pathArg(c)
+	if args == "" {
+		return 0, fmt.Errorf("invalid command: %s", line)
 	}
-	bytes, err := os.ReadFile(path)
+	path := args
+	var at uint16
+	override := false
+	if fields := strings.Fields(args); len(fields) >= 2 {
+		if v, ok := parseHexAddr(fields[0]); ok {
+			at, override = v, true
+			path = strings.TrimSpace(args[len(fields[0]):])
+		}
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if len(bytes) == 0 {
-		return fmt.Errorf("invalid command: %s", line)
+	if len(data) < 3 {
+		return 0, fmt.Errorf("not a load image: %s", path)
 	}
-	start := wordAt(c, 0x29)
-	if addr, bad := computer.FirstFirmware(start, len(bytes)); bad {
-		return fmt.Errorf("load writes firmware at $%04X", addr)
+	start := uint16(data[0]) | uint16(data[1])<<8
+	if override {
+		start = at
 	}
-	pokeBytes(c, start, bytes)
-	return nil
+	image := data[2:]
+	if addr, bad := computer.FirstFirmware(start, len(image)); bad {
+		return 0, fmt.Errorf("load writes firmware at $%04X", addr)
+	}
+	pokeBytes(c, start, image)
+	return start, nil
+}
+
+// parseHexAddr reads 1-4 hex digits with an optional $.
+func parseHexAddr(text string) (uint16, bool) {
+	text = strings.TrimPrefix(text, "$")
+	if len(text) == 0 || len(text) > 4 {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(text, 16, 16)
+	return uint16(v), err == nil
 }
 
 func printChars(c *cpu.CPU, text string, options computer.HostedOptions) {
@@ -241,6 +269,7 @@ type Host struct {
 	tryKey KeyPoll
 	title  func(name string)
 	fs     *osfs.FS
+	prog   string
 	run    *runState
 }
 
@@ -324,6 +353,9 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		}
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
 		if result.Stop == "slice" {
+			if h.prog != "" && h.hooks != nil && h.hooks.Break() {
+				h.stopProgram("interrupted")
+			}
 			continue
 		}
 		if result.Stop == "pause" && h.CPU.PC == RDKEY {
@@ -341,6 +373,15 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 				}
 			}
 			FillKey(h.CPU, k)
+			if h.prog != "" && h.hooks != nil {
+				h.hooks.Start(h.CPU.Cycles)
+			}
+			continue
+		}
+		if h.prog != "" && result.Stop != "pause" {
+			if !h.stepProgram(result, wait) {
+				return
+			}
 			continue
 		}
 		if result.Stop != "pause" || h.CPU.PC != YIELD || h.CPU.Memory[computer.ReqByte] == 0 {
@@ -351,6 +392,15 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		line := commandFromBuffer(h.CPU)
 		switch req {
 		case 4:
+			if h.fs != nil {
+				// Monitor X or Q entered from the shell's mon: back to the shell.
+				h.CPU.Memory[computer.ReqByte] = 0
+				h.CPU.PC = ShellWarm
+				continue
+			}
+			h.closed = true
+			return
+		case ReqShellExit:
 			h.closed = true
 			return
 		case 1:
@@ -365,11 +415,15 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			}
 			h.CPU.Memory[computer.ReqByte] = 0
 		case 3:
-			if err := serviceLoad(h.CPU, line); err != nil {
-				printChars(h.CPU, err.Error(), hosted)
-				h.CPU.A = 0x0d
-				computer.CallFromMemory(h.CPU, COUT, hosted)
+			text := ""
+			if start, err := serviceLoad(h.CPU, line); err != nil {
+				text = err.Error()
+			} else {
+				text = fmt.Sprintf("$%04X", start)
 			}
+			printChars(h.CPU, text, hosted)
+			h.CPU.A = 0x0d
+			computer.CallFromMemory(h.CPU, COUT, hosted)
 			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqScreenOn:
 			h.setFull(true)
@@ -382,7 +436,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			h.setFull(false)
 			h.CPU.Memory[computer.ReqByte] = 0
 		default:
-			if req >= ReqOpenFile && req <= ReqScreen {
+			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad {
 				h.serviceOS(req)
 			}
 			h.CPU.Memory[computer.ReqByte] = 0

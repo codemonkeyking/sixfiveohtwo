@@ -12,9 +12,12 @@ SYSRDIR  = $DA0C ; next entry of directory FD: name in IOBUF, COUNT = name lengt
 SYSCHDIR = $DA0F ; change the current directory to PATHPTR
 SYSMKDIR = $DA12 ; make the directory PATHPTR
 SYSGETCWD = $DA15 ; current directory into CWDBUF, NUL-terminated
-SYSEXEC  = $DA18 ; load the /bin program named at PATHPTR -> ENTRY; error text in IOBUF
+SYSEXEC  = $DA18 ; load the /bin program or path at PATHPTR -> ENTRY; error text in IOBUF
 SYSSCREEN = $DA1B ; A nonzero: terminal full screen; A zero: line input
 SHELL    = $DA1E ; shell cold entry
+SHABORT  = $DA21 ; host-stopped program: print IOBUF, then prompt
+SHWARM   = $DA24 ; prompt again (the monitor's X returns here)
+SYSLOAD  = $DA27 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; error text in IOBUF
 
 PATHPTR  = $A0 ; path pointer lo (hi at $A1)
 PATHPTRH = $A1

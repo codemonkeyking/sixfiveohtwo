@@ -293,9 +293,42 @@ func TestSaveAndLoadUseParsedAddresses(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	s.m.CPU.Memory[0xffff], s.m.CPU.Memory[0x0000] = 0, 0
-	s.enter("L 0800 " + path)
+	if data, _ := os.ReadFile(path); string(data) != "\xff\xff\xaa\xbb" {
+		t.Fatalf("file % X", data)
+	}
+	s.m.CPU.Memory[0xffff], s.m.CPU.Memory[0x0000] = 0, 0
+	if got := s.enter("L 0800 " + path); !strings.Contains(got, "$0800") {
+		t.Fatalf("%q", got)
+	}
 	if s.m.CPU.Memory[0x0800] != 0xaa || s.m.CPU.Memory[0x0801] != 0xbb {
 		t.Fatalf("% X", s.m.CPU.Memory[0x0800:0x0802])
+	}
+}
+
+func TestLoadReadsTheImageAddress(t *testing.T) {
+	s := newFileSession(t)
+	s.m.CPU.Memory[0xa000], s.m.CPU.Memory[0xa001] = 0xa9, 0x42
+	path := s.dir + "/a.bin"
+	s.enter("S A000.A001 " + path)
+	s.m.CPU.Memory[0xa000], s.m.CPU.Memory[0xa001] = 0, 0
+	if got := s.enter("L " + path); !strings.Contains(got, "\n$A000\n") {
+		t.Fatalf("%q", got)
+	}
+	if s.m.CPU.Memory[0xa000] != 0xa9 || s.m.CPU.Memory[0xa001] != 0x42 {
+		t.Fatalf("% X", s.m.CPU.Memory[0xa000:0xa002])
+	}
+	if got := s.enter("L $900   " + path); !strings.Contains(got, "$0900") || s.m.CPU.Memory[0x0900] != 0xa9 {
+		t.Fatalf("%q", got)
+	}
+	raw := s.write("raw.bin", "\xa9\x42")
+	if got := s.enter("L " + raw); !strings.Contains(got, "not a load image: "+raw) || s.m.CPU.Memory[0x4200] != 0 {
+		t.Fatalf("%q", got)
+	}
+	if got := s.enter("L"); !strings.Contains(got, "invalid command") {
+		t.Fatalf("%q", got)
+	}
+	if got := s.enter("L 800"); !strings.Contains(got, "800") || s.m.CPU.Memory[0x0800] != 0 {
+		t.Fatalf("%q", got)
 	}
 }
 

@@ -75,3 +75,14 @@ Feature: OS shell on a mounted root
     Given a mounted root
     When I enter the shell command "mon"
     Then the monitor is at the * prompt
+
+  Scenario: A file runs by its relative path
+    Given I write text "* = $A000\n  LDA #$48\n  JSR $FDED\n  LDA #$0D\n  JMP $FDED\n" to "h.asm"
+    And a mounted root
+    When I enter the shell command "./h.asm"
+    Then the shell shows "H\n/$ "
+
+  Scenario: A missing path is reported
+    Given a mounted root
+    When I enter the shell command "x/hi"
+    Then the shell shows "x/hi: No such file or directory"

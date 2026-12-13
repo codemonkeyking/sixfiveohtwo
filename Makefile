@@ -71,7 +71,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: help test lint fmt bdd run os lorem scroll rscroll hello wheel life ttt dots mandel check functional-rom functional
+.PHONY: help test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check functional-rom functional
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -180,11 +180,7 @@ functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not co
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
 	@$(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
 
-run: ## Run the Go monitor (cmd/go65)
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65$(C_RESET)\n'
-	@$(GO) run ./cmd/go65 < /dev/tty
-
-os: ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
+run: ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 -root examples$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 -root examples < /dev/tty
 

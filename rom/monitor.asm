@@ -766,9 +766,8 @@ cmd_s:
   STA MONREQ
   JMP YIELD
 
+; L [addr] path: the host reads the arguments and the image's load address.
 cmd_l:
-  JSR parse_addr
-  BCS bad_jmp
   JSR skipsp
   LDA $3C
   CMP $3B
