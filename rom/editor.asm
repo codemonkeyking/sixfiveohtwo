@@ -64,6 +64,7 @@ CURX     = $84
 CURY     = $85
 EDKEY      = $86
 JMPV     = $87
+WCLS     = $89
 
 * = $E400
 editor:
@@ -461,6 +462,178 @@ to_end:
 te_out:
   RTS
 
+; Move to column 0 of line NUMV (0-based) from the cursor line. C=1 when
+; the first or last line stopped it short.
+goto_line:
+  LDA #0
+  STA SCOL
+  JSR line_start
+gl_lp:
+  LDA LINE+1
+  CMP NUMV+1
+  BCC gl_dn
+  BNE gl_up
+  LDA LINE
+  CMP NUMV
+  BEQ gl_eq
+  BCC gl_dn
+gl_up:
+  JSR ups
+  BCC gl_lp
+  RTS
+gl_dn:
+  JSR downs
+  BCC gl_lp
+  RTS
+gl_eq:
+  CLC
+  RTS
+
+; NUMV = TOPL + A.
+top_plus:
+  CLC
+  ADC TOPL
+  STA NUMV
+  LDA TOPL+1
+  ADC #0
+  STA NUMV+1
+  RTS
+
+; Ctrl-F: view and cursor forward 21 lines; short of that, the last line.
+k_pgdn:
+  LDA #21
+  JSR top_plus
+  JSR goto_line
+  BCS pf_out
+  LDA LINE
+  STA TOPL
+  LDA LINE+1
+  STA TOPL+1
+pf_out:
+  RTS
+
+; Ctrl-B: view back 21 lines, cursor on its bottom row; at the top, line 1.
+k_pgup:
+  LDA TOPL
+  ORA TOPL+1
+  BEQ pb_top
+  LDA TOPL
+  SEC
+  SBC #21
+  TAX
+  LDA TOPL+1
+  SBC #0
+  BCS pb_set
+  LDA #0
+  TAX
+pb_set:
+  STX TOPL
+  STA TOPL+1
+  LDA #22
+  BNE k_hl
+pb_top:
+  STA NUMV
+  STA NUMV+1
+  JMP goto_line
+
+; H and L: the line on row 0 or the last line shown.
+k_bigh:
+  LDA #0
+  BEQ k_hl
+k_bigl:
+  LDA #22
+k_hl:
+  JSR top_plus
+  JMP goto_line
+
+; A = class of byte A: 0 blank or control, 1 letter, digit or _, 2 other.
+wclass:
+  CMP #$21
+  BCC wc_0
+  CMP #$5F
+  BEQ wc_1
+  CMP #$30
+  BCC wc_2
+  CMP #$3A
+  BCC wc_1
+  ORA #$20
+  CMP #$61
+  BCC wc_2
+  CMP #$7B
+  BCC wc_1
+wc_2:
+  LDA #2
+  RTS
+wc_1:
+  LDA #1
+  RTS
+wc_0:
+  LDA #0
+  RTS
+
+; Step right (or left) one byte, counting lines. C=1 at the buffer edge.
+wstep:
+  JSR right1
+  BCS ws_out
+  CMP #$0A
+  BNE ws_ok
+  JSR incline
+ws_ok:
+  CLC
+ws_out:
+  RTS
+
+bstep:
+  JSR left1
+  BCS ws_out
+  CMP #$0A
+  BNE ws_ok
+  JSR decline
+  LDA #$0A
+  CLC
+  RTS
+
+; w: past this word's class run, then past blanks and line ends.
+k_w:
+  JSR peekn
+  BCS kw_out
+  JSR wclass
+  STA WCLS
+  BEQ kw_sp
+kw_run:
+  JSR wstep
+  BCS kw_out
+  JSR peekn
+  BCS kw_out
+  JSR wclass
+  CMP WCLS
+  BEQ kw_run
+kw_sp:
+  JSR peekn
+  BCS kw_out
+  JSR wclass
+  BNE kw_out
+  JSR wstep
+  BCC kw_sp
+kw_out:
+  RTS
+
+; b: back over blanks and line ends, then to the start of that class run.
+k_b:
+  JSR bstep
+  BCS kw_out
+  JSR wclass
+  BEQ k_b
+  STA WCLS
+kb_run:
+  JSR peekp
+  BCS kw_out
+  JSR wclass
+  CMP WCLS
+  BNE kw_out
+  JSR bstep
+  JMP kb_run
+
 ; ---- normal mode ----
 
 norm_key:
@@ -468,6 +641,8 @@ norm_key:
   BEQ nk_one
   LDX #0
   STX PEND
+  CMP #$72
+  BEQ k_rch
   CMP EDKEY
   BNE nk_out
   CMP #$67
@@ -496,6 +671,22 @@ nk_hit:
   JMP (JMPV)
 nk_out:
   RTS
+
+; r then a printable key: replace the character under the cursor.
+k_rch:
+  LDA EDKEY
+  CMP #$20
+  BCC nk_out
+  CMP #$7F
+  BCS nk_out
+  JSR peekn
+  BCS nk_out
+  CMP #$0A
+  BEQ nk_out
+  JSR deln
+  LDA EDKEY
+  JSR insa
+  JMP left1
 
 k_left:
   JSR peekp
@@ -526,6 +717,11 @@ k_bigg:
 
 k_ins:
   LDA #1
+  STA MODE
+  RTS
+
+k_bigr:
+  LDA #2
   STA MODE
   RTS
 
@@ -703,6 +899,13 @@ ins_key:
   STA MODE
   JMP k_left
 ik_cr:
+  CMP #$0F
+  BNE ik_cr2
+  LDA MODE
+  EOR #3
+  STA MODE
+  RTS
+ik_cr2:
   CMP #$0D
   BNE ik_bs
   LDA #$0A
@@ -712,6 +915,9 @@ ik_cr:
 ik_bs:
   CMP #$7F
   BNE ik_lt
+  LDX MODE
+  CPX #2
+  BEQ ik_lt2
   JSR delp
   BCS ik_out
   CMP #$0A
@@ -720,6 +926,7 @@ ik_bs:
 ik_lt:
   CMP #$08
   BNE ik_rt
+ik_lt2:
   JMP k_left
 ik_rt:
   CMP #$15
@@ -738,6 +945,16 @@ ik_ch:
   BCC ik_out
   CMP #$7F
   BCS ik_out
+  LDX MODE
+  CPX #2
+  BNE ik_put
+  JSR peekn
+  BCS ik_put
+  CMP #$0A
+  BEQ ik_put
+  JSR deln
+ik_put:
+  LDA EDKEY
   JMP insa
 ik_out:
   RTS
@@ -776,6 +993,13 @@ cm_out:
 cm_exec:
   LDX LINELEN
   BEQ cm_out
+  LDA LINEBUF
+  CMP #$24
+  BNE cm_nodl
+  CPX #1
+  BNE cm_nodl
+  JMP k_bigg
+cm_nodl:
   LDX #0
   STX NUMV
   STX NUMV+1
@@ -815,24 +1039,15 @@ cm_nx:
   INX
   CPX LINELEN
   BNE cm_num
-  JSR to_start
-  LDA #0
-  STA SCOL
-cm_go:
-  LDA NUMV+1
-  BNE cm_dn
-  LDA NUMV
-  CMP #2
-  BCC cm_out
-cm_dn:
-  JSR downs
-  BCS cm_out
   LDA NUMV
   BNE cm_dec
+  ORA NUMV+1
+  BEQ cm_gl
   DEC NUMV+1
 cm_dec:
   DEC NUMV
-  JMP cm_go
+cm_gl:
+  JMP goto_line
 cm_word:
   LDA LINEBUF
   LDX LINELEN
@@ -1265,10 +1480,15 @@ st_line:
   JSR puts
   JMP st_pad
 st_mode:
-  LDA MODE
+  LDY MODE
   BEQ st_pad
   LDA #<s_insert
   LDX #>s_insert
+  DEY
+  BEQ st_ins
+  LDA #<s_replace
+  LDX #>s_replace
+st_ins:
   JSR puts
 st_pad:
   JSR pad_row
@@ -1323,15 +1543,18 @@ pd_nx:
 
 nkeys:
   .byte $68, $08, $6C, $15, $6A, $0E, $6B, $10, $30, $24, $67, $47, $69, $61, $49, $41
-  .byte $6F, $4F, $78, $64, $79, $70, $50, $3A, 0
+  .byte $6F, $4F, $78, $64, $79, $70, $50, $3A, $06, $02, $48, $4C, $77, $62, $52, $72
+  .byte $0F, 0
 nlo:
   .byte <k_left, <k_left, <k_right, <k_right, <down, <down, <up, <up
   .byte <line_start, <line_end, <k_pend, <k_bigg, <k_ins, <k_app, <k_bigi, <k_biga
   .byte <k_o, <k_bigo, <k_x, <k_pend, <k_pend, <k_p, <k_bigp, <k_colon
+  .byte <k_pgdn, <k_pgup, <k_bigh, <k_bigl, <k_w, <k_b, <k_bigr, <k_pend, <k_ins
 nhi:
   .byte >k_left, >k_left, >k_right, >k_right, >down, >down, >up, >up
   .byte >line_start, >line_end, >k_pend, >k_bigg, >k_ins, >k_app, >k_bigi, >k_biga
   .byte >k_o, >k_bigo, >k_x, >k_pend, >k_pend, >k_p, >k_bigp, >k_colon
+  .byte >k_pgdn, >k_pgup, >k_bigh, >k_bigl, >k_w, >k_b, >k_bigr, >k_pend, >k_ins
 
 rowlo:
   .byte $00, $50, $A0, $F0, $40, $90, $E0, $30, $80, $D0, $20, $70
@@ -1356,6 +1579,9 @@ s_line:
   .byte 0
 s_insert:
   .text "-- INSERT --"
+  .byte 0
+s_replace:
+  .text "-- REPLACE --"
   .byte 0
 s_full:
   .text "buffer full"

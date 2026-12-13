@@ -95,6 +95,7 @@ func TestKeyByteMapsEditingKeys(t *testing.T) {
 	cases := map[fyne.KeyName]byte{
 		fyne.KeyReturn: 0x0d, fyne.KeyEnter: 0x0d, fyne.KeyEscape: 0x1b, fyne.KeyBackspace: 0x7f,
 		fyne.KeyLeft: 0x08, fyne.KeyRight: 0x15, fyne.KeyUp: 0x10, fyne.KeyDown: 0x0e,
+		fyne.KeyPageDown: 0x06, fyne.KeyPageUp: 0x02, fyne.KeyInsert: 0x0f,
 	}
 	for name, want := range cases {
 		if got, ok := KeyByte(name); !ok || got != want {
@@ -103,5 +104,11 @@ func TestKeyByteMapsEditingKeys(t *testing.T) {
 	}
 	if _, ok := KeyByte(fyne.KeyF1); ok {
 		t.Fatal("F1 mapped")
+	}
+}
+
+func TestCtrlKeysPage(t *testing.T) {
+	if CtrlKeys[fyne.KeyF] != 0x06 || CtrlKeys[fyne.KeyB] != 0x02 || len(CtrlKeys) != 2 {
+		t.Fatalf("%v", CtrlKeys)
 	}
 }

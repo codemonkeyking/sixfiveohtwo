@@ -573,6 +573,14 @@ func TestTranslateKeys(t *testing.T) {
 	}
 }
 
+func TestTranslateKeysTilde(t *testing.T) {
+	got := monitor.TranslateKeys([]byte("\x1b[6~\x1b[5~\x1b[2~\x1b[3~\x06\x02\x1b[5"))
+	want := []byte{0x06, 0x02, 0x0f, 0x1b, '[', '3', '~', 0x06, 0x02, 0x1b, '[', '5'}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("% X", got)
+	}
+}
+
 func TestANSIScreen(t *testing.T) {
 	var out bytes.Buffer
 	screen := monitor.ANSIScreen{Out: &out}
@@ -588,5 +596,184 @@ func TestANSIScreen(t *testing.T) {
 func TestEditorText(t *testing.T) {
 	if got := string(monitor.EditorText([]byte("a\r\nb\r\n"))); got != "a\nb" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func (s *editSession) wantRow(r int, want string) {
+	s.t.Helper()
+	if got := s.row(r); got != want {
+		s.t.Fatalf("row %d %q, want %q", r, got, want)
+	}
+}
+
+func TestEditorPageForwardAndBack(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(100))
+	s.keys("l\x06")
+	s.wantRow(0, "Lx22")
+	s.wantCursor(21, 0)
+	s.keys("\x06")
+	s.wantRow(0, "Lx43")
+	s.wantCursor(42, 0)
+	s.keys("\x02")
+	s.wantRow(0, "Lx22")
+	s.wantCursor(43, 0)
+	s.keys("\x02")
+	s.wantRow(0, "Lx1")
+	s.wantCursor(22, 0)
+	s.keys("\x02")
+	s.wantRow(0, "Lx1")
+	s.wantCursor(0, 0)
+}
+
+func TestEditorPageKeysFromTerminal(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(100))
+	s.keys("\x1b[6~")
+	s.wantCursor(21, 0)
+	s.keys("\x1b[5~")
+	s.wantCursor(22, 0)
+	s.wantRow(0, "Lx1")
+}
+
+func TestEditorPageForwardStopsAtLastLine(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(30))
+	s.keys("\x06")
+	s.wantCursor(21, 0)
+	s.wantRow(0, "Lx22")
+	s.keys("\x06")
+	s.wantCursor(29, 0)
+	s.wantRow(0, "Lx22")
+	s.keys("\x06")
+	s.wantCursor(29, 0)
+}
+
+func TestEditorPageShortBuffer(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("NOP\nRTS\n"))
+	s.keys("\x06")
+	s.wantCursor(1, 0)
+	s.keys("\x02")
+	s.wantCursor(0, 0)
+	s.wantText("NOP\nRTS")
+}
+
+func TestEditorColonDollar(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(50))
+	s.keys(":$\r")
+	s.wantCursor(49, 0)
+	s.keys(":0\r")
+	s.wantCursor(0, 0)
+	s.keys(":$x\r")
+	s.wantCursor(0, 0)
+	if !strings.Contains(s.row(23), "unknown command") {
+		t.Fatalf("status %q", s.row(23))
+	}
+}
+
+func TestEditorColonNumberMovesBothWays(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(300))
+	s.keys(":280\r")
+	s.wantCursor(279, 0)
+	s.keys(":256\r")
+	s.wantCursor(255, 0)
+	s.keys(":3\r")
+	s.wantCursor(2, 0)
+}
+
+func TestEditorScreenTopAndBottom(t *testing.T) {
+	s := openEditor(t, "t.asm", lines(50))
+	s.keys("L")
+	s.wantCursor(22, 0)
+	s.wantRow(0, "Lx1")
+	s.keys("jH")
+	s.wantCursor(1, 0)
+	s.wantRow(0, "Lxx2")
+	short := openEditor(t, "s.asm", []byte("NOP\nRTS\n"))
+	short.keys("L")
+	short.wantCursor(1, 0)
+}
+
+func TestEditorWordMotions(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #$20\n  STA $0400,X ; hi_there\nRTS\n"))
+	stops := [][2]int{{0, 0}, {0, 4}, {0, 6}, {1, 2}, {1, 6}, {1, 7}, {1, 11}, {1, 12}, {1, 14}, {1, 16}, {2, 0}}
+	for _, at := range stops[1:] {
+		s.keys("w")
+		s.wantCursor(at[0], at[1])
+	}
+	s.keys("w")
+	s.wantCursor(2, 2)
+	for i := len(stops) - 1; i >= 0; i-- {
+		s.keys("b")
+		s.wantCursor(stops[i][0], stops[i][1])
+	}
+	s.keys("b")
+	s.wantCursor(0, 0)
+	s.wantText("LDA #$20\n  STA $0400,X ; hi_there\nRTS")
+}
+
+func TestEditorReplaceMode(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDA #1\nRTS\n"))
+	s.keys("$R")
+	if s.mode() != 2 || !strings.Contains(s.row(23), "-- REPLACE --") {
+		t.Fatalf("mode %d status %q", s.mode(), s.row(23))
+	}
+	s.keys("42\x1b")
+	s.wantText("LDA #42\nRTS")
+	s.wantCursor(0, 6)
+	if s.mode() != 0 || !strings.Contains(s.row(23), "[+]") {
+		t.Fatalf("mode %d status %q", s.mode(), s.row(23))
+	}
+	s.keys("0RST\x1b")
+	s.wantText("STA #42\nRTS")
+	s.wantCursor(0, 1)
+}
+
+func TestEditorReplaceBackspaceAndReturn(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("ABCD\n"))
+	s.keys("lRxy\x7f\x7f\x7f\x7f\x7f")
+	s.wantText("AxyD")
+	s.wantCursor(0, 0)
+	s.keys("\x1bRq\r\x1b")
+	s.wantText("q\nxyD")
+	s.wantCursor(1, 0)
+}
+
+func TestEditorInsertKeyToggles(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("ABC\n"))
+	s.keys("\x0f")
+	if s.mode() != 1 {
+		t.Fatalf("mode %d", s.mode())
+	}
+	s.keys("\x0fX")
+	s.wantText("XBC")
+	if s.mode() != 2 || !strings.Contains(s.row(23), "-- REPLACE --") {
+		t.Fatalf("mode %d status %q", s.mode(), s.row(23))
+	}
+	s.keys("\x1b[2~Y\x1b")
+	s.wantText("XYBC")
+	if s.mode() != 0 || strings.Contains(s.row(23), "INSERT") {
+		t.Fatalf("mode %d status %q", s.mode(), s.row(23))
+	}
+}
+
+func TestEditorReplaceOneCharacter(t *testing.T) {
+	s := openEditor(t, "t.asm", []byte("LDX #1\n\nRTS\n"))
+	s.keys("llrY")
+	s.wantText("LDY #1\n\nRTS")
+	s.wantCursor(0, 2)
+	if s.mode() != 0 || !strings.Contains(s.row(23), "[+]") {
+		t.Fatalf("mode %d status %q", s.mode(), s.row(23))
+	}
+	s.keys("r\x1br\x01rr")
+	s.wantText("LDr #1\n\nRTS")
+	s.keys("jrZ")
+	s.wantText("LDr #1\n\nRTS")
+	s.wantCursor(1, 0)
+}
+
+func TestEditorReplaceAtEndOfFullBuffer(t *testing.T) {
+	full := bytes.Repeat([]byte("A"), monitor.EditorBufBytes)
+	s := openEditor(t, "t.asm", full)
+	s.keys("Rbc")
+	if s.text()[:2] != "bc" || len(s.text()) != monitor.EditorBufBytes {
+		t.Fatalf("len %d head %q", len(s.text()), s.text()[:2])
 	}
 }
