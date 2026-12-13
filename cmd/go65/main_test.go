@@ -642,3 +642,60 @@ func TestRunAppAndMain(t *testing.T) {
 		t.Fatalf("exit %d", exited)
 	}
 }
+
+func pageRow(page [][]display.Cell, row int) string {
+	var b strings.Builder
+	for _, cell := range page[row] {
+		b.WriteByte(cell.Ch)
+	}
+	return strings.TrimRight(b.String(), " ")
+}
+
+func TestMonitorRunsInWindow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "w.asm")
+	if err := os.WriteFile(path, []byte("NOP\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 64)}
+	openTextWindow = func() (textWindow, error) {
+		return fw, nil
+	}
+	origNew := newComputer
+	newComputer = computer.New
+	t.Cleanup(func() {
+		newComputer = origNew
+		openTextWindow = func() (textWindow, error) {
+			return nil, io.EOF
+		}
+	})
+	for _, b := range []byte("E " + path + "\r") {
+		fw.keys <- b
+	}
+	fw.keys <- 0x0e
+	for _, b := range []byte("ORTS\x1b:wq\rX\r") {
+		fw.keys <- b
+	}
+	var out bytes.Buffer
+	if err := startWithFiles(strings.NewReader(""), &out, true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("terminal output %q", out.String())
+	}
+	got, _ := os.ReadFile(path)
+	if string(got) != "RTS\nNOP\n" {
+		t.Fatalf("file %q", got)
+	}
+	if len(fw.pages) == 0 || pageRow(fw.pages[0], 0) != "*" {
+		t.Fatalf("first page row 0 %q", pageRow(fw.pages[0], 0))
+	}
+	editorSeen := false
+	for _, page := range fw.pages {
+		if pageRow(page, 0) == "NOP" {
+			editorSeen = true
+		}
+	}
+	if !editorSeen {
+		t.Fatal("editor page never painted")
+	}
+}

@@ -89,8 +89,8 @@ func Open() (*Screen, error) {
 		}
 	})
 	w.Canvas().SetOnTypedKey(func(ev *fyne.KeyEvent) {
-		if ev.Name == fyne.KeyReturn || ev.Name == fyne.KeyEnter {
-			s.Enqueue(0x0d)
+		if b, ok := KeyByte(ev.Name); ok {
+			s.Enqueue(b)
 		}
 	})
 	w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
@@ -246,4 +246,27 @@ func blankCells() [][]display.Cell {
 		}
 	}
 	return page
+}
+
+// KeyByte maps a non-printing window key to the byte RDKEY sees: Enter
+// $0D, Escape $1B, Backspace $7F, and the arrows Left $08, Right $15,
+// Up $10, Down $0E (ADR 0059).
+func KeyByte(name fyne.KeyName) (byte, bool) {
+	switch name {
+	case fyne.KeyReturn, fyne.KeyEnter:
+		return 0x0d, true
+	case fyne.KeyEscape:
+		return 0x1b, true
+	case fyne.KeyBackspace:
+		return 0x7f, true
+	case fyne.KeyLeft:
+		return 0x08, true
+	case fyne.KeyRight:
+		return 0x15, true
+	case fyne.KeyUp:
+		return 0x10, true
+	case fyne.KeyDown:
+		return 0x0e, true
+	}
+	return 0, false
 }

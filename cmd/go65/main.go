@@ -76,6 +76,19 @@ var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer) {
 	monitor.Start(c, in, out)
 }
 
+var startWindowSession = func(c *cpu.CPU, keys keyboard.Source, screen monitor.Screen) {
+	monitor.StartWindow(c, keys.Read, screen)
+}
+
+// windowScreen paints the text page through the display device's sink.
+type windowScreen struct {
+	device *display.Device
+}
+
+func (w windowScreen) Enter()         {}
+func (w windowScreen) Leave()         {}
+func (w windowScreen) Paint(*cpu.CPU) { w.device.Flush() }
+
 func parseArgs(args []string, out io.Writer) (files []string, hz int, help bool, err error) {
 	fs := flag.NewFlagSet("go65", flag.ContinueOnError)
 	fs.SetOutput(out)
@@ -157,6 +170,21 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		return hosted()
 	}
 	machine.CPU.PC = 0xf000
+	if w, err := openTextWindow(); err == nil {
+		screen := display.NewDevice(machine.CPU, out)
+		screen.Aux = &machine.Aux
+		screen.Sink = w
+		done := make(chan struct{})
+		go func() {
+			<-w.Ready()
+			startWindowSession(machine.CPU, w, windowScreen{device: screen})
+			w.Close()
+			close(done)
+		}()
+		w.Run()
+		<-done
+		return nil
+	}
 	if tty {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
