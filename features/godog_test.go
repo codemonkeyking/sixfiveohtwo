@@ -12,6 +12,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 	"github.com/cucumber/godog"
 )
 
@@ -21,10 +22,16 @@ type world struct {
 	out     *strings.Builder
 	fileDir string
 	prevDir string
+	fs      *osfs.FS
+	mark    int
 }
 
 // leaveWorkspace returns to the starting directory and removes the workspace.
 func (w *world) leaveWorkspace() {
+	if w.fs != nil {
+		_ = w.fs.Close()
+		w.fs = nil
+	}
 	if w.prevDir != "" {
 		_ = os.Chdir(w.prevDir)
 		w.prevDir = ""
@@ -305,7 +312,7 @@ func (w *world) fileHolds(name, hex string) error {
 }
 
 func unescapeKeys(text string) string {
-	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f", `^F`, "\x06", `^B`, "\x02").Replace(text)
+	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f", `^F`, "\x06", `^B`, "\x02", `^D`, "\x04").Replace(text)
 }
 
 func (w *world) writeNumbered(n int, name string) error {
@@ -326,9 +333,86 @@ func (w *world) fileCommand(cmd, name string) error {
 	return nil
 }
 
+// sample copies examples/bin/<name>.asm into the root's bin, pointing its
+// includes at the repo so it assembles from a temp root.
+func (w *world) sample(name string) error {
+	src, err := os.ReadFile(filepath.Join(w.prevDir, "..", "examples", "bin", name+".asm"))
+	if err != nil {
+		return err
+	}
+	inc, err := filepath.Abs(filepath.Join(w.prevDir, "..", "include"))
+	if err != nil {
+		return err
+	}
+	text := strings.ReplaceAll(string(src), "\"../../include/", "\""+inc+"/")
+	if err := os.MkdirAll(filepath.Join(w.fileDir, "bin"), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(w.fileDir, "bin", name+".asm"), []byte(text), 0o644)
+}
+
+// mountRoot boots the OS shell with the workspace mounted as /.
+func (w *world) mountRoot() error {
+	if w.fileDir == "" {
+		if err := w.workspace(); err != nil {
+			return err
+		}
+	}
+	if w.fs != nil {
+		return nil
+	}
+	fsys, err := osfs.Open(w.fileDir)
+	if err != nil {
+		return err
+	}
+	w.fs = fsys
+	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	w.host.Keys("")
+	return nil
+}
+
 func (w *world) edit(name string) error {
-	w.ensureHost()
-	w.host.Type("E " + name)
+	if err := w.sample("vi"); err != nil {
+		return err
+	}
+	if err := w.mountRoot(); err != nil {
+		return err
+	}
+	return w.shellCommand("vi " + name)
+}
+
+func (w *world) shellCommand(line string) error {
+	if err := w.mountRoot(); err != nil {
+		return err
+	}
+	w.mark = len(w.out.String())
+	w.host.Type(line)
+	return nil
+}
+
+func (w *world) shellShows(text string) error {
+	got := w.out.String()[w.mark:]
+	if !strings.Contains(got, unescapeKeys(text)) {
+		return fmt.Errorf("shell output %q does not contain %q", got, unescapeKeys(text))
+	}
+	return nil
+}
+
+func (w *world) shellPrompt(prompt string) error {
+	if got := w.out.String(); !strings.HasSuffix(got, prompt) {
+		return fmt.Errorf("output %q does not end in %q", got, prompt)
+	}
+	return nil
+}
+
+func (w *world) dirExists(name string) error {
+	info, err := os.Stat(filepath.Join(w.fileDir, name))
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a directory", name)
+	}
 	return nil
 }
 
@@ -424,6 +508,12 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the editor is (open|closed)$`, w.editorState)
 	ctx.Step(`^the file "([^"]*)" holds text "([^"]*)"$`, w.fileText)
 	ctx.Step(`^there is no file "([^"]*)"$`, w.noFile)
+	ctx.Step(`^a mounted root$`, w.mountRoot)
+	ctx.Step(`^the root has the sample program "([^"]*)"$`, w.sample)
+	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)
+	ctx.Step(`^the shell shows "([^"]*)"$`, w.shellShows)
+	ctx.Step(`^the shell prompt is "([^"]*)"$`, w.shellPrompt)
+	ctx.Step(`^the directory "([^"]*)" exists$`, w.dirExists)
 }
 
 func TestFeatures(t *testing.T) {

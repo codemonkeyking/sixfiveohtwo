@@ -287,8 +287,9 @@ func blankCells() [][]display.Cell {
 }
 
 // CtrlKeys are the Ctrl+letter chords the window sends as control bytes:
-// Ctrl+F $06 (page forward) and Ctrl+B $02 (page back), ADR 0060.
-var CtrlKeys = map[fyne.KeyName]byte{fyne.KeyF: 0x06, fyne.KeyB: 0x02}
+// Ctrl+F $06 (page forward) and Ctrl+B $02 (page back), ADR 0060, and
+// Ctrl+D $04 (end of input for the shell's cat >), ADR 0065.
+var CtrlKeys = map[fyne.KeyName]byte{fyne.KeyF: 0x06, fyne.KeyB: 0x02, fyne.KeyD: 0x04}
 
 // KeyByte maps a non-printing window key to the byte RDKEY sees: Enter
 // $0D, Escape $1B, Backspace and Delete $7F, the arrows Left $08, Right $15, Up $10,

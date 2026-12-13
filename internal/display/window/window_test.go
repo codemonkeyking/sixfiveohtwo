@@ -108,7 +108,7 @@ func TestKeyByteMapsEditingKeys(t *testing.T) {
 }
 
 func TestCtrlKeysPage(t *testing.T) {
-	if CtrlKeys[fyne.KeyF] != 0x06 || CtrlKeys[fyne.KeyB] != 0x02 || len(CtrlKeys) != 2 {
+	if CtrlKeys[fyne.KeyF] != 0x06 || CtrlKeys[fyne.KeyB] != 0x02 || CtrlKeys[fyne.KeyD] != 0x04 || len(CtrlKeys) != 3 {
 		t.Fatalf("%v", CtrlKeys)
 	}
 }

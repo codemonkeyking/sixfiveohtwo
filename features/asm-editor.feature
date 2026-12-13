@@ -1,4 +1,4 @@
-Feature: Resident vi-style editor
+Feature: vi, the /bin editor run from the OS shell
 
   Background:
     Given a reset processor
@@ -31,7 +31,7 @@ Feature: Resident vi-style editor
     When I press ":wq\r"
     Then the editor is closed
     And the file "t.asm" holds text "NOP\nRTS\n"
-    And the monitor is at the * prompt
+    And the shell prompt is "/$ "
 
   Scenario: Duplicate a line
     Given I write text "NOP\n" to "t.asm"
@@ -49,9 +49,10 @@ Feature: Resident vi-style editor
     Then the editor is closed
     And the file "t.asm" holds text "RTS\n"
 
-  Scenario: E without a path is rejected
-    When I enter the monitor command "E"
-    Then the monitor reports an error
+  Scenario: vi without a path is rejected
+    Given the root has the sample program "vi"
+    When I enter the shell command "vi"
+    Then the shell shows "vi: missing operand"
     And the editor is closed
 
   Scenario: Page forward and back

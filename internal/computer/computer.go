@@ -13,7 +13,7 @@ const (
 	YIELD     = 0xf7f0
 	HostLimit = 16777216
 
-	// ReqByte is the zero-page byte the monitor and editor store a host
+	// ReqByte is the zero-page byte the monitor and shell store a host
 	// request in before they call YIELD (ADR 0063). It is not VIDMOD ($28).
 	ReqByte = 0x93
 )
@@ -30,7 +30,7 @@ type Computer struct {
 var (
 	kernalSource  = rom.Kernal
 	monitorSource = rom.Monitor
-	editorSource  = rom.Editor
+	shellSource   = rom.Shell
 	monExtSource  = rom.MonExt
 	assembleMem   = assemble.Assemble
 )
@@ -52,11 +52,11 @@ func New() (*Computer, error) {
 	if _, err := assembleMem(c, monitor); err != nil {
 		return nil, err
 	}
-	editor, err := editorSource()
+	shell, err := shellSource()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := assembleMem(c, editor); err != nil {
+	if _, err := assembleMem(c, shell); err != nil {
 		return nil, err
 	}
 	monExt, err := monExtSource()

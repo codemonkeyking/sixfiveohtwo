@@ -16,9 +16,10 @@ mise exec -- go run ./cmd/go65 -hz 1000 examples/hello.asm
 mise exec -- go run ./cmd/go65 examples/ttt.asm
 mise exec -- go run ./cmd/go65 examples/wheel.asm
 mise exec -- go run ./cmd/go65 examples/life.asm
+mise exec -- go run ./cmd/go65 -root examples
 ```
 
-`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). With no files the monitor runs in the text window when one can open (keys from the window, output on its 80×24 page); otherwise typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). `-root dir` boots the OS shell instead of the monitor, with `dir` mounted as `/` (see [OS shell](#os-shell)); it cannot be combined with `.asm` files. With no files the monitor runs in the text window when one can open (keys from the window, output on its 80×24 page); otherwise typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
 
 ## Monitor
 
@@ -34,16 +35,33 @@ mise exec -- go run ./cmd/go65 examples/life.asm
 | `S 800.801 image.bin` | Save a memory range to a host file |
 | `L 800 image.bin` | Load a host file into memory |
 | `D 800` or `D 800.80F` | List instructions at an address or range |
-| `E hello.asm` | Edit a text file full screen in the resident vi-style editor |
 | `A hello.asm` | Assemble a `.asm` file into memory (includes resolve from its folder) and print its origin |
 | `RUN hello.asm` | Assemble and run it like `go65 hello.asm`, then return to `*` (Ctrl+C stops it) |
 | `X` or `Q` | Quit |
 
 GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unknown opcode, or Ctrl+C (`SIGINT`). Ctrl+C at the `*` prompt ends the session.
 
-### Editor
+## OS shell
 
-`E path` opens the resident editor (6502 code at `$E400`) on a host text file of up to 32 KiB. In the window it draws on the text page; in a terminal session the terminal switches to the 80×24 text page until you leave. The file is held in aux RAM, so programs in main RAM are left alone. A missing file opens as `[new]` and is created on the first write.
+`go65 -root dir` (or `make os`, which mounts `examples/`) boots a small Linux-style shell in ROM at `$DA00`. The host directory `dir` is mounted as `/`; no path, `..` or symlink reaches outside it. The prompt shows the current directory, as in `/bin$ `.
+
+| Command | What it does |
+| --- | --- |
+| `cd [dir]` | Change directory (`/` with no argument) |
+| `mkdir dir` | Make a directory |
+| `ls [-l] [path]` | List names (directories end in `/`); `-l` adds the type and size |
+| `cat file...` | Print files |
+| `cat > file` | Write typed lines to `file` until Ctrl+D on an empty line |
+| `cat file... > file` | Copy files into `file` |
+| `mon` | Enter the hex monitor |
+| `exit` | End the session |
+| anything else | Run `/bin/<name>`: a binary whose first two bytes are its load address, else `/bin/<name>.asm` assembled at its origin |
+
+`/bin` programs load at `$A000`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo` and `vi`. See [docs/os.md](docs/os.md).
+
+### vi
+
+`vi path` (`examples/bin/vi.asm`) edits a text file of up to 32 KiB. In the window it draws on the text page; in a terminal session the terminal switches to the 80×24 text page until you leave. The file is held in aux RAM, so main RAM `$2000`–`$9FFF` is left alone. A missing file opens as `[new]` and is created on the first write. The monitor has no editor command.
 
 | Keys | What they do |
 | --- | --- |
@@ -68,7 +86,7 @@ Bytes outside printable ASCII show as `.` and are written back unchanged. There 
 
 ## Memory
 
-64KiB main plus 64KiB aux. Glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Data RAM and the aux window `$2000`–`$9FFF`. Programs load at `$A000`–`$CFFF`. I/O page (soft switches) `$D000`–`$D0FF`. ROM `$D100`–`$FFFF`: stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D100`. Editor `$E400`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Aux 320×200 8 bpp via RAMWRT `$D005`. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB main plus 64KiB aux. Glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Data RAM and the aux window `$2000`–`$9FFF`. Programs load at `$A000`–`$CFFF`. I/O page (soft switches) `$D000`–`$D0FF`. ROM `$D100`–`$FFFF`: stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D100`. OS shell and syscalls `$DA00`–`$EFFF`; OS RAM `$1800`–`$1FFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Aux 320×200 8 bpp via RAMWRT `$D005`. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
 $0000 ZP  $0100 stack  $0200 line  $0400 glyphs  $0B80 indices  $1300 RGBA  $2000 data/aux  $A000 programs  $D000 I/O  $D100 ROM  $F000 monitor  $F800 kernal
@@ -93,11 +111,15 @@ flowchart LR
 | `internal/load` | Load assembly into a computer and GO from `$A000` |
 | `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
 | `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
-| `rom/firmware.go` | Embeds `kernal.asm`, `monitor.asm`, and `editor.asm` for `internal/computer` |
+| `rom/firmware.go` | Embeds `kernal.asm`, `monitor.asm`, `shell.asm`, and `monext.asm` for `internal/computer` |
 | `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
 | `rom/kernal.asm` | FOVAL `$FF00`, UMUL `$FFB0`, UDIV `$FFB6`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, … PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
-| `rom/editor.asm` | Resident vi-style editor at `$E400` |
+| `rom/shell.asm` | OS shell at `$DA00`: syscall jump table, prompt, built-ins, `/bin` dispatch |
+| `internal/osfs` | Host side of the OS: the mounted root, current directory, file handles, `/bin` loading |
+| `include/os.asm` | Syscall, zero-page, and error-code `=` names for `/bin` programs |
+| `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
+| `examples/bin/echo.asm` | Prints its arguments (`echo one two`) |
 | `rom/monext.asm` | Monitor extension at `$D100`: opcode tables, D listing, one-line assembler, CLS |
 | `examples/lorem.asm` | Lorem Ipsum at `$A000`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |

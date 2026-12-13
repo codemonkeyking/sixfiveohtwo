@@ -2,36 +2,20 @@ package monitor
 
 import (
 	"bufio"
-	"bytes"
-	"errors"
-	"fmt"
 	"io"
-	"io/fs"
-	"os"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 )
 
-// Editor host requests (ADR 0059). The resident editor at $E400 stores one
-// of these at $28 and calls YIELD.
+// Full-screen requests (ADR 0059, now the OS SCREEN syscall, ADR 0065),
+// and the aux gap buffer /bin/vi keeps behind the $2000-$9FFF window.
 const (
-	ReqOpen        = 7
-	ReqWrite       = 8
 	ReqScreenOn    = 9
 	ReqScreenOff   = 10
 	EditorBufBase  = 0x2000
 	EditorBufEnd   = 0xa000
 	EditorBufBytes = EditorBufEnd - EditorBufBase
-
-	editStatus = 0x29
-	editLenLo  = 0x2a
-	editLenHi  = 0x2b
-	editMsgMax = 200
-
-	editOK    = 0
-	editNew   = 1
-	editError = 2
 
 	KeyLeft      = 0x08
 	KeyRight     = 0x15
@@ -44,7 +28,7 @@ const (
 	KeyInsert    = 0x0f
 )
 
-// Screen shows the 80x24 text page while the editor is open.
+// Screen shows the 80x24 text page while a full-screen program (vi) runs.
 type Screen interface {
 	Enter()
 	Paint(c *cpu.CPU)
@@ -66,74 +50,6 @@ func (s ANSIScreen) Paint(c *cpu.CPU) {
 
 func (s ANSIScreen) Leave() {
 	_, _ = io.WriteString(s.Out, "\x1b[0m\x1b[2J\x1b[H")
-}
-
-func setEditMessage(c *cpu.CPU, message string) {
-	if len(message) > editMsgMax {
-		message = message[:editMsgMax]
-	}
-	for i := 0; i < len(message); i++ {
-		c.Memory[0x0200+i] = message[i]
-	}
-	c.Memory[0x0200+len(message)] = 0
-}
-
-func setEditLength(c *cpu.CPU, n int) {
-	c.Memory[editLenLo] = byte(n)
-	c.Memory[editLenHi] = byte(n >> 8)
-}
-
-// EditorText turns file bytes into the editor's buffer form: CR before LF
-// dropped and one trailing LF removed.
-func EditorText(raw []byte) []byte {
-	text := bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))
-	return bytes.TrimSuffix(text, []byte("\n"))
-}
-
-// serviceOpen reads path into the top of the aux gap buffer through the
-// RAMWRT window the editor has switched on.
-func serviceOpen(c *cpu.CPU, path string) {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		setEditLength(c, 0)
-		c.Memory[editStatus] = editNew
-		return
-	}
-	if err != nil {
-		setEditMessage(c, err.Error())
-		c.Memory[editStatus] = editError
-		return
-	}
-	text := EditorText(raw)
-	if len(text) > EditorBufBytes {
-		setEditMessage(c, fmt.Sprintf("file too large: %d bytes (limit %d): %s", len(raw), EditorBufBytes, path))
-		c.Memory[editStatus] = editError
-		return
-	}
-	start := EditorBufEnd - len(text)
-	for i, b := range text {
-		cpu.Store(c, uint16(start+i), b)
-	}
-	setEditLength(c, len(text))
-	c.Memory[editStatus] = editOK
-}
-
-// serviceWrite saves the compacted buffer at $2000 to path, ending in LF.
-func serviceWrite(c *cpu.CPU, path string) {
-	n := int(c.Memory[editLenLo]) | int(c.Memory[editLenHi])<<8
-	out := make([]byte, 0, n+1)
-	for i := 0; i < n; i++ {
-		out = append(out, cpu.Load(c, uint16(EditorBufBase+i)))
-	}
-	if n > 0 {
-		out = append(out, '\n')
-	}
-	if err := os.WriteFile(path, out, 0o644); err != nil {
-		setEditMessage(c, err.Error())
-		c.Memory[editStatus] = editError
-		return
-	}
-	c.Memory[editStatus] = editOK
 }
 
 func arrowKey(final byte) (byte, bool) {

@@ -612,6 +612,12 @@ func AssembleFile(c *cpu.CPU, path string) (uint16, error) {
 	return assembleExpanded(c, string(body), filepath.Dir(abs))
 }
 
+// AssembleIn assembles source whose .include lines resolve from dir, for
+// sources read through something other than a host path (an os.Root).
+func AssembleIn(c *cpu.CPU, source, dir string) (uint16, error) {
+	return assembleExpanded(c, source, dir)
+}
+
 func assembleExpanded(c *cpu.CPU, source, dir string) (uint16, error) {
 	snapshot := c.Memory
 	expanded, err := expandIncludes(source, dir, nil)

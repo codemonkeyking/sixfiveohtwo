@@ -3,12 +3,15 @@ package monitor_test
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
 
 // listingRows returns the listing rows of D in output, one per line.
@@ -419,12 +422,55 @@ func TestFirmwareStoresNothingIntoROM(t *testing.T) {
 	if c.Memory[0xa100] != 0x77 {
 		t.Fatalf("program did not finish: %q", got)
 	}
-	file := s.write("e.asm", "LDA #1\n")
-	s.h.Type("E " + file)
-	if !s.h.FullScreen() {
-		t.Fatalf("editor did not open: %q", s.out.String())
+	if len(bad) > 0 {
+		t.Fatalf("firmware stored at $%04X (%d stores)", bad[0], len(bad))
 	}
-	s.h.Keys("jdd:q!\r")
+}
+
+func TestShellAndViStoreNothingIntoROM(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "bin", "vi"), viBinary(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "e.asm"), []byte("LDA #1\nRTS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fsys, err := osfs.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bad []uint16
+	m.CPU.OnStore = func(addr uint16, _ byte) {
+		if addr >= computer.IOBase && !computer.IsSwitch(addr) {
+			bad = append(bad, addr)
+		}
+	}
+	var out bytes.Buffer
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	h.Keys("")
+	for _, line := range []string{"ls -l", "cd bin", "ls", "cd ..", "mkdir d", "cat > n.txt"} {
+		h.Type(line)
+	}
+	h.Keys("hi\r\x04")
+	for _, line := range []string{"cat n.txt > m.txt", "cat m.txt nope", "frob", "vi e.asm"} {
+		h.Type(line)
+	}
+	if !h.FullScreen() {
+		t.Fatalf("vi did not open: %q", out.String())
+	}
+	h.Keys("jddONOP\x1b:w\r:q\r")
+	h.Type("mon")
+	if !strings.HasSuffix(out.String(), "* ") {
+		t.Fatalf("out %q", out.String())
+	}
 	if len(bad) > 0 {
 		t.Fatalf("firmware stored at $%04X (%d stores)", bad[0], len(bad))
 	}

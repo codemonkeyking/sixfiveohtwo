@@ -6,6 +6,8 @@ Date: 2026-12-13
 
 Accepted
 
+Placement superseded by [ADR 0065](0065-lightweight-os.md): the editor is now the `/bin` program `vi`.
+
 ## Context
 
 Changing an `.asm` file meant leaving the emulator. The monitor already keeps command logic in 6502 firmware and asks the host only for file and GO services through request codes at `$28` and the yield RTS at `$F7F0` (ADR 0034). A monitor session is line-oriented: COUT bytes are traced to stdout and the 80×24 text page is never shown. Main RAM `$0C00`–`$D7FF` holds operator programs, and `$E400`–`$EFFF` was free.

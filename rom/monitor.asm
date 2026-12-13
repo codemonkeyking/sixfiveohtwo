@@ -1,7 +1,6 @@
 ; Resident hex monitor at $F000. Yield RTS at $F7F0.
 ; Line $0200 length $3B. Latch $27. Request $93 (not VIDMOD $28, ADR 0063).
 ; Addrs $29-$2C.
-; E path jumps to the resident editor at $E400 (ADR 0059).
 ; A path (request 11) assembles a host .asm file; RUN path (request 12)
 ; assembles and runs it, then reports like GO. $2D = $FF: nothing ran.
 ; After a program ran, RUN resets PACKCOL to MONCOL and starts a new line
@@ -19,7 +18,6 @@ MONREQ = $93
 KSCROLL = $FFEA
 CURPTR = $90
 CURSAV = $92
-EDITOR = $E400
 MONCOL = $70
 ; Monitor extension jump table at $D100 (rom/monext.asm, ADR 0063/0064).
 DISLIST = $D100
@@ -130,10 +128,6 @@ ds_nots:
   BCS ds_notl
   JMP cmd_l
 ds_notl:
-  JSR is_e
-  BCS ds_note
-  JMP cmd_e
-ds_note:
   JSR is_d
   BCS ds_notdcmd
   JMP cmd_d
@@ -553,22 +547,6 @@ is_lcmd:
   CLC
   RTS
 
-is_e:
-  JSR peek
-  JSR toupper
-  CMP #$45
-  BNE flag_no
-  LDY $3C
-  INY
-  CPY $3B
-  BEQ s_yes
-  LDA buffer,Y
-  CMP #$20
-  BNE flag_no
-  STY $3C
-  CLC
-  RTS
-
 is_d:
   JSR peek
   JSR toupper
@@ -798,13 +776,6 @@ cmd_l:
   LDA #3
   STA MONREQ
   JMP YIELD
-
-cmd_e:
-  JSR skipsp
-  LDA $3C
-  CMP $3B
-  BEQ bad_jmp
-  JMP EDITOR
 
 cmd_d:
   JSR parse_addr
