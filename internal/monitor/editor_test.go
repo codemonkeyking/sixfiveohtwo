@@ -41,11 +41,13 @@ func newSession(t *testing.T) *editSession {
 }
 
 // openEditor writes content (nil for no file) to name in a temp dir and
-// enters E name.
+// enters E name. It works inside that dir with the bare name, so the
+// status line shows a short path wherever TMPDIR is (macOS /var/folders/...).
 func openEditor(t *testing.T, name string, content []byte) *editSession {
 	t.Helper()
 	s := newSession(t)
-	s.path = filepath.Join(t.TempDir(), name)
+	t.Chdir(t.TempDir())
+	s.path = name
 	if content != nil {
 		if err := os.WriteFile(s.path, content, 0o644); err != nil {
 			t.Fatal(err)

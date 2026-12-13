@@ -20,6 +20,19 @@ type world struct {
 	host    *monitor.Host
 	out     *strings.Builder
 	fileDir string
+	prevDir string
+}
+
+// leaveWorkspace returns to the starting directory and removes the workspace.
+func (w *world) leaveWorkspace() {
+	if w.prevDir != "" {
+		_ = os.Chdir(w.prevDir)
+		w.prevDir = ""
+	}
+	if w.fileDir != "" {
+		_ = os.RemoveAll(w.fileDir)
+		w.fileDir = ""
+	}
 }
 
 func (w *world) proc() *cpu.CPU {
@@ -27,10 +40,7 @@ func (w *world) proc() *cpu.CPU {
 }
 
 func (w *world) reset() error {
-	if w.fileDir != "" {
-		_ = os.RemoveAll(w.fileDir)
-		w.fileDir = ""
-	}
+	w.leaveWorkspace()
 	machine, err := computer.New()
 	if err != nil {
 		return err
@@ -249,7 +259,14 @@ func (w *world) workspace() error {
 		return err
 	}
 	w.fileDir = dir
-	return nil
+	// Work inside the workspace so the editor gets bare names: a long
+	// TMPDIR (macOS /var/folders/...) would fill its status line.
+	prev, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	w.prevDir = prev
+	return os.Chdir(dir)
 }
 
 func (w *world) writeHex(hex, name string) error {
@@ -311,7 +328,7 @@ func (w *world) fileCommand(cmd, name string) error {
 
 func (w *world) edit(name string) error {
 	w.ensureHost()
-	w.host.Type("E " + filepath.Join(w.fileDir, name))
+	w.host.Type("E " + name)
 	return nil
 }
 
@@ -372,9 +389,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 		return ctx, w.reset()
 	})
 	ctx.After(func(ctx context.Context, sc *godog.Scenario, err error) (context.Context, error) {
-		if w.fileDir != "" {
-			_ = os.RemoveAll(w.fileDir)
-		}
+		w.leaveWorkspace()
 		return ctx, nil
 	})
 	ctx.Step(`^a reset processor$`, w.reset)
