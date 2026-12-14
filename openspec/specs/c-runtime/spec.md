@@ -1,0 +1,62 @@
+# c-runtime Specification
+
+## Purpose
+
+Define the `go65` cc65 target: where C code and data live in memory, how a program starts and ends, and the C library for the kernal, the hardware, and the OS syscalls.
+
+## Requirements
+
+### Requirement: C programs follow the memory map
+A `go65` program MUST load at `$0800`. Its code, data, BSS, and heap MUST stay in `$0800`–`$CFFF`. The C stack MUST grow down from `$CFFF`. The runtime's zero page MUST use `$C0`–`$FF` only. That range is free of every slot the kernal, monitor, shell, and syscalls use (all of them sit below `$C0`). The linker MUST fail a program that does not fit.
+
+#### Scenario: Zero page stays clear
+- **WHEN** a C program that calls `printf` and `malloc` runs and returns
+- **THEN** `CURCOL`, `CURROW`, `PACKCOL`, `VIDMOD`, and `$A0`–`$AF` hold only values the program set through the library
+
+#### Scenario: Too large
+- **WHEN** a program's code and data pass `$CFFF`
+- **THEN** compiling fails with the linker's memory-area error
+
+### Requirement: Startup passes arguments and returns to the shell
+Startup MUST zero BSS, set the C stack, run constructors, split the text at `ARGPTR` on spaces into `argv[1..]`, and call `main(argc, argv)` with `argv[0]` set to the command word. When `main` returns, or the program calls `exit`, it MUST close open files and RTS to the shell.
+
+#### Scenario: Echo in C
+- **GIVEN** `bin/cecho.c` prints `argc` and each `argv[i]` for `i >= 1`
+- **WHEN** the operator enters `cecho one two`
+- **THEN** the screen shows `3 one two`
+- **AND** a new prompt follows
+
+### Requirement: go65.h binds the kernal and hardware
+`include/go65.h` MUST declare a C function for every kernal entry in `include/kernal.asm`, with arguments in place of the zero-page slots. It MUST also name the soft switches, `BANKSEL`, and the memory-manager registers, and declare stash, fetch, fill, move, and copy helpers. The bindings MUST honor the kernal's clobber list, so C locals survive a call.
+
+#### Scenario: Plot a pixel
+- **WHEN** a C program calls `k_graph(); k_hplot(10, 20, 5);`
+- **THEN** hires bank 2 holds `5` at offset `20*320+10`
+
+#### Scenario: Multiply
+- **WHEN** a C program calls `k_umul(300, 400)`
+- **THEN** it returns `120000` as an `unsigned long`
+
+### Requirement: Text console in C
+The runtime MUST provide `putchar`, `cputc`, `cputs`, `gotoxy`, `wherex`, `wherey`, `clrscr`, `textcolor`, `bgcolor`, `kbhit`, and `cgetc`. Output MUST go through COUT, so `\n` starts a new row and standard-output redirection applies. `cgetc` MUST read through RDKEY, so redirected input applies.
+
+#### Scenario: Hello in C
+- **GIVEN** `examples/hello.c` calls `puts("HELLO")`
+- **WHEN** the operator enters `./hello.c`
+- **THEN** the screen shows `HELLO`
+
+#### Scenario: Redirected output
+- **WHEN** the operator enters `./hello.c > out.txt`
+- **THEN** the host file `out.txt` holds `HELLO` and a newline
+
+### Requirement: Files through stdio
+`fopen` with modes `r`, `w`, and `a`, and `fread`, `fwrite`, `fgetc`, `fgets`, `fputc`, `fputs`, `fprintf`, `fclose`, and `remove`, MUST work on paths inside the mounted root through the OS syscalls. `stdin`, `stdout`, and `stderr` MUST use the console. On failure a call MUST return its C error value, set `_oserror` to the OS error code (`ENOENT` 2, `EISDIR` 21, and so on), and set `errno` to the matching cc65 constant from `<errno.h>`, so `errno == ENOENT` and `strerror` work.
+
+#### Scenario: Write and read back
+- **WHEN** a C program writes `abc\n` to `t.txt` with `fopen`/`fputs`/`fclose`, then reads it with `fgets`
+- **THEN** it reads `abc\n`
+- **AND** the host file `t.txt` holds `abc\n`
+
+#### Scenario: Missing file
+- **WHEN** a C program calls `fopen("nope", "r")`
+- **THEN** it returns `NULL`, `errno` is `ENOENT`, and `_oserror` is `2`

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
@@ -24,6 +25,7 @@ type world struct {
 	prevDir string
 	fs      *osfs.FS
 	mark    int
+	cc65    string
 }
 
 // leaveWorkspace returns to the starting directory and removes the workspace.
@@ -55,6 +57,7 @@ func (w *world) reset() error {
 	w.machine = machine
 	w.out = &strings.Builder{}
 	w.host = nil
+	w.cc65 = ""
 	return nil
 }
 
@@ -425,6 +428,14 @@ func (w *world) mountRoot() error {
 	if err != nil {
 		return err
 	}
+	if w.cc65 == "" {
+		dir, err := filepath.Abs(filepath.Join(w.prevDir, "..", "tools", "cc65"))
+		if err != nil {
+			return err
+		}
+		w.cc65 = dir
+	}
+	fsys.Compile = cc.Toolchain{Dir: w.cc65}.Compile
 	w.fs = fsys
 	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine))
 	w.host.Keys("")
@@ -455,6 +466,31 @@ func (w *world) shellShows(text string) error {
 	if !strings.Contains(got, unescapeKeys(text)) {
 		return fmt.Errorf("shell output %q does not contain %q", got, unescapeKeys(text))
 	}
+	return nil
+}
+
+func (w *world) shellLacks(text string) error {
+	if got := w.out.String()[w.mark:]; strings.Contains(got, unescapeKeys(text)) {
+		return fmt.Errorf("shell output %q contains %q", got, unescapeKeys(text))
+	}
+	return nil
+}
+
+// rootFile copies a repo file into the mounted root.
+func (w *world) rootFile(name, from string) error {
+	body, err := os.ReadFile(filepath.Join(w.prevDir, "..", filepath.FromSlash(from)))
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(w.fileDir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(dst, body, 0o644)
+}
+
+func (w *world) toolchain(dir string) error {
+	w.cc65 = dir
 	return nil
 }
 
@@ -578,6 +614,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)
 	ctx.Step(`^the shell shows "([^"]*)"$`, w.shellShows)
 	ctx.Step(`^the shell prompt is "([^"]*)"$`, w.shellPrompt)
+	ctx.Step(`^the shell does not show "([^"]*)"$`, w.shellLacks)
+	ctx.Step(`^the root has the file "([^"]*)" from "([^"]*)"$`, w.rootFile)
+	ctx.Step(`^the C toolchain is "([^"]*)"$`, w.toolchain)
 	ctx.Step(`^the directory "([^"]*)" exists$`, w.dirExists)
 }
 

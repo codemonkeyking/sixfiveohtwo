@@ -71,7 +71,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: help test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check functional-rom functional
+.PHONY: help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check functional-rom functional
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -81,7 +81,47 @@ help: ## Show available targets
 		}' $(MAKEFILE_LIST)
 	@printf '\n'
 
-test: ## Run unit tests with 90% statement coverage
+CC65_VERSION := V2.19
+CC65_REPO    := https://github.com/cc65/cc65.git
+CC65_DIR     := $(CURDIR)/tools/cc65
+CC65_STAMP   := $(CC65_DIR)/.version
+export GO65_CC65 ?= $(CC65_DIR)
+
+cc65: ## Build the pinned cc65 C toolchain into tools/cc65 (ADR 0071)
+	@if [ -f "$(CC65_STAMP)" ] && [ "$$(cat "$(CC65_STAMP)")" = "$(CC65_VERSION)" ]; then \
+		printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  cc65 $(CC65_VERSION) already built\n'; \
+		exit 0; \
+	fi; \
+	command -v cc >/dev/null 2>&1 || { printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  cc65 needs a host C compiler (cc)\n'; exit 1; }; \
+	printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)building cc65 $(CC65_VERSION)$(C_RESET)\n'; \
+	src="$(CURDIR)/tools/cc65-src"; \
+	rm -rf "$$src" "$(CC65_DIR)"; \
+	git -c advice.detachedHead=false clone --quiet --depth 1 --branch $(CC65_VERSION) $(CC65_REPO) "$$src" && \
+	$(MAKE) -s -C "$$src" -j4 PREFIX="$(CC65_DIR)" >/dev/null && \
+	$(MAKE) -s -C "$$src" install PREFIX="$(CC65_DIR)" >/dev/null && \
+	rm -rf "$$src" && \
+	printf '%s' "$(CC65_VERSION)" > "$(CC65_STAMP)" && \
+	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  cc65 $(CC65_VERSION) in tools/cc65\n'
+
+CLIB_SRC := $(wildcard lib/go65/*.s lib/go65/*.c)
+CLIB_OUT := $(CC65_DIR)/go65
+
+clib: cc65 ## Build the go65 C runtime into tools/cc65/go65 (go65.lib, go65.cfg, go65.h)
+	@set -e; \
+	bin="$(CC65_DIR)/bin"; out="$(CLIB_OUT)"; obj="$$out/obj"; \
+	mkdir -p "$$obj" "$$out/include"; \
+	for src in $(CLIB_SRC); do \
+		base=$$(basename "$$src"); \
+		"$$bin/cl65" -t none -O -I include -c -o "$$obj/$${base%.*}.o" "$$src"; \
+	done; \
+	cp "$(CC65_DIR)/share/cc65/lib/none.lib" "$$out/go65.lib.tmp"; \
+	"$$bin/ar65" a "$$out/go65.lib.tmp" "$$obj"/*.o; \
+	mv "$$out/go65.lib.tmp" "$$out/go65.lib"; \
+	cp lib/go65/go65.cfg "$$out/go65.cfg"; \
+	cp include/go65.h "$$out/include/go65.h"; \
+	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  go65 C runtime in tools/cc65/go65\n'
+
+test: clib ## Run unit tests with 90% statement coverage
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Go tests (≥$(COVER_FLOOR)%% statements)$(C_RESET)\n'
 	@fail=0; \
 	tmpdir="$${TMPDIR:-/tmp}"; \
@@ -95,6 +135,7 @@ test: ## Run unit tests with 90% statement coverage
 		"./internal/clock ./internal/clock" \
 		"./internal/keyboard ./internal/keyboard" \
 		"./internal/osfs ./internal/osfs" \
+		"./internal/cc ./internal/cc" \
 		"./cmd/go65 ./cmd/go65"; do \
 		set -- $$spec; \
 		pkg=$$1; coverpkg=$$2; \
@@ -164,7 +205,7 @@ fmt: ## Write gofmt across the module
 	@$(GOFMT) -w .
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  formatted\n'
 
-bdd: ## Run Gherkin features with Godog
+bdd: clib ## Run Gherkin features with Godog
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Godog features$(C_RESET)\n'
 	@$(GO) test ./features
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Godog passed\n'
@@ -180,7 +221,7 @@ functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not co
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
 	@$(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
 
-run: ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
+run: clib ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 -root examples$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 -root examples < /dev/tty
 

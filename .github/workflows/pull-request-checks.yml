@@ -39,6 +39,15 @@ jobs:
           restore-keys: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-
       - name: Install Fyne build headers
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $FYNE_BUILD_DEPS
+      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
+      # build is cached by that tag.
+      - id: cc65-version
+        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: tools/cc65
+          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
+      - run: make cc65 clib
       - run: make test
 
   go-lint:
@@ -87,4 +96,13 @@ jobs:
             ~/go/pkg/mod
           key: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-${{ hashFiles('go.sum') }}
           restore-keys: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-
+      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
+      # build is cached by that tag.
+      - id: cc65-version
+        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: tools/cc65
+          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
+      - run: make cc65 clib
       - run: make bdd

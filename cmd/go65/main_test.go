@@ -692,7 +692,7 @@ func TestRootShellRunsInWindow(t *testing.T) {
 		fw.keys <- b
 	}
 	var out bytes.Buffer
-	if err := startRoot(strings.NewReader(""), &out, true, root, 0); err != nil {
+	if err := startRoot(strings.NewReader(""), &out, true, root, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if out.Len() != 0 || mounted != nil {
@@ -734,7 +734,7 @@ func TestRootShellProgramFramesInWindow(t *testing.T) {
 	for _, b := range keys {
 		fw.keys <- b
 	}
-	if err := startRoot(strings.NewReader(""), io.Discard, true, root, 0); err != nil {
+	if err := startRoot(strings.NewReader(""), io.Discard, true, root, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if machine.CPU.Memory[0x3000] == 0 {
@@ -755,7 +755,7 @@ func TestRootShellInTerminal(t *testing.T) {
 	newComputer = computer.New
 	t.Cleanup(func() { newComputer = origNew })
 	var out bytes.Buffer
-	if err := startRoot(strings.NewReader("cat a.txt\nexit\n"), &out, false, root, 0); err != nil {
+	if err := startRoot(strings.NewReader("cat a.txt\nexit\n"), &out, false, root, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "6502 monitor") || !strings.Contains(out.String(), "/$ cat a.txt\nhi\n/$ ") {
@@ -773,7 +773,7 @@ func TestRootFlag(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 	missing := filepath.Join(t.TempDir(), "nope")
-	err = startRoot(strings.NewReader(""), &out, false, missing, 0)
+	err = startRoot(strings.NewReader(""), &out, false, missing, "", 0)
 	if err == nil || !strings.Contains(err.Error(), missing) {
 		t.Fatalf("err %v", err)
 	}
@@ -925,7 +925,7 @@ func TestRootExamplesLifeAndOrbitsInWindow(t *testing.T) {
 	for _, b := range keys {
 		fw.keys <- b
 	}
-	if err := startRoot(strings.NewReader(""), io.Discard, true, root, 0); err != nil {
+	if err := startRoot(strings.NewReader(""), io.Discard, true, root, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	lifeSeen := false
@@ -947,5 +947,51 @@ func TestRootExamplesLifeAndOrbitsInWindow(t *testing.T) {
 	}
 	if sun == 0 {
 		t.Fatal("orbits never drew the sun on hires page 1")
+	}
+}
+
+func TestCC65Flag(t *testing.T) {
+	origEnv := getenv
+	t.Cleanup(func() { getenv = origEnv })
+	env := ""
+	getenv = func(key string) string {
+		if key == "GO65_CC65" {
+			return env
+		}
+		return ""
+	}
+	var out bytes.Buffer
+	l, _, err := parseArgs([]string{"-cc65", "/opt/cc65", "-root", "disk"}, &out)
+	if err != nil || l.cc65 != "/opt/cc65" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	env = "/env/cc65"
+	if l, _, _ = parseArgs(nil, &out); l.cc65 != "/env/cc65" {
+		t.Fatalf("env: %q", l.cc65)
+	}
+	env = ""
+	if l, _, _ = parseArgs(nil, &out); l.cc65 != defaultCC65 {
+		t.Fatalf("default: %q", l.cc65)
+	}
+	out.Reset()
+	if _, help, _ := parseArgs([]string{"-h"}, &out); !help || !strings.Contains(out.String(), "-cc65") {
+		t.Fatalf("usage %q", out.String())
+	}
+}
+
+func TestRootCompilesCWithToolchain(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "hi.c"), []byte("int main(void) { return 0; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origNew := newComputer
+	newComputer = computer.New
+	t.Cleanup(func() { newComputer = origNew })
+	var out bytes.Buffer
+	if err := startRoot(strings.NewReader("./hi.c\nexit\n"), &out, false, root, "/nowhere", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "./hi.c: cc65 not found: /nowhere") {
+		t.Fatalf("%q", out.String())
 	}
 }

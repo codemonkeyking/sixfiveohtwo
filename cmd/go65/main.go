@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
@@ -36,6 +37,11 @@ var (
 )
 
 var newComputer = computer.New
+
+var getenv = os.Getenv
+
+// defaultCC65 is the toolchain `make cc65` builds, relative to the repo.
+const defaultCC65 = "tools/cc65"
 
 var rawStdin = tty.Raw
 
@@ -137,6 +143,7 @@ type launch struct {
 	files []string
 	hz    int
 	root  string
+	cc65  string
 }
 
 func parseArgs(args []string, out io.Writer) (launch, bool, error) {
@@ -144,8 +151,9 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	fs.SetOutput(out)
 	hzFlag := fs.Int("hz", 0, "CPU clock Hertz (default 1023000)")
 	rootFlag := fs.String("root", "", "boot the OS shell with this host directory mounted as /")
+	cc65Flag := fs.String("cc65", "", "cc65 toolchain for .c programs (default $GO65_CC65, then "+defaultCC65+")")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
@@ -155,19 +163,32 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 		}
 		return launch{}, false, err
 	}
-	l := launch{files: fs.Args(), hz: *hzFlag, root: *rootFlag}
+	l := launch{files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag)}
 	if l.root != "" && len(l.files) > 0 {
 		return launch{}, false, fmt.Errorf("-root cannot be combined with .asm files")
 	}
 	return l, false, nil
 }
 
+// cc65Dir picks the cc65 toolchain: the -cc65 flag, then $GO65_CC65, then
+// tools/cc65 (ADR 0071).
+func cc65Dir(flagValue string) string {
+	if flagValue != "" {
+		return flagValue
+	}
+	if env := getenv("GO65_CC65"); env != "" {
+		return env
+	}
+	return defaultCC65
+}
+
 // startRoot mounts root and boots the OS shell instead of the monitor.
-func startRoot(in io.Reader, out io.Writer, tty bool, root string, hz int) error {
+func startRoot(in io.Reader, out io.Writer, tty bool, root, cc65 string, hz int) error {
 	fsys, err := osfs.Open(root)
 	if err != nil {
 		return fmt.Errorf("-root: %w", err)
 	}
+	fsys.Compile = cc.Toolchain{Dir: cc65}.Compile
 	mounted = fsys
 	defer func() {
 		mounted = nil
@@ -316,7 +337,7 @@ func run(args []string) error {
 	fi, err := statStdin()
 	tty := err == nil && fi != nil && fi.Mode()&os.ModeCharDevice != 0
 	if l.root != "" {
-		return startRoot(stdin, stdout, tty, l.root, l.hz)
+		return startRoot(stdin, stdout, tty, l.root, l.cc65, l.hz)
 	}
 	return startWithFiles(stdin, stdout, tty, l.files, l.hz)
 }
