@@ -1,0 +1,25 @@
+<section id="mmregs" style="padding:128px 128px 160px">
+<p class="eyebrow">MEMORY MANAGER · $D080–$D08A</p>
+<h2>A DMA device, after the C64 RAM Expansion Unit</h2>
+<div class="row" style="gap:56px">
+<div class="col" style="width:820px">
+<table class="mono" style="font-size:26px">
+<tr><th style="width:38%">Register</th><th>Holds</th></tr>
+<tr><td>$D080/$D081</td><td>main address</td></tr>
+<tr><td>$D082/$D083</td><td>bank offset</td></tr>
+<tr><td>$D084</td><td>bank 1–3</td></tr>
+<tr><td>$D085/$D086</td><td>length</td></tr>
+<tr><td>$D087</td><td>command; reads $00 done, $FF refused</td></tr>
+<tr><td>$D088</td><td>fill value</td></tr>
+<tr><td>$D089/$D08A</td><td>move destination</td></tr>
+</table>
+</div>
+<div class="col grow" style="gap:24px">
+<div class="row" style="gap:16px"><p class="tag">00 STASH</p><p class="tag">01 FETCH</p><p class="tag">02 FILL</p><p class="tag">03 MOVE</p></div>
+<p class="body">The host runs the command before the next instruction, at no cycle cost. FETCH never writes the I/O page or ROM.</p>
+<div class="card" style="margin-top:8px"><h3>The kernal gets simpler</h3><p class="body">CLS becomes two fills, SCROLL two moves and two fills, CHROUT two 1-byte stashes. Entry points and calling rules stay the same.</p></div>
+</div>
+</div>
+<p class="foot">Status: 4 of 17 tasks done (banks, BANKSEL, memory manager, text helpers).</p>
+<aside>Done so far: internal/computer has three banks, BANKSEL at $D070, the memory manager in mm.go with tests, and internal/text writes bank 1. Remaining tasks cover the display, the kernal rewrite, the monitor’s bank prefix (1/400.44F), every example’s origin, vi in bank 3, and the docs.</aside>
+</section>
