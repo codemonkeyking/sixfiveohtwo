@@ -8,7 +8,7 @@
         .export _k_text, _k_graph, _k_bcls, _k_bcopy, _k_cls, _k_scroll
         .export _k_rscroll, _k_chrout, _k_cout, _k_plot, _k_setcol
         .export _k_getcol, _k_setpal, _k_getpal, _k_rnd, _k_rdkey
-        .export _k_hplot, _k_hline, _k_wrap, _k_foval, _k_frame
+        .export _k_wait, _k_hplot, _k_hline, _k_wrap, _k_foval, _k_frame
         .export _k_umul, _k_smul, _k_udiv, _k_sdiv, _k_usqrt
         .export _mm_stash, _mm_fetch, _mm_fill, _mm_move, _mm_copy
 
@@ -34,6 +34,7 @@ KSETCOL  = $FFD8
 KGETCOL  = $FFDB
 KSETPAL  = $FFDE
 KGETPAL  = $FFE1
+KWAIT    = $FCA8
 KRND     = $FFE4
 KCOUT    = $FDED
 KCLS     = $FFE7
@@ -102,6 +103,11 @@ _k_rnd:
 _k_rdkey:
         jsr     KRDKEY
         ldx     #0
+        rts
+
+; void __fastcall__ k_wait (unsigned char jiffies);  A holds the argument
+_k_wait:
+        jsr     KWAIT
         rts
 
 ; void k_frame (void);  BRK: show the page and latch a pending key

@@ -311,3 +311,23 @@ func TestExamplesLoadAt0800(t *testing.T) {
 		}
 	}
 }
+
+func TestKernalIncludeWAIT(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.asm")
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "* = $0800\n.include \"" + inc + "\"\nJSR KWAIT\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, src); err != nil {
+		t.Fatal(err)
+	}
+	if c.Memory[0x0800] != 0x20 || c.Memory[0x0801] != 0xa8 || c.Memory[0x0802] != 0xfc {
+		t.Fatalf("%02X %02X %02X", c.Memory[0x0800], c.Memory[0x0801], c.Memory[0x0802])
+	}
+}

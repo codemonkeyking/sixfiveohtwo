@@ -37,6 +37,11 @@ Startup MUST zero BSS, set the C stack, run constructors, split the text at `ARG
 - **WHEN** a C program calls `k_umul(300, 400)`
 - **THEN** it returns `120000` as an `unsigned long`
 
+#### Scenario: Wait
+- **WHEN** a C program calls `k_wait(2)`
+- **THEN** it returns after at least 34100 cycles
+- **AND** its locals keep their values
+
 ### Requirement: Text console in C
 The runtime MUST provide `putchar`, `cputc`, `cputs`, `gotoxy`, `wherex`, `wherey`, `clrscr`, `textcolor`, `bgcolor`, `kbhit`, and `cgetc`. Output MUST go through COUT, so `\n` starts a new row and standard-output redirection applies. `cgetc` MUST read through RDKEY, so redirected input applies.
 

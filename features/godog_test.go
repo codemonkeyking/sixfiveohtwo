@@ -605,6 +605,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I enter "(A|RUN)" with the file "([^"]*)"$`, w.fileCommand)
 	ctx.Step(`^I press "([^"]*)"$`, w.press)
 	ctx.Step(`^editor row (\d+) is "([^"]*)"$`, w.rowIs)
+	ctx.Step(`^screen row (\d+) is "([^"]*)"$`, w.rowIs)
 	ctx.Step(`^the editor status shows "([^"]*)"$`, w.statusShows)
 	ctx.Step(`^the editor is (open|closed)$`, w.editorState)
 	ctx.Step(`^the file "([^"]*)" holds text "([^"]*)"$`, w.fileText)

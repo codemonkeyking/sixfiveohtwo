@@ -228,7 +228,7 @@ Kernal text code MUST occupy `$F800` through `$FFEF`. It MUST NOT write `$FFFA`�
 - **AND** memory `$FFD2` is a JMP or JSR opcode
 
 ### Requirement: Shared kernal include documents entries and zero page
-The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$D002`–`$D005` and `$D054`/`$D055` in the I/O page, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
+The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses, including `KWAIT` for WAIT at `$FCA8`, and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$D002`–`$D005` and `$D054`/`$D055` in the I/O page, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
 
 #### Scenario: Include names CLS
 - **GIVEN** a reset processor
@@ -249,6 +249,11 @@ The repository MUST ship `include/kernal.asm`. That file MUST comment each kerna
 - **GIVEN** a reset processor
 - **WHEN** a program at `$A000` uses `.include` of `include/kernal.asm` then `JSR KGRAPH`
 - **THEN** the assembled JSR operand is `$FFC3`
+
+#### Scenario: Include names WAIT
+- **GIVEN** a reset processor
+- **WHEN** a program at `$0800` uses `.include` of `include/kernal.asm` then `JSR KWAIT`
+- **THEN** the assembled JSR operand is `$FCA8`
 
 ### Requirement: Include names divide, square-root, and FOVAL
 `include/kernal.asm` MUST define `KUDIV` as `$FFB6`, `KSDIV` as `$FFB9`, `KUSQRT` as `$FFBC`, and `KFOVAL` as `$FF00`, plus oval radii `$18`/`$19` and `$1A`. It MUST still emit no instruction bytes.

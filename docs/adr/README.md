@@ -75,3 +75,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0069](0069-bitmap-copy.md) | A bank-to-bank copy and BCOPY | Accepted |
 | [0070](0070-bitmap-alpha-blend.md) | The shown hires page is blended over the other page by palette alpha | Accepted |
 | [0071](0071-cc65-c-programs.md) | Compile C with a pinned cc65 build and a go65 target | Accepted |
+| [0072](0072-kernal-wait.md) | Kernal WAIT counts cycles in jiffies | Accepted |

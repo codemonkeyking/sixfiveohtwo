@@ -15,6 +15,7 @@ make run          # mounts examples/ as /
 /$ ./hello.c      # HELLO
 /$ cecho one two  # /bin/cecho.c: 3 one two
 /$ cplot          # hires XOR pattern until a key
+/$ snake          # text-mode snake: arrows or WASD, Esc or q quits
 ```
 
 A path ending in `.c` is compiled and run. A bare name looks for `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. Each run compiles the file again, in a temporary host directory, so nothing is written beside the source. `#include "..."` resolves from the source's directory. A compile or link error prints `path: <first error line>`, and memory stays unchanged. `<`, `>`, and `|` work as for any command.
@@ -47,7 +48,7 @@ The shell JSRs `$0800`. Startup zeroes BSS, sets the C stack, runs constructors,
 
 `#include <go65.h>` declares:
 
-- `k_` functions for every kernal entry: `k_cls`, `k_plot(x, y)`, `k_chrout`, `k_cout`, `k_setcol`, `k_setpal(slot, rgba)`, `k_rnd`, `k_rdkey`, `k_graph`, `k_text`, `k_bcls`, `k_bcopy`, `k_hplot(x, y, c)`, `k_hline(x, y, src, len)`, `k_foval(x, y, rx, ry, c)`, `k_wrap(s, x, y, last)`, `k_umul`, `k_smul`, `k_udiv`, `k_sdiv`, `k_usqrt`. It also declares `k_frame()`, a BRK that shows the page and latches a key.
+- `k_` functions for every kernal entry: `k_cls`, `k_plot(x, y)`, `k_chrout`, `k_cout`, `k_setcol`, `k_setpal(slot, rgba)`, `k_rnd`, `k_rdkey`, `k_wait(jiffies)`, `k_graph`, `k_text`, `k_bcls`, `k_bcopy`, `k_hplot(x, y, c)`, `k_hline(x, y, src, len)`, `k_foval(x, y, rx, ry, c)`, `k_wrap(s, x, y, last)`, `k_umul`, `k_smul`, `k_udiv`, `k_sdiv`, `k_usqrt`. It also declares `k_frame()`, a BRK that shows the page and latches a key.
 - Memory-manager helpers that return `0` when done or `0xFF` when refused: `mm_stash(main, bank, off, len)`, `mm_fetch`, `mm_fill(bank, off, len, value)`, `mm_move`, and `mm_copy`.
 - Register names that match `include/kernal.asm`: `BANKSEL`, `RAMRDO`, `PAGE2SW`, `KEYLAT`, `PACKCOL`, `MMCMD`, and the rest.
 - `go65_sys(entry)` with the `SYS*` addresses and `OS_*` slots, to call any syscall directly (for example `SYSRDIR` to list a directory).
