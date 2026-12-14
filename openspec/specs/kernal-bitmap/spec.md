@@ -7,7 +7,7 @@ Gives 6502 programs an Apple IIe–style aux bank for 320×200 8 bpp (256 palett
 ## Requirements
 
 ### Requirement: GRAPH selects bitmap and TEXT selects text
-JSR `$FFC3` MUST store `$01` at `$28` and RTS. JSR `$FFC0` MUST store `$00` at `$28` and RTS. After computer create, `$28` MUST be `$00`. Neither call MUST write aux pixels, glyph RAM, or the palette.
+JSR `$FFC3` MUST store `$01` at `$28` and RTS. JSR `$FFC0` MUST store `$00` at `$28` and RTS. After computer create, `$28` MUST be `$00`. Neither call MUST write a hires bank or the text bank.
 
 #### Scenario: GRAPH then TEXT
 - **GIVEN** a computer with kernal loaded
@@ -15,13 +15,13 @@ JSR `$FFC3` MUST store `$01` at `$28` and RTS. JSR `$FFC0` MUST store `$00` at `
 - **THEN** memory `$28` is `$00`
 
 ### Requirement: Soft switches select aux writes and reads in the bitmap window
-A write to `$D005` MUST send later stores in `$2000`–`$9FFF` to the aux bank. A write to `$D004` MUST send them to main. A write to `$D003` MUST read that window from aux; `$D002` MUST read main. After create, all four MUST behave as main. ZP `$0000`–`$01FF` MUST stay on main.
+A write to `$D005` MUST send later stores in `$2000`–`$9FFF` to the bank and half `BANKSEL` names. A write to `$D004` MUST send them to main. A write to `$D003` MUST read that window from the selected bank; `$D002` MUST read main. After create, both MUST be off. ZP `$0000`–`$01FF` MUST stay on main.
 
 #### Scenario: RAMWRT hits aux not main
 - **GIVEN** a computer with kernal loaded
 - **AND** the program has written `$D005`
 - **WHEN** it stores `$AA` at `$2000`
-- **THEN** aux offset 0 is `$AA`
+- **THEN** bank 2 offset 0 is `$AA`
 - **AND** main `$2000` is unchanged
 
 #### Scenario: RAMWRT off leaves main
@@ -29,29 +29,27 @@ A write to `$D005` MUST send later stores in `$2000`–`$9FFF` to the aux bank. 
 - **WHEN** it stores `$BB` at `$2000`
 - **THEN** main `$2000` is `$BB`
 
-### Requirement: PAGE2 selects the high half of the aux plane
-A write to `$D055` MUST map window address `$2000` to aux offset 32768. A write to `$D054` MUST map `$2000` to aux offset 0. Offset 63999 MUST be window `$2000 + (63999 − 32768)` with PAGE2 on.
-
-#### Scenario: High page origin
-- **GIVEN** a computer with kernal loaded
-- **AND** the program has written `$D005` and `$D055`
-- **WHEN** it stores `$07` at `$2000`
-- **THEN** aux offset 32768 is `$07`
-
 ### Requirement: BCLS fills the 320 by 200 aux plane with zero
-JSR `$FFC6` MUST write `$00` to aux offsets 0 through 63999 and RTS. It MUST NOT write main `$2000`, glyph RAM, color RAM, or the palette `$1300`–`$16FF`. It MUST leave RAMWRT and PAGE2 as they were.
+JSR `$FFC6` MUST write `$00` to offsets 0 through 63999 of the hires bank `BANKSEL` names (bank 2 or 3) and RTS. It MUST NOT write main `$2000`, the other hires bank, or the text bank. It MUST leave RAMRD, RAMWRT, PAGE2, and `BANKSEL` as they were.
 
 #### Scenario: Plane is blank
 - **GIVEN** a computer with kernal loaded
-- **AND** aux offset 0 is `$FF`
-- **AND** aux offset 63999 is `$FF`
+- **AND** bank 2 offsets 0 and 63999 are `$FF`
+- **AND** bank 3 offset 0 is `$FF`
 - **WHEN** the program JSRs `$FFC6`
-- **THEN** aux offset 0 is `$00`
-- **AND** aux offset 63999 is `$00`
-- **AND** main `$0400` is `$00`
+- **THEN** bank 2 offsets 0 and 63999 are `$00`
+- **AND** bank 3 offset 0 is `$FF`
+- **AND** text bank `$0400` is unchanged
+
+#### Scenario: Clear the back page
+- **GIVEN** a computer with kernal loaded
+- **AND** `BANKSEL` is `$03`
+- **AND** bank 3 offset 0 is `$FF`
+- **WHEN** the program JSRs `$FFC6`
+- **THEN** bank 3 offset 0 is `$00`
 
 ### Requirement: HPLOT uses Apple HGR origin and an 8-bit color
-JSR `$FFC9` MUST treat `$12`/`$13` as unsigned X (low, high) and Y as the row. (0,0) MUST be the top-left pixel, X increasing right, Y increasing down. Valid X is 0–319 and valid Y is 0–199. A MUST be stored as the 8-bit palette index at aux `[Y × 320 + X]`. Out of range MUST leave aux unchanged.
+JSR `$FFC9` MUST treat `$12`/`$13` as unsigned X (low, high) and Y as the row. (0,0) MUST be the top-left pixel, X increasing right, Y increasing down. Valid X is 0–319 and valid Y is 0–199. A MUST be stored as the 8-bit palette index at offset `[Y × 320 + X]` of the hires bank `BANKSEL` names. Out of range MUST leave the bank unchanged. HPLOT MUST leave RAMRD, RAMWRT, and `BANKSEL` as they were.
 
 #### Scenario: Top-left color
 - **GIVEN** a computer with kernal loaded
@@ -59,7 +57,7 @@ JSR `$FFC9` MUST treat `$12`/`$13` as unsigned X (low, high) and Y as the row. (
 - **AND** Y is `$00`
 - **AND** A is `$1A`
 - **WHEN** the program JSRs `$FFC9`
-- **THEN** aux offset 0 is `$1A`
+- **THEN** bank 2 offset 0 is `$1A`
 
 #### Scenario: X 319 Y 199
 - **GIVEN** a computer with kernal loaded
@@ -67,7 +65,7 @@ JSR `$FFC9` MUST treat `$12`/`$13` as unsigned X (low, high) and Y as the row. (
 - **AND** Y is `$C7`
 - **AND** A is `$02`
 - **WHEN** the program JSRs `$FFC9`
-- **THEN** aux offset 63999 is `$02`
+- **THEN** bank 2 offset 63999 is `$02`
 
 #### Scenario: Off-screen is a no-op
 - **GIVEN** a computer with kernal loaded
@@ -75,10 +73,18 @@ JSR `$FFC9` MUST treat `$12`/`$13` as unsigned X (low, high) and Y as the row. (
 - **AND** Y is `$00`
 - **AND** A is `$03`
 - **WHEN** the program JSRs `$FFC9`
-- **THEN** aux offset 0 is `$00`
+- **THEN** bank 2 offset 0 is `$00`
+
+#### Scenario: Plot on page 2
+- **GIVEN** a computer with kernal loaded
+- **AND** `BANKSEL` is `$03`
+- **AND** `$12`/`$13` are `$00`/`$00`, Y is `$00`, and A is `$09`
+- **WHEN** the program JSRs `$FFC9`
+- **THEN** bank 3 offset 0 is `$09`
+- **AND** bank 2 offset 0 is `$00`
 
 ### Requirement: FOVAL fills a clipped oval on aux
-JSR `$FF00` MUST fill an axis-aligned oval whose center is `$12`/`$13` (X) and Y (row), horizontal radius `$18`/`$19`, vertical radius `$1A`, and color A. Pixels MUST be palette indexes on the aux plane. Coordinates outside 0–319 and 0–199 MUST be omitted. A zero radius MUST write the center pixel if it is on-screen. Equal radii MUST produce a disk.
+JSR `$FF00` MUST fill an axis-aligned oval whose center is `$12`/`$13` (X) and Y (row), horizontal radius `$18`/`$19`, vertical radius `$1A`, and color A. Pixels MUST be palette indexes in the hires bank `BANKSEL` names. Coordinates outside 0–319 and 0–199 MUST be omitted. A zero radius MUST write the center pixel if it is on-screen. Equal radii MUST produce a disk.
 
 #### Scenario: Disk at origin is visible
 - **GIVEN** a computer with kernal loaded
@@ -88,7 +94,7 @@ JSR `$FF00` MUST fill an axis-aligned oval whose center is `$12`/`$13` (X) and Y
 - **AND** `$1A` is `$03`
 - **AND** A is `$0E`
 - **WHEN** the program JSRs `$FF00`
-- **THEN** aux `[16 × 320 + 16]` is `$0E`
+- **THEN** bank 2 `[16 × 320 + 16]` is `$0E`
 
 #### Scenario: Off-screen pixels are skipped
 - **GIVEN** a computer with kernal loaded
@@ -98,5 +104,6 @@ JSR `$FF00` MUST fill an axis-aligned oval whose center is `$12`/`$13` (X) and Y
 - **AND** `$1A` is `$05`
 - **AND** A is `$01`
 - **WHEN** the program JSRs `$FF00`
-- **THEN** aux offset 0 is `$01`
+- **THEN** bank 2 offset 0 is `$01`
 - **AND** no write occurs at a negative X
+

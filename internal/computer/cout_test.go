@@ -10,7 +10,7 @@ import (
 const coutJSR = 0xfded
 
 // cout sends each byte to COUT starting at col,row and returns the CPU.
-func cout(t *testing.T, col, row byte, bytes ...byte) *cpu.CPU {
+func cout(t *testing.T, col, row byte, bytes ...byte) *computer.Computer {
 	t.Helper()
 	m, err := computer.New()
 	if err != nil {
@@ -26,7 +26,7 @@ func cout(t *testing.T, col, row byte, bytes ...byte) *cpu.CPU {
 			t.Fatalf("A %02X after COUT %02X", c.A, b)
 		}
 	}
-	return c
+	return m
 }
 
 func wantCursor(t *testing.T, c *cpu.CPU, col, row byte) {
@@ -37,41 +37,41 @@ func wantCursor(t *testing.T, c *cpu.CPU, col, row byte) {
 }
 
 func TestCOUTReturnStartsNextRow(t *testing.T) {
-	c := cout(t, 0, 0, 'A', 'B', 0x0d, 'C')
-	if glyphAt(c, 0, 0) != 'A' || glyphAt(c, 0, 1) != 'B' || glyphAt(c, 0, 2) == 0x0d {
-		t.Fatalf("row 0 %q %q %q", glyphAt(c, 0, 0), glyphAt(c, 0, 1), glyphAt(c, 0, 2))
+	m := cout(t, 0, 0, 'A', 'B', 0x0d, 'C')
+	if glyphAt(m, 0, 0) != 'A' || glyphAt(m, 0, 1) != 'B' || glyphAt(m, 0, 2) == 0x0d {
+		t.Fatalf("row 0 %q %q %q", glyphAt(m, 0, 0), glyphAt(m, 0, 1), glyphAt(m, 0, 2))
 	}
-	if glyphAt(c, 1, 0) != 'C' {
-		t.Fatalf("row 1 %q", glyphAt(c, 1, 0))
+	if glyphAt(m, 1, 0) != 'C' {
+		t.Fatalf("row 1 %q", glyphAt(m, 1, 0))
 	}
-	wantCursor(t, c, 1, 1)
+	wantCursor(t, m.CPU, 1, 1)
 }
 
 func TestCOUTReturnOnBottomRowScrolls(t *testing.T) {
-	c := cout(t, 0, 23, 'Z', 0x0d)
-	if glyphAt(c, 22, 0) != 'Z' {
-		t.Fatalf("row 22 %q", glyphAt(c, 22, 0))
+	m := cout(t, 0, 23, 'Z', 0x0d)
+	if glyphAt(m, 22, 0) != 'Z' {
+		t.Fatalf("row 22 %q", glyphAt(m, 22, 0))
 	}
-	if glyphAt(c, 23, 0) == 'Z' {
+	if glyphAt(m, 23, 0) == 'Z' {
 		t.Fatal("row 23 not cleared")
 	}
-	wantCursor(t, c, 0, 23)
+	wantCursor(t, m.CPU, 0, 23)
 }
 
 func TestCOUTBackspaceMovesBack(t *testing.T) {
-	c := cout(t, 0, 0, 'A', 'B', 0x08, 0x20, 0x08)
-	if glyphAt(c, 0, 0) != 'A' || glyphAt(c, 0, 1) != 0x20 {
-		t.Fatalf("row 0 %q %q", glyphAt(c, 0, 0), glyphAt(c, 0, 1))
+	m := cout(t, 0, 0, 'A', 'B', 0x08, 0x20, 0x08)
+	if glyphAt(m, 0, 0) != 'A' || glyphAt(m, 0, 1) != 0x20 {
+		t.Fatalf("row 0 %q %q", glyphAt(m, 0, 0), glyphAt(m, 0, 1))
 	}
-	wantCursor(t, c, 1, 0)
+	wantCursor(t, m.CPU, 1, 0)
 }
 
 func TestCOUTBackspaceAtColumnZero(t *testing.T) {
-	c := cout(t, 0, 3, 0x08)
-	wantCursor(t, c, 79, 2)
-	c = cout(t, 0, 0, 0x08)
-	wantCursor(t, c, 0, 0)
-	if glyphAt(c, 0, 0) == 0x08 {
+	m := cout(t, 0, 3, 0x08)
+	wantCursor(t, m.CPU, 79, 2)
+	m = cout(t, 0, 0, 0x08)
+	wantCursor(t, m.CPU, 0, 0)
+	if glyphAt(m, 0, 0) == 0x08 {
 		t.Fatal("wrote BS")
 	}
 }
@@ -82,9 +82,9 @@ func TestCHROUTStillWritesControlGlyphs(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := m.CPU
-	c.A = 0x0d
+	m.CPU.A = 0x0d
 	cpu.CallFromMemory(c, 0xffd2, cpu.RunOptions{Limit: 200000})
-	if glyphAt(c, 0, 0) != 0x0d {
-		t.Fatalf("glyph %02X", glyphAt(c, 0, 0))
+	if glyphAt(m, 0, 0) != 0x0d {
+		t.Fatalf("glyph %02X", glyphAt(m, 0, 0))
 	}
 }

@@ -96,19 +96,30 @@ func osOptions() []monitor.Option {
 	return []monitor.Option{monitor.WithFS(mounted), monitor.WithStart(monitor.Shell)}
 }
 
-var startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
-	monitor.Start(c, in, out, append(osOptions(), monitor.WithRunHooks(hooks))...)
+var startSession = func(m *computer.Computer, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
+	monitor.Start(m.CPU, in, out, append(osOptions(), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))...)
 }
 
-var startWindowSession = func(c *cpu.CPU, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
-	opts := append(osOptions(), monitor.WithRunHooks(hooks))
+var startWindowSession = func(m *computer.Computer, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
+	opts := append(osOptions(), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))
 	if t, ok := keys.(keyboard.Tryer); ok {
 		opts = append(opts, monitor.WithTryKey(t.TryRead))
 	}
 	if t, ok := keys.(titler); ok {
 		opts = append(opts, monitor.WithTitle(t.SetTitle))
 	}
-	monitor.StartWindow(c, keys.Read, screen, opts...)
+	monitor.StartWindow(m.CPU, keys.Read, screen, opts...)
+}
+
+// newScreen attaches a display device that paints the machine's text bank
+// and shown hires page, dirtied by video stores and memory-manager writes.
+func newScreen(m *computer.Computer, out io.Writer) *display.Device {
+	screen := display.NewDevice(m.CPU, out)
+	screen.Text = m.Text()
+	screen.Shown = m.Shown
+	screen.IsVideo = m.VideoStore
+	m.OnVideo = screen.MarkDirty
+	return screen
 }
 
 // windowScreen paints the text page through the display device's sink.
@@ -184,14 +195,12 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	if len(files) > 0 {
 		if w, err := openTextWindow(); err == nil {
 			win = w
-			screen = display.NewDevice(machine.CPU, out)
-			screen.Aux = &machine.Aux
+			screen = newScreen(machine, out)
 			screen.Sink = win
 		}
 	}
 	if screen == nil && tty {
-		screen = display.NewDevice(machine.CPU, out)
-		screen.Aux = &machine.Aux
+		screen = newScreen(machine, out)
 	}
 	if len(files) > 0 {
 		if tty {
@@ -236,8 +245,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	}
 	machine.CPU.PC = 0xf000
 	if w, err := openTextWindow(); err == nil {
-		screen := display.NewDevice(machine.CPU, out)
-		screen.Aux = &machine.Aux
+		screen := newScreen(machine, out)
 		screen.Sink = w
 		hooks := &runHooks{clk: clk, screen: screen}
 		if iw, ok := w.(interrupter); ok {
@@ -246,7 +254,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		done := make(chan struct{})
 		go func() {
 			<-w.Ready()
-			startWindowSession(machine.CPU, w, windowScreen{device: screen}, hooks)
+			startWindowSession(machine, w, windowScreen{device: screen}, hooks)
 			w.Close()
 			close(done)
 		}()
@@ -257,7 +265,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	if tty && mounted == nil {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
-	startSession(machine.CPU, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1)})
+	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1)})
 	return nil
 }
 

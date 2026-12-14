@@ -7,12 +7,12 @@ Lets a Go process create the same firmware machine as Node and start the residen
 ## Requirements
 
 ### Requirement: Go computer loads shared firmware
-Creating a computer MUST assemble `rom/kernal.asm` and `rom/monitor.asm` into the 64KiB map and MUST load the default `$1300` palette.
+Creating a computer MUST assemble `rom/kernal.asm` and `rom/monitor.asm` into the 64KiB map and MUST load the default palette at text bank `$1300`.
 
 #### Scenario: Monitor sits at $F000
 - **WHEN** a Go computer is created
 - **THEN** memory at `$F000` contains the assembled monitor
-- **AND** the RGBA table at `$1300` is initialized
+- **AND** the RGBA table at text bank `$1300` is initialized
 
 ### Requirement: Go launch starts the resident monitor
 When `go65` is invoked with no file operands, it MUST create the computer, set the program counter to `$F000`, and run until quit. It MUST NOT parse typed lines as monitor commands in the host.
@@ -64,7 +64,7 @@ When `go65` is given one or more paths, it MUST assemble each file in order into
 - **AND** it does not start the resident monitor
 
 ### Requirement: go65 executes loaded files then exits
-After successful loads, `go65` MUST execute from the first file origin, or from `$A000` when no origin was set. When that run stops with RTS or an unknown opcode, it MUST exit without starting the resident monitor. A pause at RDKEY MUST NOT count as completion.
+After successful loads, `go65` MUST execute from the first file origin, or from `$0800` when no origin was set. When that run stops with RTS or an unknown opcode, it MUST exit without starting the resident monitor. A pause at RDKEY MUST NOT count as completion.
 
 #### Scenario: hello.asm then exit
 - **WHEN** `go65` is given `examples/hello.asm`

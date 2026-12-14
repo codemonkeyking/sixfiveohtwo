@@ -257,20 +257,22 @@ func (s *Session) Close() {
 
 // Host types keys into the resident monitor without a TTY.
 type Host struct {
-	CPU    *cpu.CPU
-	Out    io.Writer
-	Screen Screen
-	shadow cpu.CPU
-	keys   []byte
-	closed bool
-	full   bool
-	always bool
-	hooks  RunHooks
-	tryKey KeyPoll
-	title  func(name string)
-	fs     *osfs.FS
-	prog   string
-	run    *runState
+	CPU     *cpu.CPU
+	Out     io.Writer
+	Screen  Screen
+	shadow  cpu.CPU
+	keys    []byte
+	closed  bool
+	full    bool
+	always  bool
+	hooks   RunHooks
+	tryKey  KeyPoll
+	title   func(name string)
+	fs      *osfs.FS
+	prog    string
+	run     *runState
+	bank    func(n int) *[65536]byte
+	scratch *[65536]byte
 }
 
 func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
@@ -435,6 +437,8 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case ReqScreenOff:
 			h.setFull(false)
 			h.CPU.Memory[computer.ReqByte] = 0
+		case ReqBank:
+			h.serviceBank(line)
 		default:
 			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad {
 				h.serviceOS(req)
@@ -458,7 +462,7 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer, opts ...Option) *Session {
 		}
 	}
 	host := Attach(c, out, append([]Option{WithTryKey(poll)}, opts...)...)
-	host.Screen = ANSIScreen{Out: out}
+	host.Screen = ANSIScreen{Out: out, Text: host.textBank()}
 	go func() {
 		reader := bufio.NewReader(in)
 		for {

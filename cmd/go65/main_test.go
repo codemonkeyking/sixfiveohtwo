@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
-	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 )
@@ -192,7 +191,8 @@ func TestFilesTTYBanner(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+		_ = m
 		started = true
 	}
 	t.Cleanup(func() { startSession = origStart })
@@ -224,7 +224,8 @@ func TestRdkeyKeyThenRts(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+		_ = m
 		started = true
 	}
 	t.Cleanup(func() {
@@ -308,12 +309,13 @@ func TestHelpFlags(t *testing.T) {
 
 func TestBrkFrameShowsTextPage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brk.asm")
-	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nJSR $FFD2\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+		_ = m
 		started = true
 	}
 	t.Cleanup(func() { startSession = origStart })
@@ -337,7 +339,7 @@ func TestBrkFrameShowsTextPage(t *testing.T) {
 
 func TestGraphicalFileRunPaintsWindow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "brk.asm")
-	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nSTA $0400\nBRK\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nJSR $FFD2\nBRK\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{})}
@@ -432,7 +434,7 @@ func TestBrkPeekEmptyLeavesLatch(t *testing.T) {
 
 func TestNonTTYWindowRdkey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "key.asm")
-	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nSTA $0400\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $A000\nLDA #$41\nJSR $FFD2\nJSR $FD0C\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, 1)}
@@ -502,7 +504,8 @@ func TestLoadAsmDoesNotStartMonitor(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+		_ = m
 		started = true
 	}
 	t.Cleanup(func() {
@@ -547,7 +550,8 @@ func TestLoadBrkThenRts(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+		_ = m
 		started = true
 	}
 	t.Cleanup(func() {
@@ -577,7 +581,8 @@ func TestUnknownOpcodeStop(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, _ monitor.RunHooks) {
+		_ = m
 		started = true
 	}
 	t.Cleanup(func() { startSession = origStart })
@@ -596,9 +601,9 @@ func TestBadAsmDoesNotStart(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
 		started = true
-		origStart(c, in, out, hooks)
+		origStart(m, in, out, hooks)
 	}
 	t.Cleanup(func() { startSession = origStart })
 	if err := run([]string{path}); err == nil {
@@ -798,9 +803,9 @@ func TestFirmwareOriginRefused(t *testing.T) {
 	}
 	started := false
 	origStart := startSession
-	startSession = func(c *cpu.CPU, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
+	startSession = func(m *computer.Computer, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
 		started = true
-		origStart(c, in, out, hooks)
+		origStart(m, in, out, hooks)
 	}
 	origNew := newComputer
 	newComputer = computer.New
@@ -898,5 +903,49 @@ func TestLaunchFileTitlesWindow(t *testing.T) {
 	}
 	if got := tw.got(); got != "orbits" {
 		t.Fatalf("titles %q", got)
+	}
+}
+
+func TestRootExamplesLifeAndOrbitsInWindow(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", "examples"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := []byte("./life.asm\rx./orbits.asm\rxexit\r")
+	fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(keys))}
+	useWindow(t, fw)
+	var machine *computer.Computer
+	origNew := newComputer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := computer.New()
+		machine = m
+		return m, err
+	}
+	t.Cleanup(func() { newComputer = origNew })
+	for _, b := range keys {
+		fw.keys <- b
+	}
+	if err := startRoot(strings.NewReader(""), io.Discard, true, root, 0); err != nil {
+		t.Fatal(err)
+	}
+	lifeSeen := false
+	for _, page := range fw.pages {
+		for r := 1; r < 24; r++ {
+			if strings.Contains(pageRow(page, r), "O") && strings.Contains(pageRow(page, r), "|") {
+				lifeSeen = true
+			}
+		}
+	}
+	if !lifeSeen {
+		t.Fatal("life never painted a board")
+	}
+	sun := 0
+	for _, b := range machine.Banks[computer.Hires1-1] {
+		if b == 14 {
+			sun++
+		}
+	}
+	if sun == 0 {
+		t.Fatal("orbits never drew the sun on hires page 1")
 	}
 }

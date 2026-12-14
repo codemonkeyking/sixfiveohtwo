@@ -8,6 +8,8 @@ Accepted
 
 Addresses superseded by [ADR 0064](0064-rom-above-d000.md).
 
+The single aux plane and PAGE2-as-window-half are superseded by [ADR 0067](0067-aux-video-banks.md): three aux banks, `BANKSEL` picks the window bank and half, and PAGE2 picks the shown hires page.
+
 ## Context
 
 A 320×200 8 bpp plane is 64 000 palette indexes. The 6502 bus is 16 bits. The Apple IIe maps a second 64K chip (aux) through RAMRD/RAMWRT/PAGE2. A 1 bpp plane at `$2000`–`$3F3F` could not hold 256 colors.

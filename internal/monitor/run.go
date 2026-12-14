@@ -52,6 +52,25 @@ func WithTitle(title func(name string)) Option {
 // Option configures a Host.
 type Option func(*Host)
 
+// WithBanks gives the host the computer's aux banks (bank 1 is the text
+// bank), for the palette restore, terminal paints, and n/ monitor lines.
+func WithBanks(bank func(n int) *[65536]byte) Option {
+	return func(h *Host) { h.bank = bank }
+}
+
+// textBank is the text bank, or a scratch bank when none was given.
+func (h *Host) textBank() *[65536]byte {
+	if h.bank != nil {
+		if b := h.bank(1); b != nil {
+			return b
+		}
+	}
+	if h.scratch == nil {
+		h.scratch = new([65536]byte)
+	}
+	return h.scratch
+}
+
 // WithRunHooks paces and breaks RUN programs through hooks.
 func WithRunHooks(hooks RunHooks) Option {
 	return func(h *Host) { h.hooks = hooks }
@@ -137,7 +156,8 @@ func (h *Host) serviceRun(line string) {
 			return c.PC == RDKEY && c.Memory[0x27] == 0
 		},
 	}}
-	copy(h.run.palette[:], h.CPU.Memory[text.PaletteBase:text.PaletteBase+paletteSize])
+	tb := h.textBank()
+	copy(h.run.palette[:], tb[text.PaletteBase:text.PaletteBase+paletteSize])
 	if h.hooks != nil {
 		h.hooks.Start(h.CPU.Cycles)
 	}
@@ -227,7 +247,8 @@ func (h *Host) stepRun(wait bool, waitKey func() (byte, bool)) bool {
 }
 
 func (h *Host) finishRun(result cpu.Result) {
-	copy(h.CPU.Memory[text.PaletteBase:text.PaletteBase+paletteSize], h.run.palette[:])
+	tb := h.textBank()
+	copy(tb[text.PaletteBase:text.PaletteBase+paletteSize], h.run.palette[:])
 	// A key the program left latched must not become monitor input.
 	h.CPU.Memory[0x27] = 0
 	h.shadow, _ = applyGoStop(h.CPU, h.run.ctx, result)

@@ -33,7 +33,7 @@ A command word that contains `/` is a path, resolved from the current directory:
 The extension decides the format, for paths and for `/bin` files alike:
 
 - **Binary:** any other file. The first two bytes are the little-endian load address and the rest is the image. The monitor's `S` writes this format ([ADR 0066](adr/0066-load-images.md)).
-- **Source:** a file ending in `.asm` is assembled at its origin (`$A000` by default). `.include` paths resolve from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello.asm` in `examples/` includes `../include/kernal.asm`.
+- **Source:** a file ending in `.asm` is assembled at its origin (`$0800` by default). `.include` paths resolve from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello.asm` in `examples/` includes `../include/kernal.asm`.
 
 A program that would write `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
 
@@ -41,7 +41,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 
 ## Syscalls
 
-`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$DA00`. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$1800`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
+`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$DA00`. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
 
 | Entry | Address | In | Out |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSRDIR` | `$DA0C` | `FD` of an opened directory | Next name in `IOBUF`, NUL-terminated, `COUNT` = name length (0 at the end), `DFLAG`, `SIZE` |
 | `SYSCHDIR` | `$DA0F` | `PATHPTR` | |
 | `SYSMKDIR` | `$DA12` | `PATHPTR` | |
-| `SYSGETCWD` | `$DA15` | | Current directory in `CWDBUF` (`$1900`), NUL-terminated |
+| `SYSGETCWD` | `$DA15` | | Current directory in `CWDBUF` (`$0500`), NUL-terminated |
 | `SYSEXEC` | `$DA18` | `PATHPTR` = a command name or a path | Program loaded, `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
 | `SYSSCREEN` | `$DA1B` | A nonzero: terminal full screen; A zero: line input | |
 | `SHABORT` | `$DA21` | (host only) reason in `IOBUF` | Prints it and prompts again; the host resumes a stopped program here |
@@ -83,13 +83,13 @@ Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7
 | `$40`–`$4C`, `$B0`–`$BF` | Shell scratch |
 | `$A0`–`$AF` | Syscall arguments and results |
 | `$0200`–`$02FF` | Typed line, split into words in place |
-| `$1800`–`$18FF` | `IOBUF` |
-| `$1900`–`$19FF` | `CWDBUF` |
-| `$1A00`–`$1AFF` | Copy of the typed line; `ARGPTR` points into it |
-| `$1B00`–`$1FFF` | Reserved for the OS |
-| `$A000`–`$CFFF` | `/bin` programs |
+| `$0400`–`$04FF` | `IOBUF` |
+| `$0500`–`$05FF` | `CWDBUF` |
+| `$0600`–`$06FF` | Copy of the typed line; `ARGPTR` points into it |
+| `$0700`–`$07FF` | Reserved for the OS (vi keeps its path here) |
+| `$0800`–`$CFFF` | `/bin` programs (load at `$0800`) |
 | `$DA00`–`$EFFF` | Shell ROM |
 
 ## vi
 
-`vi path` runs `examples/bin/vi.asm`. It reads the file through `SYSOPEN`/`SYSREAD` into an aux gap buffer behind the `$2000`–`$9FFF` window (files over 32768 bytes are refused), uses `SYSSCREEN` for full screen, and writes `:w` through `SYSWRITE` in 256-byte blocks. Keys are listed in the [README](../README.md#vi).
+`vi path` runs `examples/bin/vi.asm`. It reads the file through `SYSOPEN`/`SYSREAD` into a gap buffer in aux bank 3 behind the `$2000`–`$9FFF` window with `BANKSEL` `$03` (files over 32768 bytes are refused), stashes each screen row into the text bank through the memory manager, puts `BANKSEL` back on exit, uses `SYSSCREEN` for full screen, and writes `:w` through `SYSWRITE` in 256-byte blocks. Keys are listed in the [README](../README.md#vi).

@@ -86,7 +86,7 @@ func TestShellBootPrompt(t *testing.T) {
 	if s.out.String() != "/$ " || s.h.FullScreen() {
 		t.Fatalf("boot %q", s.out.String())
 	}
-	if s.m.CPU.Memory[0x0400] != '/' || s.m.CPU.Memory[0x0401] != '$' {
+	if s.m.Text()[0x0400] != '/' || s.m.Text()[0x0401] != '$' {
 		t.Fatal("prompt not on row 0")
 	}
 }
@@ -316,8 +316,8 @@ func TestShellExamplesRoot(t *testing.T) {
 		t.Fatalf("echo %q", out.String())
 	}
 	h.Type("vi hello.asm")
-	if !h.FullScreen() || !strings.HasPrefix(rowText(m.CPU, 23), "hello.asm") {
-		t.Fatalf("vi %q", rowText(m.CPU, 23))
+	if !h.FullScreen() || !strings.HasPrefix(rowText(m, 23), "hello.asm") {
+		t.Fatalf("vi %q", rowText(m, 23))
 	}
 	h.Keys(":q\r")
 	if h.FullScreen() || strings.Join(titles, ",") != "echo,vi" {
@@ -325,9 +325,9 @@ func TestShellExamplesRoot(t *testing.T) {
 	}
 }
 
-func rowText(c *cpu.CPU, r int) string {
+func rowText(m *computer.Computer, r int) string {
 	base := 0x0400 + r*80
-	return strings.TrimRight(string(c.Memory[base:base+80]), " ")
+	return strings.TrimRight(string(m.Text()[base:base+80]), " ")
 }
 
 func TestShellScreenSyscall(t *testing.T) {

@@ -17,10 +17,10 @@ import (
 func TestApplyPageUsesPalette(t *testing.T) {
 	a := test.NewApp()
 	t.Cleanup(a.Quit)
-	c := cpu.New()
+	c := new(text.Bank)
 	text.InitPalette(c)
-	c.Memory[0x0400] = 'A'
-	c.Memory[0x0b80] = 0x17
+	c[0x0400] = 'A'
+	c[0x0b80] = 0x17
 	grid := widget.NewTextGrid()
 	applyPage(grid, display.FormatCells(c))
 	if len(grid.Rows) < 1 || len(grid.Rows[0].Cells) < 1 {

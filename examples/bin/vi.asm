@@ -1,11 +1,14 @@
 ; vi — a small vi-style editor, run from the OS shell as `vi path`
-; (ADR 0059, ADR 0065). Loads at $A000 as /bin/vi. The shell passes the
+; (ADR 0059, ADR 0065). Loads at $0800 as /bin/vi. The shell passes the
 ; argument text at ARGPTR; vi returns to the shell with RTS.
 ;
-; Text lives in aux memory through RAMRD/RAMWRT: CPU $2000-$9FFF is a gap
-; buffer. Bytes before the cursor sit at $2000..GAPS, bytes after it at
-; GAPE..$A000. Lines are split by LF; the buffer holds no trailing LF.
-; Main memory $2000-$9FFF is never touched.
+; Text lives in aux bank 3 (hires page 2, ADR 0067) through RAMRD/RAMWRT
+; with BANKSEL $03: CPU $2000-$9FFF is a gap buffer. Bytes before the
+; cursor sit at $2000..GAPS, bytes after it at GAPE..$A000. Lines are split
+; by LF; the buffer holds no trailing LF. Main memory $2000-$9FFF is never
+; touched, so vi's own code and data stay below $2000 while the window is
+; on. Each screen row is built in ROWG/ROWC and stashed into the text bank
+; with the memory manager; vi puts BANKSEL back on the way out.
 ;
 ; Files open and save through the OS syscalls (include/os.asm) in
 ; 256-byte blocks through IOBUF. CR before LF is dropped on open, one
@@ -21,9 +24,13 @@ LINELEN  = $3B
 EDCOLOR  = $70 ; light gray on black; the cursor swaps the nibbles
 YANK     = $0300
 YANKEND  = $02FF ; YANK - 1, for the last byte at YANKEND,X
-PATH     = $1700 ; path buffer
-STROW    = $0B30
-STCOLR   = $12B0 ; color of status row 23
+PATH     = $0700 ; path buffer (OS RAM, ADR 0067)
+STROW    = $0B30 ; text bank offset of status row 23
+ROWG     = $1F00 ; one row of glyphs, built before the stash
+ROWC     = $1F50 ; that row's colors
+ROWOFF   = $8E ; text bank glyph offset of the row being built
+SAVEB    = $5F ; BANKSEL at entry
+COLOFF   = $0780 ; colors sit this far after glyphs
 BUFLO    = $20 ; buffer start page
 BUFHI    = $A0 ; buffer end page (exclusive)
 MAXHI    = $80 ; largest file: $8000 bytes
@@ -67,8 +74,10 @@ REPT     = $8C
 LCOUNT   = $8D
 NREP     = 13
 
-* = $A000
+* = $0800
 vi:
+  LDA BANKSEL
+  STA SAVEB
   LDY #0
 vi_skip:
   LDA (ARGPTR),Y
@@ -97,7 +106,9 @@ vi_pathz:
   LDX #>s_usage
   JMP cputs
 vi_start:
-  STA PAGE1SW
+  LDA #3
+  STA BANKSEL
+  LDA #0
   STA RAMRDO
   STA RAMWRO
   LDX #$2F
@@ -159,6 +170,8 @@ vi_quit:
   JSR KCOUT
   STA RAMRDF
   STA RAMWRF
+  LDA SAVEB
+  STA BANKSEL
   RTS
 
 ; Read the file block by block into $2000.., dropping CR before LF, then
@@ -251,6 +264,8 @@ ed_chkq:
   JSR SYSSCREEN
   STA RAMRDF
   STA RAMWRF
+  LDA SAVEB
+  STA BANKSEL
   RTS
 
 ; ---- gap primitives (each leaves A = the byte involved) ----
@@ -1720,27 +1735,86 @@ pr_lp:
   STA (COLP),Y
   DEY
   BPL pr_lp
+; Stash ROWG and ROWC into the text bank at ROWOFF and ROWOFF+COLOFF.
+  LDA #<ROWG
+  STA MMMAIN
+  LDA #>ROWG
+  STA MMMAIN+1
+  LDA ROWOFF
+  STA MMOFF
+  LDA ROWOFF+1
+  STA MMOFF+1
+  LDA #1
+  STA MMBANK
+  LDA #80
+  STA MMLEN
+  LDA #0
+  STA MMLEN+1
+  STA MMCMD
+  LDA #<ROWC
+  STA MMMAIN
+  CLC
+  LDA ROWOFF
+  ADC #<COLOFF
+  STA MMOFF
+  LDA ROWOFF+1
+  ADC #>COLOFF
+  STA MMOFF+1
+  LDA #MMSTASH
+  STA MMCMD
   RTS
 
-; Highlight column A of the row at COLP with EDCOLOR's nibbles swapped.
+; Highlight column A of row ROWOFF with EDCOLOR's nibbles swapped: stash
+; one $07 color byte into the text bank.
 hilite:
-  TAY
+  CLC
+  ADC ROWOFF
+  STA MMOFF
+  LDA ROWOFF+1
+  ADC #0
+  STA MMOFF+1
+  CLC
+  LDA MMOFF
+  ADC #<COLOFF
+  STA MMOFF
+  LDA MMOFF+1
+  ADC #>COLOFF
+  STA MMOFF+1
   LDA #$07
-  STA (COLP),Y
+  STA ROWC
+  LDA #<ROWC
+  STA MMMAIN
+  LDA #>ROWC
+  STA MMMAIN+1
+  LDA #1
+  STA MMBANK
+  STA MMLEN
+  LDA #0
+  STA MMLEN+1
+  LDA #MMSTASH
+  STA MMCMD
   RTS
 
-status_row:
-  LDA #<STROW
+; Point PTRB and COLP at the row buffers and start at column 0.
+row_buf:
+  LDA #<ROWG
   STA PTRB
-  LDA #>STROW
+  LDA #>ROWG
   STA PTRB+1
-  LDA #<STCOLR
+  LDA #<ROWC
   STA COLP
-  LDA #>STCOLR
+  LDA #>ROWC
   STA COLP+1
   LDA #0
   STA TMPB
   RTS
+
+status_row:
+  LDA #<STROW
+  STA ROWOFF
+  LDA #>STROW
+  STA ROWOFF+1
+  JMP row_buf
 
 draw_cmd:
   JSR status_row
@@ -1860,14 +1934,10 @@ rd_draw:
 rd_row:
   LDX ROWN
   LDA rowlo,X
-  STA PTRB
-  CLC
-  ADC #$80
-  STA COLP
+  STA ROWOFF
   LDA rowhi,X
-  STA PTRB+1
-  ADC #$07
-  STA COLP+1
+  STA ROWOFF+1
+  JSR row_buf
   LDA LEFTC
   STA TMPA
 rr_skip:
@@ -1970,12 +2040,9 @@ st_pad:
   JSR pad_row
   LDX CURY
   LDA rowlo,X
-  CLC
-  ADC #$80
-  STA COLP
+  STA ROWOFF
   LDA rowhi,X
-  ADC #$07
-  STA COLP+1
+  STA ROWOFF+1
   LDA CURX
   JMP hilite
 

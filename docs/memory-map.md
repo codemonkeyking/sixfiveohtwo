@@ -1,51 +1,68 @@
 # Memory map
 
-The processor owns one 64KiB main array plus a second 64KiB aux bank. Addresses are 16-bit and wrap. Glyphs live at `$0400`–`$0B7F` (80×24). Per-cell color indices live at `$0B80`–`$12FF`. 256 RGBA palette entries live at `$1300`–`$16FF` on main. Programs load at `$A000`. The I/O page `$D000`–`$D0FF` holds the soft switches, and `$D100`–`$FFFF` is ROM: processor stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF` ([ADR 0064](adr/0064-rom-above-d000.md)). `go65 -root dir` boots the OS shell in ROM at `$DA00`, with OS RAM at `$1800`–`$1FFF` ([ADR 0065](adr/0065-lightweight-os.md)). GRAPH mode rasters aux `y×320+x` as 8 bpp (64 000 bytes). RAMWRT maps CPU `$2000`–`$9FFF` onto 32KiB of that plane; PAGE2 selects the high half. Text mode remains the 80×24 glyph and color planes.
+The processor owns one 64KiB main array plus three 64KiB aux banks ([ADR 0067](adr/0067-aux-video-banks.md)). Addresses are 16-bit and wrap. Bank 1 is the text bank: glyphs at offset `$0400`–`$0B7F` (80×24), per-cell color indices at `$0B80`–`$12FF`, and 256 RGBA palette entries at `$1300`–`$16FF`, with `$1700` up reserved for sprites. Banks 2 and 3 are hires pages 1 and 2 (320×200, 8bpp at `y×320+x`). Main `$0400`–`$07FF` is OS RAM and programs load at `$0800`. The I/O page `$D000`–`$D0FF` holds the soft switches, `BANKSEL`, and the memory manager, and `$D100`–`$FFFF` is ROM: processor stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF` ([ADR 0064](adr/0064-rom-above-d000.md)). `go65 -root dir` boots the OS shell in ROM at `$DA00` ([ADR 0065](adr/0065-lightweight-os.md)).
+
+## Main memory
 
 ```
 $0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`)
 $0100 ─┼─ $01FF   hardware stack (S)
 $0200 ─┼─ $02FF   monitor line buffer
 $0300 ─┼─ $03FF   free RAM (vi yank buffer while vi runs)
-$0400 ─┼─ $0B7F   glyph plane 80×24 (1920 bytes)
-$0B80 ─┼─ $12FF   color indices 80×24 (fg nibble / bg nibble; status row 23 at `$12B0`)
-$1300 ─┼─ $16FF   256 × RGBA palette (1024 bytes)
-$1700 ─┼─ $17FF   free (vi path while vi runs)
-$1800 ─┼─ $18FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
-$1900 ─┼─ $19FF   OS current directory text (CWDBUF)
-$1A00 ─┼─ $1AFF   OS copy of the command line (ARGPTR points here)
-$1B00 ─┼─ $1FFF   reserved for the OS
-$2000 ─┼─ $9FFF   main data RAM; RAMWRT/RAMRD window into aux 8 bpp (32KiB; PAGE2 = high half). No code here.
-$A000 ─┼─ $CFFF   programs (default origin `$A000`, 12KiB; /bin programs and vi load here)
-$D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`
-$D100 ─┼─ $D9FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait; ADR 0063), then free ROM
+$0400 ─┼─ $04FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
+$0500 ─┼─ $05FF   OS current directory text (CWDBUF)
+$0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here)
+$0700 ─┼─ $07FF   reserved for the OS (vi path while vi runs)
+$0800 ─┼─ $1FFF   programs (default origin `$0800`; /bin programs and vi load here)
+$2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
+$A000 ─┼─ $CFFF   programs and data
+$D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`, BANKSEL `$D070`, memory manager `$D080`–`$D08A`
+$D100 ─┼─ $D9FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait, `n/` bank lines; ADR 0063), then free ROM
 $DA00 ─┼─ $EFFF   ROM: OS shell (syscall jump table `$DA00`–`$DA1D`, cold entry `$DA1E`; ADR 0065), then free ROM
 $F000 ─┼─ $F7FF   ROM: resident hex monitor (yield `$F7F0`)
-$F800 ─┤          ROM: kernal text I/O (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
+$F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`)
 $FFEF ─┤
 $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ```
 
+## Aux banks
+
+```
+bank 1  text   $0400–$0B7F glyphs · $0B80–$12FF colors · $1300–$16FF palette · $1700+ sprites (future)
+bank 2  hires page 1   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is off)
+bank 3  hires page 2   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is on; vi's text buffer)
+```
+
+The CPU reaches a bank two ways:
+
+- **The window.** `BANKSEL` (`$D070`) bits 1–0 name the bank (0 = main) and bit 2 the 32KiB half. While RAMRD (reads) or RAMWRT (writes) is on, CPU `$2000`–`$9FFF` maps to that bank and half. Reset is `$02`, so RAMWRT alone still draws hires page 1. With `BANKSEL` `$01`, text bank glyphs appear at CPU `$2400`.
+- **The memory manager** (`$D080`–`$D08A`), which the kernal uses. Set `MMMAIN` (`$D080`/`$D081`), `MMOFF` (`$D082`/`$D083`), `MMBANK` (`$D084`), `MMLEN` (`$D085`/`$D086`), and for fill `MMFILL` (`$D088`) or for move `MMDST` (`$D089`/`$D08A`), then store the command to `MMCMD` (`$D087`): 0 stash main → bank, 1 fetch bank → main (bytes aimed at `$D000`+ are dropped), 2 fill, 3 move within the bank (overlap-safe). The command runs at once with no added cycles, the registers keep their values, and `MMCMD` reads `$00`, or `$FF` for a bank outside 1–3 or an unknown command.
+
+The monitor shows a bank with an Apple IIgs-style prefix: `1/400.44F` dumps text bank glyphs, `2/0` examines hires page 1, `3/0: 0F` deposits into hires page 2, and `0/` is main memory.
+
 ```mermaid
 flowchart TB
-  subgraph ram["64KiB main memory"]
+  subgraph main["64KiB main memory"]
     direction TB
-    zp["$0000–$00FF zero page"]
-    st["$0100–$01FF stack"]
-    glyphs["$0400–$0B7F glyphs"]
-    colors["$0B80–$12FF fg/bg indices"]
-    pal["$1300–$16FF RGBA palette"]
-    data["$2000–$9FFF data / aux window"]
-    load["$A000–$CFFF programs"]
-    io["$D000–$D0FF I/O page"]
+    zp["$0000–$03FF zero page, stack, line buffer"]
+    os["$0400–$07FF OS buffers"]
+    prog["$0800–$CFFF programs and data ($2000–$9FFF window)"]
+    io["$D000–$D0FF I/O page, BANKSEL, memory manager"]
     rom["$D100–$FFFF ROM: extension, shell, monitor, kernal"]
-    zp --> st --> glyphs --> colors --> pal --> data --> load --> io --> rom
+    zp --> os --> prog --> io --> rom
   end
+  subgraph aux["aux banks"]
+    b1["bank 1 text: glyphs, colors, palette"]
+    b2["bank 2 hires page 1"]
+    b3["bank 3 hires page 2"]
+  end
+  prog -- "window (BANKSEL)" --> aux
+  io -- "memory manager" --> aux
 ```
 
 ## Planes
 
-Index of row `r`, column `c` is `(r × 80) + c`. Glyph `$0400 + index`. Color byte `$0B80 + index` is `(fg << 4) | bg`. Each of `fg` and `bg` is 0–15 and names palette slot `$1300 + (n × 4)` as `[R][G][B][A]`.
+All offsets are in the text bank. Index of row `r`, column `c` is `(r × 80) + c`. Glyph `$0400 + index`. Color byte `$0B80 + index` is `(fg << 4) | bg`. Each of `fg` and `bg` is 0–15 and names palette slot `$1300 + (n × 4)` as `[R][G][B][A]`.
 
 ```
  glyph   [$0400] ... [$0B7F]
@@ -61,4 +78,4 @@ flowchart LR
   bg --> pal
 ```
 
-`writeString` and `fillCells` throw before writing if the run would pass row 23 column 79. `createComputer` fills `$1300`–`$133F` with CGA-like defaults and must leave `$1340` unchanged. SETPAL writes one slot; GETPAL reads one.
+`writeString` and `fillCells` throw before writing if the run would pass row 23 column 79. `computer.New` fills text bank `$1300`–`$133F` with CGA-like defaults and leaves `$1340` unchanged. SETPAL writes one slot; GETPAL reads one.

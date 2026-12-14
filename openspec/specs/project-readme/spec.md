@@ -60,11 +60,11 @@ The README MUST name `make bdd` (or the equivalent Godog command) and MUST name 
 - **THEN** the README names `make bdd` and `features/`
 
 ### Requirement: README names the text page
-The README MUST state that an 80×24 packed glyph-and-color page occupies `$0400`–`$12FF` and MUST name `internal/text` as the host helpers for that page.
+The README MUST state that an 80×24 packed glyph-and-color page occupies text bank `$0400`–`$12FF` (aux bank 1) and MUST name `internal/text` as the host helpers for that page.
 
 #### Scenario: Text page in the README
 - **WHEN** a reader looks for where screen memory lives
-- **THEN** the README names `$0400`–`$12FF` and `internal/text`
+- **THEN** the README names text bank `$0400`–`$12FF` and `internal/text`
 
 ### Requirement: README names the display and Lorem example
 The README MUST name `internal/display` as the host display for the text page, MUST name the text window as how operators see colored glyph RAM and type keys for RDKEY, and MUST name `examples/lorem.asm` as a colored Lorem Ipsum sample.
@@ -74,11 +74,12 @@ The README MUST name `internal/display` as the host display for the text page, M
 - **THEN** the README names `internal/display`, the text window, window keys, and `examples/lorem.asm`
 
 ### Requirement: README or docs show the memory map
-The project MUST document the 64KiB layout, glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, the RGBA table `$1300`–`$16FF`, programs from `$A000`, the I/O page `$D000`–`$D0FF`, and the ROM `$D100`–`$FFFF`.
+The project MUST document the 64KiB main layout and the three aux banks: OS buffers `$0400`–`$07FF`, programs from `$0800`, the I/O page `$D000`–`$D0FF` with `BANKSEL` `$D070`, and the ROM `$D100`–`$FFFF` in main; glyphs `$0400`–`$0B7F`, colors `$0B80`–`$12FF`, and the RGBA table `$1300`–`$16FF` in bank 1; hires page 1 in bank 2 and page 2 in bank 3.
 
 #### Scenario: Memory map is documented
 - **WHEN** a reader looks for where RAM regions live
-- **THEN** `docs/memory-map.md` names `$0400`–`$0B7F`, `$0B80`–`$12FF`, `$1300`, `$A000`, `$D000` as the I/O page, and `$D100`–`$FFFF` as ROM
+- **THEN** `docs/memory-map.md` names `$0800` for programs, `$D000` as the I/O page, and `$D100`–`$FFFF` as ROM
+- **AND** it names bank 1 `$0400`–`$0B7F`, `$0B80`–`$12FF`, and `$1300`, and banks 2 and 3 as the hires pages
 
 ### Requirement: README names the assembler and kernal
 The README MUST name the host assembler, kernal text source, and `examples/lorem.asm`. It MUST name SETCOL, GETCOL, SETPAL, GETPAL, and RND with their JSR addresses. It MUST name `examples/ttt.asm`.
@@ -125,11 +126,11 @@ The README MUST say that legal NMOS instruction cycle costs follow the MOS 6502 
 - **THEN** the README names the masswerk 6502 instruction set page
 
 ### Requirement: README names bitmap kernal entries
-The README MUST name TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, and HPLOT `$FFC9`. It MUST name the 320×200 8 bpp aux plane and IIe-style RAMWRT.
+The README MUST name TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, and HPLOT `$FFC9`. It MUST name the two 320×200 8 bpp hires pages in aux banks 2 and 3, IIe-style RAMWRT, `BANKSEL`, and `PAGE2` as the shown page.
 
 #### Scenario: Bitmap in the README
 - **WHEN** a reader looks for kernal graphics
-- **THEN** the README names GRAPH `$FFC3` and 8 bpp aux RAM
+- **THEN** the README names GRAPH `$FFC3`, the hires pages in aux banks 2 and 3, and `BANKSEL`
 
 ### Requirement: README names assembler include and kernal include
 The README MUST name `.include` and MUST name `include/kernal.asm` as the shared kernal and zero-page constants for programs.

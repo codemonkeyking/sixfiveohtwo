@@ -11,12 +11,29 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
+// newDevice attaches a device whose video stores are the ones in want.
+func newDevice(c *cpu.CPU, out *bytes.Buffer, tb *text.Bank, want ...uint16) *display.Device {
+	dev := display.NewDevice(c, out)
+	dev.Text = tb
+	dev.IsVideo = func(addr uint16) bool {
+		for _, w := range want {
+			if addr == w {
+				return true
+			}
+		}
+		return false
+	}
+	return dev
+}
+
 func TestGlyphStoreDirtiesAndPaints(t *testing.T) {
 	c := cpu.New()
-	text.InitPalette(c)
+	tb := new(text.Bank)
+	text.InitPalette(tb)
 	var out bytes.Buffer
-	dev := display.NewDevice(c, &out)
-	cpu.Store(c, 0x0400, 'A')
+	dev := newDevice(c, &out, tb, 0x2400)
+	tb[0x0400] = 'A'
+	cpu.Store(c, 0x2400, 'A')
 	dev.Flush()
 	got := out.String()
 	if !strings.Contains(got, "\x1b[H") || !strings.Contains(got, "A") {
@@ -42,13 +59,15 @@ func (r *recordSink) Paint(page [][]display.Cell) {
 
 func TestFlushPaintsSinkWithoutCSI(t *testing.T) {
 	c := cpu.New()
-	text.InitPalette(c)
-	c.Memory[0x0b80] = 0x17
+	tb := new(text.Bank)
+	text.InitPalette(tb)
+	tb[0x0b80] = 0x17
+	tb[0x0400] = 'A'
 	var out bytes.Buffer
-	dev := display.NewDevice(c, &out)
+	dev := newDevice(c, &out, tb)
 	sink := &recordSink{}
 	dev.Sink = sink
-	cpu.Store(c, 0x0400, 'A')
+	dev.MarkDirty()
 	dev.Flush()
 	if out.Len() != 0 {
 		t.Fatalf("ANSI %q", out.String())
@@ -56,8 +75,8 @@ func TestFlushPaintsSinkWithoutCSI(t *testing.T) {
 	if len(sink.pages) != 1 || sink.pages[0][0][0].Ch != 'A' {
 		t.Fatalf("%v", sink.pages)
 	}
-	fg, _ := text.ReadPalette(c, 1)
-	bg, _ := text.ReadPalette(c, 7)
+	fg, _ := text.ReadPalette(tb, 1)
+	bg, _ := text.ReadPalette(tb, 7)
 	if sink.pages[0][0][0].FG != fg || sink.pages[0][0][0].BG != bg {
 		t.Fatalf("colors %#v", sink.pages[0][0][0])
 	}
@@ -69,11 +88,12 @@ func TestFlushPaintsSinkWithoutCSI(t *testing.T) {
 
 func TestBitmapStoreDirties(t *testing.T) {
 	c := cpu.New()
-	text.InitPalette(c)
+	tb := new(text.Bank)
+	text.InitPalette(tb)
 	var out bytes.Buffer
-	dev := display.NewDevice(c, &out)
+	dev := newDevice(c, &out, tb, 0x2000)
 	var aux [65536]byte
-	dev.Aux = &aux
+	dev.Shown = func() *[65536]byte { return &aux }
 	sink := &recordBitmap{}
 	dev.Sink = sink
 	c.Memory[0x28] = 1
@@ -84,7 +104,7 @@ func TestBitmapStoreDirties(t *testing.T) {
 		t.Fatalf("paints %d", len(sink.imgs))
 	}
 	r, g, b, a := sink.imgs[0].At(0, 0).RGBA()
-	slot, err := text.ReadPalette(c, 2)
+	slot, err := text.ReadPalette(tb, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,12 +125,25 @@ func (r *recordBitmap) PaintBitmap(img *image.RGBA) {
 
 func TestZeroPageDoesNotDirty(t *testing.T) {
 	c := cpu.New()
-	text.InitPalette(c)
+	tb := new(text.Bank)
+	text.InitPalette(tb)
 	var out bytes.Buffer
-	dev := display.NewDevice(c, &out)
+	dev := newDevice(c, &out, tb)
 	cpu.Store(c, 0x0000, 'Z')
+	cpu.Store(c, 0x0400, 'Z')
 	dev.Flush()
 	if out.Len() != 0 {
 		t.Fatalf("zero page painted %q", out.String())
+	}
+}
+
+func TestFlushWithoutTextBankPaintsNothing(t *testing.T) {
+	c := cpu.New()
+	var out bytes.Buffer
+	dev := display.NewDevice(c, &out)
+	cpu.Store(c, 0x28, 0)
+	dev.Flush()
+	if out.Len() != 0 {
+		t.Fatalf("%q", out.String())
 	}
 }

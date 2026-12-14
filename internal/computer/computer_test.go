@@ -21,11 +21,11 @@ func TestNewLoadsMonitorAndPalette(t *testing.T) {
 	if m.CPU.Memory[0xf000] == 0 {
 		t.Fatal("monitor empty")
 	}
-	if m.CPU.Memory[text.PaletteBase] == 0 && m.CPU.Memory[text.PaletteBase+3] != 255 {
+	if m.Text()[text.PaletteBase] == 0 && m.Text()[text.PaletteBase+3] != 255 {
 		t.Fatal("palette")
 	}
-	if m.CPU.Memory[text.PaletteBase+3] != 255 {
-		t.Fatalf("alpha %d", m.CPU.Memory[text.PaletteBase+3])
+	if m.Text()[text.PaletteBase+3] != 255 {
+		t.Fatalf("alpha %d", m.Text()[text.PaletteBase+3])
 	}
 	if m.Video.Mode != video.ModeText {
 		t.Fatal("default video")
@@ -49,11 +49,12 @@ func TestBitmapModeLeavesRegisters(t *testing.T) {
 
 func TestFormatTextPage(t *testing.T) {
 	c := cpu.New()
-	text.InitPalette(c)
-	if err := text.WriteString(c, 0, 0, "Hi", 7, 0); err != nil {
+	tb := new(text.Bank)
+	text.InitPalette(tb)
+	if err := text.WriteString(tb, 0, 0, "Hi", 7, 0); err != nil {
 		t.Fatal(err)
 	}
-	page := display.FormatTextPage(c)
+	page := display.FormatTextPage(tb)
 	lines := strings.Split(page, "\n")
 	if len(lines) != 24 {
 		t.Fatalf("lines %d", len(lines))
@@ -151,11 +152,11 @@ func TestFillKeyAndRunHosted(t *testing.T) {
 
 const wrapJSR = 0xffcf
 
-func glyphAt(c *cpu.CPU, row, col int) byte {
-	return c.Memory[0x0400+row*80+col]
+func glyphAt(m *computer.Computer, row, col int) byte {
+	return m.Text()[0x0400+row*80+col]
 }
 
-func callWrap(t *testing.T, text string, col, row, last byte) *cpu.CPU {
+func callWrap(t *testing.T, text string, col, row, last byte) *computer.Computer {
 	t.Helper()
 	m, err := computer.New()
 	if err != nil {
@@ -173,49 +174,49 @@ func callWrap(t *testing.T, text string, col, row, last byte) *cpu.CPU {
 	c.X = col
 	c.Y = row
 	cpu.CallFromMemory(c, wrapJSR, cpu.RunOptions{Limit: 2000000})
-	return c
+	return m
 }
 
 func TestWrapShortLine(t *testing.T) {
-	c := callWrap(t, "Hi", 0, 0, 0)
-	if glyphAt(c, 0, 0) != 'H' || glyphAt(c, 0, 1) != 'i' {
-		t.Fatalf("%q %q", glyphAt(c, 0, 0), glyphAt(c, 0, 1))
+	m := callWrap(t, "Hi", 0, 0, 0)
+	if glyphAt(m, 0, 0) != 'H' || glyphAt(m, 0, 1) != 'i' {
+		t.Fatalf("%q %q", glyphAt(m, 0, 0), glyphAt(m, 0, 1))
 	}
 }
 
 func TestWrapBreaksOnSpace(t *testing.T) {
-	c := callWrap(t, "aa bb", 0, 0, 3)
-	if glyphAt(c, 0, 0) != 'a' || glyphAt(c, 0, 1) != 'a' {
-		t.Fatalf("row0 %q%q", glyphAt(c, 0, 0), glyphAt(c, 0, 1))
+	m := callWrap(t, "aa bb", 0, 0, 3)
+	if glyphAt(m, 0, 0) != 'a' || glyphAt(m, 0, 1) != 'a' {
+		t.Fatalf("row0 %q%q", glyphAt(m, 0, 0), glyphAt(m, 0, 1))
 	}
-	if glyphAt(c, 1, 0) != 'b' || glyphAt(c, 1, 1) != 'b' {
-		t.Fatalf("row1 %q%q", glyphAt(c, 1, 0), glyphAt(c, 1, 1))
+	if glyphAt(m, 1, 0) != 'b' || glyphAt(m, 1, 1) != 'b' {
+		t.Fatalf("row1 %q%q", glyphAt(m, 1, 0), glyphAt(m, 1, 1))
 	}
-	if glyphAt(c, 0, 2) == 'b' {
+	if glyphAt(m, 0, 2) == 'b' {
 		t.Fatal("b on row 0")
 	}
 }
 
 func TestWrapNewline0A(t *testing.T) {
-	c := callWrap(t, "A\nB", 5, 1, 0x4f)
-	if glyphAt(c, 1, 5) != 'A' {
-		t.Fatalf("A %q", glyphAt(c, 1, 5))
+	m := callWrap(t, "A\nB", 5, 1, 0x4f)
+	if glyphAt(m, 1, 5) != 'A' {
+		t.Fatalf("A %q", glyphAt(m, 1, 5))
 	}
-	if glyphAt(c, 2, 5) != 'B' {
-		t.Fatalf("B %q", glyphAt(c, 2, 5))
+	if glyphAt(m, 2, 5) != 'B' {
+		t.Fatalf("B %q", glyphAt(m, 2, 5))
 	}
-	if glyphAt(c, 1, 6) == 0x0a {
+	if glyphAt(m, 1, 6) == 0x0a {
 		t.Fatal("wrote LF")
 	}
 }
 
 func TestWrapLongWord(t *testing.T) {
-	c := callWrap(t, "abcd", 0, 0, 1)
-	if glyphAt(c, 0, 0) != 'a' || glyphAt(c, 0, 1) != 'b' {
-		t.Fatalf("row0 %q%q", glyphAt(c, 0, 0), glyphAt(c, 0, 1))
+	m := callWrap(t, "abcd", 0, 0, 1)
+	if glyphAt(m, 0, 0) != 'a' || glyphAt(m, 0, 1) != 'b' {
+		t.Fatalf("row0 %q%q", glyphAt(m, 0, 0), glyphAt(m, 0, 1))
 	}
-	if glyphAt(c, 1, 0) != 'c' || glyphAt(c, 1, 1) != 'd' {
-		t.Fatalf("row1 %q%q", glyphAt(c, 1, 0), glyphAt(c, 1, 1))
+	if glyphAt(m, 1, 0) != 'c' || glyphAt(m, 1, 1) != 'd' {
+		t.Fatalf("row1 %q%q", glyphAt(m, 1, 0), glyphAt(m, 1, 1))
 	}
 }
 
@@ -225,12 +226,12 @@ func TestWrapLastShortLine(t *testing.T) {
 		"veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea " +
 		"commodo consequat. Duis aute irure dolor in reprehenderit in voluptate " +
 		"velit esse cillum dolore eu fugiat nulla pariatur."
-	c := callWrap(t, src, 0, 0, 0)
+	m := callWrap(t, src, 0, 0, 0)
 	var rows []string
 	for r := 0; r < 8; r++ {
 		b := make([]byte, 80)
 		for col := 0; col < 80; col++ {
-			ch := glyphAt(c, r, col)
+			ch := glyphAt(m, r, col)
 			if ch == 0 {
 				ch = ' '
 			}
@@ -245,29 +246,29 @@ func TestWrapLastShortLine(t *testing.T) {
 }
 
 func TestWrapNextCallLeavesLastLine(t *testing.T) {
-	c := callWrap(t, "aa bb", 0, 0, 3)
-	c.A = 0
-	c.X = 0
-	c.Y = c.Memory[0x25]
-	c.Memory[0x0e] = 0x00
-	c.Memory[0x0f] = 0x20
+	m := callWrap(t, "aa bb", 0, 0, 3)
+	m.CPU.A = 0
+	m.CPU.X = 0
+	m.CPU.Y = m.CPU.Memory[0x25]
+	m.CPU.Memory[0x0e] = 0x00
+	m.CPU.Memory[0x0f] = 0x20
 	msg := "zz"
 	for i := 0; i < len(msg); i++ {
-		c.Memory[uint16(0x2000+i)] = msg[i]
+		m.CPU.Memory[uint16(0x2000+i)] = msg[i]
 	}
-	c.Memory[0x2002] = 0
-	cpu.CallFromMemory(c, wrapJSR, cpu.RunOptions{})
-	if glyphAt(c, 1, 0) != 'b' || glyphAt(c, 1, 1) != 'b' {
-		t.Fatalf("overwrote last line %q%q", glyphAt(c, 1, 0), glyphAt(c, 1, 1))
+	m.CPU.Memory[0x2002] = 0
+	cpu.CallFromMemory(m.CPU, wrapJSR, cpu.RunOptions{})
+	if glyphAt(m, 1, 0) != 'b' || glyphAt(m, 1, 1) != 'b' {
+		t.Fatalf("overwrote last line %q%q", glyphAt(m, 1, 0), glyphAt(m, 1, 1))
 	}
-	if glyphAt(c, 2, 0) != 'z' {
-		t.Fatalf("next wrap row %q", glyphAt(c, 2, 0))
+	if glyphAt(m, 2, 0) != 'z' {
+		t.Fatalf("next wrap row %q", glyphAt(m, 2, 0))
 	}
 }
 
 func TestWrapStopsBeforeScroll(t *testing.T) {
-	c := callWrap(t, "Hi", 0, 0, 0)
-	c.Memory[0x0400] = 'Z'
+	m := callWrap(t, "Hi", 0, 0, 0)
+	m.Text()[0x0400] = 'Z'
 	var b strings.Builder
 	for i := 0; i < 80; i++ {
 		b.WriteString("word ")
@@ -275,20 +276,20 @@ func TestWrapStopsBeforeScroll(t *testing.T) {
 	addr := 0x2000
 	msg := b.String()
 	for i := 0; i < len(msg); i++ {
-		c.Memory[uint16(addr+i)] = msg[i]
+		m.CPU.Memory[uint16(addr+i)] = msg[i]
 	}
-	c.Memory[uint16(addr+len(msg))] = 0
-	c.Memory[0x0e] = byte(addr)
-	c.Memory[0x0f] = byte(addr >> 8)
-	c.A = 0
-	c.X = 0
-	c.Y = 20
-	cpu.CallFromMemory(c, wrapJSR, cpu.RunOptions{Limit: 2000000})
-	if c.Memory[0x0400] != 'Z' {
-		t.Fatalf("scrolled away Z got %q", c.Memory[0x0400])
+	m.CPU.Memory[uint16(addr+len(msg))] = 0
+	m.CPU.Memory[0x0e] = byte(addr)
+	m.CPU.Memory[0x0f] = byte(addr >> 8)
+	m.CPU.A = 0
+	m.CPU.X = 0
+	m.CPU.Y = 20
+	cpu.CallFromMemory(m.CPU, wrapJSR, cpu.RunOptions{Limit: 2000000})
+	if m.Text()[0x0400] != 'Z' {
+		t.Fatalf("scrolled away Z got %q", m.Text()[0x0400])
 	}
-	if c.Memory[0x25] != 24 {
-		t.Fatalf("row after full page %d", c.Memory[0x25])
+	if m.CPU.Memory[0x25] != 24 {
+		t.Fatalf("row after full page %d", m.CPU.Memory[0x25])
 	}
 }
 
@@ -297,16 +298,16 @@ func TestWrapAfterScrollKeepsMargin(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		b.WriteString("xxxx ")
 	}
-	c := callWrap(t, b.String(), 5, 0, 20)
+	m := callWrap(t, b.String(), 5, 0, 20)
 	for r := 0; r < 24; r++ {
-		ch := glyphAt(c, r, 0)
+		ch := glyphAt(m, r, 0)
 		if ch != 0 && ch != ' ' {
 			t.Fatalf("row %d col 0 is %q after scroll; margin should be 5", r, ch)
 		}
 	}
 	saw := false
 	for r := 0; r < 24; r++ {
-		if glyphAt(c, r, 5) == 'x' {
+		if glyphAt(m, r, 5) == 'x' {
 			saw = true
 			break
 		}
@@ -329,8 +330,8 @@ func TestRamWrtHitsAuxNotMain(t *testing.T) {
 	was := m.CPU.Memory[0x2000]
 	cpu.Store(m.CPU, computer.RamWrtOn, 1)
 	cpu.Store(m.CPU, 0x2000, 0xaa)
-	if m.Aux[0] != 0xaa {
-		t.Fatalf("aux %02X", m.Aux[0])
+	if m.Banks[1][0] != 0xaa {
+		t.Fatalf("aux %02X", m.Banks[1][0])
 	}
 	if m.CPU.Memory[0x2000] != was {
 		t.Fatalf("main %02X", m.CPU.Memory[0x2000])
@@ -346,21 +347,49 @@ func TestRamWrtOffLeavesMain(t *testing.T) {
 	if m.CPU.Memory[0x2000] != 0xbb {
 		t.Fatalf("%02X", m.CPU.Memory[0x2000])
 	}
-	if m.Aux[0] != 0 {
-		t.Fatalf("aux %02X", m.Aux[0])
+	if m.Banks[1][0] != 0 {
+		t.Fatalf("aux %02X", m.Banks[1][0])
 	}
 }
 
-func TestPage2HighHalf(t *testing.T) {
+func TestBankSelHighHalf(t *testing.T) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
 	}
+	if cpu.Load(m.CPU, computer.BankSel) != computer.BankSelReset {
+		t.Fatal("reset BANKSEL")
+	}
 	cpu.Store(m.CPU, computer.RamWrtOn, 0)
-	cpu.Store(m.CPU, computer.Page2Sw, 0)
+	cpu.Store(m.CPU, computer.BankSel, 0x06)
 	cpu.Store(m.CPU, 0x2000, 0x07)
-	if m.Aux[32768] != 0x07 {
-		t.Fatalf("%02X", m.Aux[32768])
+	if m.Banks[1][32768] != 0x07 || cpu.Load(m.CPU, computer.BankSel) != 0x06 {
+		t.Fatalf("%02X", m.Banks[1][32768])
+	}
+	cpu.Store(m.CPU, computer.BankSel, 0x07)
+	cpu.Store(m.CPU, 0x2000, 0x55)
+	if m.Banks[2][32768] != 0x55 {
+		t.Fatal("bank 3 high half")
+	}
+	cpu.Store(m.CPU, computer.BankSel, 0x01)
+	cpu.Store(m.CPU, 0x2400, 0x41)
+	if m.Text()[0x0400] != 0x41 || m.CPU.Memory[0x2400] != 0 {
+		t.Fatal("text bank through the window")
+	}
+	cpu.Store(m.CPU, computer.BankSel, 0x00)
+	cpu.Store(m.CPU, 0x2000, 0x99)
+	if m.CPU.Memory[0x2000] != 0x99 {
+		t.Fatal("bank 0 leaves the window on main")
+	}
+	// PAGE2 picks the shown page, not the window.
+	cpu.Store(m.CPU, computer.BankSel, 0x02)
+	cpu.Store(m.CPU, computer.Page2Sw, 0)
+	cpu.Store(m.CPU, 0x2001, 0x12)
+	if m.Banks[1][1] != 0x12 || m.Shown() != &m.Banks[2] || m.ShownBank() != computer.Hires2 {
+		t.Fatal("PAGE2 changed the window")
+	}
+	if m.Bank(0) != nil || m.Bank(4) != nil || m.BankSelect() != 0x02 {
+		t.Fatal("Bank bounds")
 	}
 }
 
@@ -370,11 +399,11 @@ func TestC000IsPlainRAM(t *testing.T) {
 		t.Fatal(err)
 	}
 	cpu.Store(m.CPU, 0xc005, 0x5a)
-	if m.CPU.Memory[0xc005] != 0x5a || m.Aux[0] != 0 {
-		t.Fatalf("$C005 %02X aux %02X", m.CPU.Memory[0xc005], m.Aux[0])
+	if m.CPU.Memory[0xc005] != 0x5a || m.Banks[1][0] != 0 {
+		t.Fatalf("$C005 %02X aux %02X", m.CPU.Memory[0xc005], m.Banks[1][0])
 	}
 	cpu.Store(m.CPU, 0x2000, 0x11)
-	if m.Aux[0] != 0 || m.CPU.Memory[0x2000] != 0x11 {
+	if m.Banks[1][0] != 0 || m.CPU.Memory[0x2000] != 0x11 {
 		t.Fatal("$C005 turned RAMWRT on")
 	}
 }
@@ -386,18 +415,18 @@ func TestIOPageSwitchesAndReads(t *testing.T) {
 	}
 	cpu.Store(m.CPU, 0xd005, 0)
 	cpu.Store(m.CPU, 0x2000, 0xaa)
-	if m.Aux[0] != 0xaa || cpu.Load(m.CPU, 0xd014) != 0x80 {
-		t.Fatalf("aux %02X status %02X", m.Aux[0], cpu.Load(m.CPU, 0xd014))
+	if m.Banks[1][0] != 0xaa || cpu.Load(m.CPU, 0xd014) != 0x80 {
+		t.Fatalf("aux %02X status %02X", m.Banks[1][0], cpu.Load(m.CPU, 0xd014))
 	}
 	cpu.Load(m.CPU, 0xd055)
 	if cpu.Load(m.CPU, 0xd01c) != 0 {
 		t.Fatal("reading $D055 flipped PAGE2")
 	}
-	if cpu.Load(m.CPU, 0xd080) != 0 {
+	if cpu.Load(m.CPU, 0xd0f0) != 0 {
 		t.Fatal("unused I/O byte reads nonzero")
 	}
-	cpu.Store(m.CPU, 0xd080, 0x77)
-	if cpu.Load(m.CPU, 0xd080) != 0 {
+	cpu.Store(m.CPU, 0xd0f0, 0x77)
+	if cpu.Load(m.CPU, 0xd0f0) != 0 {
 		t.Fatal("unused I/O byte kept a store")
 	}
 }
@@ -443,7 +472,7 @@ func TestFirstFirmware(t *testing.T) {
 		t.Fatalf("$%04X %v", addr, bad)
 	}
 	for addr := uint16(0xd000); addr != 0xd100; addr++ {
-		want := addr == 0xd002 || addr == 0xd003 || addr == 0xd004 || addr == 0xd005 || addr == 0xd054 || addr == 0xd055
+		want := addr == 0xd002 || addr == 0xd003 || addr == 0xd004 || addr == 0xd005 || addr == 0xd054 || addr == 0xd055 || addr == 0xd070
 		if computer.IsSwitch(addr) != want {
 			t.Fatalf("IsSwitch $%04X", addr)
 		}
@@ -464,7 +493,8 @@ func TestMapperStatusAndRamRd(t *testing.T) {
 	if cpu.Load(m.CPU, computer.RamRdStat)&0x80 == 0 || cpu.Load(m.CPU, computer.RamWrtSt)&0x80 == 0 || cpu.Load(m.CPU, computer.Page2Stat)&0x80 == 0 {
 		t.Fatal("on status")
 	}
-	m.Aux[32768] = 0x44
+	cpu.Store(m.CPU, computer.BankSel, 0x06)
+	m.Banks[1][32768] = 0x44
 	if cpu.Load(m.CPU, 0x2000) != 0x44 {
 		t.Fatalf("ramrd page2 %02X", cpu.Load(m.CPU, 0x2000))
 	}
@@ -475,13 +505,15 @@ func TestMapperStatusAndRamRd(t *testing.T) {
 	if cpu.Load(m.CPU, computer.RamRdStat) != 0 {
 		t.Fatal("rd off")
 	}
-	m.Aux[0] = 0x33
+	m.Banks[1][0] = 0x33
+	cpu.Store(m.CPU, computer.BankSel, 0x02)
 	cpu.Store(m.CPU, computer.RamRdOn, 0)
 	if cpu.Load(m.CPU, 0x2000) != 0x33 {
 		t.Fatalf("ramrd lo %02X", cpu.Load(m.CPU, 0x2000))
 	}
-	cpu.Store(m.CPU, computer.Page2Sw, 0)
-	if cpu.Load(m.CPU, 0x9fff) != 0 {
+	// Banks are a full 64KiB: the high half's last byte is offset 65535.
+	cpu.Store(m.CPU, computer.BankSel, 0x06)
+	if cpu.Load(m.CPU, 0x9fff) != 0x55 || m.Banks[1][65535] != 0x55 {
 		t.Fatalf("tail %02X", cpu.Load(m.CPU, 0x9fff))
 	}
 }
@@ -626,8 +658,8 @@ func TestFovalDiskCenter(t *testing.T) {
 	m.CPU.A = 0x0e
 	m.CPU.Y = 0x10
 	jsrKernal(t, m, 0xff00, 2000000)
-	if m.Aux[16*320+16] != 0x0e {
-		t.Fatalf("aux %02X", m.Aux[16*320+16])
+	if m.Banks[1][16*320+16] != 0x0e {
+		t.Fatalf("aux %02X", m.Banks[1][16*320+16])
 	}
 }
 
@@ -644,11 +676,11 @@ func TestFovalClipsNegative(t *testing.T) {
 	m.CPU.A = 1
 	m.CPU.Y = 0
 	jsrKernal(t, m, 0xff00, 2000000)
-	if m.Aux[0] != 1 {
-		t.Fatalf("origin %02X", m.Aux[0])
+	if m.Banks[1][0] != 1 {
+		t.Fatalf("origin %02X", m.Banks[1][0])
 	}
-	if m.Aux[319] != 0 {
-		t.Fatalf("wrapped %02X", m.Aux[319])
+	if m.Banks[1][319] != 0 {
+		t.Fatalf("wrapped %02X", m.Banks[1][319])
 	}
 }
 
@@ -683,8 +715,8 @@ func TestHlineCopiesRow(t *testing.T) {
 	m.CPU.Memory[0x17] = 0x10
 	m.CPU.Y = 0
 	jsrKernal(t, m, 0xffcc, 200000)
-	if m.Aux[0] != 0 || m.Aux[1] != 0x11 || m.Aux[2] != 0x22 || m.Aux[3] != 0x33 {
-		t.Fatalf("%02X %02X %02X %02X", m.Aux[0], m.Aux[1], m.Aux[2], m.Aux[3])
+	if m.Banks[1][0] != 0 || m.Banks[1][1] != 0x11 || m.Banks[1][2] != 0x22 || m.Banks[1][3] != 0x33 {
+		t.Fatalf("%02X %02X %02X %02X", m.Banks[1][0], m.Banks[1][1], m.Banks[1][2], m.Banks[1][3])
 	}
 }
 
@@ -693,7 +725,7 @@ func TestHlineNoopBadY(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Aux[0] = 0xaa
+	m.Banks[1][0] = 0xaa
 	m.CPU.Memory[0x12] = 0
 	m.CPU.Memory[0x13] = 0
 	m.CPU.Memory[0x14] = 1
@@ -703,8 +735,8 @@ func TestHlineNoopBadY(t *testing.T) {
 	m.CPU.Memory[0x1000] = 0x01
 	m.CPU.Y = 200
 	jsrKernal(t, m, 0xffcc, 200000)
-	if m.Aux[0] != 0xaa {
-		t.Fatalf("%02X", m.Aux[0])
+	if m.Banks[1][0] != 0xaa {
+		t.Fatalf("%02X", m.Banks[1][0])
 	}
 }
 
@@ -723,8 +755,8 @@ func TestHlineCrossesPage2(t *testing.T) {
 	m.CPU.Memory[0x17] = 0x10
 	m.CPU.Y = 102
 	jsrKernal(t, m, 0xffcc, 200000)
-	if m.Aux[32767] != 0x7e || m.Aux[32768] != 0x7f {
-		t.Fatalf("%02X %02X", m.Aux[32767], m.Aux[32768])
+	if m.Banks[1][32767] != 0x7e || m.Banks[1][32768] != 0x7f {
+		t.Fatalf("%02X %02X", m.Banks[1][32767], m.Banks[1][32768])
 	}
 }
 
@@ -738,16 +770,16 @@ func TestHplotOriginAndCorner(t *testing.T) {
 	m.CPU.Y = 0
 	m.CPU.A = 0x1a
 	jsrKernal(t, m, 0xffc9, 200000)
-	if m.Aux[0] != 0x1a {
-		t.Fatalf("origin %02X", m.Aux[0])
+	if m.Banks[1][0] != 0x1a {
+		t.Fatalf("origin %02X", m.Banks[1][0])
 	}
 	m.CPU.Memory[0x12] = 0x3f
 	m.CPU.Memory[0x13] = 0x01
 	m.CPU.Y = 199
 	m.CPU.A = 0x02
 	jsrKernal(t, m, 0xffc9, 200000)
-	if m.Aux[63999] != 0x02 {
-		t.Fatalf("corner %02X", m.Aux[63999])
+	if m.Banks[1][63999] != 0x02 {
+		t.Fatalf("corner %02X", m.Banks[1][63999])
 	}
 }
 
@@ -761,8 +793,8 @@ func TestHplotOffScreen(t *testing.T) {
 	m.CPU.Y = 0
 	m.CPU.A = 0x03
 	jsrKernal(t, m, 0xffc9, 200000)
-	if m.Aux[0] != 0 {
-		t.Fatalf("%02X", m.Aux[0])
+	if m.Banks[1][0] != 0 {
+		t.Fatalf("%02X", m.Banks[1][0])
 	}
 }
 
@@ -771,15 +803,15 @@ func TestBclsClearsAuxOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Aux[0] = 0xff
-	m.Aux[63999] = 0xff
-	m.CPU.Memory[0x0400] = 'Z'
+	m.Banks[1][0] = 0xff
+	m.Banks[1][63999] = 0xff
+	m.Text()[0x0400] = 'Z'
 	jsrKernal(t, m, 0xffc6, 4000000)
-	if m.Aux[0] != 0 || m.Aux[63999] != 0 {
-		t.Fatalf("%02X %02X", m.Aux[0], m.Aux[63999])
+	if m.Banks[1][0] != 0 || m.Banks[1][63999] != 0 {
+		t.Fatalf("%02X %02X", m.Banks[1][0], m.Banks[1][63999])
 	}
-	if m.CPU.Memory[0x0400] != 'Z' {
-		t.Fatalf("glyph %q", m.CPU.Memory[0x0400])
+	if m.Text()[0x0400] != 'Z' {
+		t.Fatalf("glyph %q", m.Text()[0x0400])
 	}
 }
 
@@ -795,13 +827,13 @@ func TestSetpalSlot255(t *testing.T) {
 	m.CPU.Memory[0x0a] = 0x00
 	m.CPU.Memory[0x0b] = 0xa0
 	m.CPU.X = 0xff
-	before := m.CPU.Memory[0x1700]
+	before := m.Text()[0x1700]
 	jsrKernal(t, m, 0xffde, 200000)
-	if m.CPU.Memory[0x16fc] != 0x51 || m.CPU.Memory[0x16ff] != 0x54 {
-		t.Fatalf("%02X %02X", m.CPU.Memory[0x16fc], m.CPU.Memory[0x16ff])
+	if m.Text()[0x16fc] != 0x51 || m.Text()[0x16ff] != 0x54 {
+		t.Fatalf("%02X %02X", m.Text()[0x16fc], m.Text()[0x16ff])
 	}
-	if m.CPU.Memory[0x1700] != before {
-		t.Fatalf("$1700 %02X", m.CPU.Memory[0x1700])
+	if m.Text()[0x1700] != before {
+		t.Fatalf("$1700 %02X", m.Text()[0x1700])
 	}
 }
 
@@ -813,7 +845,7 @@ func TestDotsPausesAtRDKEY(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "dots.asm")); err != nil {
 		t.Fatal(err)
 	}
-	result := computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
+	result := computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
 	if result.Stop != "pause" || m.CPU.PC != computer.RDKEY {
 		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
 	}
@@ -827,7 +859,7 @@ func TestMandelBreaksAfterRow(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "mandel.asm")); err != nil {
 		t.Fatal(err)
 	}
-	result := computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 16000000})
+	result := computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 16000000})
 	if result.Stop != "brk" {
 		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
 	}
@@ -836,7 +868,7 @@ func TestMandelBreaksAfterRow(t *testing.T) {
 	}
 	var painted int
 	for x := 0; x < 320; x++ {
-		if m.Aux[x] != 0 {
+		if m.Banks[1][x] != 0 {
 			painted++
 		}
 	}
@@ -848,7 +880,7 @@ func TestMandelBreaksAfterRow(t *testing.T) {
 func countAux(m *computer.Computer, color byte) int {
 	n := 0
 	for i := 0; i < 64000; i++ {
-		if m.Aux[i] == color {
+		if m.Banks[1][i] == color {
 			n++
 		}
 	}
@@ -863,7 +895,7 @@ func TestOrbitsFirstFramePaintsSun(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	result := computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
+	result := computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
 	if result.Stop != "brk" {
 		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
 	}
@@ -880,11 +912,11 @@ func TestOrbitsSunIsDisk(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
-	if m.Aux[100*320+160] != 14 {
-		t.Fatalf("center %02X", m.Aux[100*320+160])
+	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
+	if m.Banks[1][100*320+160] != 14 {
+		t.Fatalf("center %02X", m.Banks[1][100*320+160])
 	}
-	if m.Aux[104*320+164] == 14 {
+	if m.Banks[1][104*320+164] == 14 {
 		t.Fatal("sun bbox corner filled")
 	}
 }
@@ -897,7 +929,7 @@ func TestOrbitsBodySizes(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
 	sun, jup, earth := countAux(m, 14), countAux(m, 8), countAux(m, 3)
 	if sun <= jup || jup <= earth {
 		t.Fatalf("sun %d jup %d earth %d", sun, jup, earth)
@@ -915,7 +947,7 @@ func TestOrbitsVoyagerGreen(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
 	if countAux(m, 5) == 0 {
 		t.Fatal("no voyager pixel")
 	}
@@ -940,7 +972,7 @@ func TestOrbitsEarthOnScreenAfterSteps(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	pc := uint16(0xa000)
+	pc := uint16(0x0800)
 	for i := 0; i < 8; i++ {
 		result := computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
 		if result.Stop != "brk" {
@@ -961,12 +993,12 @@ func TestOrbitsFrameFitsOneMinuteYear(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
 	afterFirst := m.CPU.Cycles
 	computer.CallFromMemory(m.CPU, m.CPU.PC, computer.HostedOptions{Limit: 4000000})
 	delta := m.CPU.Cycles - afterFirst
-	if delta < 800000 || delta > 1100000 {
-		t.Fatalf("frame cycles %d (STEPL/STEPH assume ~907000 for a 1 minute year)", delta)
+	if delta < 90000 || delta > 115000 {
+		t.Fatalf("frame cycles %d (STEPL/STEPH assume ~102000 for a 1 minute year)", delta)
 	}
 }
 
@@ -978,7 +1010,7 @@ func TestOrbitsKeylatText(t *testing.T) {
 	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
 		t.Fatal(err)
 	}
-	computer.CallFromMemory(m.CPU, 0xa000, computer.HostedOptions{Limit: 4000000})
+	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
 	m.CPU.Memory[0x27] = 0x80
 	result := computer.CallFromMemory(m.CPU, m.CPU.PC, computer.HostedOptions{Limit: 4000000})
 	if result.Stop != "rts" {

@@ -4,6 +4,19 @@
 ; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C.
 
 * = $F800
+; The text page lives in aux bank 1 (ADR 0067): glyphs at offset $0400,
+; colors at $0B80, palette at $1300. The kernal reaches it only through the
+; memory manager at $D080, so it never changes RAMRD, RAMWRT, PAGE2, or
+; BANKSEL.
+MMMAIN = $D080
+MMOFF  = $D082
+MMBANK = $D084
+MMLEN  = $D085
+MMCMD  = $D087
+MMFILL = $D088
+MMDST  = $D089
+BANKSEL = $D070
+
 chrout:
   PHA
   LDA $25
@@ -47,24 +60,35 @@ chrout_go:
   LDA $01
   ADC #0
   STA $01
-  CLC
-  LDA $00
+  PLA
   STA $02
+  LDA #1
+  STA MMBANK
+  STA MMLEN
+  LDA #0
+  STA MMLEN+1
+  STA MMMAIN+1
+  LDA #$02
+  STA MMMAIN
+  LDA $00
+  STA MMOFF
+  CLC
   LDA $01
   ADC #$04
-  STA $03
+  STA MMOFF+1
+  LDA #0
+  STA MMCMD
+  LDA #$26
+  STA MMMAIN
   CLC
-  LDA $02
+  LDA $00
   ADC #$80
-  STA $04
-  LDA $03
-  ADC #$07
-  STA $05
-  PLA
-  LDY #0
-  STA ($02),Y
-  LDA $26
-  STA ($04),Y
+  STA MMOFF
+  LDA $01
+  ADC #$0B
+  STA MMOFF+1
+  LDA #0
+  STA MMCMD
   INC $24
   LDA $24
   CMP #80
@@ -75,210 +99,87 @@ chrout_go:
 chrout_out:
   RTS
 
-scroll:
-  LDA #$50
-  STA $00
-  LDA #$04
-  STA $01
-  LDA #0
-  STA $02
-  LDA #$04
-  STA $03
-  LDA #$D0
-  STA $04
-  LDA #$0B
-  STA $05
-  LDA #$80
-  STA $06
-  LDA #$0B
-  STA $07
-  LDA #$30
-  STA $08
-  LDA #$07
-  STA $09
-scroll_copy:
-  LDA $08
-  ORA $09
-  BEQ scroll_fill
-  LDY #0
-  LDA ($00),Y
-  STA ($02),Y
-  LDA ($04),Y
-  STA ($06),Y
-  INC $00
-  BNE scroll_s1
-  INC $01
-scroll_s1:
-  INC $02
-  BNE scroll_s2
-  INC $03
-scroll_s2:
-  INC $04
-  BNE scroll_s3
-  INC $05
-scroll_s3:
-  INC $06
-  BNE scroll_s4
-  INC $07
-scroll_s4:
-  LDA $08
-  BNE scroll_dec
-  DEC $09
-scroll_dec:
-  DEC $08
-  JMP scroll_copy
-scroll_fill:
-  LDA #$30
-  STA $00
-  LDA #$0B
-  STA $01
-  LDA #$B0
-  STA $02
-  LDA #$12
-  STA $03
-  LDX #80
-scroll_blank:
+; mmop runs the 7-byte table entry at mmtab+X in bank 1: offset (2), length
+; (2), destination (2), command. The caller sets MMFILL for a fill. X ends
+; at the next entry.
+mmop:
+  LDA #1
+  STA MMBANK
+  LDA mmtab,X
+  STA MMOFF
+  LDA mmtab+1,X
+  STA MMOFF+1
+  LDA mmtab+2,X
+  STA MMLEN
+  LDA mmtab+3,X
+  STA MMLEN+1
+  LDA mmtab+4,X
+  STA MMDST
+  LDA mmtab+5,X
+  STA MMDST+1
+  LDA mmtab+6,X
+  STA MMCMD
+  TXA
+  CLC
+  ADC #7
+  TAX
+  RTS
+
+; mmrows runs two moves (glyphs, colors) then fills a row's glyphs with
+; spaces and its colors with $26, from table entry X.
+mmrows:
+  JSR mmop
+  JSR mmop
+mmfill2:
   LDA #$20
-  LDY #0
-  STA ($00),Y
+  STA MMFILL
+  JSR mmop
   LDA $26
-  STA ($02),Y
-  INC $00
-  BNE scroll_g
-  INC $01
-scroll_g:
-  INC $02
-  BNE scroll_c
-  INC $03
-scroll_c:
-  DEX
-  BNE scroll_blank
+  STA MMFILL
+  JMP mmop
+
+; SCROLL, RSCROLL, and CLS keep X.
+scroll:
+  TXA
+  PHA
+  LDX #0
+  JSR mmrows
+  PLA
+  TAX
   RTS
 
 rscroll:
-  LDA #$2F
-  STA $00
-  LDA #$0B
-  STA $01
-  LDA #$7F
-  STA $02
-  LDA #$0B
-  STA $03
-  LDA #$AF
-  STA $04
-  LDA #$12
-  STA $05
-  LDA #$FF
-  STA $06
-  LDA #$12
-  STA $07
-  LDA #$30
-  STA $08
-  LDA #$07
-  STA $09
-rscroll_copy:
-  LDA $08
-  ORA $09
-  BEQ rscroll_fill
-  LDY #0
-  LDA ($00),Y
-  STA ($02),Y
-  LDA ($04),Y
-  STA ($06),Y
-  LDA $00
-  BNE rscroll_s1
-  DEC $01
-rscroll_s1:
-  DEC $00
-  LDA $02
-  BNE rscroll_s2
-  DEC $03
-rscroll_s2:
-  DEC $02
-  LDA $04
-  BNE rscroll_s3
-  DEC $05
-rscroll_s3:
-  DEC $04
-  LDA $06
-  BNE rscroll_s4
-  DEC $07
-rscroll_s4:
-  DEC $06
-  LDA $08
-  BNE rscroll_dec
-  DEC $09
-rscroll_dec:
-  DEC $08
-  JMP rscroll_copy
-rscroll_fill:
-  LDA #0
-  STA $00
-  LDA #$04
-  STA $01
-  LDA #$80
-  STA $02
-  LDA #$0B
-  STA $03
-  LDX #80
-rscroll_blank:
-  LDA #$20
-  LDY #0
-  STA ($00),Y
-  LDA $26
-  STA ($02),Y
-  INC $00
-  BNE rscroll_g
-  INC $01
-rscroll_g:
-  INC $02
-  BNE rscroll_c
-  INC $03
-rscroll_c:
-  DEX
-  BNE rscroll_blank
+  TXA
+  PHA
+  LDX #28
+  JSR mmrows
+  PLA
+  TAX
   RTS
 
 cls:
+  TXA
+  PHA
   LDA #0
   STA $24
   STA $25
-  STA $00
-  LDA #$04
-  STA $01
-  LDA #$80
-  STA $02
-  LDA #$0B
-  STA $03
-  LDA #$80
-  STA $08
-  LDA #$07
-  STA $09
-cls_fill:
-  LDA $08
-  ORA $09
-  BEQ cls_done
-  LDA #$20
-  LDY #0
-  STA ($00),Y
-  LDA $26
-  STA ($02),Y
-  INC $00
-  BNE cls_g
-  INC $01
-cls_g:
-  INC $02
-  BNE cls_c
-  INC $03
-cls_c:
-  LDA $08
-  BNE cls_dec
-  DEC $09
-cls_dec:
-  DEC $08
-  JMP cls_fill
-cls_done:
+  LDX #56
+  JSR mmfill2
+  PLA
+  TAX
   RTS
+
+mmtab:
+  .byte $50, $04, $30, $07, $00, $04, $03
+  .byte $D0, $0B, $30, $07, $80, $0B, $03
+  .byte $30, $0B, $50, $00, $00, $00, $02
+  .byte $B0, $12, $50, $00, $00, $00, $02
+  .byte $00, $04, $30, $07, $50, $04, $03
+  .byte $80, $0B, $30, $07, $D0, $0B, $03
+  .byte $00, $04, $50, $00, $00, $00, $02
+  .byte $80, $0B, $50, $00, $00, $00, $02
+  .byte $00, $04, $80, $07, $00, $00, $02
+  .byte $80, $0B, $80, $07, $00, $00, $02
 
 plot:
   CPX #80
@@ -298,29 +199,14 @@ getcol:
   LDA $26
   RTS
 
+; SETPAL stashes, GETPAL fetches, 4 bytes between ($0A) and palette slot X.
 setpal:
-  TXA
-  STA $08
   LDA #0
-  STA $09
-  ASL $08
-  ROL $09
-  ASL $08
-  ROL $09
-  CLC
-  LDA $09
-  ADC #$13
-  STA $09
-  LDY #0
-setpal_copy:
-  LDA ($0A),Y
-  STA ($08),Y
-  INY
-  CPY #4
-  BNE setpal_copy
-  RTS
-
+  BEQ palop
 getpal:
+  LDA #1
+palop:
+  PHA
   TXA
   STA $08
   LDA #0
@@ -329,17 +215,24 @@ getpal:
   ROL $09
   ASL $08
   ROL $09
+  LDA $08
+  STA MMOFF
   CLC
   LDA $09
   ADC #$13
-  STA $09
-  LDY #0
-getpal_copy:
-  LDA ($08),Y
-  STA ($0A),Y
-  INY
-  CPY #4
-  BNE getpal_copy
+  STA MMOFF+1
+  LDA $0A
+  STA MMMAIN
+  LDA $0B
+  STA MMMAIN+1
+  LDA #1
+  STA MMBANK
+  LDA #4
+  STA MMLEN
+  LDA #0
+  STA MMLEN+1
+  PLA
+  STA MMCMD
   RTS
 
 rnd:
@@ -558,48 +451,26 @@ graph:
   STA $28
   RTS
 
-bcls:
-  LDA $D014
-  PHA
-  LDA $D01C
-  PHA
-  LDA #0
-  STA $D005
-  STA $D054
-  JSR bcls_fill
-  STA $D055
-  JSR bcls_fill
-  PLA
-  BMI bcls_p2
-  STA $D054
-  JMP bcls_wr
-bcls_p2:
-  STA $D055
-bcls_wr:
-  PLA
-  BMI bcls_on
-  STA $D004
-  RTS
-bcls_on:
-  STA $D005
+; The hires pages are aux banks 2 and 3 (ADR 0067). BCLS, HPLOT, and HLINE
+; draw into the bank BANKSEL names through the memory manager, so they
+; leave RAMRD, RAMWRT, PAGE2, and BANKSEL alone.
+mmdraw:
+  LDA BANKSEL
+  AND #3
+  STA MMBANK
   RTS
 
-bcls_fill:
+bcls:
+  JSR mmdraw
   LDA #0
-  STA $02
-  LDA #$20
-  STA $03
-  LDA #0
-  TAY
-bcls_loop:
-  LDA #0
-  STA ($02),Y
-  INY
-  BNE bcls_loop
-  INC $03
-  LDA $03
-  CMP #$A0
-  BNE bcls_loop
+  STA MMFILL
+  STA MMOFF
+  STA MMOFF+1
+  STA MMLEN
+  LDA #$FA
+  STA MMLEN+1
+  LDA #2
+  STA MMCMD
   RTS
 
 hplot:
@@ -607,51 +478,21 @@ hplot:
   STY $01
   JSR bitaddr
   BCS hplot_rts
-hplot_ok:
-  LDA $D014
-  PHA
-  LDA $D01C
-  PHA
-  LDA $03
-  AND #$80
-  BEQ hplot_lo
-  STA $D055
-  LDA $03
-  AND #$7F
-  CLC
-  ADC #$20
-  STA $07
-  LDA $02
-  STA $06
-  JMP hplot_st
-hplot_lo:
-  STA $D054
-  LDA $02
-  STA $06
-  CLC
-  LDA $03
-  ADC #$20
-  STA $07
-hplot_st:
+  JSR mmdraw
   LDA #0
-  STA $D005
+  STA MMMAIN
+  STA MMMAIN+1
+  STA MMLEN+1
+  LDA #1
+  STA MMLEN
+  LDA $02
+  STA MMOFF
+  LDA $03
+  STA MMOFF+1
+  LDA #0
+  STA MMCMD
   LDA $00
-  LDY #0
-  STA ($06),Y
-  PLA
-  BMI hplot_rp
-  STA $D054
-  JMP hplot_rw
-hplot_rp:
-  STA $D055
-hplot_rw:
-  PLA
-  BMI hplot_ron
-  STA $D004
 hplot_rts:
-  RTS
-hplot_ron:
-  STA $D005
   RTS
 
 ; $01 = Y, $12/$13 = X. C=0 and $02/$03 = Y*320+X, or C=1 invalid.
@@ -770,7 +611,8 @@ rdkey:
   STX $27
   RTS
 
-; Copy $14/$15 bytes from $16/$17 onto aux starting at (BITX, Y).
+; Copy $14/$15 bytes from $16/$17 onto the drawn hires bank at (BITX, Y),
+; stopping at the end of the picture.
 hline:
   STY $01
   LDA $14
@@ -782,79 +624,41 @@ hline_go:
   BCC hline_ok
   RTS
 hline_ok:
-  LDA $D014
-  PHA
-  LDA $D01C
-  PHA
-  LDA #0
-  STA $D005
-  LDA $03
-  AND #$80
-  BEQ hline_lo
-  STA $D055
-  LDA $03
-  AND #$7F
-  CLC
-  ADC #$20
-  STA $07
-  JMP hline_w0
-hline_lo:
-  STA $D054
-  CLC
-  LDA $03
-  ADC #$20
-  STA $07
-hline_w0:
+  SEC
+  LDA #$00
+  SBC $02
+  STA $04
+  LDA #$FA
+  SBC $03
+  STA $05
+  LDA $15
+  CMP $05
+  BCC hline_n
+  BNE hline_clip
+  LDA $14
+  CMP $04
+  BCC hline_n
+hline_clip:
+  LDA $04
+  STA $14
+  LDA $05
+  STA $15
+hline_n:
+  JSR mmdraw
+  LDA $16
+  STA MMMAIN
+  LDA $17
+  STA MMMAIN+1
   LDA $02
-  STA $06
-hline_pix:
-  LDA $14
-  ORA $15
-  BEQ hline_done
+  STA MMOFF
   LDA $03
-  CMP #$FA
-  BCS hline_done
-  LDY #0
-  LDA ($16),Y
-  STA ($06),Y
-  INC $16
-  BNE hline_s1
-  INC $17
-hline_s1:
-  INC $06
-  BNE hline_s2
-  INC $07
-  LDA $07
-  CMP #$A0
-  BNE hline_s2
-  STA $D055
-  LDA #$20
-  STA $07
-hline_s2:
-  INC $02
-  BNE hline_s3
-  INC $03
-hline_s3:
+  STA MMOFF+1
   LDA $14
-  BNE hline_s4
-  DEC $15
-hline_s4:
-  DEC $14
-  JMP hline_pix
-hline_done:
-  PLA
-  BMI hline_rp
-  STA $D054
-  JMP hline_rw
-hline_rp:
-  STA $D055
-hline_rw:
-  PLA
-  BMI hline_ron
-  STA $D004
-  RTS
-hline_ron:
-  STA $D005
+  STA MMLEN
+  LDA $15
+  STA MMLEN+1
+  LDA #0
+  STA MMCMD
   RTS
 
 ; After COUT at $FDED. 16-pass UMUL so SDIV/USQRT/FOVAL fit before $FFB0.

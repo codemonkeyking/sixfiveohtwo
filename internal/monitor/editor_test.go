@@ -112,7 +112,7 @@ func (s *editSession) keys(raw string) {
 
 func (s *editSession) row(r int) string {
 	base := 0x0400 + r*80
-	return strings.TrimRight(string(s.m.CPU.Memory[base:base+80]), " ")
+	return strings.TrimRight(string(s.m.Text()[base:base+80]), " ")
 }
 
 func (s *editSession) word(addr uint16) int {
@@ -122,7 +122,7 @@ func (s *editSession) word(addr uint16) int {
 func (s *editSession) text() string {
 	gs := s.word(0x60) - 0x2000
 	ge := s.word(0x62) - 0x2000
-	return string(s.m.Aux[:gs]) + string(s.m.Aux[ge:0x8000])
+	return string(s.m.Banks[2][:gs]) + string(s.m.Banks[2][ge:0x8000])
 }
 
 // cursor returns the 0-based line and column.
@@ -190,8 +190,8 @@ func TestEditorShowsFile(t *testing.T) {
 func TestEditorCursorHighlight(t *testing.T) {
 	s := openEditor(t, "t.asm", []byte("LDA #1\n"))
 	// $26 is $00 (black on black) after reset; the editor uses its own colors.
-	if s.m.CPU.Memory[0x0b80] != 0x07 || s.m.CPU.Memory[0x0b81] != 0x70 || s.m.CPU.Memory[0x12ff] != 0x70 {
-		t.Fatalf("colors %02X %02X %02X", s.m.CPU.Memory[0x0b80], s.m.CPU.Memory[0x0b81], s.m.CPU.Memory[0x12ff])
+	if s.m.Text()[0x0b80] != 0x07 || s.m.Text()[0x0b81] != 0x70 || s.m.Text()[0x12ff] != 0x70 {
+		t.Fatalf("colors %02X %02X %02X", s.m.Text()[0x0b80], s.m.Text()[0x0b81], s.m.Text()[0x12ff])
 	}
 }
 
@@ -219,7 +219,7 @@ func TestEditorRefusesOversizedFile(t *testing.T) {
 	if !strings.Contains(s.out.String(), "40000") || !strings.HasSuffix(s.out.String(), "/$ ") {
 		t.Fatalf("out %q", s.out.String())
 	}
-	if s.m.Aux[0x7fff] != 0 || cpu.Load(s.m.CPU, 0xd013) != 0 {
+	if s.m.Banks[2][0x7fff] != 0 || cpu.Load(s.m.CPU, 0xd013) != 0 {
 		t.Fatal("memory changed")
 	}
 }
@@ -616,7 +616,7 @@ func TestTranslateKeysTilde(t *testing.T) {
 
 func TestANSIScreen(t *testing.T) {
 	var out bytes.Buffer
-	screen := monitor.ANSIScreen{Out: &out}
+	screen := monitor.ANSIScreen{Out: &out, Text: new([65536]byte)}
 	c := cpu.New()
 	screen.Enter()
 	screen.Paint(c)

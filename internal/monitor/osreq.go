@@ -44,8 +44,8 @@ const (
 	osDFlag  = 0xa7
 	osSize   = 0xa8
 	osEntry  = 0xab
-	osIOBuf  = 0x1800
-	osCwdBuf = 0x1900
+	osIOBuf  = 0x0400
+	osCwdBuf = 0x0500
 	closeAll = 0xff
 )
 

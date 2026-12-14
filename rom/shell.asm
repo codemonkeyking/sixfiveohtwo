@@ -7,7 +7,7 @@
 ; Syscalls store a request code 13-22 at $93 and call YIELD; the host
 ; works on the mounted root and sets ERRNO, so carry clear means success.
 ; Zero page: $A0-$AF syscall arguments, $B0-$BF and $40-$4C shell scratch.
-; RAM: IOBUF $1800, CWDBUF $1900, ARGBUF $1A00 (copy of the command line).
+; RAM: IOBUF $0400, CWDBUF $0500, ARGBUF $0600 (copy of the command line).
 
 YIELD    = $F7F0
 COUT     = $FDED
@@ -52,9 +52,9 @@ JVEC     = $4A ; built-in jump vector ($4A/$4B)
 SAVEY    = $4C
 
 LINE     = $0200
-IOBUF    = $1800
-CWDBUF   = $1900
-ARGBUF   = $1A00
+IOBUF    = $0400
+CWDBUF   = $0500
+ARGBUF   = $0600
 ENOENT   = 2
 EACCES   = 13
 EEXIST   = 17

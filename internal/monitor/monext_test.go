@@ -335,11 +335,11 @@ func TestLoadReadsTheImageAddress(t *testing.T) {
 func TestWindowStartPageIsDrawnByFirmware(t *testing.T) {
 	m := newComputer(t)
 	for i := 0; i < 1920; i++ {
-		m.CPU.Memory[0x0400+i] = 'X'
-		m.CPU.Memory[0x0b80+i] = 0x1e
+		m.Text()[0x0400+i] = 'X'
+		m.Text()[0x0b80+i] = 0x1e
 	}
 	m.CPU.Memory[0x24], m.CPU.Memory[0x25], m.CPU.A, m.CPU.Cycles = 5, 7, 0x42, 99
-	screen := &colorScreen{}
+	screen := &colorScreen{tb: m.Text()}
 	monitor.StartWindow(m.CPU, func() (byte, bool) { return 0, false }, screen)
 	if len(screen.shots) == 0 {
 		t.Fatal("no paint")
@@ -349,7 +349,7 @@ func TestWindowStartPageIsDrawnByFirmware(t *testing.T) {
 			t.Fatalf("color %d = %02X", i, b)
 		}
 	}
-	if got := strings.TrimRight(string(m.CPU.Memory[0x0400:0x0400+1920]), " "); got != "*" {
+	if got := strings.TrimRight(string(m.Text()[0x0400:0x0400+1920]), " "); got != "*" {
 		t.Fatalf("page %q", got)
 	}
 	if m.CPU.Memory[0x26] != 0x70 {
@@ -390,7 +390,7 @@ func TestCLSClearsAndShowsRegisters(t *testing.T) {
 		}
 	}
 	for i := 0; i < 1920; i++ {
-		if b := s.m.CPU.Memory[0x0b80+i]; b != 0x70 && i != 82 { // 82: the input cursor
+		if b := s.m.Text()[0x0b80+i]; b != 0x70 && i != 82 { // 82: the input cursor
 			t.Fatalf("color %d = %02X", i, b)
 		}
 	}
@@ -433,7 +433,7 @@ func TestFirmwareStoresNothingIntoROM(t *testing.T) {
 	// Hook before Attach: the host restores CPU state, hooks included,
 	// from the copy it takes there.
 	c.OnStore = func(addr uint16, _ byte) {
-		if addr >= computer.IOBase && !computer.IsSwitch(addr) {
+		if addr >= computer.IOBase && !computer.IsSwitch(addr) && !computer.IsDevice(addr) {
 			bad = append(bad, addr)
 		}
 	}
@@ -482,7 +482,7 @@ func TestShellAndViStoreNothingIntoROM(t *testing.T) {
 	}
 	var bad []uint16
 	m.CPU.OnStore = func(addr uint16, _ byte) {
-		if addr >= computer.IOBase && !computer.IsSwitch(addr) {
+		if addr >= computer.IOBase && !computer.IsSwitch(addr) && !computer.IsDevice(addr) {
 			bad = append(bad, addr)
 		}
 	}

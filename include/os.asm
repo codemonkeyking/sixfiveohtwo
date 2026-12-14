@@ -33,8 +33,8 @@ ENTRYH   = $AC
 ARGPTR   = $AE ; argument text after the command word, NUL-terminated (hi at $AF)
 ARGPTRH  = $AF
 
-IOBUF    = $1800 ; 256-byte I/O buffer
-CWDBUF   = $1900 ; current directory text from SYSGETCWD
+IOBUF    = $0400 ; 256-byte I/O buffer
+CWDBUF   = $0500 ; current directory text from SYSGETCWD
 OMREAD   = 0
 OMWRITE  = 1
 OMAPPEND = 2
