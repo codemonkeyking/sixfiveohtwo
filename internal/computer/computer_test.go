@@ -1,6 +1,7 @@
 package computer_test
 
 import (
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -1018,5 +1019,113 @@ func TestOrbitsKeylatText(t *testing.T) {
 	}
 	if m.CPU.Memory[0x28] != 0 {
 		t.Fatalf("$28 %02X", m.CPU.Memory[0x28])
+	}
+}
+
+// voyagerRun steps orbits.asm frame by frame and calls each with the
+// mission clock T (years x 256) at every BRK, until each returns false.
+func voyagerRun(t *testing.T, each func(m *computer.Computer, frame, tm int) bool) {
+	t.Helper()
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	pc := uint16(0x0800)
+	for frame := 0; ; frame++ {
+		result := computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
+		if result.Stop != "brk" {
+			t.Fatalf("frame %d stop %q", frame, result.Stop)
+		}
+		pc = m.CPU.PC
+		mem := &m.CPU.Memory
+		if !each(m, frame, int(mem[0x75])|int(mem[0x76])<<8) {
+			return
+		}
+	}
+}
+
+type pixel struct{ x, y int }
+
+func (p pixel) dist(q pixel) float64 {
+	dx, dy := float64(p.x-q.x), float64(p.y-q.y)
+	return math.Sqrt(dx*dx + dy*dy)
+}
+
+func voyagerAt(m *computer.Computer) pixel {
+	mem := &m.CPU.Memory
+	return pixel{int(mem[0x5e]) | int(mem[0x5f])<<8, int(mem[0x60])}
+}
+
+func TestOrbitsVoyagerMissionTimeline(t *testing.T) {
+	const tj, ts, t35 = 383, 816, 896 // 1.495, 3.187, 3.5 years x 256
+	var launch, atJup, atSat pixel
+	jupSeen, satSeen := false, false
+	lastR, satR := -1, 0
+	voyagerRun(t, func(m *computer.Computer, frame, tm int) bool {
+		mem := &m.CPU.Memory
+		v := voyagerAt(m)
+		if frame == 0 {
+			launch = v
+		}
+		r := int(mem[0x3b])
+		if lastR >= 0 && (r-lastR > 1 || lastR-r > 1) {
+			t.Fatalf("frame %d (T %d): radius %d -> %d", frame, tm, lastR, r)
+		}
+		lastR = r
+		if !jupSeen && tm >= tj {
+			jupSeen, atJup = true, v
+			jup := pixel{int(mem[0x4c]) | int(mem[0x4d])<<8, int(mem[0x4e])}
+			if d := v.dist(jup); d > 3+1 {
+				t.Fatalf("Jupiter encounter frame %d: voyager %v jupiter %v (%.1f px)", frame, v, jup, d)
+			}
+		}
+		if !satSeen && tm >= ts {
+			satSeen, atSat, satR = true, v, r
+			sat := pixel{int(mem[0x4f]) | int(mem[0x50])<<8, int(mem[0x51])}
+			if d := v.dist(sat); d > 2+1 {
+				t.Fatalf("Saturn encounter frame %d: voyager %v saturn %v (%.1f px)", frame, v, sat, d)
+			}
+		}
+		if tm >= t35 {
+			// The trail holds launch, Jupiter, and Saturn, within one step of
+			// the 256-direction angle (about 4 px at Saturn's 152 px).
+			end := int(mem[0x68]) | int(mem[0x69])<<8
+			near := func(p pixel) bool {
+				for a := 0x4000; a+3 <= end; a += 3 {
+					q := pixel{int(mem[a]) | int(mem[a+1])<<8, int(mem[a+2])}
+					if q.dist(p) <= 4 {
+						return true
+					}
+				}
+				return false
+			}
+			if !near(launch) || !near(atJup) || !near(atSat) {
+				t.Fatalf("trail misses launch %v %v Jupiter %v %v Saturn %v %v", launch, near(launch), atJup, near(atJup), atSat, near(atSat))
+			}
+			// Jupiter and Saturn periods in Earth years, from their phase
+			// gain against the mission clock (24-bit, 1/65536 orbit units).
+			clock := float64(int(mem[0x74]) | int(mem[0x75])<<8 | int(mem[0x76])<<16)
+			jGain := float64(int(mem[0x77])|int(mem[0x36])<<8|int(mem[0x37])<<16-0x3a1900) / 256
+			sGain := float64(int(mem[0x78])|int(mem[0x38])<<8|int(mem[0x39])<<16-0x646c00) / 256
+			if jp := clock / jGain; math.Abs(jp-11.862)/11.862 > 0.005 {
+				t.Fatalf("Jupiter period %.3f yr", jp)
+			}
+			if sp := clock / sGain; math.Abs(sp-29.457)/29.457 > 0.005 {
+				t.Fatalf("Saturn period %.3f yr", sp)
+			}
+			years := float64(tm-ts) / 256
+			rate := float64(r-satR) / years
+			if rate < 56*0.9 || rate > 56*1.1 {
+				t.Fatalf("outbound %.1f px/yr (radius %d -> %d over %.3f yr)", rate, satR, r, years)
+			}
+			return false
+		}
+		return true
+	})
+	if !jupSeen || !satSeen {
+		t.Fatal("encounters not reached")
 	}
 }

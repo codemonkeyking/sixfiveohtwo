@@ -37,12 +37,22 @@ COLM    = 2
 COLJ    = 8
 COLSAT  = 11
 COLVY   = 5
-NJUP    = 101
-NSAT    = 216
-NSUB    = 115
 DRJS    = 72
 VBASE   = $4000
-VEND    = $4300
+VEND    = $4C00 ; 1024 trail points, one every 4 frames (~6.8 years)
+TRAILM  = 3     ; record when the frame count AND TRAILM is 0
+; Voyager 1 mission clock, years x 256 (one Earth orbit is one year):
+; launch 1977-09-05, Jupiter 1979-03-05 (546 days, 1.495 yr), Saturn
+; 1980-11-12 (1164 days, 3.187 yr). Outbound ~3.5 AU/yr = 56 px/yr.
+TJLO    = $7F   ; TJ = 383
+TJHI    = $01
+TSLO    = $30   ; TS = 816
+TSHI    = $03
+TSJLO   = $B1   ; TS - TJ = 433
+TSJHI   = $01
+OUTV    = 7     ; outbound px = (T - TS) * 7 / 32
+OUTMXL  = $D7   ; (T - TS) >= 471 puts Voyager past radius 255
+OUTMXH  = $01
 JENCLO  = $73
 JENCHI  = $5A
 SENCLO  = $44
@@ -62,8 +72,10 @@ VSTEPL  = $B1
 VSTEPH  = 0
 MSTEPL  = $3A
 MSTEPH  = 0
-STEPJ   = 9
-SSTEP   = 4
+STEPJ   = 9     ; Jupiter 9 + $30/256 = 9.1875 per frame: 11.864 yr
+STEPJF  = $30
+SSTEP   = 3     ; Saturn 3 + $B3/256 = 3.699 per frame: 29.466 yr
+SSTEPF  = $B3
 HPHLO   = $E1
 HPHHI   = $F2
 VPHLO   = $84
@@ -142,9 +154,14 @@ STALO   = $6D
 STAHI   = $6E
 ENDLO   = $6F
 ENDHI   = $70
-RSTART  = $71
-REND    = $72
-DIVN    = $73
+MTFR    = $74   ; mission clock fraction (1/65536 yr)
+MTLO    = $75   ; T = MTHI:MTLO, years x 256
+MTHI    = $76
+JFRAC   = $77   ; Jupiter phase fraction byte
+SFRAC   = $78   ; Saturn phase fraction byte
+DIVLO   = $79   ; makeu divisor (outside the kernal's $00-$09)
+DIVHI   = $7A
+TMPV    = $7B
 
 * = $0800
   JSR KGRAPH
@@ -180,6 +197,11 @@ DIVN    = $73
   LDA #ZERO
   STA FRLO
   STA FRHI
+  STA MTFR
+  STA MTLO
+  STA MTHI
+  STA JFRAC
+  STA SFRAC
   LDA #<VBASE
   STA VNEXT
   LDA #>VBASE
@@ -229,6 +251,9 @@ step:
   ADC #MSTEPH
   STA MANGHI
   CLC
+  LDA JFRAC
+  ADC #STEPJF
+  STA JFRAC
   LDA JANGLO
   ADC #STEPJ
   STA JANGLO
@@ -236,12 +261,26 @@ step:
   ADC #ZERO
   STA JANGHI
   CLC
+  LDA SFRAC
+  ADC #SSTEPF
+  STA SFRAC
   LDA SANGLO
   ADC #SSTEP
   STA SANGLO
   LDA SANGHI
   ADC #ZERO
   STA SANGHI
+; Mission clock: Earth's step, unwrapped.
+  CLC
+  LDA MTFR
+  ADC #STEPL
+  STA MTFR
+  LDA MTLO
+  ADC #STEPH
+  STA MTLO
+  LDA MTHI
+  ADC #ZERO
+  STA MTHI
   INC FRLO
   BNE fr1
   INC FRHI
@@ -467,9 +506,13 @@ draw:
   JSR disk
   RTS
 
-; Voyager 1: lerp Earth→Jupiter→Saturn then outbound; trail at $4000.
+; Voyager 1: lerp Earth→Jupiter→Saturn on the mission clock, then outbound;
+; a trail point every 4 frames at $4000.
 plotvoy:
   JSR voypos
+  LDA FRLO
+  AND #TRAILM
+  BNE voydraw
   LDA VNEXT
   CMP #<VEND
   LDA VNEXTH
@@ -525,28 +568,51 @@ voylp:
 voyrts:
   RTS
 
+; Voyager's position from the mission clock T (years x 256).
 voypos:
-  LDA FRHI
-  BNE vseg3
-  LDA FRLO
-  CMP #NJUP
+  LDA MTLO
+  CMP #TJLO
+  LDA MTHI
+  SBC #TJHI
   BCC vseg1
-  CMP #NSAT
+  LDA MTLO
+  CMP #TSLO
+  LDA MTHI
+  SBC #TSHI
   BCC vseg2
-vseg3:
+; After Saturn: outward along Saturn's encounter angle at 7/32 px per
+; 1/256 year (56 px per year).
   LDA #SENCHI
   STA ANGLE
-  LDA FRHI
-  BNE voymax
-  LDA FRLO
-  CMP #NSAT
-  BCS voyadd
-  LDA #SATOFF
-  STA RADIUS
-  JMP voygo
-voyadd:
   SEC
-  SBC #NSAT
+  LDA MTLO
+  SBC #TSLO
+  STA MULALO
+  LDA MTHI
+  SBC #TSHI
+  STA MULAHI
+  LDA MULALO
+  CMP #OUTMXL
+  LDA MULAHI
+  SBC #OUTMXH
+  BCS voymax
+  LDA #OUTV
+  STA MULBLO
+  LDA #ZERO
+  STA MULBHI
+  JSR KUMUL
+  LDA PROD1
+  ASL A
+  ASL A
+  ASL A
+  STA TMPV
+  LDA PROD0
+  LSR A
+  LSR A
+  LSR A
+  LSR A
+  LSR A
+  ORA TMPV
   CLC
   ADC #SATOFF
   BCS voymax
@@ -556,9 +622,16 @@ voymax:
   LDA #$FF
   STA RADIUS
   JMP voygo
+; Launch to Jupiter: u = T * 255 / TJ.
 vseg1:
-  LDA #NJUP
-  STA DIVN
+  LDA MTLO
+  STA MULALO
+  LDA MTHI
+  STA MULAHI
+  LDA #TJLO
+  STA DIVLO
+  LDA #TJHI
+  STA DIVHI
   JSR makeu
   LDA #EPHLO
   STA STALO
@@ -576,20 +649,20 @@ vseg1:
   ADC #EOFF
   STA RADIUS
   JMP voygo
+; Jupiter to Saturn: u = (T - TJ) * 255 / (TS - TJ).
 vseg2:
   SEC
-  LDA FRLO
-  SBC #NJUP
-  STA RSTART
-  LDA #NSUB
-  STA DIVN
-  LDA RSTART
-  STA FRLO
+  LDA MTLO
+  SBC #TJLO
+  STA MULALO
+  LDA MTHI
+  SBC #TJHI
+  STA MULAHI
+  LDA #TSJLO
+  STA DIVLO
+  LDA #TSJHI
+  STA DIVHI
   JSR makeu
-  CLC
-  LDA RSTART
-  ADC #NJUP
-  STA FRLO
   LDA #JENCLO
   STA STALO
   LDA #JENCHI
@@ -616,20 +689,16 @@ voygo:
   JSR polar
   JMP addxy
 
-; UVAL = FRLO * 255 / DIVN.
+; UVAL = MULAHI:MULALO * 255 / DIVHI:DIVLO (caller keeps the quotient <= 255).
 makeu:
-  LDA FRLO
-  STA MULALO
-  LDA #ZERO
-  STA MULAHI
   LDA #$FF
   STA MULBLO
   LDA #ZERO
   STA MULBHI
   JSR KUMUL
-  LDA DIVN
+  LDA DIVLO
   STA MULALO
-  LDA #ZERO
+  LDA DIVHI
   STA MULAHI
   JSR KUDIV
   LDA PROD0
