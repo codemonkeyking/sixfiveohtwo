@@ -1005,8 +1005,12 @@ func TestOrbitsBodySizes(t *testing.T) {
 	if sun <= jup || jup <= earth {
 		t.Fatalf("sun %d jup %d earth %d", sun, jup, earth)
 	}
-	if countAux(m, 6) == 0 || countAux(m, 7) == 0 || countAux(m, 2) == 0 || countAux(m, 11) == 0 {
-		t.Fatal("missing Mercury, Venus, Mars, or Saturn")
+	if countAux(m, 2) == 0 || countAux(m, 11) == 0 || countAux(m, 9) == 0 || countAux(m, 10) == 0 {
+		t.Fatal("missing Mars, Saturn, Uranus, or Neptune")
+	}
+	// Mercury and Venus are gone: their old palette slots are unused.
+	if countAux(m, 6) != 0 || countAux(m, 7) != 0 {
+		t.Fatal("inner planet colors drawn")
 	}
 }
 
@@ -1055,7 +1059,7 @@ func TestOrbitsPlanetsStayOffPageTwo(t *testing.T) {
 		computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
 		pc = m.CPU.PC
 	}
-	for _, color := range []byte{6, 7, 3, 2, 8, 11} {
+	for _, color := range []byte{3, 2, 8, 11, 9, 10} {
 		if countBank(m, 2, color) != 0 {
 			t.Fatalf("planet color %d on page 2", color)
 		}
@@ -1098,10 +1102,10 @@ func TestOrbitsFrameFitsOneMinuteYear(t *testing.T) {
 	afterFirst := m.CPU.Cycles
 	computer.CallFromMemory(m.CPU, m.CPU.PC, computer.HostedOptions{Limit: 4000000})
 	delta := m.CPU.Cycles - afterFirst
-	// 65536/STEPL = 636 frames per year; at 1023000 Hz a one-minute year
-	// is about 96500 cycles per frame.
-	if delta < 87000 || delta > 106000 {
-		t.Fatalf("frame cycles %d (STEPL/STEPH assume ~96500 for a 1 minute year)", delta)
+	// 65536/STEPL frames per year; at 1023000 Hz a one-minute year is 61.4
+	// million cycles, so STEPL/STEPH assume about 107000 cycles per frame.
+	if delta < 98000 || delta > 116000 {
+		t.Fatalf("frame cycles %d (STEPL/STEPH assume ~107000 for a 1 minute year)", delta)
 	}
 }
 
@@ -1161,23 +1165,34 @@ func voyagerAt(m *computer.Computer) pixel {
 	return pixel{int(mem[0x5e]) | int(mem[0x5f])<<8, int(mem[0x60])}
 }
 
-// TestOrbitsVoyagerMission flies orbits.asm to 3.5 years beside the Go
+// Planet index in the 6502's per-planet zero-page arrays: PXL $A4, PXH $AA,
+// PYV $68. Earth 0, Mars 1, Jupiter 2, Saturn 3, Uranus 4, Neptune 5.
+func planetPixel(mem *[65536]byte, i int) (int, int) {
+	return int(mem[0xa4+i]) | int(mem[0xaa+i])<<8, int(mem[0x68+i])
+}
+
+// encounter tracks one flyby planet's closest pass inside its window.
+type encounter struct {
+	lo, hi, minAU float64
+	at            pixel // Voyager's pixel at closest approach
+	px            float64
+}
+
+// TestOrbitsVoyagerMission flies orbits.asm to 12.5 years beside the Go
 // model. The 6502 must match the model every frame; the model then gives
 // the distances and speeds in AU that the pixels cannot.
 func TestOrbitsVoyagerMission(t *testing.T) {
 	c := loadOrbitsConsts(t)
 	model := newOrbitsModel(&c)
-	type pass struct {
-		lo, hi, minAU float64
-		at            pixel // Voyager's pixel at closest approach
-		px            float64
+	var enc [nFly]*encounter
+	for k, g := range giants {
+		enc[k] = &encounter{lo: g.real - 0.05, hi: g.real + 0.05, minAU: math.Inf(1)}
 	}
-	enc := [2]*pass{{lo: 1.45, hi: 1.55, minAU: math.Inf(1)}, {lo: 3.10, hi: 3.30, minAU: math.Inf(1)}}
-	radius := [2]float64{3, 2} // RJUP, RSAT
+	radius := [nFly]float64{3, 2, 2, 2} // prad of Jupiter .. Neptune
 	var launch, last pixel
 	var lastR float64
-	var page2 []byte // hires page 2 at 3.5 years: the Sun and the trail
-	var lastCycles, cost2, cost35 uint64
+	var page2 []byte // hires page 2 at 12.5 years: the Sun and the trail
+	var lastCycles, cost2, cost125 uint64
 	voyagerRun(t, func(m *computer.Computer, frame, _ int) bool {
 		mem := &m.CPU.Memory
 		x, y, vx, vy, px, py, off := orbitsState(mem)
@@ -1186,9 +1201,9 @@ func TestOrbitsVoyagerMission(t *testing.T) {
 			t.Fatalf("frame %d: 6502 (%d,%d) v (%d,%d) px (%d,%d) off %v; model (%d,%d) v (%d,%d) px (%d,%d) off %v",
 				frame, x, y, vx, vy, px, py, off, model.x, model.y, model.vx, model.vy, model.posX, model.posY, model.off)
 		}
-		for i, at := range []int{0x63, 0x43, 0x46, 0x49, 0x4c, 0x4f} {
+		for i := 0; i < nPlanets; i++ {
 			gx, gy := model.planetPx(i)
-			if hx, hy := int(mem[at])|int(mem[at+1])<<8, int(mem[at+2]); hx != gx || hy != gy {
+			if hx, hy := planetPixel(mem, i); hx != gx || hy != gy {
 				t.Fatalf("frame %d planet %d: 6502 (%d,%d) model (%d,%d)", frame, i, hx, hy, gx, gy)
 			}
 		}
@@ -1198,8 +1213,8 @@ func TestOrbitsVoyagerMission(t *testing.T) {
 			switch d := m.CPU.Cycles - lastCycles; {
 			case frame == 2:
 				cost2 = d
-			case yr >= 3.5 && cost35 == 0:
-				cost35 = d
+			case yr >= 12.5 && cost125 == 0:
+				cost125 = d
 			}
 		}
 		lastCycles = m.CPU.Cycles
@@ -1213,14 +1228,14 @@ func TestOrbitsVoyagerMission(t *testing.T) {
 			if yr < e.lo || yr > e.hi {
 				continue
 			}
-			if d := model.distAU(4 + k); d < e.minAU {
-				gx, gy := model.planetPx(4 + k)
+			if d := model.distAU(plJupiter + k); d < e.minAU {
+				gx, gy := model.planetPx(plJupiter + k)
 				e.minAU, e.at, e.px = d, v, v.dist(pixel{gx, gy})
 			}
 		}
-		if yr >= 3.5 {
+		if yr >= 12.5 {
 			r := float64(model.r) / 256
-			if sp := model.speedAUyr(); sp < 3.6*0.85 || sp > 3.6*1.15 || r <= lastR {
+			if sp := model.speedAUyr(); sp < 3.2*0.85 || sp > 3.2*1.15 || r <= lastR {
 				t.Fatalf("at %.3f yr: %.2f AU/yr at %.2f AU (was %.2f AU)", yr, sp, r, lastR)
 			}
 			page2 = append([]byte(nil), m.Banks[2][:64000]...)
@@ -1232,10 +1247,16 @@ func TestOrbitsVoyagerMission(t *testing.T) {
 	})
 	for k, e := range enc {
 		if e.minAU > 0.05 || e.px > radius[k]+1 {
-			t.Fatalf("planet %d: closest %.4f AU, %.1f px, in %.2f-%.2f yr", 4+k, e.minAU, e.px, e.lo, e.hi)
+			t.Fatalf("%s: closest %.4f AU, %.1f px, in %.2f-%.2f yr", giants[k].name, e.minAU, e.px, e.lo, e.hi)
 		}
 	}
-	// The trail on page 2 holds launch, Jupiter, and Saturn.
+	// Exactly one turn per flyby planet.
+	for k, f := range model.turn {
+		if f < 0 {
+			t.Fatalf("%s: no flyby turn", giants[k].name)
+		}
+	}
+	// The trail on page 2 holds launch and the four encounters.
 	near := func(p pixel) bool {
 		for dy := -2; dy <= 2; dy++ {
 			for dx := -2; dx <= 2; dx++ {
@@ -1247,12 +1268,17 @@ func TestOrbitsVoyagerMission(t *testing.T) {
 		}
 		return false
 	}
-	if !near(launch) || !near(enc[0].at) || !near(enc[1].at) {
-		t.Fatalf("trail misses launch %v Jupiter %v Saturn %v", launch, enc[0].at, enc[1].at)
+	if !near(launch) {
+		t.Fatalf("trail misses launch %v", launch)
 	}
-	// Frames cost the same at 3.5 years as at the start: no trail walk.
-	if d := float64(cost35)/float64(cost2) - 1; d > 0.05 || d < -0.05 {
-		t.Fatalf("frame cost %d at 3.5 yr vs %d at frame 2", cost35, cost2)
+	for k, e := range enc {
+		if !near(e.at) {
+			t.Fatalf("trail misses the %s encounter at %v", giants[k].name, e.at)
+		}
+	}
+	// Frames cost the same at 12.5 years as at the start: no trail walk.
+	if d := float64(cost125)/float64(cost2) - 1; d > 0.05 || d < -0.05 {
+		t.Fatalf("frame cost %d at 12.5 yr vs %d at frame 2", cost125, cost2)
 	}
 }
 
@@ -1263,65 +1289,65 @@ func abs(v int) int {
 	return v
 }
 
-// TestOrbitsFlybys checks each turn: Jupiter speeds Voyager up, and both
-// keep the planet-relative speed.
+// TestOrbitsFlybys checks each turn: Jupiter and Saturn speed Voyager up,
+// and every turn keeps the planet-relative speed.
 func TestOrbitsFlybys(t *testing.T) {
 	c := loadOrbitsConsts(t)
 	m := newOrbitsModel(&c)
-	for k := 0; k < 2; k++ {
+	for k := 0; k < nFly; k++ {
 		before, rel := 0.0, 0.0
-		for (k == 0 && m.turnJ < 0) || (k == 1 && m.turnS < 0) {
-			if m.years() > 4 {
-				t.Fatalf("no flyby of planet %d", 4+k)
+		for m.turn[k] < 0 {
+			if m.years() > 13 {
+				t.Fatalf("no flyby of %s", giants[k].name)
 			}
-			before, rel = m.speedAUyr(), m.relSpeedAUyr(4+k)
+			before, rel = m.speedAUyr(), m.relSpeedAUyr(plJupiter+k)
 			m.step()
 		}
 		// The turn happens inside step; compare the velocities around it.
-		after := m.relSpeedAUyr(4 + k)
+		after := m.relSpeedAUyr(plJupiter + k)
 		if math.Abs(after-rel)/rel > 0.01 {
-			t.Fatalf("planet %d: relative speed %.3f -> %.3f AU/yr", 4+k, rel, after)
+			t.Fatalf("%s: relative speed %.3f -> %.3f AU/yr", giants[k].name, rel, after)
 		}
-		if k == 0 && m.speedAUyr() <= before {
-			t.Fatalf("Jupiter: heliocentric %.3f -> %.3f AU/yr", before, m.speedAUyr())
+		if k < 2 && m.speedAUyr() <= before {
+			t.Fatalf("%s: heliocentric %.3f -> %.3f AU/yr", giants[k].name, before, m.speedAUyr())
 		}
 	}
 }
 
-// TestOrbitsSquareRootScale checks Saturn's whole orbit is on screen and
-// Voyager uses the same 31 px per √AU.
+// TestOrbitsSquareRootScale checks Neptune's whole orbit is on screen and
+// Voyager uses the same 17 px per √AU.
 func TestOrbitsSquareRootScale(t *testing.T) {
 	c := loadOrbitsConsts(t)
 	m := newOrbitsModel(&c)
 	for a := 0; a < 65536; a += 64 {
-		m.ph[5] = uint32(a) << 8
-		x, y := m.planetPx(5)
-		if d := math.Hypot(float64(x-200), float64(y-100)); math.Abs(d-96) > 1 {
-			t.Fatalf("Saturn at angle %d: %.2f px from the Sun", a, d)
+		m.ph[plNeptune] = uint32(a) << 8
+		x, y := m.planetPx(plNeptune)
+		if d := math.Hypot(float64(x-200), float64(y-100)); math.Abs(d-93) > 1 {
+			t.Fatalf("Neptune at angle %d: %.2f px from the Sun", a, d)
 		}
 		if x-2 < 0 || x+2 > 319 || y-2 < 0 || y+2 > 199 {
-			t.Fatalf("Saturn disk at (%d,%d) leaves the bitmap", x, y)
+			t.Fatalf("Neptune disk at (%d,%d) leaves the bitmap", x, y)
 		}
 	}
 	for _, deg := range []float64{0, 37, 90, 145, 180, 270, 333} {
 		th := deg * math.Pi / 180
-		m.x, m.y = int32(4*math.Cos(th)*(1<<24)), int32(4*math.Sin(th)*(1<<24))
+		m.x, m.y = int32(16*math.Cos(th)*(1<<24)), int32(16*math.Sin(th)*(1<<24))
 		m.geom()
 		m.display()
-		if d := math.Hypot(float64(m.posX-200), float64(m.posY-100)); math.Abs(d-62) > 1 {
-			t.Fatalf("4 AU at %.0f°: %.2f px", deg, d)
+		if d := math.Hypot(float64(m.posX-200), float64(m.posY-100)); math.Abs(d-68) > 1 {
+			t.Fatalf("16 AU at %.0f°: %.2f px", deg, d)
 		}
 	}
 }
 
-// TestOrbitsPlanetPeriods checks Jupiter's and Saturn's steps against
-// their real periods, 11.862 and 29.457 years.
+// TestOrbitsPlanetPeriods checks the outer planets' steps against their
+// real periods.
 func TestOrbitsPlanetPeriods(t *testing.T) {
 	c := loadOrbitsConsts(t)
-	for i, want := range map[int]float64{4: 11.862, 5: 29.457} {
-		got := float64(1<<24) / float64(c.steps[i]) * float64(c.stepE) / 65536
-		if math.Abs(got-want)/want > 0.005 {
-			t.Fatalf("planet %d: %.3f yr, want %.3f", i, got, want)
+	for k, g := range giants {
+		got := float64(1<<24) / float64(c.steps[plJupiter+k]) * float64(c.stepE) / 65536
+		if math.Abs(got-g.period)/g.period > 0.005 {
+			t.Fatalf("%s: %.3f yr, want %.3f", g.name, got, g.period)
 		}
 	}
 }
@@ -1352,7 +1378,7 @@ func TestOrbitsPlanetsAreHalfAlpha(t *testing.T) {
 		t.Fatal(err)
 	}
 	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
-	for _, slot := range []int{6, 7, 3, 2, 8, 11} { // Mercury .. Saturn
+	for _, slot := range []int{3, 2, 8, 11, 9, 10} { // Earth .. Neptune
 		if a := palette(m, slot)[3]; a != 128 {
 			t.Fatalf("planet slot %d alpha %d", slot, a)
 		}
@@ -1370,7 +1396,7 @@ func TestOrbitsPlanetsAreHalfAlpha(t *testing.T) {
 	// A planet over black is half its palette color: Mars is far from the
 	// trail, so page 2 is index 0 beneath it.
 	mem := &m.CPU.Memory
-	mx, my := int(mem[0x49])|int(mem[0x4a])<<8, int(mem[0x4b])
+	mx, my := planetPixel(mem, plMars)
 	if m.Banks[2][my*320+mx] != 0 || m.Banks[1][my*320+mx] != 2 {
 		t.Fatalf("Mars at (%d,%d): page 2 %d page 1 %d", mx, my, m.Banks[2][my*320+mx], m.Banks[1][my*320+mx])
 	}
@@ -1388,11 +1414,11 @@ func TestOrbitsTrailShowsThroughJupiter(t *testing.T) {
 	found := false
 	voyagerRun(t, func(m *computer.Computer, frame, _ int) bool {
 		model.step()
-		if model.years() < 1.45 {
+		if model.years() < 1.8 {
 			return true
 		}
 		mem := &m.CPU.Memory
-		jx, jy := int(mem[0x4c])|int(mem[0x4d])<<8, int(mem[0x4e])
+		jx, jy := planetPixel(mem, plJupiter)
 		img := composite(m)
 		for dy := -3; dy <= 3; dy++ {
 			for dx := -3; dx <= 3; dx++ {
@@ -1410,7 +1436,7 @@ func TestOrbitsTrailShowsThroughJupiter(t *testing.T) {
 				found = true
 			}
 		}
-		return !found && model.years() < 1.6
+		return !found && model.years() < 2.0
 	})
 	if !found {
 		t.Fatal("the trail never showed through Jupiter")

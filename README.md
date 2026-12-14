@@ -134,7 +134,7 @@ flowchart LR
 | `examples/life.asm` | Conway Life on a 50×23 board (exit banner on row 0), Gosper glider gun of `O`, fg health, 26-column rules panel, until a key (`make life`) |
 | `examples/dots.asm` | GRAPH/BCLS/HPLOT 8 bpp dots on hires page 1, then RDKEY (`make dots`) |
 | `examples/mandel.asm` | Mandelbrot set on 320×200 8 bpp hires page 1, dim palette, HLINE per row (`make mandel`) |
-| `examples/orbits.asm` | Sun plus Mercury–Saturn at Voyager 1 launch (1977-09-05) on a square-root distance scale; Voyager 1 flies by the Sun's gravity with Jupiter and Saturn gravity assists, leaving a green trail; one Earth year is about 1 minute (`make orbits`) |
+| `examples/orbits.asm` | Sun plus Earth through Neptune at Voyager 2 launch (1977-08-20) on a square-root distance scale; Voyager 2 flies by the Sun's gravity with gravity assists at Jupiter, Saturn, Uranus and Neptune, leaving a green trail; one Earth year is about 1 minute (`make orbits`) |
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |
