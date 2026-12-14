@@ -1,0 +1,21 @@
+<section id="arch" class="alt">
+<p class="eyebrow">ARCHITECTURE</p>
+<h2>Go hosts the machine; ROM runs it</h2>
+<div class="row" style="gap:48px;flex:1">
+<div class="col grow" style="gap:20px">
+<h3>Go host</h3>
+<div class="card rise" style="--i:0;padding:22px 28px"><p class="addr">cmd/go65</p><p class="body">Parses flags, builds the computer, starts the monitor or the shell.</p></div>
+<div class="card rise" style="--i:1;padding:22px 28px"><p class="addr">internal/monitor · osfs</p><p class="body">Host adapter: keys, files, GO, syscall requests, the mounted root.</p></div>
+<div class="card rise" style="--i:2;padding:22px 28px"><p class="addr">internal/computer</p><p class="body">CPU plus memory, I/O page, aux banks; loads ROM and palette.</p></div>
+<div class="card rise" style="--i:3;padding:22px 28px"><p class="addr">internal/cpu</p><p class="body">Decode and execute; opcode families register handlers.</p></div>
+</div>
+<div class="col grow" style="gap:20px">
+<h3>6502 ROM, assembled at boot</h3>
+<div class="card hl rise" style="--i:4;padding:22px 28px"><p class="addr">$F800 rom/kernal.asm</p><p class="body">Text I/O, color, bitmap, maths.</p></div>
+<div class="card hl rise" style="--i:5;padding:22px 28px"><p class="addr">$F000 rom/monitor.asm</p><p class="body">Resident hex monitor and command parser.</p></div>
+<div class="card hl rise" style="--i:6;padding:22px 28px"><p class="addr">$DA00 rom/shell.asm</p><p class="body">OS shell and the syscall jump table.</p></div>
+<div class="card hl rise" style="--i:7;padding:22px 28px"><p class="addr">$D100 rom/monext.asm</p><p class="body">Disassembler, one-line assembler, CLS.</p></div>
+</div>
+</div>
+<aside>Dependency inversion: the launcher and host adapter depend on the processor; the processor imports nothing above it. ROM code reaches the host by storing a request code at $93 and calling the yield at $F7F0.</aside>
+</section>

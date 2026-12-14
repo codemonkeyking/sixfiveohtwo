@@ -1,0 +1,27 @@
+<section id="memmap">
+<p class="eyebrow">MEMORY MAP · SHIPPED ON MAIN</p>
+<div class="row" style="gap:64px;flex:1">
+<div class="col" style="width:520px">
+<h2>64KiB, plus aux</h2>
+<p class="body" style="font-size:28px">Addresses are 16-bit and wrap. A second 64KiB aux bank holds the 320×200 8 bpp bitmap.</p>
+<p class="body" style="font-size:28px;margin-top:28px">Everything from <span class="mono">$D100</span> up is ROM: stores are ignored and loaders refuse files that would write it.</p>
+<p class="body" style="font-size:28px;margin-top:28px">Programs get 12KiB at <span class="mono">$A000</span>, which is what the memory manager sets out to fix.</p>
+</div>
+<div class="col grow" style="border-radius:16px;overflow:hidden">
+<div class="mapcell" style="height:56px"><p class="mono">$0000–$01FF</p><p>zero page and hardware stack</p></div>
+<div class="mapcell" style="height:56px"><p class="mono">$0200–$03FF</p><p>monitor line buffer, free RAM</p></div>
+<div class="mapcell vid" style="height:56px"><p class="mono">$0400–$0B7F</p><p>glyph plane, 80×24</p></div>
+<div class="mapcell vid" style="height:56px"><p class="mono">$0B80–$12FF</p><p>color indices, fg/bg nibbles</p></div>
+<div class="mapcell vid" style="height:56px"><p class="mono">$1300–$16FF</p><p>256 × RGBA palette</p></div>
+<div class="mapcell" style="height:56px"><p class="mono">$1800–$1FFF</p><p>OS RAM: IOBUF, CWDBUF, command line</p></div>
+<div class="mapcell" style="height:92px"><p class="mono">$2000–$9FFF</p><p>data RAM; RAMRD/RAMWRT window onto aux</p></div>
+<div class="mapcell" style="height:72px"><p class="mono">$A000–$CFFF</p><p><b>programs</b> (12KiB)</p></div>
+<div class="mapcell io" style="height:56px"><p class="mono">$D000–$D0FF</p><p>I/O page, soft switches</p></div>
+<div class="mapcell rom" style="height:56px"><p class="mono">$D100–$D9FF</p><p>ROM: monitor extension</p></div>
+<div class="mapcell rom" style="height:56px"><p class="mono">$DA00–$EFFF</p><p>ROM: OS shell</p></div>
+<div class="mapcell rom" style="height:56px"><p class="mono">$F000–$F7FF</p><p>ROM: hex monitor</p></div>
+<div class="mapcell rom" style="height:56px"><p class="mono">$F800–$FFFF</p><p>ROM: kernal, then vectors</p></div>
+</div>
+</div>
+<aside>Source: docs/memory-map.md. Amber rows are the text page; dark rows are ROM.</aside>
+</section>

@@ -1,0 +1,14 @@
+<section id="vi" class="dark">
+<p class="eyebrow">VI · examples/bin/vi.asm</p>
+<h2>A modal editor in 2,187 lines of 6502</h2>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px">
+<div class="card rise" style="--i:0"><h3>Move</h3><p class="body mono" style="font-size:24px;line-height:1.6">h j k l · 0 $ · w b<br>gg G :N · H L<br>Ctrl-F Ctrl-B</p></div>
+<div class="card rise" style="--i:1"><h3>Edit</h3><p class="body mono" style="font-size:24px;line-height:1.6">i a I A o O<br>R r · Insert toggles<br>x dd</p></div>
+<div class="card rise" style="--i:2"><h3>Yank and put</h3><p class="body mono" style="font-size:24px;line-height:1.6">yy Y yw y$<br>p P<br>counts: 3yy 2dd 25G</p></div>
+</div>
+<div class="row" style="gap:28px;margin-top:28px">
+<div class="card grow rise" style="--i:3"><h3>Files</h3><p class="body mono" style="font-size:24px;line-height:1.6">:w · :w path · :q · :q! · :wq</p></div>
+<div class="card grow rise" style="--i:4"><h3>Not yet</h3><p class="body">No undo or search. The register keeps 255 bytes; columns past 255 are out of reach.</p></div>
+</div>
+<aside>Run it from the OS shell as vi path. A missing file opens as [new] and is created on the first write. The monitor has no editor command.</aside>
+</section>

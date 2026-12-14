@@ -1,0 +1,25 @@
+<section id="kcall" class="alt">
+<p class="eyebrow">KERNAL · CALLING IT</p>
+<h2>Zero page in, JSR, results back in zero page</h2>
+<div class="row" style="gap:56px">
+<div class="code rise" style="--i:0;width:860px"><span class="c">; hello.asm, trimmed</span>
+<span class="k">.include</span> "../include/kernal.asm"
+* = $A000
+  LDX #33        <span class="c">; column</span>
+  LDY #11        <span class="c">; row</span>
+  JSR KPLOT      <span class="c">; move the cursor</span>
+  LDA #$1F       <span class="c">; fg 1, bg 15</span>
+  JSR KSETCOL
+  LDA #'H'
+  JSR KCHROUT    <span class="c">; write and advance</span>
+  JSR KRDKEY     <span class="c">; wait for a key</span>
+  RTS</div>
+<div class="col grow" style="gap:28px">
+<div class="rise" style="--i:1"><p class="addr">$24 · $25 · $26</p><p class="body">Cursor column, row and packed color.</p></div>
+<div class="rise" style="--i:2"><p class="addr">$00–$07</p><p class="body">Maths operands and the 32-bit product.</p></div>
+<div class="rise" style="--i:3"><p class="addr">$12–$1A</p><p class="body">Bitmap X, HLINE length and source, FOVAL radii.</p></div>
+<div class="rise" style="--i:4"><p class="addr">$00–$09 scratch</p><p class="body">Clobbered by most routines: keep no live pointers there.</p></div>
+</div>
+</div>
+<aside>Programs include include/kernal.asm and use its documented = names rather than raw addresses (ADR 0049).</aside>
+</section>

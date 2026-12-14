@@ -1,0 +1,13 @@
+<section id="kernal">
+<p class="eyebrow">KERNAL · $F800–$FFEF</p>
+<h2>24 routines behind a JSR table</h2>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px">
+<div class="card rise" style="--i:0"><h3>Text</h3><p class="body mono" style="font-size:24px;line-height:1.6">CHROUT $FFD2 · COUT $FDED<br>CLS $FFE7 · PLOT $FFED<br>SCROLL $FFEA<br>RSCROLL $FFD5 · WRAP $FFCF</p></div>
+<div class="card rise" style="--i:1"><h3>Bitmap</h3><p class="body mono" style="font-size:24px;line-height:1.6">TEXT $FFC0 · GRAPH $FFC3<br>BCLS $FFC6 · HPLOT $FFC9<br>HLINE $FFCC · FOVAL $FF00</p></div>
+<div class="card rise" style="--i:2"><h3>Maths</h3><p class="body mono" style="font-size:24px;line-height:1.6">UMUL $FFB0 · SMUL $FFB3<br>UDIV $FFB6 · SDIV $FFB9<br>USQRT $FFBC<br>RND $FFE4</p></div>
+<div class="card rise" style="--i:3"><h3>Color</h3><p class="body mono" style="font-size:24px;line-height:1.6">SETCOL $FFD8 · GETCOL $FFDB<br>SETPAL $FFDE · GETPAL $FFE1</p></div>
+<div class="card rise" style="--i:4"><h3>Keyboard</h3><p class="body mono" style="font-size:24px;line-height:1.6">RDKEY $FD0C</p><p class="body" style="margin-top:8px">Latched keys at $27, bit 7 set.</p></div>
+<div class="card hl rise" style="--i:5"><h3>Apple and C64 flavored</h3><p class="body">Not a C64 KERNAL clone: familiar addresses, its own calling rules.</p></div>
+</div>
+<aside>Every address except RDKEY is a three-byte JMP stub, so bodies can move without breaking programs. Source: docs/kernal.md.</aside>
+</section>
