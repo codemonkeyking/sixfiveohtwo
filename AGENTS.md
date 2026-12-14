@@ -81,7 +81,7 @@ Current records: [0001](docs/adr/0001-pin-the-toolchain-with-mise.md), [0002](do
 `docs/deck/` is the source of the project status slide deck: `deck.json` (title, slide order, sections, fonts), `deck.css` (the shared dark neon theme), and one `slides/<id>.html` per slide. It is published as a Claude Slides artifact (slug `93255b8f-9a4f-44eb-a92a-46e8f1d3c6ed`).
 
 - Update the matching slides in the same change when you alter what they describe: the memory map (`memmap`, `planes`), kernal routines or zero page (`kernal`, `kcall`), aux banks and the memory manager (`mmwhy`, `mmregs`), the monitor (`monitor`, `moninside`), the examples (`examples`), vi (`vi`, `viinside`), the OS shell or syscalls (`os`, `syscalls`), or the overall status (`glance`, `next`).
-- Keep the numbers on `glance` true (opcodes, kernal entry points, 6502 line count, ADR count). Move work from "in flight" to "shipped" on `next` when it merges.
+- Keep the numbers on `glance` true (opcodes, kernal entry points, 6502 line count, ADR count). Keep `next` current: what has shipped, what just landed, and what comes next.
 - Each slide file is one bare `<section id="<id>">` that matches its file name. Style with classes from `deck.css`, not inline colors. Use US spelling.
 - Republishing the artifact is outward-facing: ask first, then publish only the files you changed.
 
