@@ -27,3 +27,5 @@ The text page (glyphs `$0400`, colors `$0B80`, palette `$1300`) used 4.75KiB of 
 - Programs that wrote `$0400`/`$0B80`/`$1300` directly, used PAGE2 as the window half, or assumed the OS buffers at `$1800` must change. The examples and vi are updated.
 - SCROLL, CLS and BCLS no longer cost 6502 cycles for their copying, so programs that pace themselves on screen work run faster at a given `-hz`; `orbits.asm` rescales its steps.
 - Monitor dumps without a prefix show main RAM, not the screen; use `1/`.
+- [ADR 0069](0069-bitmap-copy.md) adds a bank-to-bank copy command and `MMDBANK` at `$D08B` to the memory manager.
+- [ADR 0070](0070-bitmap-alpha-blend.md) blends the shown hires page over the other by palette alpha, so the page that is not shown can now show through.

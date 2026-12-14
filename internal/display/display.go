@@ -84,22 +84,39 @@ func FormatTextPage(b *text.Bank) string {
 	return strings.Join(lines, "\n")
 }
 
-// FormatBitmap rasterizes the hires bank through the text bank's palette.
-func FormatBitmap(b *text.Bank, hires *[65536]byte) *image.RGBA {
+// FormatBitmap rasterizes the shown hires bank through the text bank's
+// palette, blended over the other hires bank by palette alpha (ADR 0070).
+// The other bank is first composited over opaque black with its own alpha,
+// then the shown bank over that: per channel (top·a + under·(255−a) + 127)
+// / 255. The result is always opaque, and an alpha of 255 shows the shown
+// pixel unchanged. A nil other bank counts as black.
+func FormatBitmap(b *text.Bank, shown, other *[65536]byte) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, video.Width, video.Height))
-	if hires == nil {
+	if shown == nil {
 		return img
 	}
 	for y := 0; y < video.Height; y++ {
 		for x := 0; x < video.Width; x++ {
-			idx := hires[y*video.Width+x]
-			base := text.PaletteBase + int(idx)*text.PaletteEntryBytes
-			img.SetRGBA(x, y, color.RGBA{
-				R: b[base],
-				G: b[base+1],
-				B: b[base+2],
-				A: b[base+3],
-			})
+			at := y*video.Width + x
+			top := text.PaletteBase + int(shown[at])*text.PaletteEntryBytes
+			a := int(b[top+3])
+			if a == 255 {
+				img.SetRGBA(x, y, color.RGBA{R: b[top], G: b[top+1], B: b[top+2], A: 255})
+				continue
+			}
+			var under [3]int
+			if other != nil {
+				low := text.PaletteBase + int(other[at])*text.PaletteEntryBytes
+				la := int(b[low+3])
+				for c := range under {
+					under[c] = (int(b[low+c])*la + 127) / 255
+				}
+			}
+			var out [3]byte
+			for c := range out {
+				out[c] = byte((int(b[top+c])*a + under[c]*(255-a) + 127) / 255)
+			}
+			img.SetRGBA(x, y, color.RGBA{R: out[0], G: out[1], B: out[2], A: 255})
 		}
 	}
 	return img

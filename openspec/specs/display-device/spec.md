@@ -7,7 +7,7 @@ Lets a host display driver watch the glyph, color, and palette maps and repaint 
 ## Requirements
 
 ### Requirement: Screen stores notify the display device
-A store that lands in text bank `$0400`–`$16FF`, in the shown hires bank, or at mode byte `$28` MUST notify the attached display device. A store outside those MUST NOT notify it, including main memory `$0400`–`$16FF` and the hires bank that is not shown.
+A store that lands in text bank `$0400`–`$16FF`, in either hires bank, or at mode byte `$28` MUST notify the attached display device, because the hires page that is not shown can show through the shown one. A store outside those MUST NOT notify it, including main memory `$0400`–`$16FF`.
 
 #### Scenario: Glyph write is dirty
 - **GIVEN** BANKSEL selects bank 1 and RAMWRT is on
@@ -16,6 +16,11 @@ A store that lands in text bank `$0400`–`$16FF`, in the shown hires bank, or a
 
 #### Scenario: Bitmap write is dirty
 - **GIVEN** PAGE2 is off, BANKSEL selects bank 2, and RAMWRT is on
+- **WHEN** the processor stores a byte at `$2000` with a display device attached
+- **THEN** the device records that the picture is dirty
+
+#### Scenario: Hidden page write is dirty
+- **GIVEN** PAGE2 is off, BANKSEL selects bank 3, and RAMWRT is on
 - **WHEN** the processor stores a byte at `$2000` with a display device attached
 - **THEN** the device records that the picture is dirty
 
@@ -56,4 +61,3 @@ When the picture is dirty, the display device MUST paint according to `$28`: `$0
 - **AND** bank 2 offset 0 was stored `$80` with a device attached to a window
 - **WHEN** the device paints
 - **THEN** the window shows pixel (0,0) using palette slot `$80`
-

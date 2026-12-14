@@ -430,6 +430,15 @@ Feature: Hex monitor
     Then bank 3 offset $0000 is $0F
     And memory $0000 is $00
 
+  Scenario: BCOPY copies hires page 2 over page 1
+    Given a reset processor
+    And I poke $11 into bank 3 offset $0000
+    And I poke $22 into bank 2 offset $0000
+    When I enter the monitor command "800: A9 03 8D 70 D0 20 F0 FF 60"
+    And I enter the monitor command "800G"
+    Then bank 2 offset $0000 is $11
+    And bank 3 offset $0000 is $11
+
   Scenario: Bank 0 is main memory
     Given a reset processor
     And I poke $A9 into memory $0800

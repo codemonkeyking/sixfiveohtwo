@@ -18,13 +18,15 @@ type BitmapSink interface {
 }
 
 // Device paints the picture when a video store has made it dirty. Text is
-// the text bank and Shown the hires bank on screen; IsVideo says whether
+// the text bank, Shown the hires bank on screen, and Other the hires bank
+// that is not shown (blended under it by palette alpha); IsVideo says whether
 // a processor store changed the picture (computer.VideoStore). Without
 // IsVideo only the mode byte $28 counts.
 type Device struct {
 	CPU     *cpu.CPU
 	Text    *text.Bank
 	Shown   func() *[65536]byte
+	Other   func() *[65536]byte
 	IsVideo func(addr uint16) bool
 	Out     io.Writer
 	Sink    Sink
@@ -59,7 +61,11 @@ func (d *Device) Flush() {
 	}
 	if d.CPU.Memory[0x28] == 1 {
 		if d.Shown != nil {
-			img := FormatBitmap(d.Text, d.Shown())
+			var other *[65536]byte
+			if d.Other != nil {
+				other = d.Other()
+			}
+			img := FormatBitmap(d.Text, d.Shown(), other)
 			if bs, ok := d.Sink.(BitmapSink); ok {
 				bs.PaintBitmap(img)
 			}

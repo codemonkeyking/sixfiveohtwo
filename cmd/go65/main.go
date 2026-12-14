@@ -117,6 +117,7 @@ func newScreen(m *computer.Computer, out io.Writer) *display.Device {
 	screen := display.NewDevice(m.CPU, out)
 	screen.Text = m.Text()
 	screen.Shown = m.Shown
+	screen.Other = m.Other
 	screen.IsVideo = m.VideoStore
 	m.OnVideo = screen.MarkDirty
 	return screen

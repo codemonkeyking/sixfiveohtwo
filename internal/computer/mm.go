@@ -13,11 +13,13 @@ const (
 	MMCmd   = 0xd087 // command; reads $00 after a run, $FF after a refusal
 	MMFill  = 0xd088 // fill value
 	MMDst   = 0xd089 // in-bank move destination, low then high
-	MMLast  = 0xd08a
+	MMDBank = 0xd08b // destination bank 1-3 for copy
+	MMLast  = 0xd08b
 	MMStash = 0x00 // main -> bank
 	MMFetch = 0x01 // bank -> main
 	MMFillC = 0x02 // fill bank
 	MMMove  = 0x03 // move within the bank
+	MMCopy  = 0x04 // bank MMBank at MMOff -> bank MMDBank at MMDst
 	MMOK    = 0x00
 	MMRefus = 0xff
 )
@@ -54,8 +56,14 @@ func (mm *memoryManager) store(m *Computer, addr uint16, value byte) {
 // run carries out command cmd and returns the status byte.
 func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 	bank := m.Bank(int(mm.regs[MMBank-MMBase]))
-	if bank == nil || cmd > MMMove {
+	if bank == nil || cmd > MMCopy {
 		return MMRefus
+	}
+	dbank := bank
+	if cmd == MMCopy {
+		if dbank = m.Bank(int(mm.regs[MMDBank-MMBase])); dbank == nil {
+			return MMRefus
+		}
 	}
 	n := mm.word(MMLen)
 	main, off, dst := mm.word(MMMain), mm.word(MMOff), mm.word(MMDst)
@@ -77,17 +85,21 @@ func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 		for i := 0; i < n; i++ {
 			bank[(off+i)&0xffff] = fill
 		}
-	case MMMove:
+	case MMMove, MMCopy:
 		tmp := make([]byte, n)
 		for i := range tmp {
 			tmp[i] = bank[(off+i)&0xffff]
 		}
 		for i, b := range tmp {
-			bank[(dst+i)&0xffff] = b
+			dbank[(dst+i)&0xffff] = b
 		}
 		off = dst
 	}
-	if n > 0 && cmd != MMFetch && m.OnVideo != nil && m.touchesVideo(int(mm.regs[MMBank-MMBase]), off, n) {
+	target := int(mm.regs[MMBank-MMBase])
+	if cmd == MMCopy {
+		target = int(mm.regs[MMDBank-MMBase])
+	}
+	if n > 0 && cmd != MMFetch && m.OnVideo != nil && m.touchesVideo(target, off, n) {
 		m.OnVideo()
 	}
 	return MMOK
@@ -96,7 +108,7 @@ func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 // touchesVideo reports whether n bytes from off in bank change the picture.
 func (m *Computer) touchesVideo(bank, off, n int) bool {
 	if bank != TextBank {
-		return bank == m.ShownBank()
+		return bank == Hires1 || bank == Hires2
 	}
 	end := off + n
 	return end > 0x0400 && off < 0x1700 || end > 0x10000

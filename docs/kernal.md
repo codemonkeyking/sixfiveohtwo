@@ -1,8 +1,8 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFEF`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF2`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
-The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
+The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
 Text-aware user programs load at `$0800`. The text page and palette live in aux bank 1, and the kernal reaches them through the memory manager ([ADR 0067](adr/0067-aux-video-banks.md)), so it never changes RAMRD, RAMWRT, PAGE2, or `BANKSEL`. `$D100`–`$FFFF` is ROM; stores there are ignored ([ADR 0064](adr/0064-rom-above-d000.md)). Layout of the 80×24 page: [memory-map.md](memory-map.md).
 
@@ -34,12 +34,13 @@ Text-aware user programs load at `$0800`. The text page and palette live in aux 
 | CLS | `$FFE7` | Blank the page and home the cursor |
 | SCROLL | `$FFEA` | Move the page up one row |
 | PLOT | `$FFED` | Set cursor from X, Y |
+| BCOPY | `$FFF0` | Copy the `BANKSEL` hires bank (2 or 3) over the other hires bank; anything else does nothing |
 
-`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). The rest of the bodies sit from `$F800` upward.
+`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, and `$FFF0` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). The rest of the bodies sit from `$F800` upward.
 
 IIe-style switches in the I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, PAGE2 `$D054`/`$D055`, status `$D013`/`$D014`/`$D01C`. `BANKSEL` (`$D070`) names the aux bank (bits 1–0) and 32KiB half (bit 2) that the CPU window `$2000`–`$9FFF` reaches while RAMRD or RAMWRT is on. PAGE2 off shows hires page 1 (bank 2), on shows hires page 2 (bank 3).
 
-## Memory manager — `$D080`–`$D08A`
+## Memory manager — `$D080`–`$D08B`
 
 A host-side copy engine, like the C64 RAM Expansion Unit, that moves bytes between main memory and the aux banks without the window ([ADR 0067](adr/0067-aux-video-banks.md)). The kernal's text and bitmap routines use it; programs may too.
 
@@ -49,11 +50,12 @@ A host-side copy engine, like the C64 RAM Expansion Unit, that moves bytes betwe
 | `MMOFF` | `$D082`/`$D083` | bank offset (source for move) |
 | `MMBANK` | `$D084` | bank 1–3 |
 | `MMLEN` | `$D085`/`$D086` | byte count (0 does nothing) |
-| `MMCMD` | `$D087` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank; reads `$00` done or `$FF` refused |
+| `MMCMD` | `$D087` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank, `MMCOPY` 4 copy to bank `MMDBANK`; reads `$00` done or `$FF` refused |
 | `MMFILL` | `$D088` | fill byte |
-| `MMDST` | `$D089`/`$D08A` | move destination offset |
+| `MMDST` | `$D089`/`$D08A` | move and copy destination offset |
+| `MMDBANK` | `$D08B` | copy destination bank 1–3 |
 
-Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank. Move is overlap-safe. Fetch drops bytes aimed at `$D000`–`$FFFF`. A bank outside 1–3 or an unknown command changes nothing. The registers keep their values after a command. `include/kernal.asm` names them, plus `TXGLYPH` `$0400`, `TXCOLOR` `$0B80`, and `TXPAL` `$1300` for the text bank offsets.
+Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank. Move is overlap-safe. Fetch drops bytes aimed at `$D000`–`$FFFF`. A bank outside 1–3 (the destination too, for copy) or an unknown command changes nothing. Copy between two different banks is how BCOPY moves a 64,000-byte page. The registers keep their values after a command. `include/kernal.asm` names them, plus `TXGLYPH` `$0400`, `TXCOLOR` `$0B80`, and `TXPAL` `$1300` for the text bank offsets.
 
 ## Zero page
 
@@ -327,7 +329,7 @@ Updates the 16-bit seed at `$0C`/`$0D` (xorshift) and returns the low byte in A.
 | Format the page for a terminal | `internal/display` `FormatTextPage` |
 | Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
 
-`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws Sun and Mercury through Saturn disks each frame until `$27` is set (Voyager 1 launch 1977-09-05; green Voyager trail; one Earth orbit is 1 minute of the 1.023 MHz host clock).
+`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws Sun and Mercury through Saturn disks each frame until `$27` is set, at `31·√AU` px from a Sun at (200, 100) so Saturn's whole orbit fits. Voyager 1 launches on 1977-09-05 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter and Saturn (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
 
 ## Not in this image
 

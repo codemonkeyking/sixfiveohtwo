@@ -1,27 +1,62 @@
-; orbits.asm — Sun plus Mercury through Saturn on 320x200 8 bpp.
+; orbits.asm — Sun plus Mercury through Saturn and Voyager 1 on 320x200 8 bpp.
 ;
-; GRAPH, SETPAL, then each frame BCLS and fill disks.
-; Circular Kepler about a fixed Sun (1 AU = 16 px, Saturn 9.5 AU = 152 px).
-; Mercury's 0.39 AU is 6 px, inside the sun disk (r=4); orbit is drawn at
-; 8 px (one sun radius of clearance). 16-bit X so Saturn does not wrap
-; at column 256. Start at Voyager 1 launch (1977-09-05 heliocentric:
-; Mercury 342°, Venus 78°, Earth 342°, Mars 53°, Jupiter 82°, Saturn
-; 141°). Voyager 1 is a green pixel: Earth→Jupiter→Saturn then outbound;
-; the path is stored at $4000 and redrawn after BCLS so it stays.
-; One Earth year is 1 minute of host clock. BRK per frame; KEYLAT then TEXT.
+; GRAPH, SETPAL, then each frame BCLS and fill disks on hires page 1.
+; Distances use a square-root scale: a body r AU from the Sun is drawn
+; 31·√r px from it (Mercury 19, Venus 26, Earth 31, Mars 38, Jupiter 71,
+; Saturn 96), so Saturn's whole orbit fits. The Sun sits at (200, 100),
+; right of center, to leave room for Voyager's escape on the left.
+; Planets move on circles at their real periods, starting at their
+; 1977-09-05 heliocentric longitudes (Mercury 342°, Venus 78°, Earth 342°,
+; Mars 53°, Jupiter 82°, Saturn 141°).
+; Voyager 1 is a green pixel that flies by gravity: a 32-bit position and
+; velocity, pulled by the Sun each frame (semi-implicit Euler). At closest
+; approach inside Jupiter's or Saturn's sphere of influence, its velocity
+; relative to the planet turns by a fixed angle (a patched-conic flyby).
+; The launch velocity and Jupiter's turn are fitted by TestOrbitsFit
+; (internal/computer) so the flybys fall near 1979-03-05 and 1980-11-12;
+; Saturn's turn comes from Voyager's real 184 300 km periapsis.
+; Page 2 (BANKSEL 3) holds the Sun and Voyager's trail; each frame BCOPY
+; lays it over page 1 and the planets are drawn on top, so the frame costs
+; the same however long the trail grows.
+; One Earth year is about 1 minute of host clock. BRK per frame; KEYLAT
+; then TEXT.
+; The six planet colors have palette alpha 128: the display blends page 1
+; over page 2 by alpha, so Voyager's trail shows through a planet.
 
 .include "../include/kernal.asm"
 
 ZERO    = 0
 ONEVAL  = 1
-CXLO    = 160
+ALLONE  = $FF
+LONG    = 4     ; bytes in a 32-bit value
+LAST4   = 3     ; index of its last byte
+SHIFT3  = 3     ; >> 3 after >> 8 makes >> 11
+MPMID   = 2     ; first product byte the rounding carry reaches
+MPLEN   = 6     ; bytes in the 48-bit product
+VINITL  = 15    ; last byte of vinit
+PREVL   = 7     ; last byte of PREVJ/PREVS
+SQBITS  = 16    ; root bits from isqrt
+DIVBITS = 32    ; quotient bits from udivr2
+PRAD    = 0     ; jdata offsets: orbit radius
+PSPEED  = 4     ; orbital speed
+TURNC   = 12    ; flyby turn cos
+TURNS   = 14    ; flyby turn sin
+BANKP1  = 2     ; BANKSEL: hires page 1 (shown)
+BANKP2  = 3     ; BANKSEL: hires page 2 (the Sun and Voyager's trail)
+QTURN   = $40   ; a quarter turn in SA's high byte
+QMASK   = $3F   ; angle within a quarter, high byte
+RNDH    = $40   ; smul15 rounding: + $4000 before >> 15
+XLIMLO  = 64    ; POSX < 320 when POSXH is 1
+YLIM    = 200   ; bitmap rows
+CXLO    = 200
 CYVAL   = 100
-HOFF    = 8
-VOFF    = 12
-EOFF    = 16
-MOFF    = 24
-JOFF    = 80
-SATOFF  = 152
+HOFF    = 19
+VOFF    = 26
+EOFF    = 31
+MOFF    = 38
+JOFF    = 71
+SATOFF  = 96
+VSCALE  = 31    ; px per √AU for Voyager
 RSUN    = 4
 RJUP    = 3
 RSAT    = 2
@@ -37,45 +72,23 @@ COLM    = 2
 COLJ    = 8
 COLSAT  = 11
 COLVY   = 5
-DRJS    = 72
-VBASE   = $4000
-VEND    = $4C00 ; 1024 trail points, one every 4 frames (~6.8 years)
-TRAILM  = 3     ; record when the frame count AND TRAILM is 0
-; Voyager 1 mission clock, years x 256 (one Earth orbit is one year):
-; launch 1977-09-05, Jupiter 1979-03-05 (546 days, 1.495 yr), Saturn
-; 1980-11-12 (1164 days, 3.187 yr). Outbound ~3.5 AU/yr = 56 px/yr.
-TJLO    = $7F   ; TJ = 383
-TJHI    = $01
-TSLO    = $30   ; TS = 816
-TSHI    = $03
-TSJLO   = $B1   ; TS - TJ = 433
-TSJHI   = $01
-OUTV    = 7     ; outbound px = (T - TS) * 7 / 32
-OUTMXL  = $D7   ; (T - TS) >= 471 puts Voyager past radius 255
-OUTMXH  = $01
-JENCLO  = $73
-JENCHI  = $5A
-SENCLO  = $44
-SENCHI  = $80
-RADMX   = 64
-MASK6   = $3F
-QUADBT  = $40
-SIGNBT  = $80
-SHSIX   = 6
-; ~102000 cycles/frame at 1023000 Hz → ~603 frames / 1 min. BCLS is one
-; memory-manager fill (ADR 0067), so a frame is mostly the bodies.
-STEPL   = $6D
+GATE    = 112   ; flyby check only within 112/256 AU of a planet's orbit
+FROZR   = $64   ; stop Voyager's physics at 100 AU ($6400 / 256)
+; Phase steps per frame. Earth's step sets the frame length: 65536/STEPL
+; = 636 frames per year. A frame is about 96000 cycles at 1023000 Hz, so
+; one year is about one minute.
+STEPL   = $67
 STEPH   = 0
-HSTEPL  = $C3
+HSTEPL  = $AC
 HSTEPH  = 1
-VSTEPL  = $B1
+VSTEPL  = $A7
 VSTEPH  = 0
-MSTEPL  = $3A
+MSTEPL  = $37
 MSTEPH  = 0
-STEPJ   = 9     ; Jupiter 9 + $30/256 = 9.1875 per frame: 11.864 yr
-STEPJF  = $30
-SSTEP   = 3     ; Saturn 3 + $B3/256 = 3.699 per frame: 29.466 yr
-SSTEPF  = $B3
+STEPJ   = 8     ; Jupiter 8 + $AF/256 = 8.6836 per frame: 11.861 yr
+STEPJF  = $AF
+SSTEP   = 3     ; Saturn 3 + $7F/256 = 3.4961 per frame: 29.460 yr
+SSTEPF  = $7F
 HPHLO   = $E1
 HPHHI   = $F2
 VPHLO   = $84
@@ -88,7 +101,6 @@ JPHLO   = $19
 JPHHI   = $3A
 SPHLO   = $6C
 SPHHI   = $64
-
 VANGLO  = $30
 VANGHI  = $31
 EANGLO  = $32
@@ -99,13 +111,7 @@ JANGLO  = $36
 JANGHI  = $37
 SANGLO  = $38
 SANGHI  = $39
-ANGLE   = $3A
 RADIUS  = $3B
-COSEV   = $3C
-COSEVH  = $3D
-SINEV   = $3E
-SINEVH  = $3F
-TABIX   = $40
 SX      = $41
 SY      = $42
 VX      = $43
@@ -123,8 +129,6 @@ JY      = $4E
 SATX    = $4F
 SATXH   = $50
 SATY    = $51
-QUADX   = $52
-SCRCNT  = $53
 BLOBR   = $54
 COLR    = $55
 CENTX   = $56
@@ -145,23 +149,46 @@ MERXHI  = $64
 MERY    = $65
 FRLO    = $66
 FRHI    = $67
-VNEXT   = $68
-VNEXTH  = $69
-WALK    = $6A
-WALKH   = $6B
-UVAL    = $6C
-STALO   = $6D
-STAHI   = $6E
-ENDLO   = $6F
-ENDHI   = $70
+PK      = $71   ; flyby planet: 0 Jupiter, 1 Saturn
+PIDX    = $72   ; PK * 16, offset into jdata
+FROZ    = $73   ; nonzero once Voyager passes 100 AU
 MTFR    = $74   ; mission clock fraction (1/65536 yr)
 MTLO    = $75   ; T = MTHI:MTLO, years x 256
 MTHI    = $76
 JFRAC   = $77   ; Jupiter phase fraction byte
 SFRAC   = $78   ; Saturn phase fraction byte
-DIVLO   = $79   ; makeu divisor (outside the kernal's $00-$09)
-DIVHI   = $7A
-TMPV    = $7B
+VOFFS   = $79   ; nonzero while Voyager is off the bitmap
+DONEJ   = $7A   ; Jupiter flyby done
+DONES   = $7B   ; Saturn flyby done
+PLNX     = $7C   ; planet x, 1/2^24 AU (4 bytes)
+PLNY     = $80   ; planet y (4)
+UX      = $84   ; Voyager velocity relative to the planet (4)
+UY      = $88   ; (4)
+PVELX     = $8C   ; planet velocity, 1/2^32 AU per frame (4)
+VOYX     = $B0   ; Voyager x, 1/2^24 AU (4)
+VOYY     = $B4   ; Voyager y (4)
+VOYVX     = $B8   ; Voyager velocity x, 1/2^32 AU per frame (4)
+VOYVY     = $BC   ; (4)
+GX      = $C0   ; Voyager x in 1/256 AU (signed 16)
+GY      = $C2
+R2      = $C4   ; GX² + GY² (4)
+RR      = $C8   ; distance from the Sun, 1/256 AU (2)
+GG      = $CA   ; Sun pull for this distance (2)
+PVELY     = $CC   ; planet velocity y (4)
+PREVJ   = $D0   ; last distance² to Jupiter inside its sphere (4)
+PREVS   = $D4   ; same for Saturn (4)
+MA      = $D8   ; smul15 factor and result (4)
+MS      = $DC   ; smul15 sine factor (2)
+MP      = $DE   ; 48-bit product (6)
+SIGN     = $E4
+QN      = $E5   ; isqrt / divide numerator, quotient (4)
+QR      = $E9   ; remainder (4)
+QT      = $ED   ; trial (3)
+QQ      = $F0   ; square root (2)
+SA      = $F2   ; sine angle, 65536 per turn (2)
+SV      = $F4   ; sine result, ±32767 (2)
+T16     = $F6   ; scratch (2)
+RNDB    = $F8   ; smul15 rounding: 0 truncates, $40 rounds to nearest
 
 * = $0800
   JSR KGRAPH
@@ -202,25 +229,54 @@ TMPV    = $7B
   STA MTHI
   STA JFRAC
   STA SFRAC
-  LDA #<VBASE
-  STA VNEXT
-  LDA #>VBASE
-  STA VNEXTH
+  STA FROZ
+  STA RNDB
+  STA DONEJ
+  STA DONES
+; Voyager starts at Earth with the fitted launch velocity.
+  LDX #VINITL
+vinitl:
+  LDA vinit,X
+  STA VOYX,X
+  DEX
+  BPL vinitl
+  LDX #PREVL
+  LDA #ALLONE
+previ:
+  STA PREVJ,X
+  DEX
+  BPL previ
+  JSR geom
   JSR bodies
-frame:
+  JSR vdisp
+; Page 2 keeps what never moves: the Sun and Voyager's trail. Clear it and
+; draw the Sun once.
+  LDA #BANKP2
+  STA BANKSEL
   JSR KBCLS
-  JSR draw
+  JSR drawsun
+; Each frame: Voyager's new pixel joins the trail on page 2, BCOPY lays
+; page 2 over page 1, and the planets are drawn on page 1 on top.
+frame:
+  LDA #BANKP2
+  STA BANKSEL
   JSR plotvoy
+  JSR KBCOPY
+  LDA #BANKP1
+  STA BANKSEL
+  JSR draw
   BRK
   LDA KEYLAT
   BNE done
   JSR step
   JMP frame
 done:
+  LDA #BANKP1
+  STA BANKSEL
   JSR KTEXT
   RTS
 
-; Advance phases, then map to pixels.
+; Advance phases and the mission clock, fly Voyager, then map to pixels.
 step:
   CLC
   LDA HANGLO
@@ -285,77 +341,79 @@ step:
   BNE fr1
   INC FRHI
 fr1:
+  JSR vstep
   JSR bodies
+  JSR vdisp
   RTS
 
-; Polar map each planet from its phase high byte.
+; Each planet's pixel from its 16-bit phase and drawn radius.
 bodies:
+  LDA HANGLO
+  STA SA
   LDA HANGHI
-  STA ANGLE
+  STA SA+1
   LDA #HOFF
-  STA RADIUS
-  JSR polar
-  JSR addxy
+  JSR ppix
   LDA POSX
   STA MERX
   LDA POSXH
   STA MERXHI
   LDA POSY
   STA MERY
+  LDA VANGLO
+  STA SA
   LDA VANGHI
-  STA ANGLE
+  STA SA+1
   LDA #VOFF
-  STA RADIUS
-  JSR polar
-  JSR addxy
+  JSR ppix
   LDA POSX
   STA VX
   LDA POSXH
   STA VXHI
   LDA POSY
   STA VY
+  LDA EANGLO
+  STA SA
   LDA EANGHI
-  STA ANGLE
+  STA SA+1
   LDA #EOFF
-  STA RADIUS
-  JSR polar
-  JSR addxy
+  JSR ppix
   LDA POSX
   STA EX
   LDA POSXH
   STA EXHI
   LDA POSY
   STA EY
+  LDA MANGLO
+  STA SA
   LDA MANGHI
-  STA ANGLE
+  STA SA+1
   LDA #MOFF
-  STA RADIUS
-  JSR polar
-  JSR addxy
+  JSR ppix
   LDA POSX
   STA MX
   LDA POSXH
   STA MXHI
   LDA POSY
   STA MY
+  LDA JANGLO
+  STA SA
   LDA JANGHI
-  STA ANGLE
+  STA SA+1
   LDA #JOFF
-  STA RADIUS
-  JSR polar
-  JSR addxy
+  JSR ppix
   LDA POSX
   STA JX
   LDA POSXH
   STA JXHI
   LDA POSY
   STA JY
+  LDA SANGLO
+  STA SA
   LDA SANGHI
-  STA ANGLE
+  STA SA+1
   LDA #SATOFF
-  STA RADIUS
-  JSR polar
-  JSR addxy
+  JSR ppix
   LDA POSX
   STA SATX
   LDA POSXH
@@ -364,83 +422,48 @@ bodies:
   STA SATY
   RTS
 
-; CX/CY plus 16-bit signed sin/cos.
-addxy:
+; POSX/POSXH, POSY = Sun + A px at angle SA, rounded to the nearest pixel.
+ppix:
+  STA RADIUS
+  LDA #RNDH
+  STA RNDB
+  JSR cos16
+  JSR marad
+  JSR smul15
   CLC
   LDA #CXLO
-  ADC COSEV
+  ADC MA
   STA POSX
   LDA #ZERO
-  ADC COSEVH
+  ADC MA+1
   STA POSXH
+  JSR sin16
+  JSR marad
+  JSR smul15
   CLC
   LDA #CYVAL
-  ADC SINEV
+  ADC MA
   STA POSY
+  LDA #ZERO
+  STA RNDB
   RTS
 
-; ANGLE 0-255 → 16-bit signed SINEV/COSEV (radius * sin/cos / 64).
-polar:
-  LDA ANGLE
-  CLC
-  ADC #QUADBT
-  JSR sine8
-  LDA SINEV
-  STA COSEV
-  LDA SINEVH
-  STA COSEVH
-  LDA ANGLE
-  JSR sine8
-  RTS
-
-; A = phase 0-255. 16-bit signed result in SINEV/SINEVH.
-sine8:
-  STA QUADX
-  AND #MASK6
-  STA TABIX
-  LDA QUADX
-  AND #QUADBT
-  BEQ sinedn
-  LDA #RADMX
-  SEC
-  SBC TABIX
-  STA TABIX
-sinedn:
-  LDX TABIX
-  LDA sintab,X
-  STA MULALO
+; MA = RADIUS, MS = SV.
+marad:
   LDA RADIUS
-  STA MULBLO
+  STA MA
   LDA #ZERO
-  STA MULAHI
-  STA MULBHI
-  JSR KUMUL
-  LDA #SHSIX
-  STA SCRCNT
-shr6:
-  LSR PROD1
-  ROR PROD0
-  DEC SCRCNT
-  BNE shr6
-  LDA QUADX
-  AND #SIGNBT
-  BEQ sinpos
-  LDA #ZERO
-  SEC
-  SBC PROD0
-  STA SINEV
-  LDA #ZERO
-  SBC PROD1
-  STA SINEVH
-  RTS
-sinpos:
-  LDA PROD0
-  STA SINEV
-  LDA PROD1
-  STA SINEVH
+  STA MA+1
+  STA MA+2
+  STA MA+3
+  LDA SV
+  STA MS
+  LDA SV+1
+  STA MS+1
   RTS
 
-draw:
+; The Sun, drawn once on page 2.
+drawsun:
   LDA SX
   STA BITX
   LDA #ZERO
@@ -449,7 +472,10 @@ draw:
   STA BLOBR
   LDY SY
   LDA #COLSUN
-  JSR disk
+  JMP disk
+
+; Mercury through Saturn on page 1.
+draw:
   LDA MERX
   STA BITX
   LDA MERXHI
@@ -506,225 +532,949 @@ draw:
   JSR disk
   RTS
 
-; Voyager 1: lerp Earth→Jupiter→Saturn on the mission clock, then outbound;
-; a trail point every 4 frames at $4000.
+; Voyager 1's pixel joins its trail on page 2 while it is on the bitmap.
 plotvoy:
-  JSR voypos
-  LDA FRLO
-  AND #TRAILM
-  BNE voydraw
-  LDA VNEXT
-  CMP #<VEND
-  LDA VNEXTH
-  SBC #>VEND
-  BCS voydraw
-voyok:
-  LDY #ZERO
+  LDA VOFFS
+  BNE voyrts
   LDA POSX
-  STA (VNEXT),Y
-  INY
-  LDA POSXH
-  STA (VNEXT),Y
-  INY
-  LDA POSY
-  STA (VNEXT),Y
-  CLC
-  LDA VNEXT
-  ADC #3
-  STA VNEXT
-  LDA VNEXTH
-  ADC #ZERO
-  STA VNEXTH
-voydraw:
-  LDA #<VBASE
-  STA WALK
-  LDA #>VBASE
-  STA WALKH
-voylp:
-  LDA WALK
-  CMP VNEXT
-  LDA WALKH
-  SBC VNEXTH
-  BCS voyrts
-  LDY #ZERO
-  LDA (WALK),Y
   STA BITX
-  INY
-  LDA (WALK),Y
+  LDA POSXH
   STA BITXH
-  INY
-  LDA (WALK),Y
-  TAY
+  LDY POSY
   LDA #COLVY
   JSR KHPLOT
-  CLC
-  LDA WALK
-  ADC #3
-  STA WALK
-  LDA WALKH
-  ADC #ZERO
-  STA WALKH
-  JMP voylp
 voyrts:
   RTS
 
-; Voyager's position from the mission clock T (years x 256).
-voypos:
-  LDA MTLO
-  CMP #TJLO
-  LDA MTHI
-  SBC #TJHI
-  BCC vseg1
-  LDA MTLO
-  CMP #TSLO
-  LDA MTHI
-  SBC #TSHI
-  BCC vseg2
-; After Saturn: outward along Saturn's encounter angle at 7/32 px per
-; 1/256 year (56 px per year).
-  LDA #SENCHI
-  STA ANGLE
-  SEC
-  LDA MTLO
-  SBC #TSLO
-  STA MULALO
-  LDA MTHI
-  SBC #TSHI
-  STA MULAHI
-  LDA MULALO
-  CMP #OUTMXL
-  LDA MULAHI
-  SBC #OUTMXH
-  BCS voymax
-  LDA #OUTV
-  STA MULBLO
-  LDA #ZERO
-  STA MULBHI
-  JSR KUMUL
-  LDA PROD1
-  ASL A
-  ASL A
-  ASL A
-  STA TMPV
-  LDA PROD0
-  LSR A
-  LSR A
-  LSR A
-  LSR A
-  LSR A
-  ORA TMPV
+; ---- Voyager physics ----------------------------------------------------
+; One frame: v += Sun's pull, x += v, flyby checks, then the new distance.
+vstep:
+  LDA FROZ
+  BEQ vs0
+  RTS
+vs0:
+; GG = min(kgrav / R2, $FFFF): the pull for this distance.
+  LDX #LAST4
+vskg:
+  LDA kgrav,X
+  STA QN,X
+  DEX
+  BPL vskg
+  JSR udivr2
+  LDA QN+2
+  ORA QN+3
+  BEQ vs1
+  LDA #ALLONE
+  STA QN
+  STA QN+1
+vs1:
+  LDA QN
+  STA GG
+  LDA QN+1
+  STA GG+1
+  LDA GX
+  STA T16
+  LDA GX+1
+  STA T16+1
+  JSR accel
   CLC
-  ADC #SATOFF
-  BCS voymax
-  STA RADIUS
-  JMP voygo
-voymax:
-  LDA #$FF
-  STA RADIUS
-  JMP voygo
-; Launch to Jupiter: u = T * 255 / TJ.
-vseg1:
-  LDA MTLO
-  STA MULALO
-  LDA MTHI
-  STA MULAHI
-  LDA #TJLO
-  STA DIVLO
-  LDA #TJHI
-  STA DIVHI
-  JSR makeu
-  LDA #EPHLO
-  STA STALO
-  LDA #EPHHI
-  STA STAHI
-  LDA #JENCLO
-  STA ENDLO
-  LDA #JENCHI
-  STA ENDHI
-  JSR lerpang
-  LDA UVAL
-  LSR A
-  LSR A
+  LDX #ZERO
+  LDY #LONG
+vsax:
+  LDA VOYVX,X
+  ADC MA,X
+  STA VOYVX,X
+  INX
+  DEY
+  BNE vsax
+  LDA GY
+  STA T16
+  LDA GY+1
+  STA T16+1
+  JSR accel
   CLC
-  ADC #EOFF
-  STA RADIUS
-  JMP voygo
-; Jupiter to Saturn: u = (T - TJ) * 255 / (TS - TJ).
-vseg2:
-  SEC
-  LDA MTLO
-  SBC #TJLO
-  STA MULALO
-  LDA MTHI
-  SBC #TJHI
-  STA MULAHI
-  LDA #TSJLO
-  STA DIVLO
-  LDA #TSJHI
-  STA DIVHI
-  JSR makeu
-  LDA #JENCLO
-  STA STALO
-  LDA #JENCHI
-  STA STAHI
-  LDA #SENCLO
-  STA ENDLO
-  LDA #SENCHI
-  STA ENDHI
-  JSR lerpang
-  LDA UVAL
-  STA MULALO
-  LDA #ZERO
-  STA MULAHI
-  LDA #DRJS
-  STA MULBLO
-  LDA #ZERO
-  STA MULBHI
-  JSR KUMUL
+  LDX #ZERO
+  LDY #LONG
+vsay:
+  LDA VOYVY,X
+  ADC MA,X
+  STA VOYVY,X
+  INX
+  DEY
+  BNE vsay
+; x += vx >> 8, y += vy >> 8 (arithmetic shift).
+  LDX #ZERO
+  LDA VOYVX+3
+  BPL vsx1
+  DEX
+vsx1:
+  STX T16
   CLC
-  LDA #JOFF
-  ADC PROD1
-  STA RADIUS
-voygo:
-  JSR polar
-  JMP addxy
+  LDA VOYX
+  ADC VOYVX+1
+  STA VOYX
+  LDA VOYX+1
+  ADC VOYVX+2
+  STA VOYX+1
+  LDA VOYX+2
+  ADC VOYVX+3
+  STA VOYX+2
+  LDA VOYX+3
+  ADC T16
+  STA VOYX+3
+  LDX #ZERO
+  LDA VOYVY+3
+  BPL vsy1
+  DEX
+vsy1:
+  STX T16
+  CLC
+  LDA VOYY
+  ADC VOYVY+1
+  STA VOYY
+  LDA VOYY+1
+  ADC VOYVY+2
+  STA VOYY+1
+  LDA VOYY+2
+  ADC VOYVY+3
+  STA VOYY+2
+  LDA VOYY+3
+  ADC T16
+  STA VOYY+3
+  LDA #ZERO
+  STA PK
+  JSR flyby
+  LDA #ONEVAL
+  STA PK
+  JSR flyby
+  JMP geom
 
-; UVAL = MULAHI:MULALO * 255 / DIVHI:DIVLO (caller keeps the quotient <= 255).
-makeu:
-  LDA #$FF
-  STA MULBLO
+; MA = -sign(T16) · ((GG · ((|T16| << 15) / RR)) >> 11): one axis of the
+; Sun's pull, 1/2^32 AU per frame².
+accel:
+  LDA T16+1
+  STA SIGN
+  JSR abst
   LDA #ZERO
-  STA MULBHI
-  JSR KUMUL
-  LDA DIVLO
+  STA PROD0
+  STA PROD1
+  LDA T16
+  STA PROD2
+  LDA T16+1
+  STA PROD3
+  LSR PROD3
+  ROR PROD2
+  ROR PROD1
+  LDA RR
   STA MULALO
-  LDA DIVHI
+  LDA RR+1
   STA MULAHI
   JSR KUDIV
   LDA PROD0
-  STA UVAL
+  STA MULBLO
+  LDA PROD1
+  STA MULBHI
+  LDA GG
+  STA MULALO
+  LDA GG+1
+  STA MULAHI
+  JSR KUMUL
+; >> 11: bytes 1-3, then three more shifts.
+  LDA PROD1
+  STA MA
+  LDA PROD2
+  STA MA+1
+  LDA PROD3
+  STA MA+2
+  LDA #ZERO
+  STA MA+3
+  LDX #SHIFT3
+acsh:
+  LSR MA+2
+  ROR MA+1
+  ROR MA
+  DEX
+  BNE acsh
+  LDA SIGN
+  BMI acrts
+  JMP nega
+acrts:
   RTS
 
-lerpang:
-  SEC
-  LDA ENDLO
-  SBC STALO
-  STA MULBLO
-  LDA ENDHI
-  SBC STAHI
-  STA MULBHI
-  LDA UVAL
-  STA MULALO
-  LDA #ZERO
-  STA MULAHI
-  JSR KSMUL
+; GX, GY = position in 1/256 AU; R2 = GX² + GY²; RR = √R2.
+geom:
+  LDA VOYX+2
+  STA GX
+  LDA VOYX+3
+  STA GX+1
+  LDA VOYY+2
+  STA GY
+  LDA VOYY+3
+  STA GY+1
+  LDA GX
+  STA T16
+  LDA GX+1
+  STA T16+1
+  JSR sq16
+  LDX #LAST4
+gm1:
+  LDA PROD0,X
+  STA R2,X
+  DEX
+  BPL gm1
+  LDA GY
+  STA T16
+  LDA GY+1
+  STA T16+1
+  JSR sq16
   CLC
-  LDA STALO
+  LDX #ZERO
+  LDY #LONG
+gm2:
+  LDA R2,X
+  ADC PROD0,X
+  STA R2,X
+  STA QN,X
+  INX
+  DEY
+  BNE gm2
+  JSR isqrt
+  LDA QQ
+  STA RR
+  LDA QQ+1
+  STA RR+1
+  CMP #FROZR
+  BCC gm3
+  LDA #ONEVAL
+  STA FROZ
+gm3:
+  RTS
+
+; PROD0-3 = T16² (T16 signed).
+sq16:
+  JSR abst
+  LDA T16
+  STA MULALO
+  STA MULBLO
+  LDA T16+1
+  STA MULAHI
+  STA MULBHI
+  JMP KUMUL
+
+; T16 = |T16|.
+abst:
+  LDA T16+1
+  BPL abrts
+  SEC
+  LDA #ZERO
+  SBC T16
+  STA T16
+  LDA #ZERO
+  SBC T16+1
+  STA T16+1
+abrts:
+  RTS
+
+; POSX/POSXH, POSY = Sun + (GX, GY) · 31 / √(256·RR): the square-root
+; scale. VOFFS = 1 when the pixel is off the bitmap.
+vdisp:
+  LDA #ONEVAL
+  STA VOFFS
+  LDA #ZERO
+  STA QN
+  STA QN+3
+  LDA RR
+  STA QN+1
+  LDA RR+1
+  STA QN+2
+  JSR isqrt
+  LDA QQ
+  ORA QQ+1
+  BNE vd1
+  RTS
+vd1:
+  LDA GX
+  STA T16
+  LDA GX+1
+  STA T16+1
+  JSR vscl
+  CLC
+  LDA #CXLO
+  ADC MA
+  STA POSX
+  LDA #ZERO
+  ADC MA+1
+  STA POSXH
+  LDA GY
+  STA T16
+  LDA GY+1
+  STA T16+1
+  JSR vscl
+  CLC
+  LDA #CYVAL
+  ADC MA
+  STA POSY
+  LDA #ZERO
+  ADC MA+1
+  BNE vdrts
+; X 0-319: POSXH 0, or 1 with POSX < 64.
+  LDA POSXH
+  BEQ vdy
+  CMP #ONEVAL
+  BNE vdrts
+  LDA POSX
+  CMP #XLIMLO
+  BCS vdrts
+vdy:
+  LDA POSY
+  CMP #YLIM
+  BCS vdrts
+  LDA #ZERO
+  STA VOFFS
+vdrts:
+  RTS
+
+; MA (16-bit signed) = sign(T16) · (|T16| · 31 / QQ).
+vscl:
+  LDA T16+1
+  STA SIGN
+  JSR abst
+  LDA T16
+  STA MULALO
+  LDA T16+1
+  STA MULAHI
+  LDA #VSCALE
+  STA MULBLO
+  LDA #ZERO
+  STA MULBHI
+  JSR KUMUL
+  LDA QQ
+  STA MULALO
+  LDA QQ+1
+  STA MULAHI
+  JSR KUDIV
+  LDA PROD0
+  STA MA
+  LDA PROD1
+  STA MA+1
+  LDA #ZERO
+  STA MA+2
+  STA MA+3
+  LDA SIGN
+  BPL vsrts
+  JMP nega
+vsrts:
+  RTS
+
+; ---- Flybys ---------------------------------------------------------------
+; PK = 0 Jupiter, 1 Saturn. Inside the planet's sphere of influence, at
+; closest approach, turn Voyager's planet-relative velocity once.
+flyby:
+  LDX PK
+  LDA DONEJ,X
+  BEQ fb0
+  RTS
+fb0:
+  TXA
+  ASL A
+  TAX
+  SEC
+  LDA RR
+  SBC gradt,X
+  STA T16
+  LDA RR+1
+  SBC gradt+1,X
+  STA T16+1
+  JSR abst
+  LDA T16+1
+  BNE fbo1
+  LDA T16
+  CMP #GATE
+  BCC fbin
+fbo1:
+  JMP fbout
+fbin:
+  LDA PK
+  ASL A
+  ASL A
+  ASL A
+  ASL A
+  STA PIDX
+  JSR pang
+  JSR ppos
+; QN = ((VOYX - PLNX) >> 16)² + ((VOYY - PLNY) >> 16)²
+  SEC
+  LDA VOYX
+  SBC PLNX
+  LDA VOYX+1
+  SBC PLNX+1
+  LDA VOYX+2
+  SBC PLNX+2
+  STA T16
+  LDA VOYX+3
+  SBC PLNX+3
+  STA T16+1
+  JSR sq16
+  LDX #LAST4
+fbd1:
+  LDA PROD0,X
+  STA QN,X
+  DEX
+  BPL fbd1
+  SEC
+  LDA VOYY
+  SBC PLNY
+  LDA VOYY+1
+  SBC PLNY+1
+  LDA VOYY+2
+  SBC PLNY+2
+  STA T16
+  LDA VOYY+3
+  SBC PLNY+3
+  STA T16+1
+  JSR sq16
+  CLC
+  LDX #ZERO
+  LDY #LONG
+fbd2:
+  LDA QN,X
+  ADC PROD0,X
+  STA QN,X
+  INX
+  DEY
+  BNE fbd2
+; Outside the sphere of influence?
+  LDX PIDX
+  LDA QN
+  CMP jdata+8,X
+  LDA QN+1
+  SBC jdata+9,X
+  LDA QN+2
+  SBC jdata+10,X
+  LDA QN+3
+  SBC jdata+11,X
+  BCS fbout
+; Moving away again: closest approach was last frame.
+  LDA PK
+  ASL A
+  ASL A
+  TAX
+  LDA PREVJ,X
+  CMP QN
+  LDA PREVJ+1,X
+  SBC QN+1
+  LDA PREVJ+2,X
+  SBC QN+2
+  LDA PREVJ+3,X
+  SBC QN+3
+  BCC fbturn
+  LDA QN
+  STA PREVJ,X
+  LDA QN+1
+  STA PREVJ+1,X
+  LDA QN+2
+  STA PREVJ+2,X
+  LDA QN+3
+  STA PREVJ+3,X
+  RTS
+fbout:
+  LDA PK
+  ASL A
+  ASL A
+  TAX
+  LDA #ALLONE
+  STA PREVJ,X
+  STA PREVJ+1,X
+  STA PREVJ+2,X
+  STA PREVJ+3,X
+  RTS
+fbturn:
+  LDX PK
+  LDA #ONEVAL
+  STA DONEJ,X
+  JSR pvel
+; U = V - planet velocity
+  SEC
+  LDX #ZERO
+  LDY #LONG
+fbu1:
+  LDA VOYVX,X
+  SBC PVELX,X
+  STA UX,X
+  INX
+  DEY
+  BNE fbu1
+  SEC
+  LDX #ZERO
+  LDY #LONG
+fbu2:
+  LDA VOYVY,X
+  SBC PVELY,X
+  STA UY,X
+  INX
+  DEY
+  BNE fbu2
+; QN = UX·cos - UY·sin
+  JSR maux
+  LDY #TURNC
+  JSR msturn
+  JSR smul15
+  LDX #LAST4
+fbr1:
+  LDA MA,X
+  STA QN,X
+  DEX
+  BPL fbr1
+  JSR mauy
+  LDY #TURNS
+  JSR msturn
+  JSR smul15
+  SEC
+  LDX #ZERO
+  LDY #LONG
+fbr2:
+  LDA QN,X
+  SBC MA,X
+  STA QN,X
+  INX
+  DEY
+  BNE fbr2
+; VOYVY = UX·sin + UY·cos + PVELY
+  JSR maux
+  LDY #TURNS
+  JSR msturn
+  JSR smul15
+  LDX #LAST4
+fbr3:
+  LDA MA,X
+  STA VOYVY,X
+  DEX
+  BPL fbr3
+  JSR mauy
+  LDY #TURNC
+  JSR msturn
+  JSR smul15
+  CLC
+  LDX #ZERO
+  LDY #LONG
+fbr4:
+  LDA VOYVY,X
+  ADC MA,X
+  STA VOYVY,X
+  INX
+  DEY
+  BNE fbr4
+  CLC
+  LDX #ZERO
+  LDY #LONG
+fbr5:
+  LDA VOYVY,X
+  ADC PVELY,X
+  STA VOYVY,X
+  INX
+  DEY
+  BNE fbr5
+; VOYVX = QN + PVELX
+  CLC
+  LDX #ZERO
+  LDY #LONG
+fbr6:
+  LDA QN,X
+  ADC PVELX,X
+  STA VOYVX,X
+  INX
+  DEY
+  BNE fbr6
+  RTS
+
+maux:
+  LDX #LAST4
+mux1:
+  LDA UX,X
+  STA MA,X
+  DEX
+  BPL mux1
+  RTS
+
+mauy:
+  LDX #LAST4
+muy1:
+  LDA UY,X
+  STA MA,X
+  DEX
+  BPL muy1
+  RTS
+
+; MS = the planet's turn cos (Y = 12) or sin (Y = 14).
+msturn:
+  TYA
+  CLC
+  ADC PIDX
+  TAX
+  LDA jdata,X
+  STA MS
+  LDA jdata+1,X
+  STA MS+1
+  RTS
+
+; SA = the flyby planet's angle.
+pang:
+  LDA PK
+  BNE pgs
+  LDA JANGLO
+  STA SA
+  LDA JANGHI
+  STA SA+1
+  RTS
+pgs:
+  LDA SANGLO
+  STA SA
+  LDA SANGHI
+  STA SA+1
+  RTS
+
+; PLNX, PLNY = orbit radius · (cos, sin) of SA.
+ppos:
+  JSR cos16
+  LDY #PRAD
+  JSR mapd
+  JSR smul15
+  LDX #LAST4
+pp1:
+  LDA MA,X
+  STA PLNX,X
+  DEX
+  BPL pp1
+  JSR sin16
+  LDY #PRAD
+  JSR mapd
+  JSR smul15
+  LDX #LAST4
+pp2:
+  LDA MA,X
+  STA PLNY,X
+  DEX
+  BPL pp2
+  RTS
+
+; PVELX, PVELY = orbital speed · (-sin, cos) of SA.
+pvel:
+  JSR sin16
+  LDY #PSPEED
+  JSR mapd
+  JSR smul15
+  JSR nega
+  LDX #LAST4
+pv1:
+  LDA MA,X
+  STA PVELX,X
+  DEX
+  BPL pv1
+  JSR cos16
+  LDY #PSPEED
+  JSR mapd
+  JSR smul15
+  LDX #LAST4
+pv2:
+  LDA MA,X
+  STA PVELY,X
+  DEX
+  BPL pv2
+  RTS
+
+; MA = jdata[PIDX + Y .. +3], MS = SV.
+mapd:
+  TYA
+  CLC
+  ADC PIDX
+  TAX
+  LDA jdata,X
+  STA MA
+  LDA jdata+1,X
+  STA MA+1
+  LDA jdata+2,X
+  STA MA+2
+  LDA jdata+3,X
+  STA MA+3
+  LDA SV
+  STA MS
+  LDA SV+1
+  STA MS+1
+  RTS
+
+; ---- Fixed-point helpers -------------------------------------------------
+; MA = sign(MA·MS) · ((|MA| · |MS| + RNDB·256) >> 15); MA signed 32, MS
+; signed 16.
+smul15:
+  LDA MA+3
+  EOR MS+1
+  STA SIGN
+  LDA MA+3
+  BPL sm1
+  JSR nega
+sm1:
+  LDA MS+1
+  BPL sm2
+  SEC
+  LDA #ZERO
+  SBC MS
+  STA MS
+  LDA #ZERO
+  SBC MS+1
+  STA MS+1
+sm2:
+  LDA MS
+  STA MULALO
+  LDA MS+1
+  STA MULAHI
+  LDA MA
+  STA MULBLO
+  LDA MA+1
+  STA MULBHI
+  JSR KUMUL
+  LDX #LAST4
+sm3:
+  LDA PROD0,X
+  STA MP,X
+  DEX
+  BPL sm3
+  LDA #ZERO
+  STA MP+4
+  STA MP+5
+  LDA MA+2
+  ORA MA+3
+  BEQ sm4
+  LDA MS
+  STA MULALO
+  LDA MS+1
+  STA MULAHI
+  LDA MA+2
+  STA MULBLO
+  LDA MA+3
+  STA MULBHI
+  JSR KUMUL
+  CLC
+  LDA MP+2
+  ADC PROD0
+  STA MP+2
+  LDA MP+3
   ADC PROD1
-  STA STALO
-  LDA STAHI
+  STA MP+3
+  LDA PROD2
+  ADC #ZERO
+  STA MP+4
+  LDA PROD3
+  ADC #ZERO
+  STA MP+5
+sm4:
+  CLC
+  LDA MP+1
+  ADC RNDB
+  STA MP+1
+  LDX #MPMID
+smr:
+  LDA MP,X
+  ADC #ZERO
+  STA MP,X
+  INX
+  CPX #MPLEN
+  BNE smr
+  ASL MP+1
+  ROL MP+2
+  ROL MP+3
+  ROL MP+4
+  ROL MP+5
+  LDX #LAST4
+sm5:
+  LDA MP+2,X
+  STA MA,X
+  DEX
+  BPL sm5
+  LDA SIGN
+  BPL sm6
+  JMP nega
+sm6:
+  RTS
+
+; MA = -MA (32-bit).
+nega:
+  SEC
+  LDX #ZERO
+  LDY #LONG
+ng1:
+  LDA #ZERO
+  SBC MA,X
+  STA MA,X
+  INX
+  DEY
+  BNE ng1
+  RTS
+
+; SV = cos(SA) = sin(SA + $4000); SA is left unchanged.
+cos16:
+  CLC
+  LDA SA+1
+  ADC #QTURN
+  STA SA+1
+  JSR sin16
+  SEC
+  LDA SA+1
+  SBC #QTURN
+  STA SA+1
+  RTS
+
+; SV = 32767·sin(SA·2π/65536): quarter table with linear interpolation.
+sin16:
+  LDA SA
+  STA T16
+  LDA SA+1
+  AND #QMASK
+  STA T16+1
+  LDA SA+1
+  AND #QTURN
+  BEQ sn1
+  SEC
+  LDA #ZERO
+  SBC T16
+  STA T16
+  LDA #QTURN
+  SBC T16+1
+  STA T16+1
+sn1:
+  LDA T16+1
+  ASL A
+  TAX
+  SEC
+  LDA sin16t+2,X
+  SBC sin16t,X
+  STA MULALO
+  LDA sin16t+3,X
+  SBC sin16t+1,X
+  STA MULAHI
+  LDA T16
+  STA MULBLO
+  LDA #ZERO
+  STA MULBHI
+  JSR KUMUL
+  CLC
+  LDA sin16t,X
+  ADC PROD1
+  STA SV
+  LDA sin16t+1,X
   ADC PROD2
-  STA ANGLE
+  STA SV+1
+  LDA SA+1
+  BPL sn2
+  SEC
+  LDA #ZERO
+  SBC SV
+  STA SV
+  LDA #ZERO
+  SBC SV+1
+  STA SV+1
+sn2:
+  RTS
+
+; QQ = floor(√QN), 32-bit in, 16-bit out. QN is consumed.
+isqrt:
+  LDA #ZERO
+  STA QQ
+  STA QQ+1
+  STA QR
+  STA QR+1
+  STA QR+2
+  LDX #SQBITS
+isq1:
+  ASL QN
+  ROL QN+1
+  ROL QN+2
+  ROL QN+3
+  ROL QR
+  ROL QR+1
+  ROL QR+2
+  ASL QN
+  ROL QN+1
+  ROL QN+2
+  ROL QN+3
+  ROL QR
+  ROL QR+1
+  ROL QR+2
+  ASL QQ
+  ROL QQ+1
+  LDA QQ
+  ASL A
+  ORA #ONEVAL
+  STA QT
+  LDA QQ+1
+  ROL A
+  STA QT+1
+  LDA #ZERO
+  ROL A
+  STA QT+2
+  LDA QR
+  CMP QT
+  LDA QR+1
+  SBC QT+1
+  LDA QR+2
+  SBC QT+2
+  BCC isq2
+  LDA QR
+  SEC
+  SBC QT
+  STA QR
+  LDA QR+1
+  SBC QT+1
+  STA QR+1
+  LDA QR+2
+  SBC QT+2
+  STA QR+2
+  INC QQ
+isq2:
+  DEX
+  BNE isq1
+  RTS
+
+; QN = floor(QN / R2), 32-bit by 32-bit.
+udivr2:
+  LDA #ZERO
+  STA QR
+  STA QR+1
+  STA QR+2
+  STA QR+3
+  LDX #DIVBITS
+ud1:
+  ASL QN
+  ROL QN+1
+  ROL QN+2
+  ROL QN+3
+  ROL QR
+  ROL QR+1
+  ROL QR+2
+  ROL QR+3
+  SEC
+  LDA QR
+  SBC R2
+  STA QT
+  LDA QR+1
+  SBC R2+1
+  STA QT+1
+  LDA QR+2
+  SBC R2+2
+  STA QT+2
+  LDA QR+3
+  SBC R2+3
+  BCC ud2
+  STA QR+3
+  LDA QT+2
+  STA QR+2
+  LDA QT+1
+  STA QR+1
+  LDA QT
+  STA QR
+  INC QN
+ud2:
+  DEX
+  BNE ud1
   RTS
 
 ; Filled disk: center BITX/Y, radius BLOBR, color A. HPLOT clips.
@@ -861,27 +1611,58 @@ loadpal:
   JSR KSETPAL
   RTS
 
+; Palette entries, RGBA. The Sun (pal) and Voyager (palg) are opaque; the
+; planets use alpha 128 so the display blends page 1 half over page 2,
+; where the trail and Sun still show through them (ADR 0070).
 pal:
   .byte 220, 180, 40, 255
 palg:
   .byte 40, 220, 80, 255
 palh:
-  .byte 180, 180, 190, 255
+  .byte 180, 180, 190, 128
 palv:
-  .byte 230, 210, 160, 255
+  .byte 230, 210, 160, 128
 pale:
-  .byte 40, 80, 200, 255
+  .byte 40, 80, 200, 128
 palm:
-  .byte 200, 70, 40, 255
+  .byte 200, 70, 40, 128
 palj:
-  .byte 200, 120, 60, 255
+  .byte 200, 120, 60, 128
 pals:
-  .byte 220, 200, 140, 255
+  .byte 220, 200, 140, 128
 
-; 0..90 degrees in 64 steps, amplitude 64.
-sintab:
-  .byte 0, 2, 3, 5, 6, 8, 9, 11, 12, 14, 16, 17, 19, 20, 22, 23
-  .byte 24, 26, 27, 29, 30, 32, 33, 34, 36, 37, 38, 39, 41, 42, 43, 44
-  .byte 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 56, 57, 58, 59
-  .byte 59, 60, 60, 61, 61, 62, 62, 62, 63, 63, 63, 64, 64, 64, 64, 64
-  .byte 64
+; ---- Generated by TestOrbitsFit (ORBITS_FIT=1) ----------------------------
+; Sun's pull: GM·dt²·2^44, so kgrav / R2 is in 1/2^28 AU/frame²
+kgrav:
+  .byte $85, $A8, $40, $66
+; Voyager x, y (1/2^24 AU) at Earth on 1977-09-05; vx, vy (1/2^32 AU per
+; frame) fitted
+vinit:
+  .byte $00, $E0, $F3, $00, $00, $42, $B2, $FF
+  .byte $FD, $17, $16, $01, $7F, $6D, $34, $03
+; Jupiter and Saturn orbit radius, 1/256 AU
+gradt:
+  .byte $34, $05, $89, $09
+; orbit radius (1/2^24 AU), speed (1/2^32 AU/frame), sphere of influence²
+; (1/2^32 AU²), flyby turn cos, sin (1/32768)
+jdata:
+  .byte $98, $DD, $33, $05, $6D, $DB, $1B, $01
+  .byte $12, $4C, $95, $1A, $96, $FF, $FF, $7F
+; orbit radius (1/2^24 AU), speed (1/2^32 AU/frame), sphere of influence²
+; (1/2^32 AU²), flyby turn cos, sin (1/32768)
+sdata:
+  .byte $63, $7F, $89, $09, $6A, $7F, $D1, $00
+  .byte $17, $D8, $0A, $22, $25, $7B, $17, $DD
+; Quarter-wave sine, 32767·sin(i·π/128), i = 0-64, last entry repeated.
+sin16t:
+  .byte $00, $00, $24, $03, $48, $06, $6A, $09, $8C, $0C, $AB, $0F
+  .byte $C8, $12, $E2, $15, $F9, $18, $0B, $1C, $1A, $1F, $23, $22
+  .byte $28, $25, $26, $28, $1F, $2B, $11, $2E, $FB, $30, $DF, $33
+  .byte $BA, $36, $8C, $39, $56, $3C, $17, $3F, $CE, $41, $7A, $44
+  .byte $1C, $47, $B4, $49, $3F, $4C, $BF, $4E, $33, $51, $9B, $53
+  .byte $F5, $55, $42, $58, $82, $5A, $B3, $5C, $D7, $5E, $EB, $60
+  .byte $F1, $62, $E8, $64, $CF, $66, $A6, $68, $6D, $6A, $23, $6C
+  .byte $C9, $6D, $5E, $6F, $E2, $70, $54, $72, $B5, $73, $04, $75
+  .byte $41, $76, $6B, $77, $84, $78, $89, $79, $7C, $7A, $5C, $7B
+  .byte $29, $7C, $E3, $7C, $89, $7D, $1D, $7E, $9C, $7E, $09, $7F
+  .byte $61, $7F, $A6, $7F, $D8, $7F, $F5, $7F, $FF, $7F, $FF, $7F
