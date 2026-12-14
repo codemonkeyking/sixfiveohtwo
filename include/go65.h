@@ -23,6 +23,7 @@ void __fastcall__ k_setpal(unsigned char slot, const unsigned char* rgba);
 void __fastcall__ k_getpal(unsigned char slot, unsigned char* rgba);
 unsigned char k_rnd(void);
 unsigned char k_rdkey(void);       /* wait for a key; Return is $0D */
+void __fastcall__ k_wait(unsigned char jiffies);   /* delay: 17050 cycles each, 1/60 s */
 void k_frame(void);                /* BRK: show the page, latch a key */
 void __fastcall__ k_hplot(unsigned x, unsigned char y, unsigned char color);
 void __fastcall__ k_hline(unsigned x, unsigned char y, const void* src, unsigned len);

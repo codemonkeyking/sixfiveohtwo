@@ -29,6 +29,7 @@ KSETCOL  = $FFD8 ; PACKCOL = A
 KGETCOL  = $FFDB ; A = PACKCOL
 KSETPAL  = $FFDE ; copy 4 bytes at PALPTR into palette slot X
 KGETPAL  = $FFE1 ; copy palette slot X to PALPTR
+KWAIT    = $FCA8 ; A = jiffies (17050 cycles each); keeps X, Y; A = 0 on return
 KRND     = $FFE4 ; next seed byte in A (RNDSEED / RNDSEEDH)
 KCOUT    = $FDED ; KCHROUT, but CR is a new line and BS moves back one cell
 KCLS     = $FFE7 ; blank glyphs/colors; home cursor

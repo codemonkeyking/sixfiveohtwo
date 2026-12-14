@@ -122,3 +122,26 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestWAITFitsBeforeRDKEY(t *testing.T) {
+	source, err := rom.Kernal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := usedBytes(t, source)
+	if !used[0xfca8] {
+		t.Fatal("WAIT does not start at $FCA8")
+	}
+	end := 0xfca8
+	for end < 0xfd0c && used[end] {
+		end++
+	}
+	if end >= 0xfd00 {
+		t.Fatalf("WAIT reaches $%04X; its loops must stay in page $FC", end)
+	}
+	for addr := 0xfc40; addr < 0xfca8; addr++ {
+		if used[addr] {
+			t.Fatalf("code before WAIT overlaps at $%04X", addr)
+		}
+	}
+}

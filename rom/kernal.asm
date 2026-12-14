@@ -1,7 +1,7 @@
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
 ; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
-; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C BCOPY $FFF0.
+; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C BCOPY $FFF0 WAIT $FCA8.
 
 * = $F800
 ; The text page lives in aux bank 1 (ADR 0067): glyphs at offset $0400,
@@ -641,6 +641,47 @@ cout_up:
   STA $24
 cout_bsx:
   PLA
+  RTS
+
+* = $FCA8
+; WAIT: A = jiffies; returns after A * 17050 cycles (1/60 s at 1,023,000 Hz).
+; A = 0 returns at once. X, Y, and $00-$FF are kept; A is $00 on return.
+; One jiffy is 13 * 1288 + 1 + pad 300 + 5 cycles. Loops stay in one page.
+wait:
+  CMP #0
+  BEQ wait_z
+  PHA
+  TXA
+  PHA
+  TYA
+  PHA
+  TSX
+  LDY $0103,X
+wait_j:
+  LDA #13
+wait_a:
+  LDX #0
+wait_x:
+  DEX
+  BNE wait_x
+  SEC
+  SBC #1
+  BNE wait_a
+  LDX #59
+wait_p:
+  DEX
+  BNE wait_p
+  NOP
+  NOP
+  DEY
+  BNE wait_j
+  PLA
+  TAY
+  PLA
+  TAX
+  PLA
+wait_z:
+  LDA #0
   RTS
 
 * = $FD0C

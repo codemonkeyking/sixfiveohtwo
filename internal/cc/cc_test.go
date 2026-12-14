@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 )
 
 // toolchain is the cc65 build `make cc65 clib` leaves in tools/cc65.
@@ -99,4 +101,45 @@ func TestCompileMissingSource(t *testing.T) {
 	if err == nil {
 		t.Fatal("no error")
 	}
+}
+
+func TestKWaitSpendsCyclesAndKeepsLocals(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("testdata", "wait.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.CPU
+	copy(c.Memory[0x0800:], image[2:])
+	c.PC = 0x0700
+	c.Cycles = 0
+	cpu.CallFromMemory(c, 0x0800, cpu.RunOptions{Limit: 20000000})
+	if c.Cycles < 34100 {
+		t.Fatalf("ran %d cycles, want at least 34100", c.Cycles)
+	}
+	if c.Memory[0x0300] != 9 {
+		t.Fatalf("local %d", c.Memory[0x0300])
+	}
+}
+
+func TestCompileSnakeFits(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", "snake.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x08 {
+		t.Fatalf("image starts % X", image[:min(4, len(image))])
+	}
+	t.Logf("snake image %d bytes", len(image))
 }

@@ -449,3 +449,13 @@ Feature: Hex monitor
     Given a reset processor
     When I enter the monitor command "4/400"
     Then the monitor reports an error
+
+  Scenario: RUN calls kernal WAIT and keeps X, Y, and memory
+    Given a reset processor
+    And a file workspace
+    And I write text "* = $A000\n  LDX #$12\n  LDY #$34\n  LDA #$01\n  JSR $FCA8\n  STA $A080\n  STX $A081\n  STY $A082\n  RTS\n" to "w.asm"
+    When I enter "RUN" with the file "w.asm"
+    Then memory $A080 is $00
+    And memory $A081 is $12
+    And memory $A082 is $34
+    And the monitor is at the * prompt
