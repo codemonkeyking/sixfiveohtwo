@@ -4,7 +4,7 @@
 <div class="row" style="gap:56px">
 <div class="code rise" style="--i:0;width:860px"><span class="c">; hello.asm, trimmed</span>
 <span class="k">.include</span> "../include/kernal.asm"
-* = $A000
+* = $0800
   LDX #33        <span class="c">; column</span>
   LDY #11        <span class="c">; row</span>
   JSR KPLOT      <span class="c">; move the cursor</span>

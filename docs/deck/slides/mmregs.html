@@ -17,9 +17,9 @@
 <div class="col grow" style="gap:24px">
 <div class="row" style="gap:16px"><p class="tag">00 STASH</p><p class="tag">01 FETCH</p><p class="tag">02 FILL</p><p class="tag">03 MOVE</p></div>
 <p class="body">The host runs the command before the next instruction, at no cycle cost. FETCH never writes the I/O page or ROM.</p>
-<div class="card" style="margin-top:8px"><h3>The kernal gets simpler</h3><p class="body">CLS becomes two fills, SCROLL two moves and two fills, CHROUT two 1-byte stashes. Entry points and calling rules stay the same.</p></div>
+<div class="card" style="margin-top:8px"><h3>The kernal got simpler</h3><p class="body">CLS is two fills, SCROLL two moves and two fills, CHROUT two 1-byte stashes. Entry points and calling rules did not change.</p></div>
 </div>
 </div>
-<p class="foot">Status: 4 of 17 tasks done (banks, BANKSEL, memory manager, text helpers).</p>
-<aside>Done so far: internal/computer has three banks, BANKSEL at $D070, the memory manager in mm.go with tests, and internal/text writes bank 1. Remaining tasks cover the display, the kernal rewrite, the monitor’s bank prefix (1/400.44F), every example’s origin, vi in bank 3, and the docs.</aside>
+<p class="foot">Shipped in #17. MOVE is overlap-safe; a bad bank or command reads back $FF.</p>
+<aside>Lives in internal/computer/mm.go. The kernal text routines use it and never touch the window switches; the monitor reaches the banks with an n/ prefix such as 1/400.44F.</aside>
 </section>
