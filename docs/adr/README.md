@@ -72,3 +72,5 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0066](0066-load-images.md) | Memory images carry a 2-byte load address | Accepted |
 | [0067](0067-aux-video-banks.md) | Three aux video banks and a memory manager | Accepted |
 | [0068](0068-standard-io-redirection-and-pipes.md) | A standard-I/O port, shell redirection, and pipes through temp files | Accepted |
+| [0069](0069-bitmap-copy.md) | A bank-to-bank copy and BCOPY | Accepted |
+| [0070](0070-bitmap-alpha-blend.md) | The shown hires page is blended over the other page by palette alpha | Accepted |

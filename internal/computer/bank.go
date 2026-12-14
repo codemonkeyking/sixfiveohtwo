@@ -62,6 +62,10 @@ func (m *Computer) ShownBank() int {
 // Shown returns the hires bank PAGE2 shows.
 func (m *Computer) Shown() *[65536]byte { return m.Bank(m.ShownBank()) }
 
+// Other returns the hires bank PAGE2 does not show. The display blends the
+// shown bank over it by palette alpha (ADR 0070).
+func (m *Computer) Other() *[65536]byte { return m.Bank(Hires1 + Hires2 - m.ShownBank()) }
+
 // BankSelect is the current BANKSEL value.
 func (m *Computer) BankSelect() byte { return m.banksel }
 
@@ -166,16 +170,18 @@ func textRange(off int) bool {
 }
 
 // VideoBank reports whether a write to bank at offset off changes the picture.
+// Either hires bank counts: the one that is not shown can show through the
+// shown one by palette alpha.
 func (m *Computer) VideoBank(bank, off int) bool {
 	if bank == TextBank {
 		return textRange(off)
 	}
-	return bank == m.ShownBank()
+	return bank == Hires1 || bank == Hires2
 }
 
 // VideoStore reports whether the processor store just made at addr changed
 // the picture: the mode byte, PAGE2, or a window store into the text page,
-// the palette, or the shown hires page. Call it from OnStore.
+// the palette, or either hires page. Call it from OnStore.
 func (m *Computer) VideoStore(addr uint16) bool {
 	switch addr {
 	case 0x28, Page1Sw, Page2Sw:

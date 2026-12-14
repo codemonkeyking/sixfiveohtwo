@@ -34,6 +34,7 @@ KCOUT    = $FDED ; KCHROUT, but CR is a new line and BS moves back one cell
 KCLS     = $FFE7 ; blank glyphs/colors; home cursor
 KSCROLL  = $FFEA ; move the page up one row
 KPLOT    = $FFED ; CURCOL = X, CURROW = Y
+KBCOPY   = $FFF0 ; copy the BANKSEL hires bank (2 or 3) over the other one
 
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
 SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, FOVAL
@@ -87,7 +88,8 @@ MMBANK   = $D084 ; bank 1-3
 MMLEN    = $D085 ; length lo, hi (0 moves nothing)
 MMCMD    = $D087 ; command, below
 MMFILL   = $D088 ; fill value
-MMDST    = $D089 ; move destination offset lo, hi
+MMDST    = $D089 ; move/copy destination offset lo, hi
+MMDBANK  = $D08B ; copy destination bank 1-3
 MMSTASH  = $00   ; main -> bank
 MMFETCH  = $01   ; bank -> main (never into $D000-$FFFF)
 MMFILLC  = $02   ; fill bank with MMFILL
@@ -101,6 +103,7 @@ STDGET   = $D0A2 ; load: next input byte
 STDOUT   = $80   ; STDSTAT bit: output goes to the file (hold off)
 STDIN    = $40   ; STDSTAT bit: input comes from the file (hold off)
 STDHOLD  = $01   ; store to STDSTAT: 1 reaches the real screen and keyboard
+MMCOPY   = $04   ; bank MMBANK MMOFF -> bank MMDBANK MMDST
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.
 TXGLYPH  = $0400 ; 80x24 glyphs

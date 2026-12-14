@@ -277,7 +277,7 @@ func TestKernalIncludeNamesBanks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := ".include \"" + inc + "\"\n* = $0800\nSTA BANKSEL\nSTA MMCMD\nLDA #<TXCOLOR\nLDA #>TXPAL\nLDA #MMMOVE\n"
+	body := ".include \"" + inc + "\"\n* = $0800\nSTA BANKSEL\nSTA MMCMD\nLDA #<TXCOLOR\nLDA #>TXPAL\nLDA #MMMOVE\nSTA MMDBANK\nLDA #MMCOPY\nJSR KBCOPY\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestKernalIncludeNamesBanks(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	want := []byte{0x8d, 0x70, 0xd0, 0x8d, 0x87, 0xd0, 0xa9, 0x80, 0xa9, 0x13, 0xa9, 0x03}
+	want := []byte{0x8d, 0x70, 0xd0, 0x8d, 0x87, 0xd0, 0xa9, 0x80, 0xa9, 0x13, 0xa9, 0x03, 0x8d, 0x8b, 0xd0, 0xa9, 0x04, 0x20, 0xf0, 0xff}
 	if got := c.Memory[0x0800 : 0x0800+len(want)]; string(got) != string(want) {
 		t.Fatalf("% X", got)
 	}

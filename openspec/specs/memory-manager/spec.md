@@ -7,12 +7,17 @@ A host-side memory manager in the I/O page that stashes, fetches, fills and move
 ## Requirements
 
 ### Requirement: The memory manager registers sit in the I/O page
-A memory manager MUST answer at `$D080`–`$D08A`: main address `MMMAIN` `$D080`/`$D081`, bank offset `MMOFF` `$D082`/`$D083`, bank `MMBANK` `$D084` (1–3), length `MMLEN` `$D085`/`$D086`, command `MMCMD` `$D087`, fill value `MMFILL` `$D088`, and in-bank destination `MMDST` `$D089`/`$D08A`. Address registers MUST be little-endian. Each register MUST read back what was stored, and storing a register other than `MMCMD` MUST NOT move memory.
+A memory manager MUST answer at `$D080`–`$D08B`: main address `MMMAIN` `$D080`/`$D081`, bank offset `MMOFF` `$D082`/`$D083`, bank `MMBANK` `$D084` (1–3), length `MMLEN` `$D085`/`$D086`, command `MMCMD` `$D087`, fill value `MMFILL` `$D088`, in-bank destination `MMDST` `$D089`/`$D08A`, and destination bank `MMDBANK` `$D08B` (1–3). Address registers MUST be little-endian. Each register MUST read back what was stored, and storing a register other than `MMCMD` MUST NOT move memory.
 
 #### Scenario: Registers read back
 - **GIVEN** a computer
 - **WHEN** a program stores `$34` at `$D080` and `$12` at `$D081` and loads them back
 - **THEN** the loads return `$34` and `$12`
+
+#### Scenario: Destination bank reads back
+- **GIVEN** a computer
+- **WHEN** a program stores `$02` at `$D08B` and loads it back
+- **THEN** the load returns `$02`
 
 ### Requirement: A command runs at once
 A store to `MMCMD` MUST carry out the command before the next instruction and MUST add no cycles. Offsets MUST wrap at 16 bits within the bank, and main addresses at 16 bits. A length of 0 MUST move nothing. The registers MUST keep their values after the command.
@@ -22,8 +27,8 @@ A store to `MMCMD` MUST carry out the command before the next instruction and MU
 - **WHEN** a program stores `$02` at `MMCMD`
 - **THEN** a load from `$D085` returns `$04`
 
-### Requirement: Four commands move bank memory
-Command `$00` (stash) MUST copy `MMLEN` bytes from main `MMMAIN` to bank `MMBANK` at `MMOFF`. Command `$01` (fetch) MUST copy from the bank to main. Command `$02` (fill) MUST write `MMFILL` to `MMLEN` bank bytes from `MMOFF`. Command `$03` (move) MUST copy `MMLEN` bytes inside the bank from `MMOFF` to `MMDST` as if through a temporary buffer, so overlapping ranges keep their source.
+### Requirement: Five commands move bank memory
+Command `$00` (stash) MUST copy `MMLEN` bytes from main `MMMAIN` to bank `MMBANK` at `MMOFF`. Command `$01` (fetch) MUST copy from the bank to main. Command `$02` (fill) MUST write `MMFILL` to `MMLEN` bank bytes from `MMOFF`. Command `$03` (move) MUST copy `MMLEN` bytes inside the bank from `MMOFF` to `MMDST` as if through a temporary buffer, so overlapping ranges keep their source. Command `$04` (copy) MUST copy `MMLEN` bytes from bank `MMBANK` at `MMOFF` to bank `MMDBANK` at `MMDST`; when the two banks are the same it MUST behave as move.
 
 #### Scenario: Stash a glyph
 - **GIVEN** a computer with main `$0026` holding `$70`
@@ -41,8 +46,15 @@ Command `$00` (stash) MUST copy `MMLEN` bytes from main `MMMAIN` to bank `MMBANK
 - **THEN** text bank `$0400` and `$0B7F` are `$20`
 - **AND** text bank `$0B80` is unchanged
 
+#### Scenario: Copy between banks
+- **GIVEN** bank 3 offsets `$0000` and `$F9FF` hold `$11` and `$22`, and bank 2 offset `$0000` holds `$FF`
+- **WHEN** a program copies 64000 bytes from bank 3 `$0000` to bank 2 `$0000`
+- **THEN** bank 2 offsets `$0000` and `$F9FF` are `$11` and `$22`
+- **AND** bank 3 is unchanged
+- **AND** the cycle total grew only by the program's own instructions
+
 ### Requirement: The memory manager refuses bad requests
-A command other than `$00`–`$03`, or an `MMBANK` other than 1–3, MUST move nothing. A fetch MUST NOT write main `$D000`–`$FFFF`: bytes aimed there MUST be dropped. After any command, a load from `MMCMD` MUST return `$00` when it ran and `$FF` when it was refused.
+A command other than `$00`–`$04`, or an `MMBANK` other than 1–3, MUST move nothing. Command `$04` with an `MMDBANK` other than 1–3 MUST move nothing. A fetch MUST NOT write main `$D000`–`$FFFF`: bytes aimed there MUST be dropped. After any command, a load from `MMCMD` MUST return `$00` when it ran and `$FF` when it was refused.
 
 #### Scenario: Bank 0 is refused
 - **GIVEN** `MMBANK` is 0
@@ -55,6 +67,12 @@ A command other than `$00`–`$03`, or an `MMBANK` other than 1–3, MUST move n
 - **WHEN** a program fetches 2 bytes from bank 1 `$0400` to main `$CFFF`
 - **THEN** main `$CFFF` is `$11`
 - **AND** main `$D000` is unchanged
+
+#### Scenario: Copy to bank 0 is refused
+- **GIVEN** `MMDBANK` is 0 and bank 3 offset 0 holds `$11`
+- **WHEN** a program stores `$04` at `MMCMD`
+- **THEN** no memory changes
+- **AND** a load from `MMCMD` returns `$FF`
 
 ### Requirement: The kernal reaches the text bank through the memory manager
 Kernal text routines MUST read and write the text bank only through the memory manager. They MUST NOT change RAMRD, RAMWRT, PAGE2, or `BANKSEL`. Each routine MUST leave the memory manager registers in an unspecified state, so a program MUST set every register it uses before each command.

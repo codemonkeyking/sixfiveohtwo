@@ -113,6 +113,41 @@ func TestBitmapStoreDirties(t *testing.T) {
 	}
 }
 
+func TestFlushBlendsTheOtherPage(t *testing.T) {
+	c := cpu.New()
+	tb := new(text.Bank)
+	text.InitPalette(tb)
+	set := func(slot int, r, g, b, a byte) {
+		base := text.PaletteBase + slot*text.PaletteEntryBytes
+		tb[base], tb[base+1], tb[base+2], tb[base+3] = r, g, b, a
+	}
+	set(5, 200, 100, 0, 128)
+	set(6, 0, 0, 200, 255)
+	var out bytes.Buffer
+	dev := newDevice(c, &out, tb, 0x2000)
+	var shown, other [65536]byte
+	shown[0], other[0] = 5, 6
+	dev.Shown = func() *[65536]byte { return &shown }
+	dev.Other = func() *[65536]byte { return &other }
+	sink := &recordBitmap{}
+	dev.Sink = sink
+	c.Memory[0x28] = 1
+	cpu.Store(c, 0x2000, 0x05)
+	dev.Flush()
+	if len(sink.imgs) != 1 {
+		t.Fatalf("paints %d", len(sink.imgs))
+	}
+	if got := sink.imgs[0].RGBAAt(0, 0); got.A != 255 || near(got.R, 100) || near(got.G, 50) || near(got.B, 100) {
+		t.Fatalf("blend %v", got)
+	}
+}
+
+// near reports whether v is more than 1 away from want.
+func near(v byte, want int) bool {
+	d := int(v) - want
+	return d < -1 || d > 1
+}
+
 type recordBitmap struct {
 	imgs []*image.RGBA
 }

@@ -1,7 +1,7 @@
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
 ; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
-; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C.
+; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C BCOPY $FFF0.
 
 * = $F800
 ; The text page lives in aux bank 1 (ADR 0067): glyphs at offset $0400,
@@ -15,6 +15,7 @@ MMLEN  = $D085
 MMCMD  = $D087
 MMFILL = $D088
 MMDST  = $D089
+MMDBANK = $D08B
 BANKSEL = $D070
 ; Standard-I/O port (ADR 0068): bit 7 of STDSTAT routes CHROUT/COUT to
 ; STDPUT, bit 6 routes RDKEY to STDGET.
@@ -481,6 +482,30 @@ bcls:
   STA MMLEN+1
   LDA #2
   STA MMCMD
+  RTS
+
+; BCOPY: copy the hires bank BANKSEL names (2 or 3) over the other one
+; with one memory-manager copy; any other BANKSEL does nothing. The copy is
+; bank 2 <-> bank 3, so the destination is the source with bit 0 flipped.
+bcopy:
+  LDA BANKSEL
+  AND #3
+  CMP #2
+  BCC bcopy_rts
+  STA MMBANK
+  EOR #1
+  STA MMDBANK
+  LDA #0
+  STA MMOFF
+  STA MMOFF+1
+  STA MMDST
+  STA MMDST+1
+  STA MMLEN
+  LDA #$FA
+  STA MMLEN+1
+  LDA #4
+  STA MMCMD
+bcopy_rts:
   RTS
 
 hplot:
@@ -1016,3 +1041,6 @@ usqrt_nx:
 
 * = $FFED
   JMP plot
+
+* = $FFF0
+  JMP bcopy

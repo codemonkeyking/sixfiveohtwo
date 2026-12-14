@@ -44,7 +44,7 @@ func TestMemoryManagerRegistersReadBack(t *testing.T) {
 			t.Fatalf("$%04X", addr)
 		}
 	}
-	if !computer.IsDevice(computer.MMCmd) || computer.IsDevice(0xd08b) {
+	if !computer.IsDevice(computer.MMCmd) || computer.IsDevice(0xd08c) {
 		t.Fatal("IsDevice")
 	}
 }
@@ -102,7 +102,7 @@ func TestMemoryManagerRefuses(t *testing.T) {
 	if st := mmRun(m, 0, 0, 0, 4, 0, 0x99, computer.MMFillC); st != computer.MMRefus {
 		t.Fatalf("bank 0 status %02X", st)
 	}
-	if st := mmRun(m, 2, 0, 0, 4, 0, 0x99, 4); st != computer.MMRefus || m.Banks[1][0] != 0 {
+	if st := mmRun(m, 2, 0, 0, 4, 0, 0x99, 5); st != computer.MMRefus || m.Banks[1][0] != 0 {
 		t.Fatal("bad command")
 	}
 }
@@ -114,10 +114,10 @@ func TestMemoryManagerDirtiesVideo(t *testing.T) {
 	mmRun(m, 1, 0x26, 0x0400, 1, 0, 0, computer.MMStash)
 	mmRun(m, 2, 0x26, 0, 1, 0, 0, computer.MMStash)
 	mmRun(m, 1, 0x26, 0x2000, 1, 0, 0, computer.MMStash) // sprite area
-	mmRun(m, 3, 0x26, 0, 1, 0, 0, computer.MMStash)      // hidden page
+	mmRun(m, 3, 0x26, 0, 1, 0, 0, computer.MMStash)      // hidden page shows through by alpha
 	mmRun(m, 1, 0x26, 0xffff, 2, 0, 0, computer.MMStash) // wraps into the page
 	mmRun(m, 1, 0x26, 0x0400, 1, 0, 0, computer.MMFetch) // reads only
-	if n != 3 {
+	if n != 4 {
 		t.Fatalf("video calls %d", n)
 	}
 }
@@ -132,8 +132,8 @@ func TestVideoStore(t *testing.T) {
 		t.Fatal("shown page")
 	}
 	cpu.Store(m.CPU, computer.BankSel, 3)
-	if m.VideoStore(0x2000) {
-		t.Fatal("hidden page")
+	if !m.VideoStore(0x2000) {
+		t.Fatal("hidden page can show through by alpha")
 	}
 	cpu.Store(m.CPU, computer.BankSel, 1)
 	if !m.VideoStore(0x2400) || m.VideoStore(0x2000) || m.VideoStore(0xa000) {
@@ -208,5 +208,107 @@ func TestDrawBackPageThenFlip(t *testing.T) {
 	cpu.Store(m.CPU, computer.Page2Sw, 0)
 	if m.Shown()[off] != 9 || m.ShownBank() != computer.Hires2 {
 		t.Fatal("not shown after the flip")
+	}
+}
+
+func TestOtherIsTheHiddenPage(t *testing.T) {
+	m := newMachine(t)
+	if m.Shown() != m.Bank(computer.Hires1) || m.Other() != m.Bank(computer.Hires2) {
+		t.Fatal("PAGE2 off")
+	}
+	cpu.Store(m.CPU, computer.Page2Sw, 0)
+	if m.Shown() != m.Bank(computer.Hires2) || m.Other() != m.Bank(computer.Hires1) {
+		t.Fatal("PAGE2 on")
+	}
+}
+
+// mmCopy copies n bytes from bank src at off to bank dst at at.
+func mmCopy(m *computer.Computer, src, dst byte, off, at, n uint16) byte {
+	cpu.Store(m.CPU, computer.MMDBank, dst)
+	return mmRun(m, src, 0, off, n, at, 0, computer.MMCopy)
+}
+
+func TestMemoryManagerDestinationBankReadsBack(t *testing.T) {
+	m := newMachine(t)
+	cpu.Store(m.CPU, computer.MMDBank, 2)
+	if got := cpu.Load(m.CPU, computer.MMDBank); got != 2 {
+		t.Fatalf("MMDBANK %02X", got)
+	}
+}
+
+func TestMemoryManagerCopyBetweenBanks(t *testing.T) {
+	m := newMachine(t)
+	m.Banks[2][0], m.Banks[2][63999] = 0x11, 0x22
+	m.Banks[1][0], m.Banks[1][64000] = 0xff, 0x77
+	before := m.CPU.Cycles
+	if st := mmCopy(m, 3, 2, 0, 0, 64000); st != computer.MMOK {
+		t.Fatalf("status %02X", st)
+	}
+	if m.Banks[1][0] != 0x11 || m.Banks[1][63999] != 0x22 {
+		t.Fatalf("copy: %02X %02X", m.Banks[1][0], m.Banks[1][63999])
+	}
+	if m.Banks[1][64000] != 0x77 {
+		t.Fatal("copy ran past its length")
+	}
+	if m.Banks[2][0] != 0x11 || m.Banks[2][63999] != 0x22 {
+		t.Fatal("source changed")
+	}
+	// Cycles: only the stores and the load, not the 64000 bytes.
+	if got := m.CPU.Cycles - before; got != 0 {
+		t.Fatalf("copy added %d cycles from the host", got)
+	}
+}
+
+func TestMemoryManagerCopyOffsetAndWrap(t *testing.T) {
+	m := newMachine(t)
+	m.Banks[2][0xfffe], m.Banks[2][0xffff], m.Banks[2][0] = 1, 2, 3
+	mmCopy(m, 3, 1, 0xfffe, 0x0100, 3)
+	if m.Text()[0x100] != 1 || m.Text()[0x101] != 2 || m.Text()[0x102] != 3 {
+		t.Fatalf("wrap %v", m.Text()[0x100:0x103])
+	}
+}
+
+func TestMemoryManagerCopySameBankActsAsMove(t *testing.T) {
+	m := newMachine(t)
+	m.Text()[0x0450] = 0x41
+	mmCopy(m, 1, 1, 0x0450, 0x0400, 1840)
+	if m.Text()[0x0400] != 0x41 {
+		t.Fatal("same-bank copy")
+	}
+	m.Text()[0x0400] = 0x42
+	mmCopy(m, 1, 1, 0x0400, 0x0450, 1840)
+	if m.Text()[0x0450] != 0x42 || m.Text()[0x0400] != 0x42 {
+		t.Fatal("overlap keeps the source")
+	}
+}
+
+func TestMemoryManagerCopyRefusesBadDestination(t *testing.T) {
+	m := newMachine(t)
+	m.Banks[2][0] = 0x11
+	for _, dst := range []byte{0, 4} {
+		if st := mmCopy(m, 3, dst, 0, 0, 4); st != computer.MMRefus {
+			t.Fatalf("dst %d status %02X", dst, st)
+		}
+	}
+	if m.Banks[1][0] != 0 || m.Text()[0] != 0 {
+		t.Fatal("refused copy moved memory")
+	}
+	if st := mmCopy(m, 0, 2, 0, 0, 4); st != computer.MMRefus {
+		t.Fatalf("src 0 status %02X", st)
+	}
+}
+
+func TestMemoryManagerCopyDirtiesEitherHiresPage(t *testing.T) {
+	m := newMachine(t)
+	dirty := 0
+	m.OnVideo = func() { dirty++ }
+	mmCopy(m, 3, 2, 0, 0, 16)
+	if dirty != 1 {
+		t.Fatalf("copy onto the shown page repainted %d times", dirty)
+	}
+	dirty = 0
+	mmCopy(m, 2, 3, 0, 0, 16)
+	if dirty != 1 {
+		t.Fatalf("copy onto the hidden page repainted %d times", dirty)
 	}
 }
