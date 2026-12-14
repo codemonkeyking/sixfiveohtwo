@@ -1,0 +1,62 @@
+Feature: C programs in the OS shell (ADR 0071)
+
+  Background:
+    Given a reset processor
+    And a file workspace
+
+  Scenario: A C file runs by path
+    Given the root has the file "hello.c" from "examples/hello.c"
+    When I enter the shell command "./hello.c"
+    Then the shell shows "HELLO"
+    And the shell prompt is "/$ "
+
+  Scenario: C output redirects to a file
+    Given the root has the file "hello.c" from "examples/hello.c"
+    When I enter the shell command "./hello.c > out.txt"
+    Then the file "out.txt" holds text "HELLO\n"
+
+  Scenario: A C program in /bin gets argc and argv
+    Given the root has the file "bin/cecho.c" from "examples/bin/cecho.c"
+    When I enter the shell command "cecho one two"
+    Then the shell shows "3 one two"
+    And the shell prompt is "/$ "
+
+  Scenario: Assembly in /bin takes precedence over C
+    Given the root has the file "bin/hi.c" from "examples/hello.c"
+    And I write text "* = $0800\n  LDA #$41\n  JMP $FDED\n" to "bin/hi.asm"
+    When I enter the shell command "hi"
+    Then the shell shows "A"
+    And the shell does not show "HELLO"
+
+  Scenario: go65.h reaches the kernal
+    Given the root has the file "kernal.c" from "internal/cc/testdata/kernal.c"
+    When I enter the shell command "./kernal.c"
+    Then the shell shows "120000 -120000 300 1 31"
+    And bank 2 offset $190A is $05
+    And memory $0028 is $00
+
+  Scenario: stdio reads and writes files in the root
+    Given the root has the file "stdio.c" from "internal/cc/testdata/stdio.c"
+    When I enter the shell command "./stdio.c"
+    Then the shell shows "got abc"
+    And the shell shows "1 1 2 1"
+    And the file "t.txt" holds text "abc\n"
+
+  Scenario: A compile error is reported
+    Given I write text "int main( {\n" to "bad.c"
+    When I enter the shell command "./bad.c"
+    Then the shell shows "./bad.c: bad.c(1): Error:"
+    And the shell prompt is "/$ "
+
+  Scenario: A missing toolchain is reported
+    Given the C toolchain is "/nowhere"
+    And the root has the file "hello.c" from "examples/hello.c"
+    When I enter the shell command "./hello.c"
+    Then the shell shows "./hello.c: cc65 not found: /nowhere"
+
+  Scenario: cplot draws frames until a key
+    Given the root has the file "bin/cplot.c" from "examples/bin/cplot.c"
+    When I enter the shell command "cplot"
+    And I press "q"
+    Then the shell prompt is "/$ "
+    And memory $0028 is $00

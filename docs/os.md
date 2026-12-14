@@ -32,12 +32,13 @@ d        - bin/
 
 ## /bin programs and paths
 
-A command word that contains `/` is a path, resolved from the current directory: `./hi.asm`, `games/life.asm`, or `/tools/echo`. `/bin` is not searched for it. Any other command `name` is looked up as `/bin/name`, then `/bin/name.asm`. A bare name never runs a file from the current directory; type `./name` for that.
+A command word that contains `/` is a path, resolved from the current directory: `./hi.asm`, `games/life.asm`, `./hello.c`, or `/tools/echo`. `/bin` is not searched for it. Any other command `name` is looked up as `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. A bare name never runs a file from the current directory; type `./name` for that.
 
 The extension decides the format, for paths and for `/bin` files alike:
 
 - **Binary:** any other file. The first two bytes are the little-endian load address and the rest is the image. The monitor's `S` writes this format ([ADR 0066](adr/0066-load-images.md)).
 - **Source:** a file ending in `.asm` is assembled at its origin (`$0800` by default). `.include` paths resolve from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello.asm` in `examples/` includes `../include/kernal.asm`.
+- **C:** a file ending in `.c` is compiled on the host with cc65 for the go65 target and loaded at `$0800` ([C programs](c.md), ADR 0071). A compile error prints as `name: <error>`.
 
 A program that would write `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
 

@@ -5,7 +5,7 @@ The processor owns one 64KiB main array plus three 64KiB aux banks ([ADR 0067](a
 ## Main memory
 
 ```
-$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`)
+$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`, cc65 C runtime `$C0`–`$FF` ([ADR 0071](adr/0071-cc65-c-programs.md)))
 $0100 ─┼─ $01FF   hardware stack (S)
 $0200 ─┼─ $02FF   monitor line buffer
 $0300 ─┼─ $03FF   free RAM (vi yank buffer while vi runs)
@@ -15,7 +15,7 @@ $0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here)
 $0700 ─┼─ $07FF   reserved for the OS (vi path while vi runs)
 $0800 ─┼─ $1FFF   programs (default origin `$0800`; /bin programs and vi load here)
 $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
-$A000 ─┼─ $CFFF   programs and data
+$A000 ─┼─ $CFFF   programs and data (C programs keep their 2 KiB C stack at `$C800`–`$CFFF`)
 $D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`, BANKSEL `$D070`, memory manager `$D080`–`$D08B`, standard I/O `$D0A0`–`$D0A2`
 $D100 ─┼─ $D9FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait, `n/` bank lines; ADR 0063), then free ROM
 $DA00 ─┼─ $EFFF   ROM: OS shell (syscall jump table `$DA00`–`$DA1D`, cold entry `$DA1E`; ADR 0065), then free ROM

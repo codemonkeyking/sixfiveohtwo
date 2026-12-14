@@ -1,0 +1,109 @@
+/* go65.h: C bindings for the sixfiveohtwo kernal, hardware, and OS
+ * (ADR 0071). Include it in programs built with the go65 cc65 target.
+ * Names follow include/kernal.asm and include/os.asm; docs/c.md has the
+ * memory map and examples. */
+
+#ifndef GO65_H
+#define GO65_H
+
+/* Kernal (include/kernal.asm). Text page 80x24; hires 320x200, 8 bpp. */
+void k_text(void);                 /* VIDMOD = 0 (text) */
+void k_graph(void);                /* VIDMOD = 1 (bitmap) */
+void k_bcls(void);                 /* clear the BANKSEL hires bank */
+void k_bcopy(void);                /* copy the BANKSEL hires bank over the other */
+void k_cls(void);                  /* blank the text page, home the cursor */
+void k_scroll(void);               /* page up one row */
+void k_rscroll(void);              /* page down one row */
+void __fastcall__ k_chrout(char c);                 /* glyph at cursor, advance */
+void __fastcall__ k_cout(char c);                   /* COUT: $0D new row, $08 back */
+void __fastcall__ k_plot(unsigned char x, unsigned char y);
+void __fastcall__ k_setcol(unsigned char packed);   /* (fg << 4) | bg */
+unsigned char k_getcol(void);
+void __fastcall__ k_setpal(unsigned char slot, const unsigned char* rgba);
+void __fastcall__ k_getpal(unsigned char slot, unsigned char* rgba);
+unsigned char k_rnd(void);
+unsigned char k_rdkey(void);       /* wait for a key; Return is $0D */
+void k_frame(void);                /* BRK: show the page, latch a key */
+void __fastcall__ k_hplot(unsigned x, unsigned char y, unsigned char color);
+void __fastcall__ k_hline(unsigned x, unsigned char y, const void* src, unsigned len);
+void __fastcall__ k_wrap(const char* s, unsigned char x, unsigned char y, unsigned char lastcol);
+void __fastcall__ k_foval(unsigned x, unsigned char y, unsigned char rx, unsigned char ry, unsigned char color);
+unsigned long __fastcall__ k_umul(unsigned a, unsigned b);
+long __fastcall__ k_smul(int a, int b);
+/* 32/16 divide; quotient returned, remainder to *rem unless rem is NULL.
+ * A zero divisor returns 0xFFFF and leaves *rem. */
+unsigned __fastcall__ k_udiv(unsigned long n, unsigned d, unsigned* rem);
+int __fastcall__ k_sdiv(long n, int d, int* rem);
+unsigned __fastcall__ k_usqrt(unsigned n);
+
+/* Kernal zero page. */
+#define CURCOL   (*(volatile unsigned char*)0x24)
+#define CURROW   (*(volatile unsigned char*)0x25)
+#define PACKCOL  (*(volatile unsigned char*)0x26)
+#define KEYLAT   (*(volatile unsigned char*)0x27)
+#define VIDMOD   (*(volatile unsigned char*)0x28)
+#define RNDSEED  (*(volatile unsigned*)0x0C)
+
+/* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */
+#define RAMRDF   (*(volatile unsigned char*)0xD002)
+#define RAMRDO   (*(volatile unsigned char*)0xD003)
+#define RAMWRF   (*(volatile unsigned char*)0xD004)
+#define RAMWRO   (*(volatile unsigned char*)0xD005)
+#define PAGE1SW  (*(volatile unsigned char*)0xD054)
+#define PAGE2SW  (*(volatile unsigned char*)0xD055)
+#define BANKSEL  (*(volatile unsigned char*)0xD070)
+
+/* Memory manager (ADR 0067). Each returns 0 when done, 0xFF when refused. */
+#define MMMAIN   (*(volatile unsigned*)0xD080)
+#define MMOFF    (*(volatile unsigned*)0xD082)
+#define MMBANK   (*(volatile unsigned char*)0xD084)
+#define MMLEN    (*(volatile unsigned*)0xD085)
+#define MMCMD    (*(volatile unsigned char*)0xD087)
+#define MMFILL   (*(volatile unsigned char*)0xD088)
+#define MMDST    (*(volatile unsigned*)0xD089)
+#define MMDBANK  (*(volatile unsigned char*)0xD08B)
+unsigned char __fastcall__ mm_stash(const void* main, unsigned char bank, unsigned off, unsigned len);
+unsigned char __fastcall__ mm_fetch(void* main, unsigned char bank, unsigned off, unsigned len);
+unsigned char __fastcall__ mm_fill(unsigned char bank, unsigned off, unsigned len, unsigned char value);
+unsigned char __fastcall__ mm_move(unsigned char bank, unsigned src, unsigned dst, unsigned len);
+unsigned char __fastcall__ mm_copy(unsigned char bank, unsigned src, unsigned char dbank, unsigned dst, unsigned len);
+
+/* Text bank offsets in aux bank 1. */
+#define TXGLYPH  0x0400u
+#define TXCOLOR  0x0B80u
+#define TXPAL    0x1300u
+
+/* OS (include/os.asm). stdio's fopen, fread, ... use these through
+ * open/read/write/close; call them directly for directories. Each returns
+ * 0 on success or an OS error code (OS_ENOENT, ...). */
+unsigned char __fastcall__ go65_sys(unsigned entry);
+#define SYSOPEN   0xDA00u
+#define SYSREAD   0xDA03u
+#define SYSWRITE  0xDA06u
+#define SYSCLOSE  0xDA09u
+#define SYSRDIR   0xDA0Cu
+#define SYSCHDIR  0xDA0Fu
+#define SYSMKDIR  0xDA12u
+#define SYSGETCWD 0xDA15u
+#define SYSSCREEN 0xDA1Bu
+#define SYSREMOVE 0xDA2Au
+#define OS_PATHPTR (*(const char**)0xA0)
+#define OS_FD      (*(unsigned char*)0xA2)
+#define OS_OMODE   (*(unsigned char*)0xA3)
+#define OS_COUNT   (*(unsigned*)0xA4)
+#define OS_DFLAG   (*(unsigned char*)0xA7)
+#define OS_IOBUF   ((char*)0x0400)
+#define OS_CWDBUF  ((char*)0x0500)
+#define OS_EIO      5
+#define OS_ENOENT   2
+#define OS_ENOEXEC  8
+#define OS_EBADF    9
+#define OS_EACCES  13
+#define OS_EEXIST  17
+#define OS_ENOTDIR 20
+#define OS_EISDIR  21
+#define OS_EMFILE  24
+#define OS_EFBIG   27
+#define OS_ENOSYS  38
+
+#endif

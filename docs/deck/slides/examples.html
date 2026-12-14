@@ -1,5 +1,5 @@
 <section id="examples" class="alt">
-<p class="eyebrow">EXAMPLES · examples/*.asm</p>
+<p class="eyebrow">EXAMPLES · examples/*.asm and *.c</p>
 <h2>Ten programs that exercise the kernal</h2>
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr;gap:24px">
 <div class="card rise" style="--i:0;padding:24px"><h3>hello</h3><p class="body" style="font-size:24px">Lorem fill, SCROLL, PLOT, then Hello, World!</p></div>
@@ -14,5 +14,5 @@
 <div class="card hl rise" style="--i:9;padding:24px"><h3>orbits</h3><p class="body" style="font-size:24px">Voyager 2 flies by gravity past Jupiter, Saturn, Uranus and Neptune, double-buffered with BCOPY, planets at half alpha over its trail.</p></div>
 </div>
 <p class="lede" style="margin-top:40px">Run one with <span class="mono">go65 examples/life.asm</span>, <span class="mono">make life</span>, or <span class="mono">./life.asm</span> from the OS shell. Cards with bright borders use the 8 bpp bitmap.</p>
-<aside>Each example follows ADR 0049: comments, an include of include/kernal.asm, and = names instead of raw addresses. All of them load at $0800.</aside>
+<aside>Each example follows ADR 0049: comments, an include of include/kernal.asm, and = names instead of raw addresses. All of them load at $0800. The C examples hello.c, bin/cecho.c and bin/cplot.c compile with cc65 when the shell runs them (ADR 0071).</aside>
 </section>

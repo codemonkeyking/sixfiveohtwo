@@ -1,0 +1,59 @@
+# C programs
+
+The OS shell compiles and runs C with [cc65](https://cc65.github.io/) for a custom `go65` target ([ADR 0071](adr/0071-cc65-c-programs.md)). C programs use the same memory map, kernal, and syscalls as `.asm` programs.
+
+## Toolchain
+
+`make cc65` builds the cc65 tag named by `CC65_VERSION` in the Makefile into `tools/cc65/`. It is git-ignored, and a second run does nothing. `make clib` builds the go65 runtime from `lib/go65/` into `tools/cc65/go65/`. `make test`, `make bdd`, and `make run` build both when needed. Building cc65 needs a host C compiler and make.
+
+`go65` finds the toolchain with `-cc65 dir`, then `$GO65_CC65`, then `tools/cc65`. When it is missing, running a `.c` file prints `path: cc65 not found: dir`.
+
+## Running
+
+```sh
+make run          # mounts examples/ as /
+/$ ./hello.c      # HELLO
+/$ cecho one two  # /bin/cecho.c: 3 one two
+/$ cplot          # hires XOR pattern until a key
+```
+
+A path ending in `.c` is compiled and run. A bare name looks for `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. Each run compiles the file again, in a temporary host directory, so nothing is written beside the source. `#include "..."` resolves from the source's directory. A compile or link error prints `path: <first error line>`, and memory stays unchanged. `<`, `>`, and `|` work as for any command.
+
+## Memory
+
+| Range | Use |
+| --- | --- |
+| `$00C0`–`$00FF` | cc65 runtime zero page (`sp`, `ptr1`…, `sreg`, …); reserved for C |
+| `$07FE`–`$07FF` | load address in the image file (`00 08`) |
+| `$0800`–… | startup, code, read-only data, data, BSS |
+| … – `$C7FF` | heap (`malloc`), from the end of BSS up |
+| `$C800`–`$CFFF` | C stack (2 KiB), down from `$CFFF` |
+
+The linker fails a program that does not fit. Kernal scratch `$00`–`$09` and the syscall slots `$A0`–`$AF` are below `$C0`, so kernal calls never clobber C state.
+
+## Startup and exit
+
+The shell JSRs `$0800`. Startup zeroes BSS, sets the C stack, runs constructors, and calls `main(argc, argv)`. `argv[0]` is the command word, and `argv[1..]` are the words after it, split on spaces (at most 8). When `main` returns, or the program calls `exit`, destructors close every open file and the program RTSes to the shell. The exit status is ignored.
+
+## Console and files
+
+- `printf`, `puts`, `putchar`, and the `stdout`/`stderr` streams write through COUT. `'\n'` starts a new row, and `>` redirection applies.
+- `stdin` reads a line with echo and Backspace. Ctrl+D on an empty line is end of file. Redirected input (`<`, `|`) is read without echo.
+- `<conio.h>`: `cputc`, `cputs`, `cprintf`, `gotoxy`, `wherex`, `wherey`, `clrscr`, `textcolor`, `bgcolor` (4-bit nibbles of `PACKCOL`), `kbhit`, and `cgetc` (Return becomes `'\n'`). `kbhit` sees keys latched at a frame (`k_frame()`).
+- `fopen` with `r`, `w`, or `a`, plus `fread`, `fwrite`, `fgets`, `fputs`, `fprintf`, `fclose`, and `remove`, work on paths in the mounted root through the syscalls. Up to four files can be open at once.
+- On failure, `errno` holds a cc65 `<errno.h>` constant (`ENOENT`, `EACCES`, …), and `_oserror` holds the OS code (`2`, `13`, …).
+
+## go65.h
+
+`#include <go65.h>` declares:
+
+- `k_` functions for every kernal entry: `k_cls`, `k_plot(x, y)`, `k_chrout`, `k_cout`, `k_setcol`, `k_setpal(slot, rgba)`, `k_rnd`, `k_rdkey`, `k_graph`, `k_text`, `k_bcls`, `k_bcopy`, `k_hplot(x, y, c)`, `k_hline(x, y, src, len)`, `k_foval(x, y, rx, ry, c)`, `k_wrap(s, x, y, last)`, `k_umul`, `k_smul`, `k_udiv`, `k_sdiv`, `k_usqrt`. It also declares `k_frame()`, a BRK that shows the page and latches a key.
+- Memory-manager helpers that return `0` when done or `0xFF` when refused: `mm_stash(main, bank, off, len)`, `mm_fetch`, `mm_fill(bank, off, len, value)`, `mm_move`, and `mm_copy`.
+- Register names that match `include/kernal.asm`: `BANKSEL`, `RAMRDO`, `PAGE2SW`, `KEYLAT`, `PACKCOL`, `MMCMD`, and the rest.
+- `go65_sys(entry)` with the `SYS*` addresses and `OS_*` slots, to call any syscall directly (for example `SYSRDIR` to list a directory).
+
+## Limits
+
+- cc65 has no floating point.
+- Only the OS shell compiles C. The monitor's `A`/`RUN`/`L` and `go65 file.c` take assembly or images.
+- Compiling takes a moment on every run. To skip it, copy a built image into `/bin`.

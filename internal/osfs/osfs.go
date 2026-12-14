@@ -76,6 +76,9 @@ type FS struct {
 	red     redirect
 	// TempDir holds pipe files; empty means the system temporary directory.
 	TempDir string
+	// Compile turns the C file at a host path into a load image (ADR 0071).
+	// Nil refuses .c programs.
+	Compile func(hostPath string) ([]byte, error)
 }
 
 // Open mounts the host directory dir as /.
@@ -366,12 +369,13 @@ func (e Errno) Message() string {
 
 // Exec loads a program into memory and returns its entry. A name without
 // "/" is looked up in /bin: /bin/name (a binary whose first two bytes are
-// its load address, or source when name ends in .asm), else /bin/name.asm
-// assembled at its origin, and ENOENT
-// with no message when neither exists. A name with "/" is a path resolved
-// from the current directory: a .asm file is assembled, anything else
-// loads as a binary, and errors carry their message. Programs that would
-// write $D000-$FFFF are refused and memory is left unchanged.
+// its load address, or source when name ends in .asm or .c), else
+// /bin/name.asm assembled at its origin, else /bin/name.c compiled, and
+// ENOENT with no message when none exists. A name with "/" is a path
+// resolved from the current directory: a .asm file is assembled, a .c file
+// compiled, anything else loads as a binary, and errors carry their
+// message. Programs that would write $D000-$FFFF are refused and memory is
+// left unchanged.
 func (f *FS) Exec(c *cpu.CPU, name string) (uint16, Errno, string) {
 	if name == "" {
 		return 0, ENOENT, ""
@@ -380,17 +384,12 @@ func (f *FS) Exec(c *cpu.CPU, name string) (uint16, Errno, string) {
 		return f.execPath(c, name)
 	}
 	bin := "/bin/" + name
-	if info, e := f.stat(bin); e == OK && info.Mode().IsRegular() {
-		if path.Ext(bin) == ".asm" {
-			return f.assembleFile(c, bin)
+	for _, p := range []string{bin, bin + ".asm", bin + ".c"} {
+		if info, e := f.stat(p); e == OK && info.Mode().IsRegular() {
+			return f.loadFile(c, p)
 		}
-		return f.loadBinary(c, bin)
 	}
-	src := bin + ".asm"
-	if info, e := f.stat(src); e != OK || !info.Mode().IsRegular() {
-		return 0, ENOENT, ""
-	}
-	return f.assembleFile(c, src)
+	return 0, ENOENT, ""
 }
 
 // Load loads the file at path p without looking in /bin: a .asm file is
@@ -412,10 +411,31 @@ func (f *FS) execPath(c *cpu.CPU, p string) (uint16, Errno, string) {
 	if info.IsDir() {
 		return 0, EISDIR, EISDIR.Message()
 	}
-	if path.Ext(abs) == ".asm" {
+	return f.loadFile(c, abs)
+}
+
+// loadFile assembles, compiles, or loads the file at abs by its extension.
+func (f *FS) loadFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
+	switch path.Ext(abs) {
+	case ".asm":
 		return f.assembleFile(c, abs)
+	case ".c":
+		return f.compileFile(c, abs)
 	}
 	return f.loadBinary(c, abs)
+}
+
+// compileFile compiles the C source at abs on the host, then loads the
+// image as a binary.
+func (f *FS) compileFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
+	if f.Compile == nil {
+		return 0, ENOEXEC, "no C compiler"
+	}
+	body, err := f.Compile(filepath.Join(f.hostDir, filepath.FromSlash(rel(abs))))
+	if err != nil {
+		return 0, ENOEXEC, err.Error()
+	}
+	return f.loadImage(c, body)
 }
 
 // assembleFile assembles the source at abs with .include resolved from its
@@ -444,6 +464,11 @@ func (f *FS) loadBinary(c *cpu.CPU, bin string) (uint16, Errno, string) {
 	if err != nil {
 		return 0, errno(err), err.Error()
 	}
+	return f.loadImage(c, body)
+}
+
+// loadImage loads a load image: two bytes of address, then the bytes.
+func (f *FS) loadImage(c *cpu.CPU, body []byte) (uint16, Errno, string) {
 	if len(body) < 3 {
 		return 0, ENOEXEC, "not an executable"
 	}
