@@ -34,7 +34,7 @@ func TestHostDoesNotParseCommands(t *testing.T) {
 
 func TestRDKEYPauseThenFill(t *testing.T) {
 	c := cpu.New()
-	c.PC = computer.RDKEY
+	c.PC = computer.KeyWait
 	c.Memory[0x27] = 0
 	if !computer.HostPause(c) {
 		t.Fatal("should pause at RDKEY")

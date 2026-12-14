@@ -9,7 +9,10 @@ import (
 )
 
 const (
-	RDKEY     = 0xfd0c
+	RDKEY = 0xfd0c
+	// KeyWait is where RDKEY reads the key latch, after its standard-input
+	// check (ADR 0068). The host pauses here for a key.
+	KeyWait   = 0xfd11
 	YIELD     = 0xf7f0
 	HostLimit = 16777216
 
@@ -31,6 +34,8 @@ type Computer struct {
 	page2   bool
 	banksel byte
 	mm      memoryManager
+	stdio   StdIO
+	hold    bool
 }
 
 var (
@@ -78,7 +83,7 @@ func New() (*Computer, error) {
 }
 
 func HostPause(c *cpu.CPU) bool {
-	if c.PC == RDKEY && c.Memory[0x27] == 0 {
+	if c.PC == KeyWait && c.Memory[0x27] == 0 {
 		return true
 	}
 	if c.PC == YIELD && c.Memory[ReqByte] != 0 {
@@ -129,7 +134,7 @@ func FillKey(c *cpu.CPU, readKey func() (byte, bool)) bool {
 func RunHosted(c *cpu.CPU, resume uint16, options HostedOptions) cpu.Result {
 	settings := hostedOptions(options)
 	result := cpu.RunFromMemory(c, resume, settings)
-	for result.Stop == "pause" && c.PC == RDKEY && c.Memory[0x27] == 0 && FillKey(c, options.ReadKey) {
+	for result.Stop == "pause" && c.PC == KeyWait && c.Memory[0x27] == 0 && FillKey(c, options.ReadKey) {
 		result = cpu.RunFromMemory(c, resume, settings)
 	}
 	return result

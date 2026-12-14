@@ -92,6 +92,15 @@ MMSTASH  = $00   ; main -> bank
 MMFETCH  = $01   ; bank -> main (never into $D000-$FFFF)
 MMFILLC  = $02   ; fill bank with MMFILL
 MMMOVE   = $03   ; bank MMOFF -> bank MMDST, overlap-safe
+; Standard-I/O port (ADR 0068), served by the OS shell's mounted root.
+; While output is redirected CHROUT and COUT write to the file; while input
+; is redirected RDKEY reads from it ($04 at the end). Reads $00 otherwise.
+STDSTAT  = $D0A0 ; bit 7 output redirected, bit 6 input redirected, bit 0 hold
+STDPUT   = $D0A1 ; store: append a byte to the output file
+STDGET   = $D0A2 ; load: next input byte
+STDOUT   = $80   ; STDSTAT bit: output goes to the file (hold off)
+STDIN    = $40   ; STDSTAT bit: input comes from the file (hold off)
+STDHOLD  = $01   ; store to STDSTAT: 1 reaches the real screen and keyboard
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.
 TXGLYPH  = $0400 ; 80x24 glyphs

@@ -10,7 +10,7 @@ Text-aware user programs load at `$0800`. The text page and palette live in aux 
 
 | Name | JSR | Role |
 | --- | --- | --- |
-| RDKEY | `$FD0C` | Return one host key in A |
+| RDKEY | `$FD0C` | Return one host key in A, or the next redirected input byte (`$04` at the end) |
 | UMUL | `$FFB0` | Unsigned 16×16 → 32-bit product |
 | SMUL | `$FFB3` | Signed 16×16 → 32-bit product |
 | FOVAL | `$FF00` | Filled 2·rx+1 by 2·ry+1 box on the `BANKSEL` hires bank |
@@ -23,7 +23,7 @@ Text-aware user programs load at `$0800`. The text page and palette live in aux 
 | HPLOT | `$FFC9` | `bank[Y×320+X]` = A in the `BANKSEL` bank; X in `$12`/`$13` |
 | HLINE | `$FFCC` | Copy `$14`/`$15` bytes from `$16`/`$17` onto the `BANKSEL` bank at (`$12`/`$13`, Y) |
 | WRAP | `$FFCF` | Word-wrap a NUL-terminated block |
-| CHROUT | `$FFD2` | Write A at the cursor and advance |
+| CHROUT | `$FFD2` | Write A at the cursor and advance, or to the redirected output file |
 | RSCROLL | `$FFD5` | Move the page down one row |
 | SETCOL | `$FFD8` | Store A in packed color `$26` |
 | GETCOL | `$FFDB` | Load packed color `$26` into A |
@@ -35,7 +35,7 @@ Text-aware user programs load at `$0800`. The text page and palette live in aux 
 | SCROLL | `$FFEA` | Move the page up one row |
 | PLOT | `$FFED` | Set cursor from X, Y |
 
-`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body. The rest of the bodies sit from `$F800` upward.
+`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, and `$FFED` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). The rest of the bodies sit from `$F800` upward.
 
 IIe-style switches in the I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, PAGE2 `$D054`/`$D055`, status `$D013`/`$D014`/`$D01C`. `BANKSEL` (`$D070`) names the aux bank (bits 1–0) and 32KiB half (bit 2) that the CPU window `$2000`–`$9FFF` reaches while RAMRD or RAMWRT is on. PAGE2 off shows hires page 1 (bank 2), on shows hires page 2 (bank 3).
 

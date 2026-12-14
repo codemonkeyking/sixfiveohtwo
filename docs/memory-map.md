@@ -16,7 +16,7 @@ $0700 ─┼─ $07FF   reserved for the OS (vi path while vi runs)
 $0800 ─┼─ $1FFF   programs (default origin `$0800`; /bin programs and vi load here)
 $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
 $A000 ─┼─ $CFFF   programs and data
-$D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`, BANKSEL `$D070`, memory manager `$D080`–`$D08A`
+$D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`, BANKSEL `$D070`, memory manager `$D080`–`$D08A`, standard I/O `$D0A0`–`$D0A2`
 $D100 ─┼─ $D9FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait, `n/` bank lines; ADR 0063), then free ROM
 $DA00 ─┼─ $EFFF   ROM: OS shell (syscall jump table `$DA00`–`$DA1D`, cold entry `$DA1E`; ADR 0065), then free ROM
 $F000 ─┼─ $F7FF   ROM: resident hex monitor (yield `$F7F0`)
@@ -37,6 +37,7 @@ The CPU reaches a bank two ways:
 
 - **The window.** `BANKSEL` (`$D070`) bits 1–0 name the bank (0 = main) and bit 2 the 32KiB half. While RAMRD (reads) or RAMWRT (writes) is on, CPU `$2000`–`$9FFF` maps to that bank and half. Reset is `$02`, so RAMWRT alone still draws hires page 1. With `BANKSEL` `$01`, text bank glyphs appear at CPU `$2400`.
 - **The memory manager** (`$D080`–`$D08A`), which the kernal uses. Set `MMMAIN` (`$D080`/`$D081`), `MMOFF` (`$D082`/`$D083`), `MMBANK` (`$D084`), `MMLEN` (`$D085`/`$D086`), and for fill `MMFILL` (`$D088`) or for move `MMDST` (`$D089`/`$D08A`), then store the command to `MMCMD` (`$D087`): 0 stash main → bank, 1 fetch bank → main (bytes aimed at `$D000`+ are dropped), 2 fill, 3 move within the bank (overlap-safe). The command runs at once with no added cycles, the registers keep their values, and `MMCMD` reads `$00`, or `$FF` for a bank outside 1–3 or an unknown command.
+- **The standard-I/O port** (`$D0A0`–`$D0A2`, ADR 0068), served while the OS shell has a root mounted. `$D0A0` reads bit 7 when CHROUT/COUT output goes to a file and bit 6 when RDKEY input comes from one; a store sets the hold bit (bit 0), which sends both back to the screen and keyboard. A store to `$D0A1` writes a byte (CR as LF); a load from `$D0A2` reads one (LF as CR, `$04` at the end). It reads `$00` with no root.
 
 The monitor shows a bank with an Apple IIgs-style prefix: `1/400.44F` dumps text bank glyphs, `2/0` examines hires page 1, `3/0: 0F` deposits into hires page 2, and `0/` is main memory.
 

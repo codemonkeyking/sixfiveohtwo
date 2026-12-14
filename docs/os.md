@@ -11,13 +11,17 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 | `cd [dir]` | Change directory; no argument goes to `/` | `cd: dir: No such file or directory`, `Not a directory` |
 | `mkdir dir` | Make one directory | `mkdir: dir: File exists`, `No such file or directory`, `missing operand` |
 | `ls [-l] [path]` | List a directory in name order, or name one file. Directories end in `/` | `ls: path: No such file or directory` |
-| `cat file...` | Print each file; a missing one is reported and skipped | `cat: file: No such file or directory`, `Is a directory` |
-| `cat > file` | Write typed lines, each ending in LF, until Ctrl+D on an empty line | `cat: missing operand` |
-| `cat file... > file` | Copy the sources into `file` (created or truncated) | |
+| `cat [file...]` | Print each file; a missing one is reported and skipped. With no file, copy standard input: typed lines until Ctrl+D on an empty line, or the redirected input | `cat: file: No such file or directory`, `Is a directory` |
+| `rm file...` | Remove each file; a failure is reported and the rest go on | `rm: file: No such file or directory`, `Is a directory`, `missing operand` |
+| `more [file]` | Print the file, or standard input, pausing with `--More--` after 23 rows: Space shows a page, Return one row, `q` quits. No pauses when output is redirected | `more: file: No such file or directory` |
 | `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it | `mon: path: No such file or directory`, loader errors |
 | `exit` | End the session | |
 | a path, e.g. `./hi.asm` | Run that file | `path: No such file or directory`, `Is a directory`, loader errors |
 | other | Run `/bin/<name>` | `name: command not found`, loader errors |
+
+### Redirection and pipes
+
+Any command, built-in or program, takes `< file` (input), `> file` (output, created or truncated) and `|` between commands. Each operator is its own word: `ls > list.txt`, `cat < a > b`, `cat long.txt | more`. Only the first command of a pipeline may use `<` and only the last may use `>`. The host checks the whole line before anything runs and prints `missing file after >`, `too many redirects`, `missing command near |`, `misplaced redirect`, or `path: No such file or directory`. Commands in a pipeline run one after another: each one's output goes to a temporary host file outside the root that the next one reads, so `cat | more` shows nothing until `cat` ends. Output reaches the file through CHROUT and COUT and input comes from RDKEY ($04 at the end), through the standard-I/O port in [the memory map](memory-map.md) (ADR 0068). Full-screen programs such as `vi` should not be redirected.
 
 `ls -l` prints the type (`-` or `d`), an 8-column size (`-` for directories), and the name:
 
@@ -58,6 +62,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SHABORT` | `$DA21` | (host only) reason in `IOBUF` | Prints it and prompts again; the host resumes a stopped program here |
 | `SHWARM` | `$DA24` | (host only) | Prompts again; the monitor's `X`/`Q` land here |
 | `SYSLOAD` | `$DA27` | `PATHPTR` = a path (never `/bin`) | File loaded, `ENTRY`; error text in `IOBUF` |
+| `SYSREMOVE` | `$DA2A` | `PATHPTR` | File removed; `EISDIR` for a directory |
 
 Four handles can be open at once. Paths are absolute or relative to the current directory. The shell closes every handle and leaves full screen before each prompt.
 

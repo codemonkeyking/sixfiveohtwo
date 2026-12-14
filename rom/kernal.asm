@@ -16,8 +16,18 @@ MMCMD  = $D087
 MMFILL = $D088
 MMDST  = $D089
 BANKSEL = $D070
+; Standard-I/O port (ADR 0068): bit 7 of STDSTAT routes CHROUT/COUT to
+; STDPUT, bit 6 routes RDKEY to STDGET.
+STDSTAT = $D0A0
+STDPUT  = $D0A1
+STDGET  = $D0A2
 
 chrout:
+  BIT STDSTAT
+  BPL chrout_scr
+  STA STDPUT
+  RTS
+chrout_scr:
   PHA
   LDA $25
   CMP #24
@@ -565,6 +575,11 @@ bit_ok:
 ; bottom row; BS ($08) moves back one cell, to column 79 of the row above
 ; at column 0. Both keep A. Any other byte goes to CHROUT as a glyph.
 cout:
+  BIT STDSTAT
+  BPL cout_scrn
+  STA STDPUT
+  RTS
+cout_scrn:
   CMP #$0D
   BEQ cout_cr
   CMP #$08
@@ -604,11 +619,20 @@ cout_bsx:
   RTS
 
 * = $FD0C
+; RDKEY: redirected input first; the host waits for a key at keywait
+; ($FD11) when the latch is empty.
 rdkey:
+  BIT STDSTAT
+  BVS std_get
+keywait:
   LDA $27
   AND #$7F
   LDX #0
   STX $27
+  RTS
+std_get:
+  LDA STDGET
+  LDX #0
   RTS
 
 ; Copy $14/$15 bytes from $16/$17 onto the drawn hires bank at (BITX, Y),

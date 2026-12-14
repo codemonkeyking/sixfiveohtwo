@@ -1,10 +1,11 @@
 ; OS shell at $DA00 (ADR 0065). go65 -root dir boots here with dir mounted
 ; as /. The image starts with the syscall jump table (include/os.asm), then
-; the shell: a /path$ prompt, built-ins cd, mkdir, ls [-l], cat (with
-; > redirection), mon, and exit, and /bin programs for every other name.
+; the shell: a /path$ prompt, built-ins cd, mkdir, ls [-l], cat, rm, more,
+; mon, and exit, and /bin programs for every other name. The host checks
+; each line for < > and | and hands the shell one stage at a time.
 ; A command word with / runs the .asm or binary file at that path.
 ;
-; Syscalls store a request code 13-22 at $93 and call YIELD; the host
+; Syscalls store a request code (13-22, 24, 26-28) at $93 and call YIELD; the host
 ; works on the mounted root and sets ERRNO, so carry clear means success.
 ; Zero page: $A0-$AF syscall arguments, $B0-$BF and $40-$4C shell scratch.
 ; RAM: IOBUF $0400, CWDBUF $0500, ARGBUF $0600 (copy of the command line).
@@ -36,12 +37,14 @@ WORDN    = $B1 ; words on the line
 WORDS    = $B2 ; offsets of up to 8 words ($B2-$B9)
 LONGF    = $BA ; ls -l
 INFD     = $BB
-OUTFD    = $BC ; $FF: the screen
 PRLO     = $BD ; print / compare pointer
 PRHI     = $BE
 CATI     = $BF ; word being worked on
-REDIR    = $40 ; word index of > (0: none)
-CEND     = $41 ; first word after the cat sources
+MROWS    = $40 ; more: rows shown since the last pause
+MCOL     = $41 ; more: column, for wrapped rows
+MREM     = $42 ; more: bytes left in IOBUF ($42/$43)
+MIDX     = $44 ; more: next byte in IOBUF
+MSRC     = $45 ; more: 0 standard input, else a file
 NUMB     = $42 ; 24-bit number ($42-$44)
 DIGF     = $45 ; a digit was printed
 DIGC     = $46
@@ -51,6 +54,9 @@ TEMPC    = $49
 JVEC     = $4A ; built-in jump vector ($4A/$4B)
 SAVEY    = $4C
 
+RDKEY    = $FD0C
+STDSTAT  = $D0A0 ; standard-I/O port (ADR 0068)
+STDHOLD  = $01
 LINE     = $0200
 IOBUF    = $0400
 CWDBUF   = $0500
@@ -77,6 +83,7 @@ EMFILE   = 24
   JMP abort
   JMP prompt
   JMP sys_load
+  JMP sys_remove
 
 sys_open:
   LDA #13
@@ -108,6 +115,15 @@ sys_exec:
 sys_load:
   LDA #24
   BNE syscall
+sys_remove:
+  LDA #26
+  BNE syscall
+sys_line:
+  LDA #27
+  BNE syscall
+sys_stage:
+  LDA #28
+  BNE syscall
 sys_screen:
   STA OMODE
   LDA #22
@@ -130,6 +146,17 @@ shell:
 prompt:
   LDX #$FF
   TXS
+  JSR sys_stage   ; end this stage; COUNT = the next stage's length
+  BCC pr_next
+  JSR perr
+  JMP prompt
+pr_next:
+  LDA COUNT
+  BEQ pr_idle
+  STA SHLEN
+  JSR tidy        ; between stages: no prompt and no new row
+  JMP pr_cmd
+pr_idle:
   JSR settle
 pr_row:
   JSR sys_getcwd
@@ -142,6 +169,17 @@ pr_row:
   JSR out
   JSR getline
   BCS prompt
+  LDY SHLEN
+  LDA #0
+  STA LINE,Y
+  JSR sys_line    ; check < > |, open the first stage, LINE = its command
+  BCC pr_ok
+  JSR perr
+  JMP prompt
+pr_ok:
+  LDA COUNT
+  STA SHLEN
+pr_cmd:
   JSR tokenize
   LDA WORDN
   BEQ prompt
@@ -221,17 +259,29 @@ settle:
   LDA #$FF
   STA FD
   JSR sys_close
+  JSR tidy
+  LDA CURCOL
+  BEQ st_ok
+  JSR crout
+st_ok:
+  RTS
+
+; Clear the key latch, leave full screen, text mode, shell color.
+tidy:
   LDA #0
   STA KEYLAT
   JSR sys_screen
   JSR KTEXT
   LDA #SHCOL
   STA PACK
-  LDA CURCOL
-  BEQ st_ok
-  JSR crout
-st_ok:
   RTS
+
+; Print the host's message in IOBUF and a new line.
+perr:
+  LDA #<IOBUF
+  LDX #>IOBUF
+  JSR puts
+  JMP crout
 
 ; Print word 0 and ": ".
 name0:
@@ -465,61 +515,19 @@ n_out:
   BNE n_dig
   RTS
 
-; cat file... [> file] and cat > file (typed lines until Ctrl+D).
+; cat file...: print each file. With no file, copy standard input: input
+; bytes until $04 when it is redirected, otherwise typed lines until
+; Ctrl+D, echoed to the screen under hold.
 b_cat:
-  LDA #0
-  STA REDIR
-  LDX #1
-ca_find:
-  CPX WORDN
-  BCS ca_found
-  LDY WORDS,X
-  LDA LINE,Y
-  CMP #$3E
-  BNE ca_next
-  LDA LINE+1,Y
-  BNE ca_next
-  STX REDIR
-  JMP ca_found
-ca_next:
-  INX
-  BNE ca_find
-ca_found:
-  LDA #$FF
-  STA OUTFD
   LDA WORDN
-  STA CEND
-  LDX REDIR
-  BEQ ca_src
-  STX CEND
-  INX
-  CPX WORDN
-  BCC ca_out
-  JSR name0
-  LDA #<m_miss
-  LDX #>m_miss
-  JSR puts
-  JMP prompt
-ca_out:
-  JSR setpath
-  LDA #1
-  STA OMODE
-  JSR sys_open
-  BCC ca_outok
-  JSR fail
-  JMP prompt
-ca_outok:
-  LDA FD
-  STA OUTFD
-  LDA CEND
   CMP #2
   BCS ca_src
-  JMP ca_type
+  JMP ca_std
 ca_src:
   LDX #1
 ca_loop:
   STX CATI
-  CPX CEND
+  CPX WORDN
   BCC ca_open
   JMP prompt
 ca_open:
@@ -544,14 +552,6 @@ ca_got:
   LDA COUNT
   ORA COUNT+1
   BEQ ca_close
-  LDA OUTFD
-  BMI ca_screen
-  STA FD
-  JSR sys_write
-  BCC ca_read
-  JSR fail
-  JMP prompt
-ca_screen:
   JSR pbuf
   JMP ca_read
 ca_close:
@@ -563,33 +563,202 @@ ca_more:
   INX
   JMP ca_loop
 
-; cat > file: each typed line plus LF until Ctrl+D on an empty line.
+ca_std:
+  BIT STDSTAT
+  BVS ca_pipe
 ca_type:
+  LDA #STDHOLD
+  STA STDSTAT
   JSR getline
-  BCC ca_line
-  JMP prompt
-ca_line:
-  LDY #0
-ca_copy:
-  CPY SHLEN
-  BEQ ca_lf
-  LDA LINE,Y
-  STA IOBUF,Y
-  INY
-  BNE ca_copy
-ca_lf:
-  LDA #$0A
-  STA IOBUF,Y
-  INY
-  STY COUNT
   LDA #0
-  STA COUNT+1
-  LDA OUTFD
-  STA FD
-  JSR sys_write
-  BCC ca_type
+  STA STDSTAT
+  BCS ca_end
+  LDY #0
+ca_put:
+  CPY SHLEN
+  BEQ ca_cr
+  LDA LINE,Y
+  JSR out
+  INY
+  BNE ca_put
+ca_cr:
+  JSR crout
+  JMP ca_type
+ca_pipe:
+  JSR RDKEY
+  CMP #$04
+  BEQ ca_end
+  JSR out
+  JMP ca_pipe
+ca_end:
+  JMP prompt
+
+; rm file...: remove each file; report the ones that fail.
+b_rm:
+  LDA WORDN
+  CMP #2
+  BCS rm_go
+  JSR name0
+  LDA #<m_miss
+  LDX #>m_miss
+  JSR puts
+  JMP prompt
+rm_go:
+  LDX #1
+rm_loop:
+  STX CATI
+  JSR setpath
+  JSR sys_remove
+  BCC rm_next
+  JSR fail
+rm_next:
+  LDX CATI
+  INX
+  CPX WORDN
+  BCC rm_loop
+  JMP prompt
+
+; more [file]: print the file, or standard input until $04, pausing with
+; --More-- after 23 rows unless output is redirected. Space shows a page,
+; Return one row, q quits.
+b_more:
+  LDA #0
+  STA MROWS
+  STA MCOL
+  STA MREM
+  STA MREM+1
+  STA MSRC
+  LDA WORDN
+  CMP #2
+  BCC mr_next
+  LDX #1
+  JSR setpath
+  LDA #0
+  STA OMODE
+  JSR sys_open
+  BCC mr_open
   JSR fail
   JMP prompt
+mr_open:
+  LDA FD
+  STA INFD
+  INC MSRC
+mr_next:
+  JSR mr_get
+  BCS mr_done
+  STA TEMPB
+  JSR out
+  BIT STDSTAT
+  BMI mr_next
+  LDA TEMPB
+  CMP #$0D
+  BEQ mr_row
+  INC MCOL
+  LDA MCOL
+  CMP #80
+  BCC mr_next
+mr_row:
+  LDA #0
+  STA MCOL
+  INC MROWS
+  LDA MROWS
+  CMP #23
+  BCC mr_next
+  JSR mr_wait
+  BCC mr_next
+mr_done:
+  LDA MSRC
+  BEQ mr_end
+  LDA INFD
+  STA FD
+  JSR sys_close
+mr_end:
+  JMP prompt
+
+; Next byte in A, LF as CR; carry set at the end.
+mr_get:
+  LDA MSRC
+  BNE mg_file
+  JSR RDKEY
+  CMP #$04
+  BEQ mg_end
+  CLC
+  RTS
+mg_end:
+  SEC
+  RTS
+mg_file:
+  LDA MREM
+  ORA MREM+1
+  BNE mg_byte
+  LDA INFD
+  STA FD
+  JSR sys_read
+  BCS mg_end
+  LDA COUNT
+  STA MREM
+  LDA COUNT+1
+  STA MREM+1
+  ORA MREM
+  BEQ mg_end
+  LDA #0
+  STA MIDX
+mg_byte:
+  LDX MIDX
+  LDA IOBUF,X
+  INC MIDX
+  LDX MREM
+  BNE mg_dec
+  DEC MREM+1
+mg_dec:
+  DEC MREM
+  CMP #$0A
+  BNE mg_ok
+  LDA #$0D
+mg_ok:
+  CLC
+  RTS
+
+; --More-- on the bottom row; read a key from the keyboard under hold.
+; Carry set when q quits.
+mr_wait:
+  LDA #<m_more
+  LDX #>m_more
+  JSR puts
+mw_key:
+  LDA #STDHOLD
+  STA STDSTAT
+  JSR RDKEY
+  LDX #0
+  STX STDSTAT
+  CMP #$20
+  BEQ mw_page
+  CMP #$0D
+  BEQ mw_line
+  CMP #$71
+  BNE mw_key
+  JSR mw_erase
+  SEC
+  RTS
+mw_page:
+  LDX #0
+  BEQ mw_set
+mw_line:
+  LDX #22
+mw_set:
+  STX MROWS
+  JSR mw_erase
+  CLC
+  RTS
+mw_erase:
+  LDA #0
+  STA CURCOL
+  LDA #<m_blank
+  LDX #>m_blank
+  JSR puts
+  LDA #0
+  STA CURCOL
+  RTS
 
 ; Print COUNT bytes of IOBUF, LF as a new line.
 pbuf:
@@ -832,10 +1001,15 @@ bnames:
   .byte 0
   .text "exit"
   .byte 0
+  .text "rm"
+  .byte 0
+  .text "more"
+  .byte 0
   .byte 0
 btab:
   .byte <b_cd, >b_cd, <b_mkdir, >b_mkdir, <b_ls, >b_ls
   .byte <b_cat, >b_cat, <b_mon, >b_mon, <b_exit, >b_exit
+  .byte <b_rm, >b_rm, <b_more, >b_more
 
 ; Powers of ten 10^7 .. 10^0, 24-bit.
 p10lo:
@@ -867,6 +1041,12 @@ m_cnf:
 m_miss:
   .text "missing operand"
   .byte $0D, 0
+m_more:
+  .text "--More--"
+  .byte 0
+m_blank:
+  .text "        "
+  .byte 0
 m_noent:
   .text "No such file or directory"
   .byte 0
