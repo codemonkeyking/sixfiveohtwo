@@ -86,54 +86,58 @@ func (s orbitsSource) e(t testing.TB, name string) int {
 	return v
 }
 
+// Planet indexes: Earth, Mars, then the four flyby planets.
+const (
+	plEarth = iota
+	plMars
+	plJupiter
+	plSaturn
+	plUranus
+	plNeptune
+	nPlanets
+	nFly = 4 // Jupiter .. Neptune
+)
+
 // orbitsConsts are the numbers the model needs, read from orbits.asm.
 type orbitsConsts struct {
-	sin                 [66]uint16
-	kgrav               uint32
-	x0, y0, vx0, vy0    int32
-	pl                  [2]planetData // Jupiter, Saturn
-	gate                int
-	sunX, sunY          int
-	stepE, stepJ, stepS uint32 // per frame; J and S in 1/2^24 orbit
-	ph                  [6]uint32
-	steps               [6]uint32
-	radii               [6]int
+	sin              [66]uint16
+	kgrav            uint32
+	x0, y0, vx0, vy0 int32
+	pl               [nFly]planetData // Jupiter, Saturn, Uranus, Neptune
+	gate             int
+	sunX, sunY       int
+	stepE            uint32           // Earth's step, 1/65536 orbit; also the mission clock step
+	ph               [nPlanets]uint32 // 24-bit phases, 2^24 per orbit
+	steps            [nPlanets]uint32
+	radii            [nPlanets]int
+	vscale           int
 }
 
-// planetData is one jdata/sdata record.
+// planetData is one pdata record.
 type planetData struct {
-	a, v, soi uint32 // radius 1/2^24 AU, speed 1/2^32 AU/frame, SOI² 1/2^32 AU²
+	a, v, soi uint32 // radius 1/2^24 AU, speed 1/2^32 AU/frame, SOI² 1/65536 AU²
 	tc, ts    int32  // flyby turn cos and sin, 1/32768
 	grad      int    // orbit radius, 1/256 AU
 }
 
-// loadOrbitsEquates reads the layout, steps and phases.
+// loadOrbitsEquates reads the layout and start phases. The step tables come
+// from loadOrbitsConsts, since the fit derives them.
 func loadOrbitsEquates(t testing.TB) (orbitsConsts, orbitsSource) {
 	t.Helper()
 	src := readOrbitsSource(t)
 	var c orbitsConsts
 	c.sunX, c.sunY = src.e(t, "CXLO"), src.e(t, "CYVAL")
 	c.gate = src.e(t, "GATE")
+	c.vscale = src.e(t, "VSCALE")
 	c.stepE = uint32(src.e(t, "STEPL") | src.e(t, "STEPH")<<8)
-	c.stepJ = uint32(src.e(t, "STEPJ")<<8 | src.e(t, "STEPJF"))
-	c.stepS = uint32(src.e(t, "SSTEP")<<8 | src.e(t, "SSTEPF"))
-	// Mercury, Venus, Earth, Mars as 16-bit phases; Jupiter, Saturn 24-bit.
-	c.ph = [6]uint32{
-		uint32(src.e(t, "HPHLO") | src.e(t, "HPHHI")<<8),
-		uint32(src.e(t, "VPHLO") | src.e(t, "VPHHI")<<8),
-		uint32(src.e(t, "EPHLO") | src.e(t, "EPHHI")<<8),
-		uint32(src.e(t, "MPHLO") | src.e(t, "MPHHI")<<8),
-		uint32(src.e(t, "JPHLO")|src.e(t, "JPHHI")<<8) << 8,
-		uint32(src.e(t, "SPHLO")|src.e(t, "SPHHI")<<8) << 8,
+	f, l, h, off := src.tables["phf0"], src.tables["phl0"], src.tables["phh0"], src.tables["poff"]
+	if len(f) != nPlanets || len(l) != nPlanets || len(h) != nPlanets || len(off) != nPlanets {
+		t.Fatalf("planet tables have %d %d %d %d bytes", len(f), len(l), len(h), len(off))
 	}
-	c.steps = [6]uint32{
-		uint32(src.e(t, "HSTEPL") | src.e(t, "HSTEPH")<<8),
-		uint32(src.e(t, "VSTEPL") | src.e(t, "VSTEPH")<<8),
-		c.stepE,
-		uint32(src.e(t, "MSTEPL") | src.e(t, "MSTEPH")<<8),
-		c.stepJ, c.stepS,
+	for i := 0; i < nPlanets; i++ {
+		c.ph[i] = uint32(f[i]) | uint32(l[i])<<8 | uint32(h[i])<<16
+		c.radii[i] = int(off[i])
 	}
-	c.radii = [6]int{src.e(t, "HOFF"), src.e(t, "VOFF"), src.e(t, "EOFF"), src.e(t, "MOFF"), src.e(t, "JOFF"), src.e(t, "SATOFF")}
 	return c, src
 }
 
@@ -151,14 +155,24 @@ func loadOrbitsConsts(t testing.TB) orbitsConsts {
 	vi := src.tables["vinit"]
 	c.x0, c.y0 = int32(le32at(t, vi, 0)), int32(le32at(t, vi, 4))
 	c.vx0, c.vy0 = int32(le32at(t, vi, 8)), int32(le32at(t, vi, 12))
-	g := src.tables["gradt"]
-	for k, name := range []string{"jdata", "sdata"} {
-		d := src.tables[name]
+	g, d := src.tables["gradt"], src.tables["pdata"]
+	if len(g) != 2*nFly || len(d) != 16*nFly {
+		t.Fatalf("gradt %d bytes, pdata %d bytes", len(g), len(d))
+	}
+	for k := 0; k < nFly; k++ {
+		o := 16 * k
 		c.pl[k] = planetData{
-			a: le32at(t, d, 0), v: le32at(t, d, 4), soi: le32at(t, d, 8),
-			tc: int32(int16(le32at(t, d, 12))), ts: int32(int16(le32at(t, d, 12) >> 16)),
-			grad: int(le32at(t, g, 0)>>(16*k)) & 0xffff,
+			a: le32at(t, d, o), v: le32at(t, d, o+4), soi: le32at(t, d, o+8),
+			tc: int32(int16(le32at(t, d, o+12))), ts: int32(int16(le32at(t, d, o+12) >> 16)),
+			grad: int(g[2*k]) | int(g[2*k+1])<<8,
 		}
+	}
+	f, l, h := src.tables["stepf"], src.tables["stepl"], src.tables["steph"]
+	if len(f) != nPlanets || len(l) != nPlanets || len(h) != nPlanets {
+		t.Fatalf("step tables have %d %d %d bytes", len(f), len(l), len(h))
+	}
+	for i := 0; i < nPlanets; i++ {
+		c.steps[i] = uint32(f[i]) | uint32(l[i])<<8 | uint32(h[i])<<16
 	}
 	return c
 }
@@ -220,36 +234,35 @@ func isqrt32(n uint32) uint32 {
 
 // orbitsModel is one run's state.
 type orbitsModel struct {
-	c                *orbitsConsts
-	frame            int
-	clock            uint32 // mission clock, 1/65536 year
-	ph               [6]uint32
-	x, y, vx, vy     int32
-	gx, gy           int32
-	r2, r            uint32
-	frozen           bool
-	prevJ, prevS     uint32
-	doneJ, doneS     bool
-	turnJ, turnS     int // frame of each turn, or -1
-	posX, posY       int
-	off              bool
-	noTurnJ, noTurnS bool
+	c            *orbitsConsts
+	frame        int
+	clock        uint32 // mission clock, 1/65536 year
+	ph           [nPlanets]uint32
+	x, y, vx, vy int32
+	gx, gy       int32
+	r2, r        uint32
+	frozen       bool
+	prev         [nFly]uint32
+	done         [nFly]bool
+	turn         [nFly]int // frame of each turn, or -1
+	noTurn       [nFly]bool
+	posX, posY   int
+	off          bool
 }
 
 func newOrbitsModel(c *orbitsConsts) *orbitsModel {
-	m := &orbitsModel{c: c, ph: c.ph, x: c.x0, y: c.y0, vx: c.vx0, vy: c.vy0,
-		prevJ: math.MaxUint32, prevS: math.MaxUint32, turnJ: -1, turnS: -1}
+	m := &orbitsModel{c: c, ph: c.ph, x: c.x0, y: c.y0, vx: c.vx0, vy: c.vy0}
+	for k := range m.prev {
+		m.prev[k] = math.MaxUint32
+		m.turn[k] = -1
+	}
 	m.geom()
 	m.display()
 	return m
 }
 
-func (m *orbitsModel) angle(i int) uint16 {
-	if i >= 4 {
-		return uint16(m.ph[i] >> 8)
-	}
-	return uint16(m.ph[i])
-}
+// angle is planet i's 16-bit angle, the high bits of its phase.
+func (m *orbitsModel) angle(i int) uint16 { return uint16(m.ph[i] >> 8) }
 
 // planetPx is planet i's pixel.
 func (m *orbitsModel) planetPx(i int) (int, int) {
@@ -258,16 +271,16 @@ func (m *orbitsModel) planetPx(i int) (int, int) {
 	return m.c.sunX + int(smulr(r, m.c.cos16(a), 0x40)), m.c.sunY + int(smulr(r, m.c.sin16(a), 0x40))
 }
 
-// planetPos is planet i's (4 Jupiter, 5 Saturn) position in 1/2^24 AU.
+// planetPos is flyby planet i's (plJupiter..plNeptune) position in 1/2^24 AU.
 func (m *orbitsModel) planetPos(i int) (int32, int32) {
 	a := m.angle(i)
-	ar := int32(m.c.pl[i-4].a)
+	ar := int32(m.c.pl[i-plJupiter].a)
 	return smul15(ar, m.c.cos16(a)), smul15(ar, m.c.sin16(a))
 }
 
 func (m *orbitsModel) planetVel(i int) (int32, int32) {
 	a := m.angle(i)
-	vp := int32(m.c.pl[i-4].v)
+	vp := int32(m.c.pl[i-plJupiter].v)
 	return -smul15(vp, m.c.sin16(a)), smul15(vp, m.c.cos16(a))
 }
 
@@ -294,29 +307,27 @@ func (m *orbitsModel) accel(g int32, r uint32) int32 {
 	return -a
 }
 
-func (m *orbitsModel) flyby(i int) {
-	done, prev := &m.doneJ, &m.prevJ
-	p := m.c.pl[i-4]
-	if i == 5 {
-		done, prev = &m.doneS, &m.prevS
-	}
-	if *done {
+// flyby is the closest-approach check for flyby planet k (0 Jupiter).
+func (m *orbitsModel) flyby(k int) {
+	if m.done[k] {
 		return
 	}
+	i := k + plJupiter
+	p := m.c.pl[k]
 	if d := int(m.r) - p.grad; d >= m.c.gate || -d >= m.c.gate {
-		*prev = math.MaxUint32
+		m.prev[k] = math.MaxUint32
 		return
 	}
 	px, py := m.planetPos(i)
 	dx, dy := absI32((m.x-px)>>16), absI32((m.y-py)>>16)
 	d2 := dx*dx + dy*dy
 	if d2 >= p.soi {
-		*prev = math.MaxUint32
+		m.prev[k] = math.MaxUint32
 		return
 	}
-	if d2 > *prev {
-		*done = true
-		if (i == 4 && m.noTurnJ) || (i == 5 && m.noTurnS) {
+	if d2 > m.prev[k] {
+		m.done[k] = true
+		if m.noTurn[k] {
 			return
 		}
 		pvx, pvy := m.planetVel(i)
@@ -324,14 +335,10 @@ func (m *orbitsModel) flyby(i int) {
 		nx := smul15(ux, p.tc) - smul15(uy, p.ts)
 		ny := smul15(ux, p.ts) + smul15(uy, p.tc)
 		m.vx, m.vy = nx+pvx, ny+pvy
-		if i == 4 {
-			m.turnJ = m.frame
-		} else {
-			m.turnS = m.frame
-		}
+		m.turn[k] = m.frame
 		return
 	}
-	*prev = d2
+	m.prev[k] = d2
 }
 
 func (m *orbitsModel) display() {
@@ -340,8 +347,9 @@ func (m *orbitsModel) display() {
 	if s == 0 {
 		return
 	}
-	px := int32((absI32(m.gx) * 31) / s)
-	py := int32((absI32(m.gy) * 31) / s)
+	k := int32(m.c.vscale)
+	px := int32((absI32(m.gx)*uint32(k) + s/2) / s)
+	py := int32((absI32(m.gy)*uint32(k) + s/2) / s)
 	if m.gx < 0 {
 		px = -px
 	}
@@ -355,12 +363,7 @@ func (m *orbitsModel) display() {
 // step advances one frame, as the 6502's step routine does.
 func (m *orbitsModel) step() {
 	for i := range m.ph {
-		m.ph[i] += m.c.steps[i]
-		if i >= 4 {
-			m.ph[i] &= 0xffffff
-		} else {
-			m.ph[i] &= 0xffff
-		}
+		m.ph[i] = (m.ph[i] + m.c.steps[i]) & 0xffffff
 	}
 	m.clock += m.c.stepE
 	m.frame++
@@ -369,8 +372,9 @@ func (m *orbitsModel) step() {
 		m.vy += m.accel(m.gy, m.r)
 		m.x += m.vx >> 8
 		m.y += m.vy >> 8
-		m.flyby(4)
-		m.flyby(5)
+		for k := 0; k < nFly; k++ {
+			m.flyby(k)
+		}
 		m.geom()
 	}
 	m.display()
@@ -378,7 +382,7 @@ func (m *orbitsModel) step() {
 
 func (m *orbitsModel) years() float64 { return float64(m.clock) / 65536 }
 
-// distAU is Voyager's distance to planet i in AU.
+// distAU is Voyager's distance to flyby planet i in AU.
 func (m *orbitsModel) distAU(i int) float64 {
 	px, py := m.planetPos(i)
 	return math.Hypot(float64(m.x-px), float64(m.y-py)) / (1 << 24)
@@ -396,8 +400,9 @@ func (m *orbitsModel) relSpeedAUyr(i int) float64 {
 	return perFrame * 65536 / float64(m.c.stepE)
 }
 
-// TestOrbitsFit solves the launch velocity and Jupiter turn and prints the
-// generated table block for examples/orbits.asm. Run it with ORBITS_FIT=1.
+// TestOrbitsFit solves the launch velocity and the four flyby turns and
+// prints the generated table block for examples/orbits.asm. Run it with
+// ORBITS_FIT=1.
 func TestOrbitsFit(t *testing.T) {
 	if os.Getenv("ORBITS_FIT") == "" {
 		t.Skip("set ORBITS_FIT=1 to refit the Voyager constants")
@@ -407,13 +412,28 @@ func TestOrbitsFit(t *testing.T) {
 }
 
 const (
-	auKm      = 1.495978707e8
-	muJupiter = 1.26686534e8 // km³/s²
-	muSaturn  = 3.7931187e7
-	rJupiter  = 71492.0 // km
-	rSaturn   = 60268.0
-	yearSec   = 365.25 * 86400
+	auKm    = 1.495978707e8
+	yearSec = 365.25 * 86400
 )
+
+// giant holds one flyby planet's real numbers.
+type giant struct {
+	name       string
+	a, ratio   float64 // orbit radius AU, mass / Sun's mass
+	period     float64 // Earth years
+	mu, radius float64 // km³/s², km
+	real       float64 // years from launch to the real encounter
+}
+
+var giants = [nFly]giant{
+	{"Jupiter", 5.2026, 9.5479e-4, 11.862, 1.26686534e8, 71492, 1.8837},
+	{"Saturn", 9.5371, 2.8588e-4, 29.457, 3.7931187e7, 60268, 4.0164},
+	{"Uranus", 19.1913, 4.3662e-5, 84.011, 5.793939e6, 25559, 8.4298},
+	{"Neptune", 30.0690, 5.1514e-5, 164.79, 6.836529e6, 24764, 12.0137},
+}
+
+// marsYears is Mars's period in Earth years.
+const marsYears = 1.8808
 
 // deriveOrbits fills every constant that does not depend on the fit.
 func deriveOrbits(c *orbitsConsts) {
@@ -423,17 +443,20 @@ func deriveOrbits(c *orbitsConsts) {
 		j := min(i, 64)
 		c.sin[i] = uint16(math.Round(32767 * math.Sin(float64(j)*math.Pi/128)))
 	}
-	set := func(k int, a, massRatio float64, step uint32) {
-		r := a * math.Pow(massRatio, 0.4) * 65536
-		c.pl[k].a = uint32(math.Round(a * (1 << 24)))
+	fpy := 65536 / float64(c.stepE)
+	c.steps[plEarth] = c.stepE << 8
+	c.steps[plMars] = uint32(math.Round(math.Exp2(24) / (marsYears * fpy)))
+	for k, g := range giants {
+		c.steps[plJupiter+k] = uint32(math.Round(math.Exp2(24) / (g.period * fpy)))
+		r := g.a * math.Pow(g.ratio, 0.4) * 256 // sphere of influence, 1/256 AU
+		c.pl[k].a = uint32(math.Round(g.a * (1 << 24)))
 		// Speed from the model's own angular rate, per frame, 1/2^32 AU.
-		c.pl[k].v = uint32(math.Round(a * 2 * math.Pi * float64(step) / (1 << 24) * math.Exp2(32)))
+		c.pl[k].v = uint32(math.Round(g.a * 2 * math.Pi * float64(c.steps[plJupiter+k]) / (1 << 24) * math.Exp2(32)))
 		c.pl[k].soi = uint32(math.Round(r * r))
-		c.pl[k].grad = int(math.Round(a * 256))
+		c.pl[k].grad = int(math.Round(g.a * 256))
+		c.pl[k].tc, c.pl[k].ts = 32767, 0
 	}
-	set(0, 5.2026, 9.5479e-4, c.stepJ)
-	set(1, 9.5371, 2.8588e-4, c.stepS)
-	ea := uint16(c.ph[2])
+	ea := uint16(c.ph[plEarth] >> 8)
 	c.x0 = smul15(1<<24, c.cos16(ea))
 	c.y0 = smul15(1<<24, c.sin16(ea))
 }
@@ -452,20 +475,23 @@ func deflection(vinfAUyr, rp, mu float64) float64 {
 func fitOrbits(t *testing.T, c *orbitsConsts) {
 	deriveOrbits(c)
 	fpy := 65536 / float64(c.stepE) // frames per year
-	jLo, jHi := int(math.Ceil(1.46*fpy)), int(math.Floor(1.54*fpy))
-	run := func(n int, noJ, noS bool) *orbitsModel {
+	frameAt := func(y float64) int { return int(math.Round(y * fpy)) }
+	// run flies the model to frame n with the turns of the planets in off
+	// disabled.
+	run := func(n int, off [nFly]bool) *orbitsModel {
 		m := newOrbitsModel(c)
-		m.noTurnJ, m.noTurnS = noJ, noS
+		m.noTurn = off
 		for m.frame < n {
 			m.step()
 		}
 		return m
 	}
+	allOff := [nFly]bool{true, true, true, true}
 	// Newton on the launch velocity so Voyager is at Jupiter at frame fj.
 	aim := func(fj int) bool {
 		for iter := 0; iter < 30; iter++ {
-			m := run(fj, true, true)
-			px, py := m.planetPos(4)
+			m := run(fj, allOff)
+			px, py := m.planetPos(plJupiter)
 			ex, ey := float64(px-m.x), float64(py-m.y)
 			if math.Hypot(ex, ey) < 1<<12 {
 				return true
@@ -479,7 +505,7 @@ func fitOrbits(t *testing.T, c *orbitsConsts) {
 				} else {
 					c.vy0 += h
 				}
-				m2 := run(fj, true, true)
+				m2 := run(fj, allOff)
 				c.vx0, c.vy0 = sx, sy
 				jac[0][k] = float64(m2.x-m.x) / h
 				jac[1][k] = float64(m2.y-m.y) / h
@@ -493,83 +519,97 @@ func fitOrbits(t *testing.T, c *orbitsConsts) {
 		}
 		return false
 	}
-	// Launch guess: 1.4 times Earth's orbital velocity, along it.
-	ea := uint16(c.ph[2])
-	v := 2 * math.Pi * 1.4 / fpy * math.Exp2(32)
-	c.vx0 = int32(-v * float64(c.sin16(ea)) / 32767)
-	c.vy0 = int32(v * float64(c.cos16(ea)) / 32767)
-	type best struct {
-		score    float64
-		miss, tS float64
-		fj       int
-		vx0, vy0 int32
-		tc, ts   int32
-		deg      float64
+	// Launch guess: a multiple of Earth's orbital velocity, along it.
+	ea := uint16(c.ph[plEarth] >> 8)
+	fj := frameAt(giants[0].real)
+	aimed := false
+	for mult := 1.4; mult < 1.9 && !aimed; mult += 0.02 {
+		v := 2 * math.Pi * mult / fpy * math.Exp2(32)
+		c.vx0 = int32(-v * float64(c.sin16(ea)) / 32767)
+		c.vy0 = int32(v * float64(c.cos16(ea)) / 32767)
+		aimed = aim(fj)
 	}
-	b := best{score: math.Inf(1)}
-	sLo, sHi := 3.11*fpy, 3.29*fpy
-	for fj := jLo; fj <= jHi; fj++ {
-		if !aim(fj) {
-			t.Logf("frame %d: launch aim did not converge", fj)
-			continue
+	if !aimed {
+		t.Fatalf("launch aim at frame %d did not converge", fj)
+	}
+	var degs [nFly]float64
+	for k := 0; k < nFly; k++ {
+		g := giants[k]
+		// The state when the turn of planet k happens, to bound the turn.
+		off := allOff
+		for j := 0; j < k; j++ {
+			off[j] = false
 		}
-		vinf := run(fj, true, true).relSpeedAUyr(4)
-		dMax := deflection(vinf, rJupiter, muJupiter)
-		dMin := deflection(vinf, 20*rJupiter, muJupiter)
-		for _, sign := range []float64{1, -1} {
-			for d := dMin; d <= dMax; d += 0.1 * math.Pi / 180 {
-				c.pl[0].tc, c.pl[0].ts = setTurn(sign * d)
-				m := newOrbitsModel(c)
-				m.noTurnS = true
-				minS, minF := math.Inf(1), 0
-				for float64(m.frame) < sHi+5 {
-					m.step()
-					if ds := m.distAU(5); ds < minS {
-						minS, minF = ds, m.frame
+		m := run(frameAt(g.real+0.1), off)
+		if m.turn[k] < 0 && m.done[k] == false {
+			t.Fatalf("%s: no closest approach by %.2f yr", g.name, g.real+0.1)
+		}
+		_ = m
+		m = newOrbitsModel(c)
+		m.noTurn = off
+		for !m.done[k] && m.frame < frameAt(g.real+0.5) {
+			m.step()
+		}
+		vinf := m.relSpeedAUyr(plJupiter + k)
+		dMax := deflection(vinf, g.radius, g.mu)
+		dMin := deflection(vinf, 20*g.radius, g.mu)
+		best, bestMiss, bestT := 0.0, math.Inf(1), 0.0
+		if k == nFly-1 {
+			// Neptune: leave at 3.2 AU/yr in-plane.
+			bestMiss = math.Inf(1)
+			for _, sign := range []float64{1, -1} {
+				for d := dMin; d <= dMax; d += 0.05 * math.Pi / 180 {
+					c.pl[k].tc, c.pl[k].ts = setTurn(sign * d)
+					e := math.Abs(run(frameAt(12.5), allOff2(off, k)).speedAUyr() - 3.2)
+					if e < bestMiss {
+						best, bestMiss = sign*d, e
 					}
 				}
-				if float64(minF) < sLo || float64(minF) > sHi {
-					continue
+			}
+			c.pl[k].tc, c.pl[k].ts = setTurn(best)
+			degs[k] = best * 180 / math.Pi
+			t.Logf("%s: turn %.2f° (range %.1f..%.1f°), speed error %.3f AU/yr", g.name, degs[k], dMin*180/math.Pi, dMax*180/math.Pi, bestMiss)
+			continue
+		}
+		next := giants[k+1]
+		lo, hi := frameAt(next.real-0.05), frameAt(next.real+0.05)
+		for _, sign := range []float64{1, -1} {
+			for d := dMin; d <= dMax; d += 0.05 * math.Pi / 180 {
+				c.pl[k].tc, c.pl[k].ts = setTurn(sign * d)
+				mm := newOrbitsModel(c)
+				mm.noTurn = allOff2(off, k)
+				miss, mt := math.Inf(1), 0.0
+				for mm.frame < hi {
+					mm.step()
+					if mm.frame >= lo {
+						if ds := mm.distAU(plJupiter + k + 1); ds < miss {
+							miss, mt = ds, float64(mm.frame)/fpy
+						}
+					}
 				}
-				// A hit on Saturn first, then dates nearest the real ones.
-				score := float64(fj)/fpy - 1.495
-				score = math.Abs(score)/0.05 + math.Abs(float64(minF)/fpy-3.187)/0.1
-				if minS > 0.01 {
-					score += 100 + minS
-				}
-				if score < b.score {
-					b = best{score: score, miss: minS, tS: float64(minF) / fpy, fj: fj, vx0: c.vx0, vy0: c.vy0,
-						tc: c.pl[0].tc, ts: c.pl[0].ts, deg: sign * d * 180 / math.Pi}
+				if miss < bestMiss {
+					best, bestMiss, bestT = sign*d, miss, mt
 				}
 			}
 		}
+		c.pl[k].tc, c.pl[k].ts = setTurn(best)
+		degs[k] = best * 180 / math.Pi
+		t.Logf("%s: turn %.2f° (range %.1f..%.1f°); misses %s by %.4f AU at %.3f yr", g.name, degs[k], dMin*180/math.Pi, dMax*180/math.Pi, next.name, bestMiss, bestT)
 	}
-	if math.IsInf(b.score, 1) {
-		t.Fatal("no trajectory reaches Saturn in its window")
-	}
-	c.vx0, c.vy0, c.pl[0].tc, c.pl[0].ts = b.vx0, b.vy0, b.tc, b.ts
-	// Saturn's turn: in 2D only the in-ecliptic part of Voyager 1's turn
-	// shows (Titan's pass threw it 35° north), so fit the turn to the
-	// in-plane outbound speed, 3.6 AU/yr, within the deflections of a pass
-	// 1-20 Saturn radii out.
-	vinfS := run(int(b.tS*fpy), false, true).relSpeedAUyr(5)
-	dMax := deflection(vinfS, rSaturn, muSaturn)
-	dMin := deflection(vinfS, 20*rSaturn, muSaturn)
-	bestSpeed, sDeg := math.Inf(1), 0.0
-	var sc, ss int32
-	for _, sign := range []float64{1, -1} {
-		for d := dMin; d <= dMax; d += 0.1 * math.Pi / 180 {
-			c.pl[1].tc, c.pl[1].ts = setTurn(sign * d)
-			if e := math.Abs(run(int(3.5*fpy), false, false).speedAUyr() - 3.6); e < bestSpeed {
-				bestSpeed, sc, ss, sDeg = e, c.pl[1].tc, c.pl[1].ts, sign*d*180/math.Pi
-			}
-		}
-	}
-	c.pl[1].tc, c.pl[1].ts = sc, ss
-	m := run(int(3.5*fpy), false, false)
-	t.Logf("Jupiter at frame %d (%.3f yr); Saturn miss %.4f AU at %.3f yr; turns J %.1f° S %.1f°; speed at 3.5 yr %.2f AU/yr",
-		b.fj, float64(b.fj)/fpy, b.miss, b.tS, b.deg, sDeg, m.speedAUyr())
+	m := run(frameAt(12.5), [nFly]bool{})
+	t.Logf("speed at 12.5 yr %.2f AU/yr; turns %v", m.speedAUyr(), degs)
 	fmt.Print(orbitsConstBlock(c))
+}
+
+// allOff2 disables every turn after planet k (planet k's own turn stays on).
+func allOff2(off [nFly]bool, k int) [nFly]bool {
+	for j := k + 1; j < nFly; j++ {
+		off[j] = true
+	}
+	for j := 0; j <= k; j++ {
+		off[j] = false
+	}
+	return off
 }
 
 func le32s(vs ...uint32) string {
@@ -585,17 +625,31 @@ func turnBytes(tc, ts int32) uint32 { return uint32(uint16(int16(tc))) | uint32(
 // orbitsConstBlock is the generated table section at the end of orbits.asm.
 func orbitsConstBlock(c *orbitsConsts) string {
 	var b strings.Builder
-	b.WriteString("\n; ---- Generated by TestOrbitsFit (ORBITS_FIT=1) ----------------------------\n")
+	b.WriteString("; ---- Generated by TestOrbitsFit (ORBITS_FIT=1) ----------------------------\n")
 	w := func(label, comment, bytes string) {
 		fmt.Fprintf(&b, "; %s\n%s:\n  .byte %s\n", comment, label, bytes)
 	}
 	w("kgrav", "Sun's pull: GM·dt²·2^44, so kgrav / R2 is in 1/2^28 AU/frame²", le32s(c.kgrav))
-	w("vinit", "Voyager x, y (1/2^24 AU) at Earth on 1977-09-05; vx, vy (1/2^32 AU per\n; frame) fitted", le32s(uint32(c.x0), uint32(c.y0))+"\n  .byte "+le32s(uint32(c.vx0), uint32(c.vy0)))
-	w("gradt", "Jupiter and Saturn orbit radius, 1/256 AU", fmt.Sprintf("$%02X, $%02X, $%02X, $%02X",
-		byte(c.pl[0].grad), byte(c.pl[0].grad>>8), byte(c.pl[1].grad), byte(c.pl[1].grad>>8)))
-	for k, name := range []string{"jdata", "sdata"} {
-		p := c.pl[k]
-		w(name, "orbit radius (1/2^24 AU), speed (1/2^32 AU/frame), sphere of influence²\n; (1/2^32 AU²), flyby turn cos, sin (1/32768)", le32s(p.a, p.v)+"\n  .byte "+le32s(p.soi, turnBytes(p.tc, p.ts)))
+	w("vinit", "Voyager x, y (1/2^24 AU) at Earth on 1977-08-20; vx, vy (1/2^32 AU per\n; frame) fitted", le32s(uint32(c.x0), uint32(c.y0))+"\n  .byte "+le32s(uint32(c.vx0), uint32(c.vy0)))
+	var grad []string
+	for _, p := range c.pl {
+		grad = append(grad, fmt.Sprintf("$%02X, $%02X", byte(p.grad), byte(p.grad>>8)))
+	}
+	w("gradt", "Jupiter, Saturn, Uranus, Neptune orbit radius, 1/256 AU", strings.Join(grad, ", "))
+	var recs []string
+	for _, p := range c.pl {
+		recs = append(recs, le32s(p.a, p.v)+"\n  .byte "+le32s(p.soi, turnBytes(p.tc, p.ts)))
+	}
+	w("pdata", "per flyby planet: orbit radius (1/2^24 AU), speed (1/2^32 AU/frame), sphere of\n; influence² (1/65536 AU²), flyby turn cos, sin (1/32768)", strings.Join(recs, "\n  .byte "))
+	for _, st := range []struct {
+		label string
+		shift uint
+	}{{"stepf", 0}, {"stepl", 8}, {"steph", 16}} {
+		var parts []string
+		for _, v := range c.steps {
+			parts = append(parts, fmt.Sprintf("$%02X", byte(v>>st.shift)))
+		}
+		w(st.label, "Phase step per frame (2^24 per orbit), byte "+st.label[4:]+": Earth, Mars, Jupiter ..", strings.Join(parts, ", "))
 	}
 	b.WriteString("; Quarter-wave sine, 32767·sin(i·π/128), i = 0-64, last entry repeated.\nsin16t:\n")
 	for i := 0; i < 66; i += 6 {
