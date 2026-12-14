@@ -27,7 +27,7 @@ func newFileSession(t *testing.T, opts ...monitor.Option) *fileSession {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	h := monitor.Attach(m.CPU, &out, opts...)
+	h := monitor.Attach(m.CPU, &out, append([]monitor.Option{monitor.WithBanks(m.Bank)}, opts...)...)
 	h.Type("")
 	return &fileSession{t: t, m: m, h: h, out: &out, dir: t.TempDir()}
 }
@@ -260,14 +260,15 @@ func TestRunBRKHaltFromTryKeyBreaks(t *testing.T) {
 func TestRunRestoresPalette(t *testing.T) {
 	s := newFileSession(t)
 	inc := repoInclude(t)
-	before := append([]byte(nil), s.m.CPU.Memory[0x131c:0x1320]...)
-	path := s.write("p.asm", ".include \""+inc+"\"\n* = $A000\n  LDA #<tan\n  STA PALPTR\n  LDA #>tan\n  STA PALPTRH\n  LDX #7\n  JSR KSETPAL\n  LDA $131C\n  RTS\ntan:\n  .byte 230, 210, 160, 255\n")
+	before := append([]byte(nil), s.m.Text()[0x131c:0x1320]...)
+	// SETPAL slot 7, then GETPAL it back into $0300 to prove it changed.
+	path := s.write("p.asm", ".include \""+inc+"\"\n* = $0800\n  LDA #<tan\n  STA PALPTR\n  LDA #>tan\n  STA PALPTRH\n  LDX #7\n  JSR KSETPAL\n  LDA #0\n  STA PALPTR\n  LDA #3\n  STA PALPTRH\n  LDX #7\n  JSR KGETPAL\n  LDA $0300\n  RTS\ntan:\n  .byte 230, 210, 160, 255\n")
 	got := s.enter("RUN " + path)
 	if !strings.Contains(got, "A=$E6") {
 		t.Fatalf("SETPAL did not run: %q", got)
 	}
-	if !bytes.Equal(s.m.CPU.Memory[0x131c:0x1320], before) {
-		t.Fatalf("slot 7 % X want % X", s.m.CPU.Memory[0x131c:0x1320], before)
+	if !bytes.Equal(s.m.Text()[0x131c:0x1320], before) {
+		t.Fatalf("slot 7 % X want % X", s.m.Text()[0x131c:0x1320], before)
 	}
 }
 
@@ -352,7 +353,7 @@ func TestWindowRunPaintsAtKeyWait(t *testing.T) {
 	}
 	row := func(r int) string {
 		base := 0x0400 + r*80
-		return strings.TrimRight(string(m.CPU.Memory[base:base+80]), " ")
+		return strings.TrimRight(string(m.Text()[base:base+80]), " ")
 	}
 	if !strings.HasPrefix(row(1), "A=") && !strings.Contains(row(1)+row(2), "PC=") {
 		t.Fatalf("rows %q %q %q", row(0), row(1), row(2))
@@ -362,7 +363,7 @@ func TestWindowRunPaintsAtKeyWait(t *testing.T) {
 // pageRow returns text row r of the page with trailing blanks removed.
 func pageRow(s *fileSession, r int) string {
 	base := 0x0400 + r*80
-	return strings.TrimRight(string(s.m.CPU.Memory[base:base+80]), " \x00")
+	return strings.TrimRight(string(s.m.Text()[base:base+80]), " \x00")
 }
 
 // rowStarting returns the first row that starts with prefix, or -1.
@@ -376,7 +377,7 @@ func rowStarting(s *fileSession, prefix string) int {
 }
 
 func colorAt(s *fileSession, r, col int) byte {
-	return s.m.CPU.Memory[0x0b80+r*80+col]
+	return s.m.Text()[0x0b80+r*80+col]
 }
 
 const colorHI = "* = $A000\n  LDA #$1E\n  STA $26\n  LDA #$48\n  JSR $FDED\n  LDA #$49\n  JSR $FDED\n"

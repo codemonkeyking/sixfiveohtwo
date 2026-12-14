@@ -174,7 +174,7 @@ func TestAssembleReturnsFirstOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if origin != 0xa000 {
+	if origin != 0x0800 {
 		t.Fatalf("default origin %04X", origin)
 	}
 }

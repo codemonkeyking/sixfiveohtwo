@@ -1,6 +1,6 @@
 ; mandel.asm — Mandelbrot set on the 320x200 8 bpp aux plane.
 ;
-; Loads at $A000. GRAPH, BCLS, SETPAL a dim ramp, then for each
+; Loads at $0800. GRAPH, BCLS, SETPAL a dim ramp, then for each
 ; pixel iterate z -> z^2 + c until |z|^2 > 4 or MAXIT. Store the
 ; iteration in a 320-byte row and HLINE it and the conjugate row.
 ; BRK after each pair so the host can paint. RTS when KEYLAT is set.
@@ -47,10 +47,10 @@ SQYLO   = $3E
 SQYHI   = $3F
 TMPLO   = $4E
 TMPHI   = $4F
-ROWBUF  = $1800
+ROWBUF  = $4000
 PALSLOTS = 17
 
-* = $A000
+* = $0800
   JSR KGRAPH
   JSR KBCLS
   JSR loadpal

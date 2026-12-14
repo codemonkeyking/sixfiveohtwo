@@ -4,16 +4,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
 func TestFormatCellsUsesPalette(t *testing.T) {
-	c := cpu.New()
+	c := new(text.Bank)
 	text.InitPalette(c)
-	c.Memory[0x0400] = 0x41
-	c.Memory[0x0b80] = 0x17
+	c[0x0400] = 0x41
+	c[0x0b80] = 0x17
 	page := display.FormatCells(c)
 	if len(page) != 24 || len(page[0]) != 80 {
 		t.Fatalf("size %d x %d", len(page), len(page[0]))
@@ -36,9 +35,9 @@ func TestFormatCellsUsesPalette(t *testing.T) {
 }
 
 func TestFormatGlyphPageIgnoresColorRAM(t *testing.T) {
-	c := cpu.New()
-	c.Memory[0x0400] = 0x41
-	c.Memory[0x0b80] = 0x17
+	c := new(text.Bank)
+	c[0x0400] = 0x41
+	c[0x0b80] = 0x17
 	page := display.FormatGlyphPage(c)
 	if strings.Contains(page, "\x1b") {
 		t.Fatalf("SGR in glyph page %q", page[:32])
@@ -50,7 +49,7 @@ func TestFormatGlyphPageIgnoresColorRAM(t *testing.T) {
 	if len(lines[0]) != 80 || lines[0][0] != 'A' {
 		t.Fatalf("home %q", lines[0][:8])
 	}
-	c.Memory[0x0400] = 0x00
+	c[0x0400] = 0x00
 	page = display.FormatGlyphPage(c)
 	if display.FormatGlyphPage(c)[0] != '.' {
 		t.Fatalf("nul %q", page[:8])

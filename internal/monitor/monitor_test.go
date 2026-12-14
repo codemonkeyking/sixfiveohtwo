@@ -104,7 +104,7 @@ func windowRows(t *testing.T, keys string) []string {
 	rows := make([]string, 4)
 	for r := range rows {
 		base := 0x0400 + r*80
-		rows[r] = strings.TrimRight(string(m.CPU.Memory[base:base+80]), " ")
+		rows[r] = strings.TrimRight(string(m.Text()[base:base+80]), " ")
 	}
 	return rows
 }
@@ -138,19 +138,22 @@ func TestTerminalBackspaceErases(t *testing.T) {
 	}
 }
 
-// colorScreen records color RAM at every paint; the window paints at each
-// RDKEY wait, so shots[i] is the screen while waiting for key i.
-type colorScreen struct{ shots [][]byte }
+// colorScreen records text-bank color RAM at every paint; the window paints
+// at each RDKEY wait, so shots[i] is the screen while waiting for key i.
+type colorScreen struct {
+	tb    *[65536]byte
+	shots [][]byte
+}
 
 func (s *colorScreen) Enter() {}
 func (s *colorScreen) Leave() {}
-func (s *colorScreen) Paint(c *cpu.CPU) {
-	s.shots = append(s.shots, append([]byte(nil), c.Memory[0x0b80:0x1300]...))
+func (s *colorScreen) Paint(*cpu.CPU) {
+	s.shots = append(s.shots, append([]byte(nil), s.tb[0x0b80:0x1300]...))
 }
 
 func cursorShots(t *testing.T, m *computer.Computer, keys string) [][]byte {
 	t.Helper()
-	screen := &colorScreen{}
+	screen := &colorScreen{tb: m.Text()}
 	queue := []byte(keys)
 	monitor.StartWindow(m.CPU, func() (byte, bool) {
 		if len(queue) == 0 {
@@ -211,7 +214,7 @@ func TestWindowCursorScrollsAfterWrap(t *testing.T) {
 	if got := cursorCells(afterBS); len(got) != 1 || got[0] != 22*80+79 {
 		t.Fatalf("backspace cursor %v", got)
 	}
-	row22 := string(m.CPU.Memory[0x0400+22*80 : 0x0400+23*80])
+	row22 := string(m.Text()[0x0400+22*80 : 0x0400+23*80])
 	if row22 != "* "+strings.Repeat("x", 77)+" " {
 		t.Fatalf("row 22 %q", row22)
 	}

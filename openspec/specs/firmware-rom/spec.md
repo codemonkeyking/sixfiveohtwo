@@ -7,12 +7,12 @@ The created computer's I/O page at `$D000`–`$D0FF`, read-only ROM from `$D100`
 ## Requirements
 
 ### Requirement: The I/O page holds the soft switches
-`$D000`–`$D0FF` MUST be the I/O page. Stores to `$D002`/`$D003` (RAMRD off/on), `$D004`/`$D005` (RAMWRT off/on), and `$D054`/`$D055` (PAGE2 off/on) MUST set those switches. Loads from `$D013`, `$D014`, and `$D01C` MUST return `$80` when RAMRD, RAMWRT, or PAGE2 is on and `$00` when it is off. Loads MUST NOT change a switch. Stores to other I/O-page addresses MUST change nothing. `$C000`–`$C0FF` MUST be ordinary RAM.
+`$D000`–`$D0FF` MUST be the I/O page. Stores to `$D002`/`$D003` (RAMRD off/on), `$D004`/`$D005` (RAMWRT off/on), and `$D054`/`$D055` (PAGE2 off/on) MUST set those switches. Loads from `$D013`, `$D014`, and `$D01C` MUST return `$80` when RAMRD, RAMWRT, or PAGE2 is on and `$00` when it is off. Loads MUST NOT change a switch. Stores to other I/O-page addresses MUST change nothing. `$D070` holds `BANKSEL` and `$D080`–`$D08A` the memory manager. `$C000`–`$C0FF` MUST be ordinary RAM.
 
 #### Scenario: RAMWRT through the I/O page
 - **GIVEN** a computer
 - **WHEN** a program stores to `$D005` and then stores `$AA` at `$2000`
-- **THEN** aux offset 0 is `$AA`
+- **THEN** bank 2 offset 0 is `$AA`
 - **AND** a load from `$D014` returns `$80`
 
 #### Scenario: Reading a switch does not flip it

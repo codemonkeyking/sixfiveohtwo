@@ -11,7 +11,6 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
-	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 )
 
@@ -24,10 +23,10 @@ func TestRunHooksPaceAndFlush(t *testing.T) {
 	clk := &clock.Clock{Hz: 1000, Sleep: func(d time.Duration) { slept += d }}
 	var out bytes.Buffer
 	sink := &fakeWindow{}
-	screen := display.NewDevice(m.CPU, &out)
+	screen := newScreen(m, &out)
 	screen.Sink = sink
 	h := &runHooks{clk: clk, screen: screen}
-	screen.OnStore(0x0400, 'A')
+	screen.MarkDirty()
 	h.Start(0)
 	h.Sync(500)
 	if slept < 400*time.Millisecond {

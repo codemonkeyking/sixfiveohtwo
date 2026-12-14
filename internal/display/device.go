@@ -7,7 +7,6 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
-	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 )
 
 type Sink interface {
@@ -18,12 +17,18 @@ type BitmapSink interface {
 	PaintBitmap(img *image.RGBA)
 }
 
+// Device paints the picture when a video store has made it dirty. Text is
+// the text bank and Shown the hires bank on screen; IsVideo says whether
+// a processor store changed the picture (computer.VideoStore). Without
+// IsVideo only the mode byte $28 counts.
 type Device struct {
-	CPU   *cpu.CPU
-	Aux   *[65536]byte
-	Out   io.Writer
-	Sink  Sink
-	dirty bool
+	CPU     *cpu.CPU
+	Text    *text.Bank
+	Shown   func() *[65536]byte
+	IsVideo func(addr uint16) bool
+	Out     io.Writer
+	Sink    Sink
+	dirty   bool
 }
 
 func NewDevice(c *cpu.CPU, out io.Writer) *Device {
@@ -38,38 +43,23 @@ func NewDevice(c *cpu.CPU, out io.Writer) *Device {
 	return d
 }
 
-func mapped(addr uint16) bool {
-	if addr >= text.TextBase && addr < text.TextBase+uint16(text.TextCells) {
-		return true
-	}
-	if addr >= text.ColorBase && addr < text.ColorBase+uint16(text.TextCells) {
-		return true
-	}
-	if addr >= text.PaletteBase && addr < text.PaletteBase+uint16(text.PaletteBytes) {
-		return true
-	}
-	if addr == 0x28 {
-		return true
-	}
-	if addr >= video.WindowBase && addr <= video.WindowLast {
-		return true
-	}
-	return false
-}
-
+// OnStore marks the picture dirty when the store changed it.
 func (d *Device) OnStore(addr uint16, _ byte) {
-	if mapped(addr) {
+	if d.IsVideo != nil && d.IsVideo(addr) || addr == 0x28 {
 		d.dirty = true
 	}
 }
 
+// MarkDirty forces the next Flush to paint (memory-manager writes).
+func (d *Device) MarkDirty() { d.dirty = true }
+
 func (d *Device) Flush() {
-	if !d.dirty {
+	if !d.dirty || d.Text == nil {
 		return
 	}
 	if d.CPU.Memory[0x28] == 1 {
-		if d.Aux != nil {
-			img := FormatBitmap(d.CPU, d.Aux)
+		if d.Shown != nil {
+			img := FormatBitmap(d.Text, d.Shown())
 			if bs, ok := d.Sink.(BitmapSink); ok {
 				bs.PaintBitmap(img)
 			}
@@ -78,10 +68,10 @@ func (d *Device) Flush() {
 		return
 	}
 	if d.Sink != nil {
-		d.Sink.Paint(FormatCells(d.CPU))
+		d.Sink.Paint(FormatCells(d.Text))
 	} else {
 		_, _ = io.WriteString(d.Out, "\x1b[H")
-		_, _ = fmt.Fprintln(d.Out, FormatTextPage(d.CPU))
+		_, _ = fmt.Fprintln(d.Out, FormatTextPage(d.Text))
 	}
 	d.dirty = false
 }

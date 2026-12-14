@@ -630,8 +630,9 @@ func assembleExpanded(c *cpu.CPU, source, dir string) (uint16, error) {
 	}
 	labels := map[string]int{}
 	pc := uint16(0)
-	lastOrg := uint16(0xa000)
-	firstOrg := uint16(0xa000)
+	// Default origin: programs start at $0800 (ADR 0067).
+	lastOrg := uint16(0x0800)
+	firstOrg := uint16(0x0800)
 	sawOrg := false
 	var goAddr *uint16
 	for _, line := range lines {

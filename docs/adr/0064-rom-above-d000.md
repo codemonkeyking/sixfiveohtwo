@@ -6,6 +6,8 @@ Date: 2026-12-12
 
 Accepted
 
+The text page, color RAM, and palette moved into aux bank 1, and the program origin to `$0800`, in [ADR 0067](0067-aux-video-banks.md). The I/O page and read-only ROM from `$D100` stand.
+
 ## Context
 
 Color RAM sat at `$D800`–`$DF7F`, the palette at `$E000`–`$E3FF`, and the IIe soft switches at `$C0xx` (ADR 0021, 0023, 0024, 0028, 0051). Firmware filled `$D000`–`$D7F9` (ADR 0063), `$E400`–`$EFFF`, and `$F000`–`$FFEF`. Nothing stopped a program, a deposit, or `L` from overwriting firmware. Programs loaded at `$0C00`, right next to the `$2000`–`$9FFF` window that RAMRD/RAMWRT switch to aux memory, so a program at `$2000` that turned on RAMRD would read its own code from aux.

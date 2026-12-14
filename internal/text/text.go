@@ -1,10 +1,11 @@
 package text
 
-import (
-	"fmt"
+import "fmt"
 
-	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
-)
+// Bank is the text bank (aux bank 1, ADR 0067). The offsets below are
+// within it: glyphs at TextBase, colors at ColorBase, palette at
+// PaletteBase.
+type Bank = [65536]byte
 
 const (
 	TextBase          = 0x0400
@@ -76,23 +77,23 @@ func paletteAddress(index int) (int, error) {
 	return PaletteBase + index*PaletteEntryBytes, nil
 }
 
-func ReadPalette(c *cpu.CPU, index int) ([4]byte, error) {
+func ReadPalette(b *Bank, index int) ([4]byte, error) {
 	addr, err := paletteAddress(index)
 	if err != nil {
 		return [4]byte{}, err
 	}
-	return [4]byte{c.Memory[addr], c.Memory[addr+1], c.Memory[addr+2], c.Memory[addr+3]}, nil
+	return [4]byte{b[addr], b[addr+1], b[addr+2], b[addr+3]}, nil
 }
 
-func InitPalette(c *cpu.CPU) {
-	copy(c.Memory[PaletteBase:PaletteBase+len(defaultPalette)], defaultPalette)
+func InitPalette(b *Bank) {
+	copy(b[PaletteBase:PaletteBase+len(defaultPalette)], defaultPalette)
 	for i := len(defaultPalette) / PaletteEntryBytes; i < PaletteSlots; i++ {
 		g := byte((i * 255) / (PaletteSlots - 1))
 		base := PaletteBase + i*PaletteEntryBytes
-		c.Memory[base] = g
-		c.Memory[base+1] = g
-		c.Memory[base+2] = g
-		c.Memory[base+3] = 255
+		b[base] = g
+		b[base+1] = g
+		b[base+2] = g
+		b[base+3] = 255
 	}
 }
 
@@ -122,7 +123,7 @@ func ColorAddress(row, col int) (int, error) {
 	return ColorBase + index, nil
 }
 
-func WriteCell(c *cpu.CPU, row, col int, glyph, color byte) error {
+func WriteCell(b *Bank, row, col int, glyph, color byte) error {
 	g, err := GlyphAddress(row, col)
 	if err != nil {
 		return err
@@ -131,12 +132,12 @@ func WriteCell(c *cpu.CPU, row, col int, glyph, color byte) error {
 	if err != nil {
 		return err
 	}
-	c.Memory[g] = glyph
-	c.Memory[colAddr] = color
+	b[g] = glyph
+	b[colAddr] = color
 	return nil
 }
 
-func WriteString(c *cpu.CPU, row, col int, text string, fg, bg int) error {
+func WriteString(b *Bank, row, col int, text string, fg, bg int) error {
 	color, err := PackColor(fg, bg)
 	if err != nil {
 		return err
@@ -156,7 +157,7 @@ func WriteString(c *cpu.CPU, row, col int, text string, fg, bg int) error {
 		index := start + i
 		cellRow := index / TextColumns
 		cellCol := index % TextColumns
-		if err := WriteCell(c, cellRow, cellCol, ch, color); err != nil {
+		if err := WriteCell(b, cellRow, cellCol, ch, color); err != nil {
 			return err
 		}
 	}

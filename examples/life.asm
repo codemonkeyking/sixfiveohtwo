@@ -1,6 +1,6 @@
 ; life.asm — Conway's Game of Life on the 80x24 text page.
 ;
-; Loads at $A000. CLS, SETPAL a dim-green to bright-yellow health ramp,
+; Loads at $0800. CLS, SETPAL a dim-green to bright-yellow health ramp,
 ; paint a static rules panel, seed a Gosper glider gun of O, then BRK
 ; each generation until $27 is set (any key or window close).
 ;
@@ -25,10 +25,14 @@ LIFE_W     = 50
 LIFE_LASTX = 49
 LIFE_FIRST = 1
 LIFE_LAST  = 23
-GLYPH      = $0400
-COLORRAM   = $0B80
-NEXTG      = $B000
-NEXTC      = $B800
+; The text page is in aux bank 1 (ADR 0067). Life works on a main-memory
+; shadow of the whole page (glyphs then colors, the same layout as the text
+; bank) and copies it out with the memory manager before each BRK.
+GLYPH      = $4000
+COLORRAM   = $4780
+NEXTG      = $5000
+NEXTC      = $5780
+PAGESZ     = 3840
 SPACE      = $20
 HEALTH1    = $10
 HEALTHMAX  = $0F
@@ -77,7 +81,7 @@ NROWGP     = $44
 NROWGH     = $45
 
 ; Entry: packed color 0, CLS, SETPAL slots 1-15 from pal, panel, gun, loop.
-* = $A000
+* = $0800
   LDA #ZERO
   STA PACKCOL
   JSR KCLS
@@ -128,6 +132,7 @@ seed:
   STA GUNPTRH
   JMP seed
 seeded:
+  JSR push
   JSR paint_banner
 ; One painted generation per BRK. Host Fill/TryFill sets KEYLAT to stop.
 frame:
@@ -136,6 +141,7 @@ frame:
   BNE done
   JSR step
   JSR blit
+  JSR push
   JSR paint_banner
   JMP frame
 done:
@@ -490,6 +496,7 @@ paint_panel:
   LDY #ZERO
   LDA #PANELLST
   JSR KWRAP
+  JSR pull
   LDA #<GLYPH
   STA DSTGP
   LDA #>GLYPH
@@ -537,6 +544,33 @@ paint_banner:
   LDY #ZERO
   LDA #BANNERL
   JSR KWRAP
+  RTS
+
+; Copy the shadow page to the text bank (push) or back (pull): one
+; memory-manager stash or fetch of the glyphs and colors together.
+push:
+  LDA #MMSTASH
+  JMP xfer
+pull:
+  LDA #MMFETCH
+xfer:
+  PHA
+  LDA #<GLYPH
+  STA MMMAIN
+  LDA #>GLYPH
+  STA MMMAIN+1
+  LDA #<TXGLYPH
+  STA MMOFF
+  LDA #>TXGLYPH
+  STA MMOFF+1
+  LDA #ONEVAL
+  STA MMBANK
+  LDA #<PAGESZ
+  STA MMLEN
+  LDA #>PAGESZ
+  STA MMLEN+1
+  PLA
+  STA MMCMD
   RTS
 
 ; Live glyph.

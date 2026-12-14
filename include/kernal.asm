@@ -19,9 +19,9 @@ UMULBD   = $FE00 ; UMUL body (no JMP stub)
 SMULBD   = $FFB3 ; SMUL (body follows UMUL at $FE00)
 KTEXT    = $FFC0 ; VIDMOD = 0 (text)
 KGRAPH   = $FFC3 ; VIDMOD = 1 (bitmap)
-KBCLS    = $FFC6 ; fill aux 320x200 with 0
-KHPLOT   = $FFC9 ; aux[Y*320+BITX] = A; BITX $12/$13, Y row
-KHLINE   = $FFCC ; copy LINLEN bytes from LINPTR onto aux at (BITX, Y)
+KBCLS    = $FFC6 ; fill the BANKSEL hires bank (320x200) with 0
+KHPLOT   = $FFC9 ; bank[Y*320+BITX] = A in the BANKSEL bank; BITX $12/$13, Y row
+KHLINE   = $FFCC ; copy LINLEN bytes from LINPTR onto the BANKSEL bank at (BITX, Y)
 KWRAP    = $FFCF ; word-wrap NUL text at TXTPTR; X,Y origin; A last col (0=79)
 KCHROUT  = $FFD2 ; write A at CURCOL,CURROW; advance
 KRSCROLL = $FFD5 ; move the 80x24 page down one row
@@ -68,9 +68,32 @@ PACKCOL  = $26 ; (fg << 4) | bg
 KEYLAT   = $27 ; $00 empty; else bit 7 set and key in bits 0-6
 VIDMOD   = $28 ; $00 text, $01 bitmap
 ; Soft switches in the I/O page $D000-$D0FF (ADR 0064). $D100-$FFFF is ROM.
+; Three aux banks hold video memory (ADR 0067): bank 1 the text bank, bank 2
+; hires page 1, bank 3 hires page 2. RAMRD/RAMWRT turn on the $2000-$9FFF
+; window onto the bank BANKSEL names; PAGE2 picks the hires page shown.
 RAMRDF   = $D002 ; RAMRD off (main)
-RAMRDO   = $D003 ; RAMRD on (aux window)
+RAMRDO   = $D003 ; RAMRD on (window reads the BANKSEL bank)
 RAMWRF   = $D004 ; RAMWRT off
-RAMWRO   = $D005 ; RAMWRT on
-PAGE1SW  = $D054 ; PAGE2 off
-PAGE2SW  = $D055 ; PAGE2 on
+RAMWRO   = $D005 ; RAMWRT on (window writes the BANKSEL bank)
+PAGE1SW  = $D054 ; PAGE2 off: show hires page 1 (bank 2)
+PAGE2SW  = $D055 ; PAGE2 on: show hires page 2 (bank 3)
+BANKSEL  = $D070 ; bits 1-0 window bank 1-3, bit 2 high 32KiB half; reset $02
+; Memory manager (ADR 0067): set the registers, then store a command at
+; MMCMD; the host runs it before the next instruction. MMCMD reads back $00
+; when it ran and $FF when it was refused (bank not 1-3, unknown command).
+MMMAIN   = $D080 ; main address lo, hi
+MMOFF    = $D082 ; bank offset lo, hi
+MMBANK   = $D084 ; bank 1-3
+MMLEN    = $D085 ; length lo, hi (0 moves nothing)
+MMCMD    = $D087 ; command, below
+MMFILL   = $D088 ; fill value
+MMDST    = $D089 ; move destination offset lo, hi
+MMSTASH  = $00   ; main -> bank
+MMFETCH  = $01   ; bank -> main (never into $D000-$FFFF)
+MMFILLC  = $02   ; fill bank with MMFILL
+MMMOVE   = $03   ; bank MMOFF -> bank MMDST, overlap-safe
+; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
+; appear at CPU $2000 + offset.
+TXGLYPH  = $0400 ; 80x24 glyphs
+TXCOLOR  = $0B80 ; 80x24 colors (fg << 4) | bg
+TXPAL    = $1300 ; 256 x RGBA palette

@@ -60,7 +60,7 @@ func (w *world) reset() error {
 
 func (w *world) ensureHost() {
 	if w.host == nil {
-		w.host = monitor.Attach(w.proc(), w.out)
+		w.host = monitor.Attach(w.proc(), w.out, monitor.WithBanks(w.machine.Bank))
 	}
 }
 
@@ -173,6 +173,60 @@ func (w *world) yIs(hex string) error {
 		return fmt.Errorf("Y=$%02X want $%02X", w.y(), want)
 	}
 	return nil
+}
+
+// bankMem names bank n of the machine: 1 is the text bank, 2 and 3 the hires
+// pages (ADR 0067).
+func (w *world) bankMem(n int) (*[65536]byte, error) {
+	b := w.machine.Bank(n)
+	if b == nil {
+		return nil, fmt.Errorf("no bank %d", n)
+	}
+	return b, nil
+}
+
+func (w *world) bankIs(n int, address, value string) error {
+	b, err := w.bankMem(n)
+	if err != nil {
+		return err
+	}
+	a, err := parseHexWord(address)
+	if err != nil {
+		return err
+	}
+	want, err := parseHexByte(value)
+	if err != nil {
+		return err
+	}
+	if got := b[a]; got != want {
+		return fmt.Errorf("bank %d offset $%04X=$%02X want $%02X", n, a, got, want)
+	}
+	return nil
+}
+
+func (w *world) textBankIs(address, value string) error {
+	return w.bankIs(computer.TextBank, address, value)
+}
+
+func (w *world) pokeBank(value string, n int, address string) error {
+	b, err := w.bankMem(n)
+	if err != nil {
+		return err
+	}
+	a, err := parseHexWord(address)
+	if err != nil {
+		return err
+	}
+	v, err := parseHexByte(value)
+	if err != nil {
+		return err
+	}
+	b[a] = v
+	return nil
+}
+
+func (w *world) pokeText(value, address string) error {
+	return w.pokeBank(value, computer.TextBank, address)
 }
 
 func (w *world) memIs(address, value string) error {
@@ -372,7 +426,7 @@ func (w *world) mountRoot() error {
 		return err
 	}
 	w.fs = fsys
-	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank))
 	w.host.Keys("")
 	return nil
 }
@@ -430,7 +484,7 @@ func (w *world) press(keys string) error {
 
 func (w *world) screenRow(row int) string {
 	base := 0x0400 + row*80
-	return strings.TrimRight(string(w.proc().Memory[base:base+80]), " ")
+	return strings.TrimRight(string(w.machine.Text()[base:base+80]), " ")
 }
 
 func (w *world) rowIs(row int, text string) error {
@@ -489,6 +543,10 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^X is \$([0-9A-Fa-f]{2})$`, w.xIs)
 	ctx.Step(`^Y is \$([0-9A-Fa-f]{2})$`, w.yIs)
 	ctx.Step(`^memory \$([0-9A-Fa-f]{4}) is \$([0-9A-Fa-f]{2})$`, w.memIs)
+	ctx.Step(`^text bank \$([0-9A-Fa-f]{4}) is \$([0-9A-Fa-f]{2})$`, w.textBankIs)
+	ctx.Step(`^bank (\d) offset \$([0-9A-Fa-f]{4}) is \$([0-9A-Fa-f]{2})$`, w.bankIs)
+	ctx.Step(`^I poke \$([0-9A-Fa-f]{2}) into text bank \$([0-9A-Fa-f]{4})$`, w.pokeText)
+	ctx.Step(`^I poke \$([0-9A-Fa-f]{2}) into bank (\d) offset \$([0-9A-Fa-f]{4})$`, w.pokeBank)
 	ctx.Step(`^the cycle total is (\d+)$`, w.cycles)
 	ctx.Step(`^I enter the monitor command "([^"]*)"$`, w.enter)
 	ctx.Step(`^the operator entered "([^"]*)"$`, w.enter)

@@ -364,8 +364,8 @@ Feature: Hex monitor
     Given a reset processor
     And I poke $70 into memory $0026
     When the operator enters an empty line
-    Then memory $0BD2 is $07
-    And memory $0B82 is $00
+    Then text bank $0BD2 is $07
+    And text bank $0B82 is $00
 
   Scenario: CLS clears the screen and shows the registers
     Given a reset processor
@@ -375,8 +375,8 @@ Feature: Hex monitor
     Then editor row 0 is "A=$00 N=0 Z=0 PC=$0000 CYC=0"
     And editor row 1 is "*"
     And editor row 2 is ""
-    And memory $0B80 is $70
-    And memory $0BD0 is $70
+    And text bank $0B80 is $70
+    And text bank $0BD0 is $70
     And memory $0026 is $70
     And memory $0028 is $00
     And the accumulator is $00
@@ -410,3 +410,33 @@ Feature: Hex monitor
     When I load "CFFF" from "two.bin"
     Then the monitor reports "load writes firmware at $D000"
     And memory $CFFF is $00
+
+  Scenario: Dump the text bank
+    Given a reset processor
+    And I poke $48 into text bank $2000
+    And I poke $49 into text bank $2001
+    When I enter the monitor command "1/2000.2001"
+    Then the monitor output is "1/2000: 48 49"
+
+  Scenario: Examine one byte of hires page 1
+    Given a reset processor
+    And I poke $5A into bank 2 offset $0010
+    When I enter the monitor command "2/10"
+    Then the monitor output is "2/0010: 5A"
+
+  Scenario: Deposit into hires page 2
+    Given a reset processor
+    When I enter the monitor command "3/0: 0F"
+    Then bank 3 offset $0000 is $0F
+    And memory $0000 is $00
+
+  Scenario: Bank 0 is main memory
+    Given a reset processor
+    And I poke $A9 into memory $0800
+    When I enter the monitor command "0/800"
+    Then the monitor output is "0/0800: A9"
+
+  Scenario: A bad bank is rejected
+    Given a reset processor
+    When I enter the monitor command "4/400"
+    Then the monitor reports an error

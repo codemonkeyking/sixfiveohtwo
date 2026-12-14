@@ -14,6 +14,10 @@ KTEXT  = $FFC0
 KCLS   = $FFE7
 KSCROLL = $FFEA
 RDKEY = $FD0C
+YIELD  = $F7F0
+MONREQ = $93
+REQBNK = 25 ; host serves an n/ bank line (ADR 0067)
+SLASH  = $2F
 CURPTR = $90
 CURSAV = $92
 buffer = $0200
@@ -150,7 +154,28 @@ coldclr:
 
 ; C=0 and the screen cleared when the line from $3C is CLS with optional
 ; trailing spaces; C=1 and nothing changed otherwise.
+; A digit then "/" starts a bank line (1/400.44F): drop this call's return
+; and yield request 25 from the monitor's dispatch, so the monitor spends no
+; bytes on it.
 clscmd:
+  LDY LINPS
+  LDA buffer,Y
+  CMP #$30
+  BCC cc_word
+  CMP #$3A
+  BCS cc_word
+  INY
+  CPY LINLN
+  BEQ cc_word
+  LDA buffer,Y
+  CMP #SLASH
+  BNE cc_word
+  PLA
+  PLA
+  LDA #REQBNK
+  STA MONREQ
+  JMP YIELD
+cc_word:
   LDY LINPS
   LDX #0
 cc_lp:
@@ -917,7 +942,9 @@ w_cls:
 ; RDKEY with a cursor (monitor RDKCUR $D10F). Save the color at the cursor
 ; cell, store PACKCOL with its nibbles swapped, wait in RDKEY, then put the
 ; color back and return the key in A. Row 24 (after a wrap) scrolls first,
-; as CHROUT would on its next write. Color RAM starts at $0B80 (ADR 0064).
+; as CHROUT would on its next write. Colors are text bank $0B80 (ADR 0067),
+; reached through the memory manager: fetch the byte, stash the swapped one,
+; and stash the saved byte back after the key.
 rdkey_cur:
   LDA $25
   CMP #24
@@ -951,13 +978,19 @@ rc_row:
   CLC
   LDA CURPTR
   ADC #$80
-  STA CURPTR
+  STA $D082
   LDA CURPTR+1
   ADC #$0B
-  STA CURPTR+1
-  LDY #0
-  LDA (CURPTR),Y
-  STA CURSAV
+  STA $D083
+  LDA #0
+  STA $D086
+  STA $D081
+  LDA #CURSAV
+  STA $D080
+  LDA #1
+  STA $D084
+  STA $D085
+  STA $D087
   LDA $26
   ASL A
   ADC #$80
@@ -965,12 +998,17 @@ rc_row:
   ASL A
   ADC #$80
   ROL A
-  STA (CURPTR),Y
+  STA CURPTR
+  LDA #CURPTR
+  STA $D080
+  LDA #0
+  STA $D087
   JSR RDKEY
   PHA
-  LDY #0
-  LDA CURSAV
-  STA (CURPTR),Y
+  LDA #CURSAV
+  STA $D080
+  LDA #0
+  STA $D087
   PLA
   RTS
 

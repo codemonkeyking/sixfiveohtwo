@@ -17,8 +17,8 @@ JSR to `$FFD2` MUST store accumulator as the glyph at the cursor cell, store the
 - **AND** memory `$26` is `$70`
 - **AND** the accumulator is `$41`
 - **WHEN** the program JSRs `$FFD2` then RTS from `$A000`
-- **THEN** memory `$0400` is `$41`
-- **AND** memory `$0B80` is `$70`
+- **THEN** text bank `$0400` is `$41`
+- **AND** text bank `$0B80` is `$70`
 - **AND** memory `$24` is `$01`
 
 #### Scenario: Write after last row scrolls
@@ -29,12 +29,12 @@ JSR to `$FFD2` MUST store accumulator as the glyph at the cursor cell, store the
 - **AND** memory `$26` is `$70`
 - **AND** the accumulator is `$5A`
 - **WHEN** the program JSRs `$FFD2` then RTS from `$A000`
-- **THEN** memory `$0400` is `$41`
-- **AND** memory `$0B30` is `$5A`
+- **THEN** text bank `$0400` is `$41`
+- **AND** text bank `$0B30` is `$5A`
 - **AND** memory `$25` is `$17`
 
 ### Requirement: SCROLL moves the page up one row
-JSR to `$FFEA` MUST copy glyph rows 1–23 onto 0–22 and the matching color bytes, then fill row 23 with `$20` and packed color `$26`. It MUST NOT write the palette at `$1300`.
+JSR to `$FFEA` MUST copy glyph rows 1–23 onto 0–22 and the matching color bytes, then fill row 23 with `$20` and packed color `$26`. It MUST NOT write the palette at text bank `$1300`.
 
 #### Scenario: Bottom row becomes the new top
 - **GIVEN** a computer
@@ -42,38 +42,38 @@ JSR to `$FFEA` MUST copy glyph rows 1–23 onto 0–22 and the matching color by
 - **AND** glyph `$42` color `$12` at row 23 column 0
 - **AND** memory `$26` is `$07`
 - **WHEN** the program JSRs `$FFEA` then RTS from `$A000`
-- **THEN** memory `$0400` is `$41`
-- **AND** memory `$0B80` is `$70`
-- **AND** memory `$0B30` is `$20`
-- **AND** memory `$12B0` is `$07`
+- **THEN** text bank `$0400` is `$41`
+- **AND** text bank `$0B80` is `$70`
+- **AND** text bank `$0B30` is `$20`
+- **AND** text bank `$12B0` is `$07`
 
 ### Requirement: RSCROLL moves the page down one row
-JSR to `$FFD5` MUST copy glyph rows 0–22 onto 1–23 and the matching color bytes, then fill row 0 with `$20` and packed color `$26`. It MUST NOT write the palette at `$1300`.
+JSR to `$FFD5` MUST copy glyph rows 0–22 onto 1–23 and the matching color bytes, then fill row 0 with `$20` and packed color `$26`. It MUST NOT write the palette at text bank `$1300`.
 
 #### Scenario: Top row becomes row 1
 - **GIVEN** a computer
 - **AND** glyph `$41` color `$70` at row 0 column 0
 - **AND** glyph `$42` color `$12` at row 22 column 0
 - **AND** memory `$26` is `$07`
-- **AND** memory `$1300` is `$AA`
+- **AND** text bank `$1300` is `$AA`
 - **WHEN** the program JSRs `$FFD5` then RTS from `$A000`
-- **THEN** memory `$0450` is `$41`
-- **AND** memory `$0BD0` is `$70`
-- **AND** memory `$0B30` is `$42`
-- **AND** memory `$0400` is `$20`
-- **AND** memory `$0B80` is `$07`
-- **AND** memory `$1300` is `$AA`
+- **THEN** text bank `$0450` is `$41`
+- **AND** text bank `$0BD0` is `$70`
+- **AND** text bank `$0B30` is `$42`
+- **AND** text bank `$0400` is `$20`
+- **AND** text bank `$0B80` is `$07`
+- **AND** text bank `$1300` is `$AA`
 
 ### Requirement: CLS blanks the page and homes the cursor
-JSR to `$FFE7` MUST fill glyphs `$0400`–`$0B7F` with `$20` and color RAM `$0B80`–`$12FF` with `$26`, then set `$24` and `$25` to 0. It MUST NOT write the palette at `$1300`.
+JSR to `$FFE7` MUST fill text bank glyphs `$0400`–`$0B7F` with `$20` and colors `$0B80`–`$12FF` with `$26`, then set `$24` and `$25` to 0. It MUST NOT write the palette at text bank `$1300`.
 
 #### Scenario: Home and last cell are spaces
 - **GIVEN** a computer
-- **AND** memory `$0400` is `$41`
+- **AND** text bank `$0400` is `$41`
 - **AND** memory `$26` is `$70`
 - **WHEN** the program JSRs `$FFE7` then RTS from `$A000`
-- **THEN** memory `$0400` is `$20`
-- **AND** memory `$0B80` is `$70`
+- **THEN** text bank `$0400` is `$20`
+- **AND** text bank `$0B80` is `$70`
 - **AND** memory `$24` is `$00`
 - **AND** memory `$25` is `$00`
 
@@ -87,7 +87,7 @@ JSR to `$FFED` MUST store X into `$24` and Y into `$25` when X is 0–79 and Y i
 - **WHEN** the program loads X=`$21` Y=`$0B`, JSRs `$FFED`, then RTS from `$0C00`
 - **THEN** memory `$24` is `$21`
 - **AND** memory `$25` is `$0B`
-- **AND** memory `$0400` is `$00`
+- **AND** text bank `$0400` is `$00`
 
 #### Scenario: Out of range leaves the cursor
 - **GIVEN** a reset computer
@@ -106,7 +106,7 @@ JSR to `$FFD8` MUST store the accumulator in zero page `$26`. It MUST NOT write 
 - **AND** the accumulator is `$70`
 - **WHEN** the program JSRs `$FFD8` then RTS from `$0C00`
 - **THEN** memory `$26` is `$70`
-- **AND** memory `$0400` is `$00`
+- **AND** text bank `$0400` is `$00`
 
 ### Requirement: GETCOL returns packed color
 JSR to `$FFDB` MUST load zero page `$26` into the accumulator. It MUST NOT write `$26`, glyph RAM, color RAM, or palette RAM.
@@ -119,45 +119,45 @@ JSR to `$FFDB` MUST load zero page `$26` into the accumulator. It MUST NOT write
 - **AND** memory `$26` is `$12`
 
 ### Requirement: SETPAL writes one RGBA slot
-JSR to `$FFDE` MUST copy four bytes from the pointer in `$0A`/`$0B` into `$1300 + (X × 4)` when X is 0–255. It MUST NOT write `$1700`.
+JSR to `$FFDE` MUST copy four bytes from the pointer in `$0A`/`$0B` into text bank `$1300 + (X × 4)` when X is 0–255. The pointer MUST be read from main memory, including `$2000`–`$9FFF`. It MUST NOT write text bank `$1700` or main memory.
 
 #### Scenario: Slot 1 is replaced
 - **GIVEN** a computer
 - **AND** memory `$0A` is `$00`
-- **AND** memory `$0B` is `$A0`
-- **AND** memory `$A000` through `$A003` is `$11 $22 $33 $44`
+- **AND** memory `$0B` is `$30`
+- **AND** main memory `$3000` through `$3003` is `$11 $22 $33 $44`
 - **AND** X is `$01`
 - **WHEN** the program JSRs `$FFDE` then RTS from `$A010`
-- **THEN** memory `$1304` is `$11`
-- **AND** memory `$1305` is `$22`
-- **AND** memory `$1306` is `$33`
-- **AND** memory `$1307` is `$44`
+- **THEN** text bank `$1304` is `$11`
+- **AND** text bank `$1305` is `$22`
+- **AND** text bank `$1306` is `$33`
+- **AND** text bank `$1307` is `$44`
 - **AND** memory `$1700` is `$00`
 
 #### Scenario: Slot 255 is replaced
 - **GIVEN** a computer
 - **AND** memory `$0A` is `$00`
-- **AND** memory `$0B` is `$A0`
-- **AND** memory `$A000` through `$A003` is `$51 $52 $53 $54`
+- **AND** memory `$0B` is `$30`
+- **AND** main memory `$3000` through `$3003` is `$51 $52 $53 $54`
 - **AND** X is `$FF`
 - **WHEN** the program JSRs `$FFDE` then RTS from `$A010`
-- **THEN** memory `$16FC` is `$51`
-- **AND** memory `$16FF` is `$54`
+- **THEN** text bank `$16FC` is `$51`
+- **AND** text bank `$16FF` is `$54`
 
 ### Requirement: GETPAL reads one RGBA slot
-JSR to `$FFE1` MUST copy four bytes from `$1300 + (X × 4)` to the pointer in `$0A`/`$0B` when X is 0–255.
+JSR to `$FFE1` MUST copy four bytes from text bank `$1300 + (X × 4)` to the pointer in `$0A`/`$0B` in main memory, including `$2000`–`$9FFF`, when X is 0–255.
 
 #### Scenario: Slot 0 is copied out
 - **GIVEN** a computer
-- **AND** memory `$1300` through `$1303` is `$01 $02 $03 $04`
+- **AND** text bank `$1300` through `$1303` is `$01 $02 $03 $04`
 - **AND** memory `$0A` is `$10`
-- **AND** memory `$0B` is `$A0`
+- **AND** memory `$0B` is `$30`
 - **AND** X is `$00`
 - **WHEN** the program JSRs `$FFE1` then RTS from `$A020`
-- **THEN** memory `$A010` is `$01`
-- **AND** memory `$A011` is `$02`
-- **AND** memory `$A012` is `$03`
-- **AND** memory `$A013` is `$04`
+- **THEN** main memory `$3010` is `$01`
+- **AND** main memory `$3011` is `$02`
+- **AND** main memory `$3012` is `$03`
+- **AND** main memory `$3013` is `$04`
 
 ### Requirement: RND returns the next seed byte
 JSR to `$FFE4` MUST update the 16-bit seed in `$0C` (low) and `$0D` (high) and leave a new 8-bit value in A. The same seed MUST yield the same A. It MUST NOT write glyph RAM, color RAM, or palette RAM.
@@ -169,7 +169,7 @@ JSR to `$FFE4` MUST update the 16-bit seed in `$0C` (low) and `$0D` (high) and l
 - **WHEN** the program JSRs `$FFE4` then RTS from `$0C00`
 - **THEN** the accumulator equals the value produced from that seed
 - **AND** memory `$0C`/`$0D` is not `$01`/`$00`
-- **AND** memory `$0400` is `$00`
+- **AND** text bank `$0400` is `$00`
 
 ### Requirement: WRAP prints a NUL-terminated block from a pointer
 WRAP at `$FFCF` MUST read a NUL-terminated string from the 16-bit pointer at `$0E`/`$0F`. X MUST be the start column and Y the start row. A MUST be the last column that may hold a glyph; `$00` MUST mean column 79. Glyphs MUST use packed color `$26`. WRAP MUST RTS.
@@ -179,8 +179,8 @@ WRAP at `$FFCF` MUST read a NUL-terminated string from the 16-bit pointer at `$0
 - **AND** memory at `$2000` is `Hi` then `$00`
 - **AND** `$0E`/`$0F` point at `$2000`
 - **WHEN** WRAP is JSRed with X=`$00`, Y=`$00`, A=`$00`
-- **THEN** glyph `$0400` is `$48`
-- **AND** glyph `$0401` is `$69`
+- **THEN** text bank `$0400` is `$48`
+- **AND** text bank `$0401` is `$69`
 
 ### Requirement: WRAP breaks on spaces at the last column
 When the next word would pass the last column, WRAP MUST start a new row at the original start column and MUST NOT print the space that caused the wrap.
@@ -218,7 +218,7 @@ If a word has no space before the last column, WRAP MUST write up to that column
 - **AND** row 1 columns 0–1 are `cd`
 
 ### Requirement: Kernal lives in high memory below the vectors
-Kernal text code MUST occupy `$F800` through `$FFEF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write the palette `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write `$1700` or any address in the ROM `$D000`–`$FFFF`.
+Kernal text code MUST occupy `$F800` through `$FFEF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write the palette at text bank `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write text bank `$1700` or above, and MUST NOT write any address in the ROM `$D000`–`$FFFF` other than the I/O-page switches and `BANKSEL`.
 
 #### Scenario: Vector bytes untouched
 - **GIVEN** a reset processor
@@ -232,7 +232,7 @@ The repository MUST ship `include/kernal.asm`. That file MUST comment each kerna
 
 #### Scenario: Include names CLS
 - **GIVEN** a reset processor
-- **WHEN** a program at `$A000` uses `.include` of `include/kernal.asm` then `JSR KCLS`
+- **WHEN** a program at `$0800` uses `.include` of `include/kernal.asm` then `JSR KCLS`
 - **THEN** the assembled JSR operand is `$FFE7`
 
 #### Scenario: Include names packed color

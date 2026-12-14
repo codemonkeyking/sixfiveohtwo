@@ -37,15 +37,19 @@ type Screen interface {
 
 // ANSIScreen paints the text page on a terminal with ANSI escapes.
 type ANSIScreen struct {
-	Out io.Writer
+	Out  io.Writer
+	Text *[65536]byte
 }
 
 func (s ANSIScreen) Enter() {
 	_, _ = io.WriteString(s.Out, "\x1b[2J\x1b[H")
 }
 
-func (s ANSIScreen) Paint(c *cpu.CPU) {
-	_, _ = io.WriteString(s.Out, "\x1b[H"+display.FormatTextPage(c))
+func (s ANSIScreen) Paint(*cpu.CPU) {
+	if s.Text == nil {
+		return
+	}
+	_, _ = io.WriteString(s.Out, "\x1b[H"+display.FormatTextPage(s.Text))
 }
 
 func (s ANSIScreen) Leave() {

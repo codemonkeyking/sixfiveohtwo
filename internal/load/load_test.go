@@ -49,7 +49,7 @@ func TestRunAssembleError(t *testing.T) {
 func TestFileRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "prog.asm")
-	if err := os.WriteFile(path, []byte("* = $A000\nLDY #$11\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $0800\nLDY #$11\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := cpu.New()
@@ -267,5 +267,47 @@ func hue(r, g, b byte) float64 {
 		return 120 + 60*(bf-rf)/d
 	default:
 		return 240 + 60*(rf-gf)/d
+	}
+}
+
+func TestKernalIncludeNamesBanks(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.asm")
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := ".include \"" + inc + "\"\n* = $0800\nSTA BANKSEL\nSTA MMCMD\nLDA #<TXCOLOR\nLDA #>TXPAL\nLDA #MMMOVE\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, src); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{0x8d, 0x70, 0xd0, 0x8d, 0x87, 0xd0, 0xa9, 0x80, 0xa9, 0x13, 0xa9, 0x03}
+	if got := c.Memory[0x0800 : 0x0800+len(want)]; string(got) != string(want) {
+		t.Fatalf("% X", got)
+	}
+}
+
+func TestExamplesLoadAt0800(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "examples", "*.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bins, _ := filepath.Glob(filepath.Join("..", "..", "examples", "bin", "*.asm"))
+	paths = append(paths, bins...)
+	if len(paths) < 10 {
+		t.Fatalf("examples %v", paths)
+	}
+	for _, p := range paths {
+		origin, err := load.File(cpu.New(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if origin != load.Program || load.Program != 0x0800 {
+			t.Fatalf("%s origin %04X", p, origin)
+		}
 	}
 }

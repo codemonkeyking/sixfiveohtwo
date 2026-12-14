@@ -19,12 +19,18 @@ const (
 )
 
 type Computer struct {
-	CPU    *cpu.CPU
-	Video  *video.Video
-	Aux    [65536]byte
-	ramrd  bool
-	ramwrt bool
-	page2  bool
+	CPU   *cpu.CPU
+	Video *video.Video
+	// Banks are the three aux banks: text, hires page 1, hires page 2.
+	Banks [3][65536]byte
+	// OnVideo, when set, is called after a memory-manager command changes
+	// the text page, the palette, or the shown hires page.
+	OnVideo func()
+	ramrd   bool
+	ramwrt  bool
+	page2   bool
+	banksel byte
+	mm      memoryManager
 }
 
 var (
@@ -37,7 +43,6 @@ var (
 
 func New() (*Computer, error) {
 	c := cpu.New()
-	text.InitPalette(c)
 	kernal, err := kernalSource()
 	if err != nil {
 		return nil, err
@@ -66,7 +71,8 @@ func New() (*Computer, error) {
 	if _, err := assembleMem(c, monExt); err != nil {
 		return nil, err
 	}
-	m := &Computer{CPU: c, Video: video.New()}
+	m := &Computer{CPU: c, Video: video.New(), banksel: BankSelReset}
+	text.InitPalette(m.Text())
 	m.attachMapper()
 	return m, nil
 }

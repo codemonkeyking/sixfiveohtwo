@@ -7,7 +7,7 @@
 ; at column 256. Start at Voyager 1 launch (1977-09-05 heliocentric:
 ; Mercury 342°, Venus 78°, Earth 342°, Mars 53°, Jupiter 82°, Saturn
 ; 141°). Voyager 1 is a green pixel: Earth→Jupiter→Saturn then outbound;
-; the path is stored at $1800 and redrawn after BCLS so it stays.
+; the path is stored at $4000 and redrawn after BCLS so it stays.
 ; One Earth year is 1 minute of host clock. BRK per frame; KEYLAT then TEXT.
 
 .include "../include/kernal.asm"
@@ -41,8 +41,8 @@ NJUP    = 101
 NSAT    = 216
 NSUB    = 115
 DRJS    = 72
-VBASE   = $1800
-VEND    = $1B00
+VBASE   = $4000
+VEND    = $4300
 JENCLO  = $73
 JENCHI  = $5A
 SENCLO  = $44
@@ -52,17 +52,18 @@ MASK6   = $3F
 QUADBT  = $40
 SIGNBT  = $80
 SHSIX   = 6
-; ~907000 cycles/frame at 1023000 Hz → ~68 frames / 1 min.
-STEPL   = $C8
-STEPH   = 3
-HSTEPL  = $B4
-HSTEPH  = $0F
-VSTEPL  = $26
-VSTEPH  = 6
-MSTEPL  = $03
-MSTEPH  = 2
-STEPJ   = 82
-SSTEP   = 33
+; ~102000 cycles/frame at 1023000 Hz → ~603 frames / 1 min. BCLS is one
+; memory-manager fill (ADR 0067), so a frame is mostly the bodies.
+STEPL   = $6D
+STEPH   = 0
+HSTEPL  = $C3
+HSTEPH  = 1
+VSTEPL  = $B1
+VSTEPH  = 0
+MSTEPL  = $3A
+MSTEPH  = 0
+STEPJ   = 9
+SSTEP   = 4
 HPHLO   = $E1
 HPHHI   = $F2
 VPHLO   = $84
@@ -145,7 +146,7 @@ RSTART  = $71
 REND    = $72
 DIVN    = $73
 
-* = $A000
+* = $0800
   JSR KGRAPH
   JSR loadpal
   LDA #CXLO
@@ -466,7 +467,7 @@ draw:
   JSR disk
   RTS
 
-; Voyager 1: lerp Earth→Jupiter→Saturn then outbound; trail at $1800.
+; Voyager 1: lerp Earth→Jupiter→Saturn then outbound; trail at $4000.
 plotvoy:
   JSR voypos
   LDA VNEXT

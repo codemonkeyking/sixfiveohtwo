@@ -163,12 +163,14 @@ Escape on the `:` line MUST return to normal mode without running anything. An u
 - **THEN** row 23 shows `unknown command` and the buffer is unchanged
 
 ### Requirement: Editing leaves main RAM alone
-Opening, editing, and leaving the editor MUST NOT change main memory `$2000`–`$9FFF` (data RAM under the aux window). The buffer MUST live in aux memory through the RAMRD/RAMWRT window.
+Opening, editing, and leaving the editor MUST NOT change main memory `$2000`–`$9FFF` or hires page 1 (bank 2). The buffer MUST live in bank 3 (hires page 2) through the RAMRD/RAMWRT window, and the editor MUST draw the screen through the text bank.
 
 #### Scenario: Deposited program survives an edit
 - **GIVEN** main memory `$3000`–`$3002` holds `A9 42 60`
+- **AND** bank 2 offset 0 is `$5A`
 - **WHEN** the operator opens a file with `vi`, edits it, and quits with `:q!`
 - **THEN** `$3000`–`$3002` still hold `A9 42 60`
+- **AND** bank 2 offset 0 is still `$5A`
 
 ### Requirement: Normal mode yanks characters
 `yw` MUST copy from the cursor to where `w` would move, and `Nyw` to where `w` would move after N repeats. `y$` MUST copy from the cursor to the end of the line. Neither MUST copy past the end of the line or move the cursor. After a character yank, `p` MUST insert the text after the cursor character and `P` before it, leaving the cursor on the last inserted character.

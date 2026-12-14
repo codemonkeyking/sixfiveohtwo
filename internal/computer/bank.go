@@ -1,9 +1,19 @@
 package computer
 
-import "github.com/codemonkeyking/sixfiveohtwo/internal/video"
+import (
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
+)
 
-// The I/O page $D000-$D0FF holds the soft switches at their IIe low bytes.
-// $D100-$FFFF is ROM: processor stores there are ignored (ADR 0064).
+// The I/O page $D000-$D0FF holds the soft switches at their IIe low bytes,
+// BANKSEL, and the memory manager. $D100-$FFFF is ROM: processor stores
+// there are ignored (ADR 0064).
+//
+// Three aux banks hold video memory (ADR 0067): bank 1 is the text bank
+// (glyphs, colors, palette), bank 2 hires page 1, bank 3 hires page 2.
+// BANKSEL bits 1-0 pick the bank the $2000-$9FFF window reaches while
+// RAMRD or RAMWRT is on, and bit 2 its high 32KiB half. PAGE2 picks the
+// hires page that is shown.
 const (
 	IOBase    = 0xd000
 	IOLast    = 0xd0ff
@@ -17,58 +27,92 @@ const (
 	RamRdStat = 0xd013
 	RamWrtSt  = 0xd014
 	Page2Stat = 0xd01c
+	BankSel   = 0xd070
 	WinBase   = video.WindowBase
 	WinLast   = video.WindowLast
 	PageSpan  = video.PageBytes
-	Pixels    = video.PixelBytes
+
+	// TextBank, Hires1, and Hires2 number the aux banks.
+	TextBank = 1
+	Hires1   = 2
+	Hires2   = 3
+	// BankSelReset is BANKSEL after create: hires page 1, low half.
+	BankSelReset = 0x02
 )
+
+// Bank returns aux bank n (1-3), or nil for any other n.
+func (m *Computer) Bank(n int) *[65536]byte {
+	if n < 1 || n > len(m.Banks) {
+		return nil
+	}
+	return &m.Banks[n-1]
+}
+
+// Text returns the text bank.
+func (m *Computer) Text() *[65536]byte { return &m.Banks[TextBank-1] }
+
+// ShownBank is the hires bank PAGE2 shows: 2 when off, 3 when on.
+func (m *Computer) ShownBank() int {
+	if m.page2 {
+		return Hires2
+	}
+	return Hires1
+}
+
+// Shown returns the hires bank PAGE2 shows.
+func (m *Computer) Shown() *[65536]byte { return m.Bank(m.ShownBank()) }
+
+// BankSelect is the current BANKSEL value.
+func (m *Computer) BankSelect() byte { return m.banksel }
 
 func (m *Computer) attachMapper() {
 	m.CPU.MapLoad = m.mapLoad
 	m.CPU.MapStore = m.mapStore
 }
 
-func (m *Computer) pixelOffset(addr uint16) (int, bool) {
+// windowOffset maps a $2000-$9FFF address to the BANKSEL bank and offset.
+func (m *Computer) windowOffset(addr uint16) (int, int, bool) {
 	if addr < WinBase || addr > WinLast {
-		return 0, false
+		return 0, 0, false
+	}
+	bank := int(m.banksel & 3)
+	if bank == 0 {
+		return 0, 0, false
 	}
 	off := int(addr - WinBase)
-	if m.page2 {
+	if m.banksel&4 != 0 {
 		off += PageSpan
 	}
-	if off >= Pixels {
-		return 0, false
+	return bank, off, true
+}
+
+func flag(on bool) byte {
+	if on {
+		return 0x80
 	}
-	return off, true
+	return 0
 }
 
 func (m *Computer) mapLoad(addr uint16) (byte, bool) {
 	switch addr {
 	case RamRdStat:
-		if m.ramrd {
-			return 0x80, true
-		}
-		return 0, true
+		return flag(m.ramrd), true
 	case RamWrtSt:
-		if m.ramwrt {
-			return 0x80, true
-		}
-		return 0, true
+		return flag(m.ramwrt), true
 	case Page2Stat:
-		if m.page2 {
-			return 0x80, true
-		}
-		return 0, true
+		return flag(m.page2), true
+	case BankSel:
+		return m.banksel, true
 	}
 	if addr >= IOBase && addr <= IOLast {
+		if v, ok := m.mm.load(addr); ok {
+			return v, true
+		}
 		return 0, true
 	}
 	if m.ramrd {
-		if off, ok := m.pixelOffset(addr); ok {
-			return m.Aux[off], true
-		}
-		if addr >= WinBase && addr <= WinLast {
-			return 0, true
+		if bank, off, ok := m.windowOffset(addr); ok {
+			return m.Banks[bank-1][off], true
 		}
 	}
 	return 0, false
@@ -94,29 +138,65 @@ func (m *Computer) mapStore(addr uint16, value byte) bool {
 	case Page2Sw:
 		m.page2 = true
 		return true
+	case BankSel:
+		m.banksel = value
+		return true
 	}
 	if addr >= IOBase {
+		if addr <= IOLast {
+			m.mm.store(m, addr, value)
+		}
 		return true
 	}
 	if m.ramwrt {
-		if off, ok := m.pixelOffset(addr); ok {
-			m.Aux[off] = value
-			return true
-		}
-		if addr >= WinBase && addr <= WinLast {
+		if bank, off, ok := m.windowOffset(addr); ok {
+			m.Banks[bank-1][off] = value
 			return true
 		}
 	}
 	return false
 }
 
-// IsSwitch reports whether addr is a soft-switch store address.
+// textRange reports whether bank offset off holds the text page or palette.
+func textRange(off int) bool {
+	return off >= text.TextBase && off < text.PaletteBase+text.PaletteBytes
+}
+
+// VideoBank reports whether a write to bank at offset off changes the picture.
+func (m *Computer) VideoBank(bank, off int) bool {
+	if bank == TextBank {
+		return textRange(off)
+	}
+	return bank == m.ShownBank()
+}
+
+// VideoStore reports whether the processor store just made at addr changed
+// the picture: the mode byte, PAGE2, or a window store into the text page,
+// the palette, or the shown hires page. Call it from OnStore.
+func (m *Computer) VideoStore(addr uint16) bool {
+	switch addr {
+	case 0x28, Page1Sw, Page2Sw:
+		return true
+	}
+	if !m.ramwrt {
+		return false
+	}
+	bank, off, ok := m.windowOffset(addr)
+	return ok && m.VideoBank(bank, off)
+}
+
+// IsSwitch reports whether addr is a soft-switch or BANKSEL store address.
 func IsSwitch(addr uint16) bool {
 	switch addr {
-	case RamRdOff, RamRdOn, RamWrtOff, RamWrtOn, Page1Sw, Page2Sw:
+	case RamRdOff, RamRdOn, RamWrtOff, RamWrtOn, Page1Sw, Page2Sw, BankSel:
 		return true
 	}
 	return false
+}
+
+// IsDevice reports whether addr is a memory-manager register.
+func IsDevice(addr uint16) bool {
+	return addr >= MMBase && addr <= MMLast
 }
 
 // FirstFirmware returns the first address in the I/O page or ROM

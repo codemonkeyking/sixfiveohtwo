@@ -28,6 +28,7 @@ mise exec -- go run ./cmd/go65 -root examples
 | `800` | Examine one address |
 | `800.80F` | Dump a range |
 | `800: A9 42 60` | Deposit bytes (does not run them) |
+| `1/400.44F`, `2/10`, `3/0: 0F` | Dump, examine, or deposit in aux bank 1 (text), 2 (hires page 1), or 3 (hires page 2); `0/` is main memory |
 | `800: LDA #01` | Assemble one instruction in ROM (hex operands; optional `$`; `A` is the accumulator); stays at the next address until an empty line |
 | `R` | Print A, N, Z, PC, and cycle total |
 | `CLS` | Clear the screen in the monitor color, back to text mode, then print the registers and the prompt |
@@ -58,11 +59,11 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | a path, e.g. `./hello.asm` | Run that file: `.asm` is assembled at its origin, anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm` |
 
-`/bin` programs load at `$A000`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo` and `vi`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0800`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo` and `vi`. See [docs/os.md](docs/os.md).
 
 ### vi
 
-`vi path` (`examples/bin/vi.asm`) edits a text file of up to 32 KiB. In the window it draws on the text page; in a terminal session the terminal switches to the 80×24 text page until you leave. The file is held in aux RAM, so main RAM `$2000`–`$9FFF` is left alone. A missing file opens as `[new]` and is created on the first write. The monitor has no editor command.
+`vi path` (`examples/bin/vi.asm`) edits a text file of up to 32 KiB. In the window it draws on the text page; in a terminal session the terminal switches to the 80×24 text page until you leave. The file is held in aux bank 3 (hires page 2), so main RAM `$2000`–`$9FFF` is left alone. A missing file opens as `[new]` and is created on the first write. The monitor has no editor command.
 
 | Keys | What they do |
 | --- | --- |
@@ -87,15 +88,17 @@ Bytes outside printable ASCII show as `.` and are written back unchanged. There 
 
 ## Memory
 
-64KiB main plus 64KiB aux. Glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Data RAM and the aux window `$2000`–`$9FFF`. Programs load at `$A000`–`$CFFF`. I/O page (soft switches) `$D000`–`$D0FF`. ROM `$D100`–`$FFFF`: stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D100`. OS shell and syscalls `$DA00`–`$EFFF`; OS RAM `$1800`–`$1FFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). Aux 320×200 8 bpp via RAMWRT `$D005`. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB main plus three 64KiB aux banks ([ADR 0067](docs/adr/0067-aux-video-banks.md)). Bank 1 is the text bank: glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Banks 2 and 3 are hires pages 1 and 2 (320×200 8 bpp; PAGE2 picks the shown one). OS RAM `$0400`–`$07FF`. Programs load at `$0800` and may use `$0800`–`$CFFF`; `$2000`–`$9FFF` doubles as the RAMRD/RAMWRT window onto the bank `BANKSEL` (`$D070`) names. I/O page (soft switches, `BANKSEL`, memory manager `$D080`–`$D08A`) `$D000`–`$D0FF`. ROM `$D100`–`$FFFF`: stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D100`. OS shell and syscalls `$DA00`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFEF` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`). The kernal reaches the banks through the memory manager. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
-$0000 ZP  $0100 stack  $0200 line  $0400 glyphs  $0B80 indices  $1300 RGBA  $2000 data/aux  $A000 programs  $D000 I/O  $D100 ROM  $F000 monitor  $F800 kernal
+$0000 ZP  $0100 stack  $0200 line  $0400 OS  $0800 programs  $2000 window  $A000 programs  $D000 I/O  $D100 ROM  $F000 monitor  $F800 kernal
+aux bank 1 text ($0400 glyphs  $0B80 indices  $1300 RGBA)  bank 2 hires 1  bank 3 hires 2
 ```
 
 ```mermaid
 flowchart LR
-  zp["$0000 ZP"] --> st["$0100 stack"] --> line["$0200 line"] --> glyphs["$0400 glyphs"] --> colors["$0B80 indices"] --> pal["$1300 RGBA"] --> data["$2000 data/aux"] --> load["$A000 programs"] --> io["$D000 I/O"] --> rom["$D100 ROM"] --> mon["$F000 monitor"] --> kern["$F800 kernal"]
+  zp["$0000 ZP"] --> st["$0100 stack"] --> line["$0200 line"] --> os["$0400 OS"] --> load["$0800 programs"] --> win["$2000 window"] --> high["$A000 programs"] --> io["$D000 I/O"] --> rom["$D100 ROM"] --> mon["$F000 monitor"] --> kern["$F800 kernal"]
+  win -. "BANKSEL" .-> banks["aux banks: 1 text, 2 hires 1, 3 hires 2"]
 ```
 
 ## Layout
@@ -107,10 +110,10 @@ flowchart LR
 | `internal/cpu` | Public processor (tests import this package, not opcode families) |
 | `internal/cpu/{registers,flags,branches,math,control}` | Opcode families |
 | `internal/monitor` | Host adapter for the resident monitor |
-| `internal/computer` | Machine: CPU, kernal, monitor ROM, default `$1300` palette |
+| `internal/computer` | Machine: CPU, kernal, monitor ROM, aux banks, memory manager, default text bank palette |
 | `internal/assemble` | Two-pass host assembler; `.include "path"` relative to the including file; `GO` / `GO addr` runs after encode |
-| `internal/load` | Load assembly into a computer and GO from `$A000` |
-| `internal/text` | Glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
+| `internal/load` | Load assembly into a computer and GO from its origin (default `$0800`) |
+| `internal/text` | Text bank glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
 | `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
 | `rom/firmware.go` | Embeds `kernal.asm`, `monitor.asm`, `shell.asm`, and `monext.asm` for `internal/computer` |
 | `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
@@ -122,14 +125,14 @@ flowchart LR
 | `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
 | `examples/bin/echo.asm` | Prints its arguments (`echo one two`) |
 | `rom/monext.asm` | Monitor extension at `$D100`: opcode tables, D listing, one-line assembler, CLS |
-| `examples/lorem.asm` | Lorem Ipsum at `$A000`; JSRs CHROUT, then RDKEY (`make lorem`) |
+| `examples/lorem.asm` | Lorem Ipsum at `$0800`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
 | `examples/hello.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |
 | `examples/wheel.asm` | Solid slot 0, SETPAL violet-to-red spectrum until a key (`make wheel`) |
 | `examples/life.asm` | Conway Life on a 50×23 board (exit banner on row 0), Gosper glider gun of `O`, fg health, 26-column rules panel, until a key (`make life`) |
-| `examples/dots.asm` | GRAPH/BCLS/HPLOT 8 bpp aux dots, then RDKEY (`make dots`) |
-| `examples/mandel.asm` | Mandelbrot set on the 320×200 8 bpp aux plane, dim palette, HLINE per row (`make mandel`) |
+| `examples/dots.asm` | GRAPH/BCLS/HPLOT 8 bpp dots on hires page 1, then RDKEY (`make dots`) |
+| `examples/mandel.asm` | Mandelbrot set on 320×200 8 bpp hires page 1, dim palette, HLINE per row (`make mandel`) |
 | `examples/orbits.asm` | Sun plus Mercury–Saturn at Voyager 1 launch (1977-09-05); green Voyager trail; one Earth year is 1 minute (`make orbits`) |
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
