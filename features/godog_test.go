@@ -426,7 +426,7 @@ func (w *world) mountRoot() error {
 		return err
 	}
 	w.fs = fsys
-	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank))
+	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine))
 	w.host.Keys("")
 	return nil
 }

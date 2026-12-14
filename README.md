@@ -51,9 +51,10 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | `cd [dir]` | Change directory (`/` with no argument) |
 | `mkdir dir` | Make a directory |
 | `ls [-l] [path]` | List names (directories end in `/`); `-l` adds the type and size |
-| `cat file...` | Print files |
-| `cat > file` | Write typed lines to `file` until Ctrl+D on an empty line |
-| `cat file... > file` | Copy files into `file` |
+| `cat [file...]` | Print files; with none, copy typed lines (until Ctrl+D) or redirected input |
+| `rm file...` | Remove files |
+| `more [file]` | Page a file or standard input: Space, Return, `q` |
+| `cmd < in > out`, `a \| b` | Redirect any command's input and output; pipe one command into the next |
 | `mon [path]` | Enter the hex monitor; its `X` or `Q` comes back to the shell. With a path, first load that `.asm` or binary and print its load address (then `G` it in the monitor) |
 | `exit` | End the session |
 | a path, e.g. `./hello.asm` | Run that file: `.asm` is assembled at its origin, anything else is a binary whose first two bytes are its load address |

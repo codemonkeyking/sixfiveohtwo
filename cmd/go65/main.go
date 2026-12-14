@@ -89,19 +89,19 @@ func (h haltReader) Read(p []byte) (int, error) {
 var mounted *osfs.FS
 
 // osOptions boots the session at the OS shell when a root is mounted.
-func osOptions() []monitor.Option {
+func osOptions(m *computer.Computer) []monitor.Option {
 	if mounted == nil {
 		return nil
 	}
-	return []monitor.Option{monitor.WithFS(mounted), monitor.WithStart(monitor.Shell)}
+	return []monitor.Option{monitor.WithFS(mounted), monitor.WithStart(monitor.Shell), monitor.WithPort(m)}
 }
 
 var startSession = func(m *computer.Computer, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
-	monitor.Start(m.CPU, in, out, append(osOptions(), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))...)
+	monitor.Start(m.CPU, in, out, append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))...)
 }
 
 var startWindowSession = func(m *computer.Computer, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
-	opts := append(osOptions(), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))
+	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))
 	if t, ok := keys.(keyboard.Tryer); ok {
 		opts = append(opts, monitor.WithTryKey(t.TryRead))
 	}
@@ -286,7 +286,7 @@ func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Devic
 		case "rts", "unknown":
 			return nil
 		case "pause":
-			if c.PC != computer.RDKEY {
+			if c.PC != computer.KeyWait {
 				return fmt.Errorf("program stopped: pause")
 			}
 			if !keys.Fill() {

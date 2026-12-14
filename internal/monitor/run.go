@@ -153,7 +153,7 @@ func (h *Host) serviceRun(line string) {
 		Slice: GOSlice,
 		Pause: func(c *cpu.CPU) bool {
 			trace(c)
-			return c.PC == RDKEY && c.Memory[0x27] == 0
+			return c.PC == KeyWait && c.Memory[0x27] == 0
 		},
 	}}
 	tb := h.textBank()

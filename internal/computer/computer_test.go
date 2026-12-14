@@ -71,7 +71,7 @@ func TestFormatTextPage(t *testing.T) {
 
 func TestHostPause(t *testing.T) {
 	c := cpu.New()
-	c.PC = computer.RDKEY
+	c.PC = computer.KeyWait
 	if !computer.HostPause(c) {
 		t.Fatal("rdkey")
 	}
@@ -93,7 +93,7 @@ func TestHostPause(t *testing.T) {
 	if computer.HostPause(c) {
 		t.Fatal("no pause")
 	}
-	c.PC = computer.RDKEY
+	c.PC = computer.KeyWait
 	c.Memory[0x27] = 0x80
 	if computer.HostPause(c) {
 		t.Fatal("key present")
@@ -126,7 +126,7 @@ func TestFillKeyAndRunHosted(t *testing.T) {
 	if result.Stop != "pause" {
 		t.Fatalf("%+v pc=%04X", result, m.CPU.PC)
 	}
-	if m.CPU.PC != computer.RDKEY {
+	if m.CPU.PC != computer.KeyWait {
 		t.Fatalf("pc %04X", m.CPU.PC)
 	}
 	if !traced {
@@ -847,7 +847,7 @@ func TestDotsPausesAtRDKEY(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
-	if result.Stop != "pause" || m.CPU.PC != computer.RDKEY {
+	if result.Stop != "pause" || m.CPU.PC != computer.KeyWait {
 		t.Fatalf("stop %q pc $%04X", result.Stop, m.CPU.PC)
 	}
 }

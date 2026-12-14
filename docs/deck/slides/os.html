@@ -6,18 +6,18 @@
 d        - bin/
 -     2740 hello.asm
 -     9901 life.asm
+<span class="k">/$</span> ls &gt; list.txt
+<span class="k">/$</span> cat &lt; list.txt | more
+<span class="k">/$</span> rm list.txt
 <span class="k">/$</span> cd bin
-<span class="k">/bin$</span> echo one two
-one two
 <span class="k">/bin$</span> vi notes.txt
-<span class="k">/bin$</span> ../life.asm
-<span class="k">/bin$</span> mon</div>
+<span class="k">/bin$</span> ../life.asm</div>
 <div class="col grow" style="gap:24px">
-<p class="body"><span class="mono hot">cd mkdir ls cat mon exit</span> are built in. <span class="mono">cat &gt; file</span> writes typed lines.</p>
+<p class="body"><span class="mono hot">cd mkdir ls cat rm more mon exit</span> are built in. <span class="mono">&lt;&nbsp;&gt;&nbsp;|</span> work with any command; pipe stages run one after another through a host temp file.</p>
 <p class="body">A word with a slash runs that file. Any other word runs <span class="mono">/bin/name</span>, then <span class="mono">/bin/name.asm</span>.</p>
 <p class="body"><span class="mono">.asm</span> files assemble at their origin; anything else is a binary whose first two bytes are its load address.</p>
 <p class="body">The host reaches the root only through Go’s <span class="mono">os.Root</span>, so no path or symlink escapes it.</p>
 </div>
 </div>
-<aside>The shell lives in ROM at $DA00 (ADR 0065); make run boots it with examples/ mounted as /.</aside>
+<aside>The shell lives in ROM at $DA00 (ADR 0065); redirection and pipes are ADR 0068; make run boots it with examples/ mounted as /.</aside>
 </section>

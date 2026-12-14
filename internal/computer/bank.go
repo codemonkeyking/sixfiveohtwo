@@ -6,7 +6,7 @@ import (
 )
 
 // The I/O page $D000-$D0FF holds the soft switches at their IIe low bytes,
-// BANKSEL, and the memory manager. $D100-$FFFF is ROM: processor stores
+// BANKSEL, the memory manager, and the standard-I/O port. $D100-$FFFF is ROM: processor stores
 // there are ignored (ADR 0064).
 //
 // Three aux banks hold video memory (ADR 0067): bank 1 is the text bank
@@ -105,6 +105,9 @@ func (m *Computer) mapLoad(addr uint16) (byte, bool) {
 		return m.banksel, true
 	}
 	if addr >= IOBase && addr <= IOLast {
+		if v, ok := m.stdLoad(addr); ok {
+			return v, true
+		}
 		if v, ok := m.mm.load(addr); ok {
 			return v, true
 		}
@@ -143,7 +146,7 @@ func (m *Computer) mapStore(addr uint16, value byte) bool {
 		return true
 	}
 	if addr >= IOBase {
-		if addr <= IOLast {
+		if addr <= IOLast && !m.stdStore(addr, value) {
 			m.mm.store(m, addr, value)
 		}
 		return true
@@ -196,7 +199,7 @@ func IsSwitch(addr uint16) bool {
 
 // IsDevice reports whether addr is a memory-manager register.
 func IsDevice(addr uint16) bool {
-	return addr >= MMBase && addr <= MMLast
+	return addr >= MMBase && addr <= MMLast || addr == StdStat || addr == StdPut
 }
 
 // FirstFirmware returns the first address in the I/O page or ROM

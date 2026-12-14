@@ -86,3 +86,70 @@ Feature: OS shell on a mounted root
     Given a mounted root
     When I enter the shell command "x/hi"
     Then the shell shows "x/hi: No such file or directory"
+
+  Scenario: rm removes files and reports a directory
+    Given I write text "x" to "a.txt"
+    And a mounted root
+    When I enter the shell command "mkdir bin"
+    And I enter the shell command "rm a.txt"
+    Then there is no file "a.txt"
+    When I enter the shell command "rm bin"
+    Then the shell shows "rm: bin: Is a directory"
+    And the directory "bin" exists
+
+  Scenario: more pauses after 23 rows
+    Given I write text "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n" to "long.txt"
+    And a mounted root
+    When I enter the shell command "more long.txt"
+    Then the shell shows "22\n23\n--More--"
+    When I press " "
+    Then the shell shows "24\n25\n/$ "
+
+  Scenario: more quits on q
+    Given I write text "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n" to "long.txt"
+    And a mounted root
+    When I enter the shell command "more long.txt"
+    And I press "q"
+    Then the shell prompt is "--More--        /$ "
+
+  Scenario: Output of any command goes to a file
+    Given a mounted root
+    When I enter the shell command "mkdir bin"
+    And I enter the shell command "ls > list.txt"
+    Then the file "list.txt" holds text "bin/\nlist.txt\n"
+    And the shell shows "ls > list.txt\n/$ "
+
+  Scenario: Input and output redirect together
+    Given I write text "xyz" to "a"
+    And a mounted root
+    When I enter the shell command "cat < a > b"
+    Then the file "b" holds text "xyz"
+
+  Scenario: A bad redirect stops the command
+    Given a mounted root
+    When I enter the shell command "cat < nope.txt"
+    Then the shell shows "nope.txt: No such file or directory"
+    When I enter the shell command "cat >"
+    Then the shell shows "missing file after >"
+
+  Scenario: Commands chain through pipes
+    Given I write text "xyz" to "a"
+    And a mounted root
+    When I enter the shell command "cat a | cat | cat > b"
+    Then the file "b" holds text "xyz"
+    When I enter the shell command "ls"
+    Then the shell shows "a\nb\n/$ "
+
+  Scenario: Piped output pages through more
+    Given I write text "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n" to "long.txt"
+    And a mounted root
+    When I enter the shell command "cat long.txt | more"
+    Then the shell shows "23\n--More--"
+
+  Scenario: A bad pipeline stops the line
+    Given a mounted root
+    When I enter the shell command "ls |"
+    Then the shell shows "missing command near |"
+    When I enter the shell command "nope | more"
+    Then the shell shows "nope: command not found"
+    And the shell shows "nope: command not found\n/$ "

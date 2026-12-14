@@ -52,7 +52,7 @@ func newOS(t *testing.T, files map[string]string, opts ...monitor.Option) *osSes
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	opts = append([]monitor.Option{monitor.WithFS(fsys), monitor.WithStart(monitor.Shell)}, opts...)
+	opts = append([]monitor.Option{monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(m)}, opts...)
 	h := monitor.Attach(m.CPU, &out, opts...)
 	h.Keys("")
 	return &osSession{t: t, m: m, h: h, out: &out, dir: dir}
@@ -151,8 +151,8 @@ func TestShellCatRedirect(t *testing.T) {
 	if !strings.HasSuffix(s.out.String(), "world\n/$ ") {
 		t.Fatalf("out %q", s.out.String())
 	}
-	s.want("cat >", "cat >\ncat: missing operand\n/$ ")
-	s.want("cat a > bin", "cat a > bin\ncat: bin: Is a directory\n/$ ")
+	s.want("cat >", "cat >\nmissing file after >\n/$ ")
+	s.want("cat a > bin", "cat a > bin\nbin: Is a directory\n/$ ")
 }
 
 func TestShellLineEditing(t *testing.T) {

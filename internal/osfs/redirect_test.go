@@ -1,0 +1,167 @@
+package osfs_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+)
+
+func readHost(t *testing.T, dir, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestRemove(t *testing.T) {
+	f, dir := mount(t, map[string]string{"a.txt": "x", "bin/": ""})
+	if e := f.Remove("a.txt"); e != osfs.OK {
+		t.Fatalf("remove: %v", e)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.txt")); !os.IsNotExist(err) {
+		t.Fatalf("a.txt still there: %v", err)
+	}
+	if e := f.Remove("a.txt"); e != osfs.ENOENT {
+		t.Fatalf("missing: %v", e)
+	}
+	if e := f.Remove("bin"); e != osfs.EISDIR {
+		t.Fatalf("dir: %v", e)
+	}
+	if e := f.Remove("../x"); e != osfs.ENOENT && e != osfs.EACCES {
+		t.Fatalf("outside: %v", e)
+	}
+}
+
+func TestRedirectOutAndIn(t *testing.T) {
+	f, dir := mount(t, map[string]string{"in.txt": "ab\n", "bin/": ""})
+	if out, in := f.Redirects(); out || in {
+		t.Fatal("redirected at mount")
+	}
+	f.Put('z')
+	if f.Get() != 0x04 {
+		t.Fatal("get without redirect")
+	}
+	if e := f.RedirectOut("out.txt"); e != osfs.OK {
+		t.Fatalf("out: %v", e)
+	}
+	if e := f.RedirectIn("in.txt"); e != osfs.OK {
+		t.Fatalf("in: %v", e)
+	}
+	if out, in := f.Redirects(); !out || !in {
+		t.Fatal("not redirected")
+	}
+	f.Put('h')
+	f.Put(0x0d)
+	got := []byte{f.Get(), f.Get(), f.Get(), f.Get(), f.Get()}
+	if string(got) != "ab\r\x04\x04" {
+		t.Fatalf("input %q", got)
+	}
+	f.CloseAll()
+	if out, in := f.Redirects(); out || in {
+		t.Fatal("still redirected after CloseAll")
+	}
+	if s := readHost(t, dir, "out.txt"); s != "h\n" {
+		t.Fatalf("out.txt %q", s)
+	}
+	if e := f.RedirectIn("nope"); e != osfs.ENOENT {
+		t.Fatalf("missing in: %v", e)
+	}
+	if e := f.RedirectIn("bin"); e != osfs.EISDIR {
+		t.Fatalf("dir in: %v", e)
+	}
+	if e := f.RedirectOut("bin"); e != osfs.EISDIR {
+		t.Fatalf("dir out: %v", e)
+	}
+	if e := f.RedirectOut("no/such/file"); e != osfs.ENOENT {
+		t.Fatalf("bad parent: %v", e)
+	}
+}
+
+func TestRedirectKeepsHandlesFree(t *testing.T) {
+	f, _ := mount(t, map[string]string{"in.txt": "a"})
+	_ = f.RedirectOut("o.txt")
+	_ = f.RedirectIn("in.txt")
+	for i := 0; i < osfs.Handles; i++ {
+		if _, _, e := f.OpenFile("h.txt", osfs.ModeWrite); e != osfs.OK {
+			t.Fatalf("handle %d: %v", i, e)
+		}
+	}
+}
+
+func tempNames(t *testing.T, dir string) []string {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(dir, "go65-pipe-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestPipeStages(t *testing.T) {
+	f, dir := mount(t, nil)
+	f.TempDir = t.TempDir()
+	if e := f.PipeIn(); e != osfs.EBADF {
+		t.Fatalf("pipe in with nothing written: %v", e)
+	}
+	// Stage 1 writes "hi".
+	if e := f.PipeOut(); e != osfs.OK {
+		t.Fatal(e)
+	}
+	f.Put('h')
+	f.Put('i')
+	f.StageDone()
+	if n := len(tempNames(t, f.TempDir)); n != 1 {
+		t.Fatalf("pipe files after stage 1: %d", n)
+	}
+	// Stage 2 copies it into a second pipe.
+	if e := f.PipeIn(); e != osfs.OK {
+		t.Fatal(e)
+	}
+	_ = f.PipeOut()
+	for b := f.Get(); b != 0x04; b = f.Get() {
+		f.Put(b)
+	}
+	f.StageDone()
+	if n := len(tempNames(t, f.TempDir)); n != 1 {
+		t.Fatalf("pipe files after stage 2: %d", n)
+	}
+	// Stage 3 writes it to a file in the root.
+	_ = f.PipeIn()
+	_ = f.RedirectOut("b.txt")
+	for b := f.Get(); b != 0x04; b = f.Get() {
+		f.Put(b)
+	}
+	f.StageDone()
+	f.CloseAll()
+	if s := readHost(t, dir, "b.txt"); s != "hi" {
+		t.Fatalf("b.txt %q", s)
+	}
+	if n := len(tempNames(t, f.TempDir)); n != 0 {
+		t.Fatalf("pipe files left: %d", n)
+	}
+	if n := len(tempNames(t, dir)); n != 0 {
+		t.Fatal("pipe file inside the root")
+	}
+}
+
+func TestCloseAllDropsUnreadPipes(t *testing.T) {
+	f, _ := mount(t, nil)
+	f.TempDir = t.TempDir()
+	_ = f.PipeOut()
+	f.Put('x')
+	f.StageDone()
+	_ = f.PipeOut() // a stage stopped while writing
+	f.Put('y')
+	f.CloseAll()
+	if n := len(tempNames(t, f.TempDir)); n != 0 {
+		t.Fatalf("pipe files left: %d", n)
+	}
+	f.TempDir = filepath.Join(f.TempDir, "missing")
+	if e := f.PipeOut(); e != osfs.EIO {
+		t.Fatalf("bad temp dir: %v", e)
+	}
+}

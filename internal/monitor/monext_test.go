@@ -215,7 +215,7 @@ func TestFirmwareListingAndAssemblyMakeNoRequest(t *testing.T) {
 			return k | 0x80, true
 		},
 	})
-	if result.Stop != "pause" || m.CPU.PC != computer.RDKEY || len(keys) != 0 {
+	if result.Stop != "pause" || m.CPU.PC != computer.KeyWait || len(keys) != 0 {
 		t.Fatalf("stop %q at $%04X, %d keys left", result.Stop, m.CPU.PC, len(keys))
 	}
 	if m.CPU.Memory[computer.ReqByte] != 0 {
@@ -487,9 +487,9 @@ func TestShellAndViStoreNothingIntoROM(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(m))
 	h.Keys("")
-	for _, line := range []string{"ls -l", "cd bin", "ls", "cd ..", "mkdir d", "cat > n.txt"} {
+	for _, line := range []string{"ls -l", "ls > l.txt", "cat < l.txt | more", "rm l.txt", "cd bin", "ls", "cd ..", "mkdir d", "cat > n.txt"} {
 		h.Type(line)
 	}
 	h.Keys("hi\r\x04")

@@ -18,6 +18,7 @@ SHELL    = $DA1E ; shell cold entry
 SHABORT  = $DA21 ; host-stopped program: print IOBUF, then prompt
 SHWARM   = $DA24 ; prompt again (the monitor's X returns here)
 SYSLOAD  = $DA27 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; error text in IOBUF
+SYSREMOVE = $DA2A ; remove the file PATHPTR (EISDIR for a directory)
 
 PATHPTR  = $A0 ; path pointer lo (hi at $A1)
 PATHPTRH = $A1

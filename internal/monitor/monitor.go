@@ -19,6 +19,7 @@ const (
 	COLDCLR = 0xd109
 	YIELD   = 0xf7f0
 	RDKEY   = 0xfd0c
+	KeyWait = computer.KeyWait
 	COUT    = 0xfded
 	CHROUT  = 0xffd2
 	GOLimit = 1048576
@@ -273,6 +274,8 @@ type Host struct {
 	run     *runState
 	bank    func(n int) *[65536]byte
 	scratch *[65536]byte
+	port    Port
+	pipe    *pipeline
 }
 
 func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
@@ -283,6 +286,7 @@ func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
 	for _, opt := range opts {
 		opt(h)
 	}
+	h.wirePort()
 	return h
 }
 
@@ -337,7 +341,7 @@ func (h *Host) hosted() computer.HostedOptions {
 			return h.takeKey()
 		},
 		Trace: func(state *cpu.CPU) {
-			if !h.full && (state.PC == COUT || state.PC == CHROUT) {
+			if !h.full && (state.PC == COUT || state.PC == CHROUT) && !h.outRedirected() {
 				writeCout(h.Out, state.A)
 			}
 		},
@@ -360,7 +364,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			}
 			continue
 		}
-		if result.Stop == "pause" && h.CPU.PC == RDKEY {
+		if result.Stop == "pause" && h.CPU.PC == KeyWait {
 			if (h.full || h.always) && h.Screen != nil {
 				h.Screen.Paint(h.CPU)
 			}
@@ -440,7 +444,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case ReqBank:
 			h.serviceBank(line)
 		default:
-			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad {
+			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqStageDone {
 				h.serviceOS(req)
 			}
 			h.CPU.Memory[computer.ReqByte] = 0

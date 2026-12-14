@@ -73,6 +73,9 @@ type FS struct {
 	hostDir string
 	cwd     string
 	handles [Handles]*handle
+	red     redirect
+	// TempDir holds pipe files; empty means the system temporary directory.
+	TempDir string
 }
 
 // Open mounts the host directory dir as /.
@@ -330,7 +333,13 @@ func (f *FS) CloseHandle(h int) Errno {
 	return OK
 }
 
+// It also ends redirection and deletes every pipe file.
 func (f *FS) CloseAll() {
+	f.closeHandles()
+	f.endRedirects()
+}
+
+func (f *FS) closeHandles() {
 	for i := range f.handles {
 		if f.handles[i] != nil {
 			_ = f.CloseHandle(i)

@@ -5,6 +5,7 @@ import (
 	pathpkg "path"
 	"strings"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
@@ -27,6 +28,13 @@ const (
 	ReqShellExit = 23
 	// ReqLoad loads a file by path for mon, without running it.
 	ReqLoad = 24
+	// ReqRemove deletes one file (SYSREMOVE, ADR 0068).
+	ReqRemove = 26
+	// ReqLine checks a typed line, opens its first stage's < > and pipe
+	// files, and leaves that stage's command in LINE (ADR 0068).
+	ReqLine = 27
+	// ReqStageDone ends one stage and sets up the next, if any.
+	ReqStageDone = 28
 
 	// Shell is the OS shell's cold entry (rom/shell.asm).
 	Shell = 0xda1e
@@ -48,6 +56,37 @@ const (
 	osCwdBuf = 0x0500
 	closeAll = 0xff
 )
+
+// Port is the machine side of the standard-I/O port; *computer.Computer
+// provides it.
+type Port interface {
+	SetStdIO(s computer.StdIO)
+	ClearHold()
+	StdStatus() byte
+}
+
+// outRedirected reports whether CHROUT and COUT write to a file now.
+func (h *Host) outRedirected() bool {
+	return h.port != nil && h.port.StdStatus()&computer.StdOut != 0
+}
+
+// WithPort wires the standard-I/O port to the mounted root, if any.
+func WithPort(p Port) Option {
+	return func(h *Host) { h.port = p }
+}
+
+// wirePort connects the port once options are applied.
+func (h *Host) wirePort() {
+	if h.port != nil && h.fs != nil {
+		h.port.SetStdIO(h.fs)
+	}
+}
+
+func (h *Host) clearHold() {
+	if h.port != nil {
+		h.port.ClearHold()
+	}
+}
 
 // WithFS gives the session a mounted root for the OS syscalls.
 func WithFS(fs *osfs.FS) Option {
@@ -126,6 +165,14 @@ func (h *Host) serviceOS(req byte) {
 		c.Memory[osErrno] = 0
 		return
 	}
+	if req == ReqLine {
+		c.Memory[osErrno] = byte(h.serviceLine())
+		return
+	}
+	if req == ReqStageDone {
+		c.Memory[osErrno] = byte(h.serviceStageDone())
+		return
+	}
 	if h.fs == nil {
 		c.Memory[osErrno] = byte(osfs.ENOSYS)
 		return
@@ -157,7 +204,9 @@ func (h *Host) serviceOS(req byte) {
 	case ReqClose:
 		if fd == closeAll {
 			h.prog = ""
+			h.pipe = nil
 			h.fs.CloseAll()
+			h.clearHold()
 		} else {
 			e = h.fs.CloseHandle(fd)
 		}
@@ -175,6 +224,8 @@ func (h *Host) serviceOS(req byte) {
 		e = h.fs.Chdir(path)
 	case ReqMkdir:
 		e = h.fs.Mkdir(path)
+	case ReqRemove:
+		e = h.fs.Remove(path)
 	case ReqGetcwd:
 		putString(c, osCwdBuf, h.fs.Cwd())
 	case ReqLoad:
@@ -208,6 +259,7 @@ func (h *Host) serviceOS(req byte) {
 			}
 		} else {
 			putString(c, osIOBuf, msg)
+			h.dropPipe()
 		}
 	}
 	c.Memory[osErrno] = byte(e)
