@@ -125,6 +125,22 @@ Feature: OS shell on a mounted root
     When I enter the shell command "cat < a > b"
     Then the file "b" holds text "xyz"
 
+  Scenario: clear blanks the screen
+    Given I write text "x" to "alpha"
+    And a mounted root
+    When I enter the shell command "ls"
+    And I enter the shell command "clear"
+    Then screen row 0 is "/$"
+    And screen row 1 is ""
+
+  Scenario: Redirected clear writes nothing
+    Given I write text "x" to "alpha"
+    And a mounted root
+    When I enter the shell command "ls"
+    And I enter the shell command "clear > out.txt"
+    Then the file "out.txt" holds text ""
+    And screen row 1 is "alpha"
+
   Scenario: A bad redirect stops the command
     Given a mounted root
     When I enter the shell command "cat < nope.txt"

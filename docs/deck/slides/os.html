@@ -13,7 +13,7 @@ d        - bin/
 <span class="k">/bin$</span> vi notes.txt
 <span class="k">/bin$</span> ../life.asm</div>
 <div class="col grow" style="gap:24px">
-<p class="body"><span class="mono hot">cd mkdir ls cat rm more mon exit</span> are built in. <span class="mono">&lt;&nbsp;&gt;&nbsp;|</span> work with any command; pipe stages run one after another through a host temp file.</p>
+<p class="body"><span class="mono hot">cd mkdir ls cat rm more clear mon exit</span> are built in. <span class="mono">&lt;&nbsp;&gt;&nbsp;|</span> work with any command; pipe stages run one after another through a host temp file. <span class="mono">/dev/stdin</span>, <span class="mono">/dev/stdout</span> and <span class="mono">/dev/stderr</span> open like files; <span class="mono">clear</span> blanks the screen and resets white and black.</p>
 <p class="body">A word with a slash runs that file. Any other word runs <span class="mono">/bin/name</span>, then <span class="mono">/bin/name.asm</span>, then <span class="mono">/bin/name.c</span>.</p>
 <p class="body"><span class="mono">.asm</span> files assemble at their origin, <span class="mono">.c</span> files compile with cc65; anything else is a binary whose first two bytes are its load address.</p>
 <p class="body">The host reaches the root only through Go’s <span class="mono">os.Root</span>, so no path or symlink escapes it.</p>
