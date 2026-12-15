@@ -975,6 +975,89 @@ func TestOrbitsFirstFramePaintsSun(t *testing.T) {
 	}
 }
 
+func TestOrbitsTitleIsGreenOnBothPages(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
+	const titleSlot = 12
+	// "G" is the first glyph at x 8, y 4; "2" ends the title 19 cells later.
+	for _, bank := range []int{1, 2} {
+		if countBank(m, bank, titleSlot) < 40 {
+			t.Fatalf("bank %d has %d title pixels", bank+1, countBank(m, bank, titleSlot))
+		}
+		for y := 0; y < 4; y++ {
+			for x := 0; x < 320; x++ {
+				if m.Banks[bank][y*320+x] == titleSlot {
+					t.Fatalf("title pixel above row 4 at (%d,%d)", x, y)
+				}
+			}
+		}
+		for x := 8 + 20*8; x < 320; x++ {
+			if m.Banks[bank][4*320+x] == titleSlot {
+				t.Fatalf("title runs past 20 characters at x=%d", x)
+			}
+		}
+	}
+	if got := m.Text()[0x1300+titleSlot*4+1]; got != 255 {
+		t.Fatalf("title green channel %d", got)
+	}
+}
+
+// dateMatches reports whether page 1 shows text in the lower right corner
+// at x 272, y 188, drawn from the font in the text bank with ink slot 12 on
+// a black background.
+func dateMatches(m *computer.Computer, text string) bool {
+	for i, ch := range []byte(text) {
+		for row := 0; row < 8; row++ {
+			bits := m.Banks[0][0xf800+int(ch-0x20)*8+row]
+			for col := 0; col < 8; col++ {
+				want := byte(0)
+				if bits&(0x80>>col) != 0 {
+					want = 12
+				}
+				got := m.Banks[1][(188+row)*320+272+i*8+col]
+				if got != want {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func TestOrbitsShowsMissionDate(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load.File(m.CPU, filepath.Join("..", "..", "examples", "orbits.asm")); err != nil {
+		t.Fatal(err)
+	}
+	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
+	if !dateMatches(m, "77-08") {
+		t.Fatal("first frame does not show 77-08")
+	}
+	// Mission clock at 2 years and 100/256: 1977-08-20 plus that is 1980-01.
+	pc := m.CPU.PC
+	m.CPU.Memory[0x74], m.CPU.Memory[0x75], m.CPU.Memory[0x76] = 0, 100, 2
+	computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
+	if !dateMatches(m, "80-01") {
+		t.Fatal("clock 2y+100/256 does not show 80-01")
+	}
+	// 22 years later the two-digit year wraps past 99.
+	pc = m.CPU.PC
+	m.CPU.Memory[0x74], m.CPU.Memory[0x75], m.CPU.Memory[0x76] = 0, 0, 23
+	computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
+	if !dateMatches(m, "00-08") {
+		t.Fatal("clock 23y does not show 00-08")
+	}
+}
+
 func TestOrbitsSunIsDisk(t *testing.T) {
 	m, err := computer.New()
 	if err != nil {

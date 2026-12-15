@@ -22,6 +22,11 @@
 ; the same however long the trail grows.
 ; One Earth year is about 1 minute of host clock. BRK per frame; KEYLAT
 ; then TEXT.
+; The title "Grand Tour Voyager 2" is drawn once on page 2 in green with
+; HCHAR, so BCOPY carries it onto every frame.
+; The mission date, as YY-MM, is drawn in the lower right corner of page 2
+; whenever the month changes, over a black background, so BCOPY carries it
+; to every frame. It starts at 77-08 (1977-08-20) and follows the mission clock.
 ; The six planet colors have palette alpha 128: the display blends page 1
 ; over page 2 by alpha, so Voyager's trail shows through a planet.
 
@@ -60,6 +65,19 @@ VSCALE  = 17    ; px per √AU, for Voyager and the planet offsets
 RSUN    = 4
 COLSUN  = 14
 COLVY   = 5
+COLTTL  = 12    ; palette slot of the title text
+TTLEFT  = 8     ; title left edge, px
+TTTOP   = 4     ; title top edge, px
+CHARW   = 8     ; HCHAR cell width, px
+DATEXLO = 16    ; date left edge 272 = 1:16, so 5 cells end 8 px from the right
+DATEXHI = 1
+DATEY   = 188   ; date top edge: 200 - 8 - 4 px
+STARTP  = 162   ; 1977-08-20 as 1/256 of a year: (7 + 19/31) / 12
+YEAR0   = 77    ; launch year
+YEARLEN = 100   ; years wrap at 100
+HCHPAINT = $80  ; HCHFLAG bit 7: paint clear pixels with HCHBACK
+ZCHAR   = $30   ; '0'
+DASH    = $2D   ; '-'
 GATE    = 112   ; flyby check only within 112/256 AU of a planet's orbit
 FROZR   = $64   ; stop Voyager's physics at 100 AU ($6400 / 256)
 ; Earth's phase step per frame, in 1/65536 orbit. It is also the mission
@@ -104,6 +122,17 @@ UX      = $84   ; Voyager velocity relative to the planet (4)
 UY      = $88   ; (4)
 PVELX     = $8C   ; planet velocity, 1/2^32 AU per frame (4)
 PREV    = $90   ; last distance² to each flyby planet inside its sphere (4 x 4)
+DPOS    = $61   ; position in the year, 1/256, launch offset added
+DYEAR   = $62   ; two-digit year
+DACC    = $63   ; DPOS * 4, then * 12 (2 bytes)
+DACCH   = $64
+DSHF    = $65   ; DPOS * 8 (2 bytes)
+DSHFH   = $6F
+YTENS   = $70   ; date digits
+YONES   = $77
+MTENS   = $78
+MONES   = $7A
+LASTMON = $7B   ; month digit last drawn; $FF forces the first draw
 DONE    = $A0   ; flyby done, one byte per flyby planet (4)
 PIXL     = $A4   ; planet pixel x low (6)
 PIXH     = $AA   ; planet pixel x high (6)
@@ -156,6 +185,9 @@ phinit:
   STA MTHI
   STA FROZ
   STA RNDB
+  LDA #ALLONE
+  STA LASTMON
+  LDA #ZERO
   LDX #NFLAST
 dinit:
   STA DONE,X
@@ -183,12 +215,14 @@ previ:
   STA BANKSEL
   JSR KBCLS
   JSR drawsun
+  JSR title
 ; Each frame: Voyager's new pixel joins the trail on page 2, BCOPY lays
 ; page 2 over page 1, and the planets are drawn on page 1 on top.
 frame:
   LDA #BANKP2
   STA BANKSEL
   JSR plotvoy
+  JSR date
   JSR KBCOPY
   LDA #BANKP1
   STA BANKSEL
@@ -1379,7 +1413,140 @@ dinc:
   BNE dpix
   RTS
 
+; The title text on page 2 (BANKSEL is BANKP2), green, left to right.
+; BK is the character index; HCHAR keeps BITX, so it steps by one cell.
+title:
+  LDA #COLTTL
+  STA HCHINK
+  LDA #ZERO
+  STA HCHFLAG
+  STA BITXH
+  STA BK
+  LDA #TTLEFT
+  STA BITX
+nextch:
+  LDX BK
+  LDA ttext,X
+  BEQ titled
+  LDY #TTTOP
+  JSR KHCHAR
+  CLC
+  LDA BITX
+  ADC #CHARW
+  STA BITX
+  INC BK
+  JMP nextch
+titled:
+  RTS
+
+; The date on page 2 (BANKSEL is BANKP2): YY-MM from the mission clock.
+; MTLO is the year fraction in 1/256, MTHI the whole years since launch.
+; The month is (position * 12) >> 8; the carry out of the position adds a year.
+; Months follow each other, so the month's last digit changes whenever the
+; month does; the date is redrawn only then.
+date:
+  CLC
+  LDA MTLO
+  ADC #STARTP
+  STA DPOS
+  LDA MTHI
+  ADC #YEAR0
+yrwrap:
+  CMP #YEARLEN
+  BCC yrdone
+  SBC #YEARLEN
+  JMP yrwrap
+yrdone:
+  STA DYEAR
+  LDX #ZERO
+ytens:
+  LDA DYEAR
+  CMP #10
+  BCC ytdone
+  SBC #10
+  STA DYEAR
+  INX
+  JMP ytens
+ytdone:
+  STX YTENS
+  STA YONES
+  LDA DPOS
+  STA DACC
+  LDA #ZERO
+  STA DACCH
+  ASL DACC
+  ROL DACCH
+  ASL DACC
+  ROL DACCH
+  LDA DACC
+  STA DSHF
+  LDA DACCH
+  STA DSHFH
+  ASL DSHF
+  ROL DSHFH
+  CLC
+  LDA DACC
+  ADC DSHF
+  LDA DACCH
+  ADC DSHFH
+  CLC
+  ADC #ONEVAL
+  LDX #ZERO
+  CMP #10
+  BCC mtdone
+  SBC #10
+  INX
+mtdone:
+  STX MTENS
+  STA MONES
+  CMP LASTMON
+  BNE newdate
+  RTS
+newdate:
+  STA LASTMON
+  LDA #COLTTL
+  STA HCHINK
+  LDA #ZERO
+  STA HCHBACK
+  LDA #HCHPAINT
+  STA HCHFLAG
+  LDA #DATEXLO
+  STA BITX
+  LDA #DATEXHI
+  STA BITXH
+  LDA YTENS
+  JSR putdig
+  LDA YONES
+  JSR putdig
+  LDA #DASH
+  JSR putch
+  LDA MTENS
+  JSR putdig
+  LDA MONES
+  JSR putdig
+  RTS
+
+; Draw digit A (0-9), then step right one cell.
+putdig:
+  CLC
+  ADC #ZCHAR
+; Draw character A at BITX, DATEY, then step right one cell.
+putch:
+  LDY #DATEY
+  JSR KHCHAR
+  CLC
+  LDA BITX
+  ADC #CHARW
+  STA BITX
+  RTS
+
 loadpal:
+  LDA #<palt
+  STA PALPTR
+  LDA #>palt
+  STA PALPTRH
+  LDX #COLTTL
+  JSR KSETPAL
   LDA #<pal
   STA PALPTR
   LDA #>pal
@@ -1419,6 +1586,12 @@ pal:
   .byte 220, 180, 40, 255
 palg:
   .byte 40, 220, 80, 255
+; The title is a brighter green than Voyager's pixel.
+palt:
+  .byte 80, 255, 100, 255
+ttext:
+  .text "Grand Tour Voyager 2"
+  .byte 0
 ; Earth, Mars, Jupiter, Saturn, Uranus, Neptune
 palp:
   .byte 40, 80, 200, 128

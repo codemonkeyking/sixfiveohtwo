@@ -76,3 +76,5 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0070](0070-bitmap-alpha-blend.md) | The shown hires page is blended over the other page by palette alpha | Accepted |
 | [0071](0071-cc65-c-programs.md) | Compile C with a pinned cc65 build and a go65 target | Accepted |
 | [0072](0072-kernal-wait.md) | Kernal WAIT counts cycles in jiffies | Accepted |
+| [0073](0073-hires-font.md) | An 8×8 hires font in text bank 1 and a kernal HCHAR | Accepted |
+| [0074](0074-kernal-names-four-characters.md) | Kernal and zero-page names have four or more characters | Accepted |

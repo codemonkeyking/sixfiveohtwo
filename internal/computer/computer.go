@@ -78,6 +78,7 @@ func New() (*Computer, error) {
 	}
 	m := &Computer{CPU: c, Video: video.New(), banksel: BankSelReset}
 	text.InitPalette(m.Text())
+	text.InitFont(m.Text())
 	m.attachMapper()
 	return m, nil
 }

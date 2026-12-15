@@ -1,0 +1,51 @@
+# hires-font Specification
+
+## Purpose
+
+Lets 6502 programs write text on the 320×200 hires page with an 8×8 font held in aux bank 1, without plotting each pixel themselves.
+
+## Requirements
+
+### Requirement: Bank 1 holds an 8×8 font for ASCII $20–$7E
+After computer create, bank 1 `$F800`–`$FAFF` MUST hold 96 glyphs of 8 bytes each. Glyph for character `c` (`$20`–`$7F`) MUST start at `$F800 + (c − $20) × 8`. Each byte MUST be one pixel row, top first, bit 7 the leftmost pixel, a set bit being ink. The glyph for space and for `$7F` MUST be all zero. Create MUST NOT write other bank 1 bytes above `$16FF`.
+
+#### Scenario: Letter A has ink
+- **WHEN** a Go computer is created
+- **THEN** bank 1 `$F800 + ($41 − $20) × 8` through `+7` are not all zero
+
+#### Scenario: Space is blank
+- **WHEN** a Go computer is created
+- **THEN** bank 1 `$F800`–`$F807` are `$00`
+
+### Requirement: HCHAR draws one glyph on the hires bank
+JSR `$FFF3` (HCHAR) MUST draw the glyph for the character in A with its left edge at X (`$12`/`$13`) and its top row at Y (the Y register) on the hires bank `BANKSEL` names. Ink pixels MUST use the index in `$1B`. Clear pixels MUST use the index in `$1C` when bit 7 of `$1D` is set and MUST be left unchanged otherwise. A character outside `$20`–`$7E` MUST draw as `$7F`. HCHAR MUST keep `$12`/`$13`.
+
+#### Scenario: Glyph at the origin
+- **GIVEN** a computer with kernal loaded and `BANKSEL` `$02`
+- **AND** X is 0, Y is 0, `$1B` is `$07`, `$1D` is `$00`
+- **WHEN** the program JSRs `$FFF3` with A = `$41`
+- **THEN** bank 2 offset `y × 320 + x` is `$07` exactly where glyph row y has bit (7 − x) set, for x and y in 0–7
+- **AND** all other bank 2 bytes are unchanged
+
+#### Scenario: Opaque background
+- **GIVEN** bank 2 offsets 0–7 are `$FF`
+- **AND** `$1C` is `$03` and bit 7 of `$1D` is set
+- **WHEN** the program draws space at (0,0)
+- **THEN** bank 2 offsets 0–7 are `$03`
+
+#### Scenario: Transparent background
+- **GIVEN** bank 2 offset 0 is `$EE` and bit 7 of `$1D` is clear
+- **WHEN** the program draws space at (0,0)
+- **THEN** bank 2 offset 0 is `$EE`
+
+### Requirement: HCHAR clips at the page edges
+Pixels with X outside 0–319 or Y outside 0–199 MUST NOT be written, and the rest of the glyph MUST still draw. X ≥ 320 or Y ≥ 200 for the origin MUST draw nothing. HCHAR MUST NOT write the other hires bank or the text bank.
+
+#### Scenario: Clipped at the right edge
+- **GIVEN** X is 316 and Y is 0 and the background is opaque
+- **WHEN** the program draws space
+- **THEN** columns 316–319 are written and offset 320 (row 1, column 0) is unchanged
+
+#### Scenario: Off the page
+- **WHEN** the program draws at Y = 200, or at X = 320
+- **THEN** no bank byte changes
