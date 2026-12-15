@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -414,6 +415,16 @@ func (w *world) sample(name string) error {
 	return os.WriteFile(filepath.Join(w.fileDir, "bin", name+".asm"), []byte(text), 0o644)
 }
 
+// hostTime fixes the host clock the real-time clock reads.
+func (w *world) hostTime(text string) error {
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", text, time.UTC)
+	if err != nil {
+		return err
+	}
+	w.machine.SetNow(func() time.Time { return t })
+	return nil
+}
+
 // mountRoot boots the OS shell with the workspace mounted as /.
 func (w *world) mountRoot() error {
 	if w.fileDir == "" {
@@ -610,6 +621,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the editor is (open|closed)$`, w.editorState)
 	ctx.Step(`^the file "([^"]*)" holds text "([^"]*)"$`, w.fileText)
 	ctx.Step(`^there is no file "([^"]*)"$`, w.noFile)
+	ctx.Step(`^the host time is "([^"]*)"$`, w.hostTime)
 	ctx.Step(`^a mounted root$`, w.mountRoot)
 	ctx.Step(`^the root has the sample program "([^"]*)"$`, w.sample)
 	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)

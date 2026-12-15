@@ -115,6 +115,9 @@ func (m *Computer) mapLoad(addr uint16) (byte, bool) {
 		if v, ok := m.mm.load(addr); ok {
 			return v, true
 		}
+		if v, ok := m.rtcLoad(addr); ok {
+			return v, true
+		}
 		return 0, true
 	}
 	if m.ramrd {
@@ -150,7 +153,7 @@ func (m *Computer) mapStore(addr uint16, value byte) bool {
 		return true
 	}
 	if addr >= IOBase {
-		if addr <= IOLast && !m.stdStore(addr, value) {
+		if addr <= IOLast && !m.stdStore(addr, value) && !m.rtcStore(addr) {
 			m.mm.store(m, addr, value)
 		}
 		return true
@@ -203,9 +206,10 @@ func IsSwitch(addr uint16) bool {
 	return false
 }
 
-// IsDevice reports whether addr is a memory-manager register.
+// IsDevice reports whether addr is a memory-manager, standard-I/O, or clock
+// register.
 func IsDevice(addr uint16) bool {
-	return addr >= MMBase && addr <= MMLast || addr == StdStat || addr == StdPut
+	return addr >= MMBase && addr <= MMLast || addr == StdStat || addr == StdPut || addr >= RTCSnap && addr <= RTCLast
 }
 
 // FirstFirmware returns the first address in the I/O page or ROM
