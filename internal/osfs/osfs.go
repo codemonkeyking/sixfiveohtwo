@@ -65,6 +65,7 @@ type handle struct {
 	dir     bool
 	entries []Entry
 	next    int
+	dev     string // "stdin", "stdout", "stderr", or "" for a file
 }
 
 // FS is one mounted root and its open handles.
@@ -79,6 +80,9 @@ type FS struct {
 	// Compile turns the C file at a host path into a load image (ADR 0071).
 	// Nil refuses .c programs.
 	Compile func(hostPath string) ([]byte, error)
+	// Screen draws one character on the screen for /dev/stdout and
+	// /dev/stderr (ADR 0077). Nil drops it.
+	Screen func(b byte)
 }
 
 // Open mounts the host directory dir as /.
@@ -170,8 +174,11 @@ func (f *FS) Chdir(p string) Errno {
 // Mkdir creates one directory.
 func (f *FS) Mkdir(p string) Errno {
 	abs := f.Resolve(p)
-	if abs == "/" {
+	if abs == "/" || abs == devDir {
 		return EEXIST
+	}
+	if isDevPath(abs) {
+		return EACCES
 	}
 	return errno(f.root.Mkdir(rel(abs), 0o755))
 }
@@ -194,6 +201,10 @@ func (f *FS) OpenFile(p string, mode int) (int, Entry, Errno) {
 	}
 	abs := f.Resolve(p)
 	name := path.Base(abs)
+	if isDevPath(abs) {
+		entry, e := f.openDev(slot, abs, mode)
+		return slot, entry, e
+	}
 	if mode == ModeRead {
 		info, e := f.stat(abs)
 		if e != OK {
@@ -286,6 +297,9 @@ func (f *FS) Read(h int, buf []byte) (int, Errno) {
 	if len(buf) > BlockSize {
 		buf = buf[:BlockSize]
 	}
+	if hd.dev != "" {
+		return f.readDev(buf), OK
+	}
 	n, err := io.ReadFull(hd.file, buf)
 	if err == io.EOF || err == io.ErrUnexpectedEOF {
 		err = nil
@@ -301,6 +315,10 @@ func (f *FS) Write(h int, data []byte) Errno {
 	}
 	if hd.dir {
 		return EISDIR
+	}
+	if hd.dev != "" {
+		f.writeDev(hd.dev, data)
+		return OK
 	}
 	_, err := hd.file.Write(data)
 	return errno(err)
