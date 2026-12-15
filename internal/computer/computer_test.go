@@ -970,7 +970,7 @@ func TestOrbitsFirstFramePaintsSun(t *testing.T) {
 	if countBank(m, 2, 14) == 0 {
 		t.Fatal("no sun pixels on page 2")
 	}
-	if m.Banks[1][100*320+200] != 14 || m.Banks[2][100*320+200] != 14 {
+	if m.Banks[1][100*320+100] != 14 || m.Banks[2][100*320+100] != 14 {
 		t.Fatal("sun center missing from a page")
 	}
 }
@@ -1009,7 +1009,7 @@ func TestOrbitsTitleIsGreenOnBothPages(t *testing.T) {
 }
 
 // dateMatches reports whether page 1 shows text in the lower right corner
-// at x 272, y 188, drawn from the font in the text bank with ink slot 12 on
+// at x 256, y 188, drawn from the font in the text bank with ink slot 12 on
 // a black background.
 func dateMatches(m *computer.Computer, text string) bool {
 	for i, ch := range []byte(text) {
@@ -1020,7 +1020,7 @@ func dateMatches(m *computer.Computer, text string) bool {
 				if bits&(0x80>>col) != 0 {
 					want = 12
 				}
-				got := m.Banks[1][(188+row)*320+272+i*8+col]
+				got := m.Banks[1][(188+row)*320+256+i*8+col]
 				if got != want {
 					return false
 				}
@@ -1039,22 +1039,119 @@ func TestOrbitsShowsMissionDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
-	if !dateMatches(m, "77-08") {
-		t.Fatal("first frame does not show 77-08")
+	if !dateMatches(m, "1977-08") {
+		t.Fatal("first frame does not show 1977-08")
 	}
 	// Mission clock at 2 years and 100/256: 1977-08-20 plus that is 1980-01.
 	pc := m.CPU.PC
 	m.CPU.Memory[0x74], m.CPU.Memory[0x75], m.CPU.Memory[0x76] = 0, 100, 2
 	computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
-	if !dateMatches(m, "80-01") {
-		t.Fatal("clock 2y+100/256 does not show 80-01")
+	if !dateMatches(m, "1980-01") {
+		t.Fatal("clock 2y+100/256 does not show 1980-01")
 	}
-	// 22 years later the two-digit year wraps past 99.
+	// 23 years on, the year passes 1999.
 	pc = m.CPU.PC
 	m.CPU.Memory[0x74], m.CPU.Memory[0x75], m.CPU.Memory[0x76] = 0, 0, 23
 	computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
-	if !dateMatches(m, "00-08") {
-		t.Fatal("clock 23y does not show 00-08")
+	if !dateMatches(m, "2000-08") {
+		t.Fatal("clock 23y does not show 2000-08")
+	}
+}
+
+// pageText decodes n 8x8 cells on page 1 from (x, 188) by matching each cell
+// to a font glyph drawn with ink slot 12 on black. A cell that matches no
+// glyph reads as '?', so stray pixels make the text fail to compare.
+func pageText(m *computer.Computer, x, n int) string {
+	out := make([]byte, n)
+	for i := range out {
+		out[i] = '?'
+		for ch := 0x20; ch <= 0x7e; ch++ {
+			match := true
+			for row := 0; row < 8 && match; row++ {
+				bits := m.Banks[0][0xf800+(ch-0x20)*8+row]
+				for col := 0; col < 8; col++ {
+					want := byte(0)
+					if bits&(0x80>>col) != 0 {
+						want = 12
+					}
+					if m.Banks[1][(188+row)*320+x+i*8+col] != want {
+						match = false
+						break
+					}
+				}
+			}
+			if match {
+				out[i] = byte(ch)
+				break
+			}
+		}
+	}
+	return string(out)
+}
+
+// TestOrbitsLabelsLaunchAndEncounters runs to 14 years and checks the lower
+// left label: Launch, then each planet with the date shown at that turn,
+// each cleared one mission year after it was drawn, with nothing left over.
+func TestOrbitsLabelsLaunchAndEncounters(t *testing.T) {
+	type event struct {
+		text string // label text without trailing spaces
+		date string // lower right date on the same frame
+		tm   int    // mission clock, years x 256
+	}
+	var events []event
+	prev := "<none>"
+	voyagerRun(t, func(m *computer.Computer, frame, tm int) bool {
+		cur := strings.TrimRight(pageText(m, 8, 15), " ")
+		if cur != prev {
+			events = append(events, event{cur, pageText(m, 256, 7), tm})
+			prev = cur
+		}
+		return tm < 14*256
+	})
+	names := []string{"Launch", "Jupiter", "Saturn", "Uranus", "Neptune"}
+	// Each label, then a blank, in order.
+	if len(events) != 2*len(names) {
+		t.Fatalf("%d label changes, want %d: %+v", len(events), 2*len(names), events)
+	}
+	if events[0].text != "Launch 1977-08" {
+		t.Fatalf("first label %q", events[0].text)
+	}
+	for i, name := range names {
+		label, blank := events[2*i], events[2*i+1]
+		if label.text != name+" "+label.date {
+			t.Fatalf("label %q, want %q and the date %q", label.text, name, label.date)
+		}
+		if blank.text != "" {
+			t.Fatalf("after %s the label reads %q, want it cleared", name, blank.text)
+		}
+		if d := blank.tm - label.tm; d < 256 || d > 258 {
+			t.Fatalf("%s label lasted %d/256 years, want one year", name, d)
+		}
+	}
+}
+
+// TestOrbitsVoyagerEscapesRight checks the quarter-turned view: after Neptune
+// Voyager is right of the Sun and still on screen at 13 and 20 years.
+func TestOrbitsVoyagerEscapesRight(t *testing.T) {
+	seen13, seen20 := false, false
+	voyagerRun(t, func(m *computer.Computer, frame, tm int) bool {
+		off := m.CPU.Memory[0x79] != 0
+		switch {
+		case tm >= 13*256 && !seen13:
+			seen13 = true
+			if p := voyagerAt(m); off || p.x <= 100 || p.x > 319 {
+				t.Fatalf("at 13 years Voyager is at (%d,%d), off %v", p.x, p.y, off)
+			}
+		case tm >= 20*256 && !seen20:
+			seen20 = true
+			if p := voyagerAt(m); off || p.x <= 100 || p.x > 319 {
+				t.Fatalf("at 20 years Voyager is at (%d,%d), off %v", p.x, p.y, off)
+			}
+		}
+		return tm < 20*256+1
+	})
+	if !seen13 || !seen20 {
+		t.Fatal("run ended before 20 years")
 	}
 }
 
@@ -1067,10 +1164,10 @@ func TestOrbitsSunIsDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	computer.CallFromMemory(m.CPU, 0x0800, computer.HostedOptions{Limit: 4000000})
-	if m.Banks[1][100*320+200] != 14 {
-		t.Fatalf("center %02X", m.Banks[1][100*320+200])
+	if m.Banks[1][100*320+100] != 14 {
+		t.Fatalf("center %02X", m.Banks[1][100*320+100])
 	}
-	if m.Banks[1][104*320+204] == 14 {
+	if m.Banks[1][104*320+104] == 14 {
 		t.Fatal("sun bbox corner filled")
 	}
 }
@@ -1405,7 +1502,7 @@ func TestOrbitsSquareRootScale(t *testing.T) {
 	for a := 0; a < 65536; a += 64 {
 		m.ph[plNeptune] = uint32(a) << 8
 		x, y := m.planetPx(plNeptune)
-		if d := math.Hypot(float64(x-200), float64(y-100)); math.Abs(d-93) > 1 {
+		if d := math.Hypot(float64(x-100), float64(y-100)); math.Abs(d-93) > 1 {
 			t.Fatalf("Neptune at angle %d: %.2f px from the Sun", a, d)
 		}
 		if x-2 < 0 || x+2 > 319 || y-2 < 0 || y+2 > 199 {
@@ -1417,7 +1514,7 @@ func TestOrbitsSquareRootScale(t *testing.T) {
 		m.x, m.y = int32(16*math.Cos(th)*(1<<24)), int32(16*math.Sin(th)*(1<<24))
 		m.geom()
 		m.display()
-		if d := math.Hypot(float64(m.posX-200), float64(m.posY-100)); math.Abs(d-68) > 1 {
+		if d := math.Hypot(float64(m.posX-100), float64(m.posY-100)); math.Abs(d-68) > 1 {
 			t.Fatalf("16 AU at %.0f°: %.2f px", deg, d)
 		}
 	}
@@ -1473,7 +1570,7 @@ func TestOrbitsPlanetsAreHalfAlpha(t *testing.T) {
 	}
 	// The Sun and trail stay opaque.
 	sun := palette(m, 14)
-	if px := composite(m).RGBAAt(200, 100); px != (color.RGBA{R: sun[0], G: sun[1], B: sun[2], A: 255}) {
+	if px := composite(m).RGBAAt(100, 100); px != (color.RGBA{R: sun[0], G: sun[1], B: sun[2], A: 255}) {
 		t.Fatalf("Sun pixel %v", px)
 	}
 	// A planet over black is half its palette color: Mars is far from the
