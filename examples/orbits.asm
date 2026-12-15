@@ -4,8 +4,10 @@
 ; hires page 1. Mercury and Venus are left out: they crowd the Sun.
 ; Distances use a square-root scale: a body r AU from the Sun is drawn
 ; 17·√r px from it (Earth 17, Mars 21, Jupiter 39, Saturn 52, Uranus 74,
-; Neptune 93), so Neptune's whole orbit fits. The Sun sits at (200, 100),
-; right of center, to leave room for Voyager's escape on the left.
+; Neptune 93), so Neptune's whole orbit fits. The view is turned a quarter
+; clockwise, so an offset (dx, dy) from the Sun is drawn at (-dy, dx): Voyager's
+; escape, which runs up, runs right. The Sun sits at (100, 100), left of
+; center, so that escape has the width of the screen.
 ; Planets move on circles at their real periods, starting at their
 ; 1977-08-20 heliocentric longitudes (Earth 327.7°, Mars 44.3°, Jupiter
 ; 80.7°, Saturn 141.0°, Uranus 221.5°, Neptune 255.5°). Each has a 24-bit
@@ -24,9 +26,12 @@
 ; then TEXT.
 ; The title "Grand Tour Voyager 2" is drawn once on page 2 in green with
 ; HCHAR, so BCOPY carries it onto every frame.
-; The mission date, as YY-MM, is drawn in the lower right corner of page 2
+; The mission date, as YYYY-MM, is drawn in the lower right corner of page 2
 ; whenever the month changes, over a black background, so BCOPY carries it
-; to every frame. It starts at 77-08 (1977-08-20) and follows the mission clock.
+; to every frame. It starts at 1977-08 (1977-08-20) and follows the mission clock.
+; The lower left corner holds a label: "Launch 1977-08" from the start, then
+; the planet and the date at each flyby ("Jupiter 1979-07"). Each label is
+; cleared one mission year after its event.
 ; The six planet colors have palette alpha 128: the display blends page 1
 ; over page 2 by alpha, so Voyager's trail shows through a planet.
 
@@ -59,7 +64,7 @@ QMASK   = $3F   ; angle within a quarter, high byte
 RNDH    = $40   ; smul15 rounding: + $4000 before >> 15
 XLIMLO  = 64    ; POSX < 320 when POSXH is 1
 YLIM    = 200   ; bitmap rows
-CXLO    = 200
+CXLO    = 100
 CYVAL   = 100
 VSCALE  = 17    ; px per √AU, for Voyager and the planet offsets
 RSUN    = 4
@@ -69,12 +74,18 @@ COLTTL  = 12    ; palette slot of the title text
 TTLEFT  = 8     ; title left edge, px
 TTTOP   = 4     ; title top edge, px
 CHARW   = 8     ; HCHAR cell width, px
-DATEXLO = 16    ; date left edge 272 = 1:16, so 5 cells end 8 px from the right
+DATEXLO = 0     ; date left edge 256 = 1:0, so 7 cells end 8 px from the right
 DATEXHI = 1
 DATEY   = 188   ; date top edge: 200 - 8 - 4 px
 STARTP  = 162   ; 1977-08-20 as 1/256 of a year: (7 + 19/31) / 12
-YEAR0   = 77    ; launch year
-YEARLEN = 100   ; years wrap at 100
+YEAR0LO = $B9   ; launch year 1977 = $07B9
+YEAR0HI = $07
+THOUSND = 1000
+HUNDRED = 100
+LBLLEN  = 15    ; label cells: 7 name + space + 7 date
+NAMEW   = 8     ; bytes per name table entry (name, NUL)
+LAUNCH  = 5     ; ENCNEW value for the launch label
+SPACE   = $20
 HCHPAINT = $80  ; HCHFLAG bit 7: paint clear pixels with HCHBACK
 ZCHAR   = $30   ; '0'
 DASH    = $2D   ; '-'
@@ -187,7 +198,10 @@ phinit:
   STA RNDB
   LDA #ALLONE
   STA LASTMON
+  LDA #LAUNCH
+  STA encnew
   LDA #ZERO
+  STA clrhi
   LDX #NFLAST
 dinit:
   STA DONE,X
@@ -223,6 +237,7 @@ frame:
   STA BANKSEL
   JSR plotvoy
   JSR date
+  JSR label
   JSR KBCOPY
   LDA #BANKP1
   STA BANKSEL
@@ -306,19 +321,19 @@ ppix:
   JSR marad
   JSR smul15
   CLC
-  LDA #CXLO
-  ADC MA
-  STA POSX
-  LDA #ZERO
-  ADC MA+1
-  STA POSXH
-  JSR sin16
-  JSR marad
-  JSR smul15
-  CLC
   LDA #CYVAL
   ADC MA
   STA POSY
+  JSR sin16
+  JSR marad
+  JSR smul15
+  SEC
+  LDA #CXLO
+  SBC MA
+  STA POSX
+  LDA #ZERO
+  SBC MA+1
+  STA POSXH
   LDA #ZERO
   STA RNDB
   RTS
@@ -632,21 +647,21 @@ vdisp:
   BNE vd1
   RTS
 vd1:
-  LDA GX
-  STA T16
-  LDA GX+1
-  STA T16+1
-  JSR vscl
-  CLC
-  LDA #CXLO
-  ADC MA
-  STA POSX
-  LDA #ZERO
-  ADC MA+1
-  STA POSXH
   LDA GY
   STA T16
   LDA GY+1
+  STA T16+1
+  JSR vscl
+  SEC
+  LDA #CXLO
+  SBC MA
+  STA POSX
+  LDA #ZERO
+  SBC MA+1
+  STA POSXH
+  LDA GX
+  STA T16
+  LDA GX+1
   STA T16+1
   JSR vscl
   CLC
@@ -851,6 +866,10 @@ fbturn:
   LDX PK
   LDA #ONEVAL
   STA DONE,X
+  LDA PK
+  CLC
+  ADC #ONEVAL
+  STA encnew
   JSR pvel
 ; U = V - planet velocity
   SEC
@@ -1439,7 +1458,7 @@ nextch:
 titled:
   RTS
 
-; The date on page 2 (BANKSEL is BANKP2): YY-MM from the mission clock.
+; The date on page 2 (BANKSEL is BANKP2): YYYY-MM from the mission clock.
 ; MTLO is the year fraction in 1/256, MTHI the whole years since launch.
 ; The month is (position * 12) >> 8; the carry out of the position adds a year.
 ; Months follow each other, so the month's last digit changes whenever the
@@ -1450,14 +1469,41 @@ date:
   ADC #STARTP
   STA DPOS
   LDA MTHI
-  ADC #YEAR0
-yrwrap:
-  CMP #YEARLEN
-  BCC yrdone
-  SBC #YEARLEN
-  JMP yrwrap
-yrdone:
+  ADC #YEAR0LO
   STA DYEAR
+  LDA #YEAR0HI
+  ADC #ZERO
+  STA yhigh
+  LDX #ZERO
+ythou:
+  SEC
+  LDA DYEAR
+  SBC #<THOUSND
+  TAY
+  LDA yhigh
+  SBC #>THOUSND
+  BCC ythoud
+  STA yhigh
+  STY DYEAR
+  INX
+  JMP ythou
+ythoud:
+  STX ythousd
+  LDX #ZERO
+yhund:
+  SEC
+  LDA DYEAR
+  SBC #HUNDRED
+  TAY
+  LDA yhigh
+  SBC #ZERO
+  BCC yhundd
+  STA yhigh
+  STY DYEAR
+  INX
+  JMP yhund
+yhundd:
+  STX yhundr
   LDX #ZERO
 ytens:
   LDA DYEAR
@@ -1514,6 +1560,10 @@ newdate:
   STA BITX
   LDA #DATEXHI
   STA BITXH
+  LDA ythousd
+  JSR putdig
+  LDA yhundr
+  JSR putdig
   LDA YTENS
   JSR putdig
   LDA YONES
@@ -1524,6 +1574,114 @@ newdate:
   JSR putdig
   LDA MONES
   JSR putdig
+  RTS
+
+; The label in the lower left of page 2: Launch from the start, then the
+; planet at each flyby, each with the date shown then (`Jupiter 1979-07`).
+; ENCNEW is 0 for none, 1-4 for Jupiter to Neptune, 5 for Launch. A label is
+; cleared one mission year later: CLRHI:CLRLO is that time, CLRHI 0 for none.
+; The date digits were set by `date` this frame.
+label:
+  LDA encnew
+  BNE lblmake
+  LDA clrhi
+  BEQ lblrts
+  LDA MTLO
+  CMP clrlo
+  LDA MTHI
+  SBC clrhi
+  BCC lblrts
+  LDX #ZERO
+lblblank:
+  LDA #SPACE
+  STA lblbuf,X
+  INX
+  CPX #LBLLEN
+  BNE lblblank
+  LDA #ZERO
+  STA lblbuf,X
+  STA clrhi
+  JMP lbldraw
+lblrts:
+  RTS
+lblmake:
+  SEC
+  SBC #ONEVAL
+  ASL A
+  ASL A
+  ASL A
+  TAX
+  LDY #ZERO
+lblname:
+  LDA names,X
+  BEQ lblnamed
+  STA lblbuf,Y
+  INX
+  INY
+  JMP lblname
+lblnamed:
+  LDA #SPACE
+  STA lblbuf,Y
+  INY
+  LDA ythousd
+  JSR lbldig
+  LDA yhundr
+  JSR lbldig
+  LDA YTENS
+  JSR lbldig
+  LDA YONES
+  JSR lbldig
+  LDA #DASH
+  STA lblbuf,Y
+  INY
+  LDA MTENS
+  JSR lbldig
+  LDA MONES
+  JSR lbldig
+lblpad:
+  CPY #LBLLEN
+  BCS lblpadd
+  LDA #SPACE
+  STA lblbuf,Y
+  INY
+  JMP lblpad
+lblpadd:
+  LDA #ZERO
+  STA lblbuf,Y
+  STA encnew
+  LDA MTLO
+  STA clrlo
+  CLC
+  LDA MTHI
+  ADC #ONEVAL
+  STA clrhi
+lbldraw:
+  LDA #COLTTL
+  STA HCHINK
+  LDA #ZERO
+  STA HCHBACK
+  STA BITXH
+  STA BK
+  LDA #HCHPAINT
+  STA HCHFLAG
+  LDA #TTLEFT
+  STA BITX
+lblchar:
+  LDX BK
+  LDA lblbuf,X
+  BEQ lbldone
+  JSR putch
+  INC BK
+  JMP lblchar
+lbldone:
+  RTS
+
+; Store digit A (0-9) as text at lblbuf,Y and step Y.
+lbldig:
+  CLC
+  ADC #ZCHAR
+  STA lblbuf,Y
+  INY
   RTS
 
 ; Draw digit A (0-9), then step right one cell.
@@ -1589,6 +1747,31 @@ palg:
 ; The title is a brighter green than Voyager's pixel.
 palt:
   .byte 80, 255, 100, 255
+yhigh:
+  .byte 0           ; high byte of the year while its digits are split off
+ythousd:
+  .byte 0           ; year thousands digit
+yhundr:
+  .byte 0           ; year hundreds digit
+encnew:
+  .byte 0           ; label event, see `label`
+clrlo:
+  .byte 0           ; mission time at which the label clears
+clrhi:
+  .byte 0           ; 0 when no label is up
+names:
+  .text "Jupiter"
+  .byte 0
+  .text "Saturn"
+  .byte 0, 0
+  .text "Uranus"
+  .byte 0, 0
+  .text "Neptune"
+  .byte 0
+  .text "Launch"
+  .byte 0, 0
+lblbuf:
+  .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 ttext:
   .text "Grand Tour Voyager 2"
   .byte 0

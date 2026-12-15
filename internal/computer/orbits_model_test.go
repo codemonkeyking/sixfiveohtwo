@@ -268,7 +268,8 @@ func (m *orbitsModel) angle(i int) uint16 { return uint16(m.ph[i] >> 8) }
 func (m *orbitsModel) planetPx(i int) (int, int) {
 	a := m.angle(i)
 	r := int32(m.c.radii[i])
-	return m.c.sunX + int(smulr(r, m.c.cos16(a), 0x40)), m.c.sunY + int(smulr(r, m.c.sin16(a), 0x40))
+	// The view is turned a quarter clockwise: offset (dx, dy) shows as (-dy, dx).
+	return m.c.sunX - int(smulr(r, m.c.sin16(a), 0x40)), m.c.sunY + int(smulr(r, m.c.cos16(a), 0x40))
 }
 
 // planetPos is flyby planet i's (plJupiter..plNeptune) position in 1/2^24 AU.
@@ -356,7 +357,7 @@ func (m *orbitsModel) display() {
 	if m.gy < 0 {
 		py = -py
 	}
-	m.posX, m.posY = m.c.sunX+int(px), m.c.sunY+int(py)
+	m.posX, m.posY = m.c.sunX-int(py), m.c.sunY+int(px)
 	m.off = m.posX < 0 || m.posX > 319 || m.posY < 0 || m.posY > 199
 }
 
