@@ -79,3 +79,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0073](0073-hires-font.md) | An 8×8 hires font in text bank 1 and a kernal HCHAR | Accepted |
 | [0074](0074-kernal-names-four-characters.md) | Kernal and zero-page names have four or more characters | Accepted |
 | [0075](0075-real-time-clock.md) | A real-time clock in the I/O page | Accepted |
+| [0076](0076-kernal-line.md) | A kernal LINE for hires lines | Accepted |

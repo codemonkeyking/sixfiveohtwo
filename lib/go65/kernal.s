@@ -8,7 +8,7 @@
         .export _k_text, _k_graph, _k_bcls, _k_bcopy, _k_cls, _k_scroll
         .export _k_rscroll, _k_chrout, _k_cout, _k_plot, _k_setcol
         .export _k_getcol, _k_setpal, _k_getpal, _k_rnd, _k_rdkey
-        .export _k_wait, _k_hplot, _k_hline, _k_wrap, _k_foval, _k_frame
+        .export _k_wait, _k_hplot, _k_hline, _k_hchar, _k_line, _k_wrap, _k_foval, _k_frame
         .export _k_umul, _k_smul, _k_udiv, _k_sdiv, _k_usqrt
         .export _mm_stash, _mm_fetch, _mm_fill, _mm_move, _mm_copy
 
@@ -41,6 +41,8 @@ KCLS     = $FFE7
 KSCROLL  = $FFEA
 KPLOT    = $FFED
 KBCOPY   = $FFF0
+KHCHAR   = $FFF3
+KLINE    = $FFF6
 
 MULA     = $00
 MULB     = $02
@@ -49,6 +51,8 @@ PALPTR   = $0A
 TXTPTR   = $0E
 BITX     = $12
 LINLEN   = $14
+LINEX1   = $14
+LINEY1   = $16
 LINPTR   = $16
 OVALRX   = $18
 OVALRY   = $1A
@@ -165,6 +169,35 @@ _k_hline:
         stx     BITX+1
         ldy     tmp2
         jmp     KHLINE
+
+; void __fastcall__ k_hchar (unsigned x, unsigned char y, char c);
+_k_hchar:
+        sta     tmp1            ; glyph
+        jsr     popa
+        sta     tmp2            ; y
+        jsr     popax
+        sta     BITX
+        stx     BITX+1
+        ldy     tmp2
+        lda     tmp1
+        jmp     KHCHAR
+
+; void __fastcall__ k_line (unsigned x0, unsigned char y0, unsigned x1, unsigned char y1, unsigned char color);
+_k_line:
+        sta     tmp1            ; color
+        jsr     popa
+        sta     LINEY1
+        jsr     popax
+        sta     LINEX1
+        stx     LINEX1+1
+        jsr     popa
+        sta     tmp2            ; y0
+        jsr     popax
+        sta     BITX
+        stx     BITX+1
+        ldy     tmp2
+        lda     tmp1
+        jmp     KLINE
 
 ; void __fastcall__ k_wrap (const char* s, unsigned char x, unsigned char y, unsigned char lastcol);
 _k_wrap:

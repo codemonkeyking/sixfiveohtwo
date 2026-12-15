@@ -60,7 +60,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is compiled with cc65 ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0800`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo`, `vi`, `cecho.c`, `cplot.c`, and `snake.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0800`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo`, `vi`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
 
@@ -131,7 +131,7 @@ flowchart LR
 | `include/go65.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
 | `internal/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
-| `examples/bin/cecho.c`, `cplot.c`, `snake.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits) |
+| `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
 | `docs/c.md` | C toolchain, memory layout, runtime, and `go65.h` |
 | `rom/monext.asm` | Monitor extension at `$D100`: opcode tables, D listing, one-line assembler, CLS |
 | `examples/lorem.asm` | Lorem Ipsum at `$0800`; JSRs CHROUT, then RDKEY (`make lorem`) |

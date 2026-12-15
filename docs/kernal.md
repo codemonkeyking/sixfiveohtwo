@@ -37,8 +37,9 @@ Text-aware user programs load at `$0800`. The text page and palette live in aux 
 | PLOT | `$FFED` | Set cursor from X, Y |
 | BCOPY | `$FFF0` | Copy the `BANKSEL` hires bank (2 or 3) over the other hires bank; anything else does nothing |
 | HCHAR | `$FFF3` | Draw the 8×8 glyph for A at (`$12`/`$13`, Y) on the `BANKSEL` hires bank, ink `$1B`, optional background `$1C` |
+| LINE | `$FFF6` | Draw a line in color A from (`$12`/`$13`, Y) to (`$14`/`$15`, `$16`) on the `BANKSEL` hires bank |
 
-`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, `$FFF0`, and `$FFF3` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). HCHAR's body is at `$EF00`. The rest of the bodies sit from `$F800` upward.
+`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, `$FFF0`, `$FFF3`, and `$FFF6` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). HCHAR's body is at `$EF00` and LINE's at `$EE00`. The rest of the bodies sit from `$F800` upward.
 
 IIe-style switches in the I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, PAGE2 `$D054`/`$D055`, status `$D013`/`$D014`/`$D01C`. `BANKSEL` (`$D070`) names the aux bank (bits 1–0) and 32KiB half (bit 2) that the CPU window `$2000`–`$9FFF` reaches while RAMRD or RAMWRT is on. PAGE2 off shows hires page 1 (bank 2), on shows hires page 2 (bank 3).
 
@@ -68,8 +69,8 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$0E`/`$0F` | WRAP pointer | NUL-terminated text for WRAP |
 | `$10`/`$11` | WRAP margin / last column | Live WRAP state; SCROLL does not use these |
 | `$12`/`$13` | HPLOT/HLINE X | 16-bit column 0–319 |
-| `$14`/`$15` | HLINE length | Byte count to copy |
-| `$16`/`$17` | HLINE source | Pointer on main to the pixel indexes |
+| `$14`/`$15` | HLINE length, LINE X1 | Byte count to copy; line end X |
+| `$16`/`$17` | HLINE source, LINE Y1 and color | Pointer on main to the pixel indexes; LINE end Y in `$16`, scratch color in `$17` |
 | `$18`/`$19` | FOVAL rx | Horizontal radius (8-bit in `$18`) |
 | `$1A` | FOVAL ry | Vertical radius |
 | `$1B`/`$1C`/`$1D` | HCHAR ink, background, flags | Ink index, clear-pixel index, and bit 7 = paint clear pixels |
@@ -160,6 +161,16 @@ Draws the 8×8 glyph for A on the `BANKSEL` hires bank ([ADR 0073](adr/0073-hire
 | In | A character; `$12`/`$13` X; Y row; `$1B` ink; `$1C` background; `$1D` bit 7 paints the background |
 | Out | up to 64 pixels written; `$12`/`$13` kept |
 | Clobbers | A, X, Y, `$00`–`$08`, `$1E`–`$22` |
+
+## LINE — `$FFF6`
+
+Draws a straight line on the `BANKSEL` hires bank ([ADR 0076](adr/0076-kernal-line.md)) with Bresenham's algorithm, one HPLOT per pixel, both ends included. A line with an end outside X 0–319 or Y 0–199 draws nothing. Its state lives in `$17`–`$1A` and `$1E`–`$23`.
+
+| | |
+| --- | --- |
+| In | A color index; `$12`/`$13` X0; Y register Y0; `$14`/`$15` X1; `$16` Y1 |
+| Out | pixels written; `$12`/`$13` left at X1 |
+| Clobbers | A, X, Y, `$00`–`$03`, `$14`, `$15`, `$17`–`$1A`, `$1E`–`$23` |
 
 ## WRAP — `$FFCF`
 

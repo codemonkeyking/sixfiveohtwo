@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -142,4 +143,54 @@ func TestCompileSnakeFits(t *testing.T) {
 		t.Fatalf("image starts % X", image[:min(4, len(image))])
 	}
 	t.Logf("snake image %d bytes", len(image))
+}
+
+func TestCompileClockFits(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", "clock.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x08 {
+		t.Fatalf("image starts % X", image[:min(4, len(image))])
+	}
+	t.Logf("clock image %d bytes", len(image))
+}
+
+func TestKHcharDrawsAndRTCReads(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("testdata", "hchar.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetNow(func() time.Time { return time.Date(2026, 12, 14, 9, 5, 7, 0, time.UTC) })
+	c := m.CPU
+	copy(c.Memory[0x0800:], image[2:])
+	c.PC = 0x0700
+	cpu.CallFromMemory(c, 0x0800, cpu.RunOptions{Limit: 20000000})
+	if c.Memory[0x0300] != 9 {
+		t.Fatalf("hour %d", c.Memory[0x0300])
+	}
+	bank := m.Bank(computer.Hires1)
+	ink := 0
+	for y := 8; y < 16; y++ {
+		for x := 8; x < 16; x++ {
+			if bank[y*320+x] == 7 {
+				ink++
+			}
+		}
+	}
+	if ink == 0 {
+		t.Fatal("no ink in the glyph cell")
+	}
 }
