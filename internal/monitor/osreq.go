@@ -62,6 +62,7 @@ const (
 type Port interface {
 	SetStdIO(s computer.StdIO)
 	ClearHold()
+	SetHold(on bool)
 	StdStatus() byte
 }
 
@@ -79,7 +80,24 @@ func WithPort(p Port) Option {
 func (h *Host) wirePort() {
 	if h.port != nil && h.fs != nil {
 		h.port.SetStdIO(h.fs)
+		h.fs.Screen = h.screenWrite
 	}
+}
+
+// screenWrite draws one character on the screen for /dev/stdout and
+// /dev/stderr: it runs COUT with the hold bit on, so redirection is
+// bypassed, and then restores the registers, PC and the hold bit.
+func (h *Host) screenWrite(b byte) {
+	c := h.CPU
+	a, x, y, sp, pc := c.A, c.X, c.Y, c.S, c.PC
+	fc, fz, fi, fd, fv, fn := c.C, c.Z, c.I, c.D, c.V, c.N
+	was := h.port.StdStatus()&computer.StdHold != 0
+	h.port.SetHold(true)
+	c.A = b
+	computer.CallFromMemory(c, COUT, h.hosted())
+	h.port.SetHold(was)
+	c.A, c.X, c.Y, c.S, c.PC = a, x, y, sp, pc
+	c.C, c.Z, c.I, c.D, c.V, c.N = fc, fz, fi, fd, fv, fn
 }
 
 func (h *Host) clearHold() {

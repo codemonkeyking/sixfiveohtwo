@@ -35,6 +35,13 @@ func (m *Computer) SetStdIO(s StdIO) {
 // ClearHold turns the hold bit off, as the OS does before each prompt.
 func (m *Computer) ClearHold() { m.hold = false }
 
+// SetHold turns the hold bit on or off, as a store to $D0A0 does.
+func (m *Computer) SetHold(on bool) {
+	if m.stdio != nil {
+		m.hold = on
+	}
+}
+
 // StdStatus reads $D0A0 without side effects.
 func (m *Computer) StdStatus() byte { return m.stdStatus() }
 

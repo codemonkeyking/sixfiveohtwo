@@ -60,3 +60,17 @@ Feature: C programs in the OS shell (ADR 0071)
     And I press "q"
     Then the shell prompt is "/$ "
     And memory $0028 is $00
+
+  Scenario: A C program writes to the standard streams in /dev
+    Given the root has the file "dev.c" from "internal/cc/testdata/dev.c"
+    And I write text "in\n" to "in.txt"
+    When I enter the shell command "./dev.c < in.txt > out.txt"
+    Then the shell shows "err"
+    And the shell does not show "err\nout\n"
+    And the file "out.txt" holds text "out\nin\n"
+
+  Scenario: /dev/stdout draws on the screen without a redirect
+    Given the root has the file "dev.c" from "internal/cc/testdata/dev.c"
+    When I enter the shell command "./dev.c"
+    Then the shell shows "out"
+    And the shell shows "err"

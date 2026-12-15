@@ -29,6 +29,12 @@ type redirect struct {
 // Remove deletes one file inside the root. A directory is refused.
 func (f *FS) Remove(p string) Errno {
 	abs := f.Resolve(p)
+	if abs == devDir {
+		return EISDIR
+	}
+	if isDevPath(abs) {
+		return EACCES
+	}
 	info, e := f.stat(abs)
 	if e != OK {
 		return e
@@ -42,6 +48,9 @@ func (f *FS) Remove(p string) Errno {
 // RedirectIn takes key input from the file p.
 func (f *FS) RedirectIn(p string) Errno {
 	abs := f.Resolve(p)
+	if isDevPath(abs) {
+		return devRedirect(abs, "stdin")
+	}
 	info, e := f.stat(abs)
 	if e != OK {
 		return e
@@ -61,6 +70,9 @@ func (f *FS) RedirectIn(p string) Errno {
 // RedirectOut creates or truncates p and sends output there.
 func (f *FS) RedirectOut(p string) Errno {
 	abs := f.Resolve(p)
+	if isDevPath(abs) {
+		return devRedirect(abs, "stdout")
+	}
 	if info, e := f.stat(abs); e == OK && info.IsDir() {
 		return EISDIR
 	}
