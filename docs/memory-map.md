@@ -1,6 +1,6 @@
 # Memory map
 
-The processor owns one 64KiB main array plus three 64KiB aux banks ([ADR 0067](adr/0067-aux-video-banks.md)). Addresses are 16-bit and wrap. Bank 1 is the text bank: glyphs at offset `$0400`–`$0B7F` (80×24), per-cell color indices at `$0B80`–`$12FF`, and 256 RGBA palette entries at `$1300`–`$16FF`, with `$1700` up reserved for sprites. Banks 2 and 3 are hires pages 1 and 2 (320×200, 8bpp at `y×320+x`). Main `$0400`–`$07FF` is OS RAM and programs load at `$0800`. The I/O page `$D000`–`$D0FF` holds the soft switches, `BANKSEL`, and the memory manager, and `$D100`–`$FFFF` is ROM: processor stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF` ([ADR 0064](adr/0064-rom-above-d000.md)). `go65 -root dir` boots the OS shell in ROM at `$DA00` ([ADR 0065](adr/0065-lightweight-os.md)).
+The processor owns one 64KiB main array plus three 64KiB aux banks ([ADR 0067](adr/0067-aux-video-banks.md)). Addresses are 16-bit and wrap. Bank 1 is the text bank: glyphs at offset `$0400`–`$0B7F` (80×24), per-cell color indices at `$0B80`–`$12FF`, and 256 RGBA palette entries at `$1300`–`$16FF`, with the 8×8 hires font at `$F800`–`$FAFF` ([ADR 0073](adr/0073-hires-font.md)) and the rest of `$1700` up reserved for sprites. Banks 2 and 3 are hires pages 1 and 2 (320×200, 8bpp at `y×320+x`). Main `$0400`–`$07FF` is OS RAM and programs load at `$0800`. The I/O page `$D000`–`$D0FF` holds the soft switches, `BANKSEL`, and the memory manager, and `$D100`–`$FFFF` is ROM: processor stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF` ([ADR 0064](adr/0064-rom-above-d000.md)). `go65 -root dir` boots the OS shell in ROM at `$DA00` ([ADR 0065](adr/0065-lightweight-os.md)).
 
 ## Main memory
 
@@ -18,9 +18,10 @@ $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, th
 $A000 ─┼─ $CFFF   programs and data (C programs keep their 2 KiB C stack at `$C800`–`$CFFF`)
 $D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`, BANKSEL `$D070`, memory manager `$D080`–`$D08B`, standard I/O `$D0A0`–`$D0A2`
 $D100 ─┼─ $D9FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait, `n/` bank lines; ADR 0063), then free ROM
-$DA00 ─┼─ $EFFF   ROM: OS shell (syscall jump table `$DA00`–`$DA1D`, cold entry `$DA1E`; ADR 0065), then free ROM
+$DA00 ─┼─ $EEFF   ROM: OS shell (syscall jump table `$DA00`–`$DA1D`, cold entry `$DA1E`; ADR 0065), then free ROM
+$EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EF9B`–`$EFFF` free
 $F000 ─┼─ $F7FF   ROM: resident hex monitor (yield `$F7F0`)
-$F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, WAIT `$FCA8`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`)
+$F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, WAIT `$FCA8`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`, HCHAR `$FFF3` with its body at `$EF00`)
 $FFF2 ─┤
 $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ```
@@ -28,7 +29,7 @@ $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ## Aux banks
 
 ```
-bank 1  text   $0400–$0B7F glyphs · $0B80–$12FF colors · $1300–$16FF palette · $1700+ sprites (future)
+bank 1  text   $0400–$0B7F glyphs · $0B80–$12FF colors · $1300–$16FF palette · $1700+ sprites (future) · $F800–$FAFF hires font
 bank 2  hires page 1   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is off, blended over page 2 by palette alpha)
 bank 3  hires page 2   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is on, blended over page 1; vi's text buffer)
 ```

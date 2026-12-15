@@ -36,8 +36,9 @@ Text-aware user programs load at `$0800`. The text page and palette live in aux 
 | SCROLL | `$FFEA` | Move the page up one row |
 | PLOT | `$FFED` | Set cursor from X, Y |
 | BCOPY | `$FFF0` | Copy the `BANKSEL` hires bank (2 or 3) over the other hires bank; anything else does nothing |
+| HCHAR | `$FFF3` | Draw the 8×8 glyph for A at (`$12`/`$13`, Y) on the `BANKSEL` hires bank, ink `$1B`, optional background `$1C` |
 
-`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, and `$FFF0` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). The rest of the bodies sit from `$F800` upward.
+`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, `$FFF0`, and `$FFF3` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). HCHAR's body is at `$EF00`. The rest of the bodies sit from `$F800` upward.
 
 IIe-style switches in the I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, PAGE2 `$D054`/`$D055`, status `$D013`/`$D014`/`$D01C`. `BANKSEL` (`$D070`) names the aux bank (bits 1–0) and 32KiB half (bit 2) that the CPU window `$2000`–`$9FFF` reaches while RAMRD or RAMWRT is on. PAGE2 off shows hires page 1 (bank 2), on shows hires page 2 (bank 3).
 
@@ -71,6 +72,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$16`/`$17` | HLINE source | Pointer on main to the pixel indexes |
 | `$18`/`$19` | FOVAL rx | Horizontal radius (8-bit in `$18`) |
 | `$1A` | FOVAL ry | Vertical radius |
+| `$1B`/`$1C`/`$1D` | HCHAR ink, background, flags | Ink index, clear-pixel index, and bit 7 = paint clear pixels |
 | `$24` | column | 0–79 |
 | `$25` | row | 0–23 in range; CHROUT treats 24 as “scroll then write on row 23” |
 | `$26` | packed color | `(fg << 4) \| bg`; each nibble 0–15 names a text bank `$1300` palette slot |
@@ -148,6 +150,16 @@ Copies a horizontal run of 8-bit palette indexes from main RAM onto the `BANKSEL
 | In | `$12`/`$13` X; Y row; `$14`/`$15` count; `$16`/`$17` source |
 | Out | bank pixels written |
 | Clobbers | A, Y, `$00`–`$09`, `$14`–`$17` |
+
+## HCHAR — `$FFF3`
+
+Draws the 8×8 glyph for A on the `BANKSEL` hires bank ([ADR 0073](adr/0073-hires-font.md)). The font is 96 glyphs in text bank 1 at `$F800`–`$FAFF`, 8 row bytes each, bit 7 leftmost, so a program can redefine a glyph. A character outside `$20`–`$7E` draws as `$7F`, which is blank. `$12`/`$13` is the left column and Y the top row. Ink pixels get `$1B`. Clear pixels get `$1C` when bit 7 of `$1D` is set and are left alone otherwise. Each pixel goes through HPLOT, so pixels off the page are skipped, and X ≥ 320 or Y ≥ 200 draws nothing.
+
+| | |
+| --- | --- |
+| In | A character; `$12`/`$13` X; Y row; `$1B` ink; `$1C` background; `$1D` bit 7 paints the background |
+| Out | up to 64 pixels written; `$12`/`$13` kept |
+| Clobbers | A, X, Y, `$00`–`$08`, `$1E`–`$22` |
 
 ## WRAP — `$FFCF`
 

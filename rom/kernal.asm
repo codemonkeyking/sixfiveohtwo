@@ -1,7 +1,7 @@
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
 ; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
-; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C BCOPY $FFF0 WAIT $FCA8.
+; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C BCOPY $FFF0 HCHAR $FFF3 (body $EF00) WAIT $FCA8.
 
 * = $F800
 ; The text page lives in aux bank 1 (ADR 0067): glyphs at offset $0400,
@@ -1017,6 +1017,101 @@ usqrt_nx:
   STA $01
   RTS
 
+; HCHAR: draw the glyph for A (outside $20-$7E draws as $7F) with its top
+; left at X = $12/$13, Y = Y register on the BANKSEL hires bank. Ink pixels
+; are $1B. Clear pixels are $1C when bit 7 of $1D is set, else left alone.
+; The 8x8 font is in bank 1 at $F800 (ADR 0073). Each pixel goes through
+; HPLOT, which clips; X >= 320 or Y >= 200 draws nothing. $12/$13 are kept.
+; Clobbers A, X, Y, $00-$08, $1E-$22.
+* = $EF00
+hchar:
+  CPY #200
+  BCC hch_yok
+  RTS
+hch_yok:
+  STY $1F
+  LDX $13
+  CPX #2
+  BCC hch_xok
+  RTS
+hch_xok:
+  CMP #$20
+  BCC hch_bad
+  CMP #$7F
+  BCC hch_ok
+hch_bad:
+  LDA #$7F
+hch_ok:
+  SEC
+  SBC #$20
+  STA $06
+  LDA #0
+  STA $07
+  ASL $06
+  ROL $07
+  ASL $06
+  ROL $07
+  ASL $06
+  ROL $07
+  CLC
+  LDA $07
+  ADC #$F8
+  STA $07
+  LDA $12
+  STA $21
+  LDA $13
+  STA $22
+  LDA #8
+  STA $08
+hch_row:
+  LDA #1
+  STA MMBANK
+  STA MMLEN
+  LDA $06
+  STA MMOFF
+  LDA $07
+  STA MMOFF+1
+  LDA #$1E
+  STA MMMAIN
+  LDA #0
+  STA MMMAIN+1
+  STA MMLEN+1
+  LDA #1
+  STA MMCMD
+  LDA #8
+  STA $20
+hch_px:
+  ASL $1E
+  BCS hch_ink
+  BIT $1D
+  BPL hch_next
+  LDA $1C
+  JMP hch_put
+hch_ink:
+  LDA $1B
+hch_put:
+  LDY $1F
+  JSR hplot
+hch_next:
+  INC $12
+  BNE hch_c
+  INC $13
+hch_c:
+  DEC $20
+  BNE hch_px
+  LDA $21
+  STA $12
+  LDA $22
+  STA $13
+  INC $06
+  BNE hch_y
+  INC $07
+hch_y:
+  INC $1F
+  DEC $08
+  BNE hch_row
+  RTS
+
 * = $FFB0
   JMP umul
 
@@ -1085,3 +1180,6 @@ usqrt_nx:
 
 * = $FFF0
   JMP bcopy
+
+* = $FFF3
+  JMP hchar

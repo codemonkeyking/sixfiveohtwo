@@ -439,6 +439,14 @@ Feature: Hex monitor
     Then bank 2 offset $0000 is $11
     And bank 3 offset $0000 is $11
 
+  Scenario: HCHAR draws a glyph on the hires page
+    Given a reset processor
+    When I enter the monitor command "800: A9 07 85 1B A9 00 85 12 85 13 85 1D A9 41 A0 00 20 F3 FF 60"
+    And I enter the monitor command "800G"
+    Then bank 2 offset $0000 is $00
+    And bank 2 offset $0002 is $07
+    And bank 2 offset $0141 is $07
+
   Scenario: Bank 0 is main memory
     Given a reset processor
     And I poke $A9 into memory $0800
