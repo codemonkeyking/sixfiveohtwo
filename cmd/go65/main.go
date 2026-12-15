@@ -182,13 +182,30 @@ func cc65Dir(flagValue string) string {
 	return defaultCC65
 }
 
+// cacheDir is where compiled C images are kept (ADR 0078): $GO65_CACHE,
+// else go65 under the user cache directory; empty turns the cache off.
+func cacheDir() string {
+	if env := getenv("GO65_CACHE"); env != "" {
+		return env
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "go65")
+}
+
+func cachedCompile(t cc.Toolchain, dir string) func(string) ([]byte, error) {
+	return func(src string) ([]byte, error) { return t.CompileCached(src, dir) }
+}
+
 // startRoot mounts root and boots the OS shell instead of the monitor.
 func startRoot(in io.Reader, out io.Writer, tty bool, root, cc65 string, hz int) error {
 	fsys, err := osfs.Open(root)
 	if err != nil {
 		return fmt.Errorf("-root: %w", err)
 	}
-	fsys.Compile = cc.Toolchain{Dir: cc65}.Compile
+	fsys.Compile = cachedCompile(cc.Toolchain{Dir: cc65}, cacheDir())
 	mounted = fsys
 	defer func() {
 		mounted = nil

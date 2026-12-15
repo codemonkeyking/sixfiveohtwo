@@ -47,29 +47,49 @@ func (t Toolchain) Check() error {
 // "..." resolves from src's directory. A compile or link error returns the
 // first error line the tools printed.
 func (t Toolchain) Compile(src string) ([]byte, error) {
+	image, _, err := t.compile(src, false)
+	return image, err
+}
+
+// compile is Compile, and with deps also returns the files the build read
+// (the source and its #include "..." files) as absolute paths.
+func (t Toolchain) compile(src string, deps bool) ([]byte, []string, error) {
 	if err := t.Check(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tmp, err := os.MkdirTemp("", "go65-cc-")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	dir, name := filepath.Split(src)
 	asm := filepath.Join(tmp, "prog.s")
 	obj := filepath.Join(tmp, "prog.o")
 	out := filepath.Join(tmp, "prog.bin")
+	depFile := filepath.Join(tmp, "prog.dep")
+	compile := []string{t.bin("cc65"), "-t", "none", "-O", "-I", t.target("include"), "-o", asm, name}
+	if deps {
+		compile = append(compile, "--create-dep", depFile)
+	}
 	steps := [][]string{
-		{t.bin("cc65"), "-t", "none", "-O", "-I", t.target("include"), "-o", asm, name},
+		compile,
 		{t.bin("ca65"), "-t", "none", "-o", obj, asm},
 		{t.bin("ld65"), "-C", t.target("go65.cfg"), "-o", out, obj, t.target("go65.lib")},
 	}
 	for _, step := range steps {
 		if err := t.run(dir, step); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return os.ReadFile(out)
+	image, err := os.ReadFile(out)
+	if err != nil || !deps {
+		return image, nil, err
+	}
+	text, err := os.ReadFile(depFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	return image, parseDeps(string(text), dir), nil
 }
 
 func (t Toolchain) run(dir string, args []string) error {

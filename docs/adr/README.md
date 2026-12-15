@@ -81,3 +81,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0075](0075-real-time-clock.md) | A real-time clock in the I/O page | Accepted |
 | [0076](0076-kernal-line.md) | A kernal LINE for hires lines | Accepted |
 | [0077](0077-dev-standard-streams.md) | A virtual /dev with the standard streams | Accepted |
+| [0078](0078-cache-compiled-c.md) | A host cache for compiled C programs | Accepted |
