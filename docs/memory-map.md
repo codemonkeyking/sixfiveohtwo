@@ -19,9 +19,9 @@ $A000 ─┼─ $CFFF   programs and data (C programs keep their 2 KiB C stack a
 $D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`, BANKSEL `$D070`, memory manager `$D080`–`$D08B`, standard I/O `$D0A0`–`$D0A2`
 $D100 ─┼─ $D9FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait, `n/` bank lines; ADR 0063), then free ROM
 $DA00 ─┼─ $EEFF   ROM: OS shell (syscall jump table `$DA00`–`$DA1D`, cold entry `$DA1E`; ADR 0065), then free ROM
-$EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EF9B`–`$EFFF` free
+$EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EF9B`–`$EFFF` free (LINE's body is at `$EE00`, ADR 0076)
 $F000 ─┼─ $F7FF   ROM: resident hex monitor (yield `$F7F0`)
-$F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, WAIT `$FCA8`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`, HCHAR `$FFF3` with its body at `$EF00`)
+$F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, WAIT `$FCA8`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`, HCHAR `$FFF3` with its body at `$EF00`, LINE `$FFF6` with its body at `$EE00`)
 $FFF2 ─┤
 $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 ```

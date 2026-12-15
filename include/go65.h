@@ -27,6 +27,12 @@ void __fastcall__ k_wait(unsigned char jiffies);   /* delay: 17050 cycles each, 
 void k_frame(void);                /* BRK: show the page, latch a key */
 void __fastcall__ k_hplot(unsigned x, unsigned char y, unsigned char color);
 void __fastcall__ k_hline(unsigned x, unsigned char y, const void* src, unsigned len);
+/* Draw glyph c at (x, y) on the BANKSEL bank in HCHINK; with bit 7 of
+ * HCHFLAG set, clear pixels take HCHBACK. */
+void __fastcall__ k_hchar(unsigned x, unsigned char y, char c);
+/* Line from (x0, y0) to (x1, y1) in color on the BANKSEL bank; nothing is
+ * drawn when an end is outside 0-319 by 0-199. */
+void __fastcall__ k_line(unsigned x0, unsigned char y0, unsigned x1, unsigned char y1, unsigned char color);
 void __fastcall__ k_wrap(const char* s, unsigned char x, unsigned char y, unsigned char lastcol);
 void __fastcall__ k_foval(unsigned x, unsigned char y, unsigned char rx, unsigned char ry, unsigned char color);
 unsigned long __fastcall__ k_umul(unsigned a, unsigned b);
@@ -44,6 +50,19 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define KEYLAT   (*(volatile unsigned char*)0x27)
 #define VIDMOD   (*(volatile unsigned char*)0x28)
 #define RNDSEED  (*(volatile unsigned*)0x0C)
+#define HCHINK   (*(volatile unsigned char*)0x1B)
+#define HCHBACK  (*(volatile unsigned char*)0x1C)
+#define HCHFLAG  (*(volatile unsigned char*)0x1D)
+
+/* Real-time clock (ADR 0075): store to RTCSNAP, then read the fields. */
+#define RTCSNAP  (*(volatile unsigned char*)0xD0B0)
+#define RTCYEARL (*(volatile unsigned char*)0xD0B1)
+#define RTCYEARH (*(volatile unsigned char*)0xD0B2)
+#define RTCMONTH (*(volatile unsigned char*)0xD0B3)
+#define RTCDAY   (*(volatile unsigned char*)0xD0B4)
+#define RTCHOUR  (*(volatile unsigned char*)0xD0B5)
+#define RTCMIN   (*(volatile unsigned char*)0xD0B6)
+#define RTCSEC   (*(volatile unsigned char*)0xD0B7)
 
 /* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */
 #define RAMRDF   (*(volatile unsigned char*)0xD002)

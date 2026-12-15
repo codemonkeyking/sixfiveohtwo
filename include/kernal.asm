@@ -37,6 +37,7 @@ KSCROLL  = $FFEA ; move the page up one row
 KPLOT    = $FFED ; CURCOL = X, CURROW = Y
 KBCOPY   = $FFF0 ; copy the BANKSEL hires bank (2 or 3) over the other one
 KHCHAR   = $FFF3 ; draw glyph A at BITX, Y on the BANKSEL bank; HCHINK, HCHBACK, HCHFLAG
+KLINE    = $FFF6 ; line in color A from (BITX, Y) to (LINEX1, LINEY1) on the BANKSEL bank
 
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
 SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, FOVAL
@@ -68,6 +69,9 @@ OVALRY   = $1A ; FOVAL vertical radius
 HCHINK   = $1B ; HCHAR ink color
 HCHBACK  = $1C ; HCHAR clear-pixel color
 HCHFLAG  = $1D ; HCHAR: bit 7 set paints clear pixels with HCHBACK
+LINEX1   = $14 ; LINE end X lo (shares HLINE's LINLEN)
+LINEX1H  = $15
+LINEY1   = $16 ; LINE end Y
 CURCOL   = $24 ; 0-79
 CURROW   = $25 ; 0-23 (CHROUT treats 24 as scroll then write on 23)
 PACKCOL  = $26 ; (fg << 4) | bg

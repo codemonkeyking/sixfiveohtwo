@@ -208,6 +208,20 @@ func (w *world) bankIs(n int, address, value string) error {
 	return nil
 }
 
+// bankInk checks that bank n has a pixel of the color in hires rows lo to hi.
+func (w *world) bankInk(n, color, lo, hi int) error {
+	b, err := w.bankMem(n)
+	if err != nil {
+		return err
+	}
+	for _, p := range b[lo*320 : (hi+1)*320] {
+		if int(p) == color {
+			return nil
+		}
+	}
+	return fmt.Errorf("bank %d has no pixel of color %d in rows %d to %d", n, color, lo, hi)
+}
+
 func (w *world) textBankIs(address, value string) error {
 	return w.bankIs(computer.TextBank, address, value)
 }
@@ -592,6 +606,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^memory \$([0-9A-Fa-f]{4}) is \$([0-9A-Fa-f]{2})$`, w.memIs)
 	ctx.Step(`^text bank \$([0-9A-Fa-f]{4}) is \$([0-9A-Fa-f]{2})$`, w.textBankIs)
 	ctx.Step(`^bank (\d) offset \$([0-9A-Fa-f]{4}) is \$([0-9A-Fa-f]{2})$`, w.bankIs)
+	ctx.Step(`^bank (\d) has pixels of color (\d+) in rows (\d+) to (\d+)$`, w.bankInk)
 	ctx.Step(`^I poke \$([0-9A-Fa-f]{2}) into text bank \$([0-9A-Fa-f]{4})$`, w.pokeText)
 	ctx.Step(`^I poke \$([0-9A-Fa-f]{2}) into bank (\d) offset \$([0-9A-Fa-f]{4})$`, w.pokeBank)
 	ctx.Step(`^the cycle total is (\d+)$`, w.cycles)

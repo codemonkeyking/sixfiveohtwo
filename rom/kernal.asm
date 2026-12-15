@@ -1,7 +1,7 @@
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
 ; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
-; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C BCOPY $FFF0 HCHAR $FFF3 (body $EF00) WAIT $FCA8.
+; SDIV $FFB9 USQRT $FFBC FOVAL $FF00 RDKEY $FD0C BCOPY $FFF0 HCHAR $FFF3 (body $EF00) LINE $FFF6 (body $EE00) WAIT $FCA8.
 
 * = $F800
 ; The text page lives in aux bank 1 (ADR 0067): glyphs at offset $0400,
@@ -1112,6 +1112,164 @@ hch_y:
   BNE hch_row
   RTS
 
+; LINE: draw a line from (X0, Y0) to (X1, Y1) in color A on the BANKSEL hires
+; bank. X0 = $12/$13, Y0 = the Y register, X1 = $14/$15, Y1 = $16. A line with
+; an end outside X 0-319 or Y 0-199 draws nothing. Bresenham, one HPLOT per
+; pixel, both ends included. It leaves $12/$13 at X1 and clobbers A, X, Y, $00-$03, $14, $15, $17-$1A, and $1E-$23.
+; $17 = color, $18/$19 = dx, $1A = dy, $1E = direction bits (0 = X steps
+; down, 1 = Y steps down), $1F/$20 = error, $21/$22 = twice the error,
+; $23 = current Y.
+* = $EE00
+line:
+  JMP line_in
+line_rts:
+  RTS
+; A = X high, X = X low: C=1 when X is 320 or more.
+line_chkx:
+  CMP #1
+  BCC line_xok
+  BNE line_xbad
+  CPX #$40
+  BCC line_xok
+line_xbad:
+  SEC
+  RTS
+line_xok:
+  CLC
+  RTS
+line_in:
+  STA $17
+  STY $23
+  CPY #200
+  BCS line_rts
+  LDA $16
+  CMP #200
+  BCS line_rts
+  LDA $13
+  LDX $12
+  JSR line_chkx
+  BCS line_rts
+  LDA $15
+  LDX $14
+  JSR line_chkx
+  BCS line_rts
+  LDA #0
+  STA $1E
+  SEC
+  LDA $14
+  SBC $12
+  STA $18
+  LDA $15
+  SBC $13
+  STA $19
+  BCS line_dy
+  SEC
+  LDA #0
+  SBC $18
+  STA $18
+  LDA #0
+  SBC $19
+  STA $19
+  LDA #1
+  STA $1E
+line_dy:
+  SEC
+  LDA $16
+  SBC $23
+  BCS line_dyset
+  EOR #$FF
+  ADC #1
+  PHA
+  LDA $1E
+  ORA #2
+  STA $1E
+  PLA
+line_dyset:
+  STA $1A
+  SEC
+  LDA $18
+  SBC $1A
+  STA $1F
+  LDA $19
+  SBC #0
+  STA $20
+line_loop:
+  LDA $17
+  LDY $23
+  JSR hplot
+  LDA $12
+  CMP $14
+  BNE line_go
+  LDA $13
+  CMP $15
+  BNE line_go
+  LDA $23
+  CMP $16
+  BNE line_go
+  RTS
+line_go:
+  LDA $1F
+  ASL A
+  STA $21
+  LDA $20
+  ROL A
+  STA $22
+  CLC
+  LDA $21
+  ADC $1A
+  TAX
+  LDA $22
+  ADC #0
+  BMI line_nox
+  STA $00
+  TXA
+  ORA $00
+  BEQ line_nox
+  SEC
+  LDA $1F
+  SBC $1A
+  STA $1F
+  LDA $20
+  SBC #0
+  STA $20
+  LDA $1E
+  AND #1
+  BNE line_xdn
+  INC $12
+  BNE line_nox
+  INC $13
+  JMP line_nox
+line_xdn:
+  LDA $12
+  BNE line_xlo
+  DEC $13
+line_xlo:
+  DEC $12
+line_nox:
+  SEC
+  LDA $21
+  SBC $18
+  LDA $22
+  SBC $19
+  BMI line_ystep
+  JMP line_loop
+line_ystep:
+  CLC
+  LDA $1F
+  ADC $18
+  STA $1F
+  LDA $20
+  ADC $19
+  STA $20
+  LDA $1E
+  AND #2
+  BNE line_ydn
+  INC $23
+  JMP line_loop
+line_ydn:
+  DEC $23
+  JMP line_loop
+
 * = $FFB0
   JMP umul
 
@@ -1183,3 +1341,6 @@ hch_y:
 
 * = $FFF3
   JMP hchar
+
+* = $FFF6
+  JMP line
