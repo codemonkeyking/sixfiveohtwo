@@ -1,7 +1,7 @@
 ; OS shell at $DA00 (ADR 0065). go65 -root dir boots here with dir mounted
 ; as /. The image starts with the syscall jump table (include/os.asm), then
 ; the shell: a /path$ prompt, built-ins cd, mkdir, ls [-l], cat, rm, more,
-; mon, and exit, and /bin programs for every other name. The host checks
+; clear, mon, and exit, and /bin programs for every other name. The host checks
 ; each line for < > and | and hands the shell one stage at a time.
 ; A command word with / runs the .asm or binary file at that path.
 ;
@@ -15,12 +15,15 @@ COUT     = $FDED
 RDKCUR   = $D10F
 KTEXT    = $FFC0
 KCLS     = $FFE7
+KSETPAL  = $FFDE
 MONITOR  = $F000
 OSREQ    = $93
 CURCOL   = $24
 KEYLAT   = $27
 PACK     = $26
 SHCOL    = $70
+CLRCOL   = $F0 ; white on black, the color after clear
+PALPTR   = $0A ; SETPAL source pointer ($0A/$0B)
 
 PATHPTR  = $A0
 FD       = $A2
@@ -53,6 +56,8 @@ TEMPB    = $48
 TEMPC    = $49
 JVEC     = $4A ; built-in jump vector ($4A/$4B)
 SAVEY    = $4C
+CLRNOW   = $4D ; $F0 with CLRCHK $0F: the next prompt is white on black
+CLRCHK   = $4E
 
 RDKEY    = $FD0C
 STDSTAT  = $D0A0 ; standard-I/O port (ADR 0068)
@@ -273,7 +278,18 @@ tidy:
   JSR sys_screen
   JSR KTEXT
   LDA #SHCOL
+  LDX CLRNOW
+  CPX #CLRCOL
+  BNE td_set
+  LDX CLRCHK
+  CPX #$0F
+  BNE td_set
+  LDA #CLRCOL     ; clear asked for white on black, for this prompt only
+td_set:
   STA PACK
+  LDX #0
+  STX CLRNOW
+  STX CLRCHK
   RTS
 
 ; Print the host's message in IOBUF and a new line.
@@ -830,6 +846,56 @@ hd_num:
   ADC #$30
   JMP out
 
+; clear: put palette slots 0 and 15 back to black and white and the hires
+; slots 16-255 back to the default gray ramp, blank the text page, and show the next prompt on row 0 in white on black. Output that is
+; redirected to a file or a pipe is left alone: nothing is written and the
+; screen and palette stay as they are.
+b_clear:
+  BIT STDSTAT
+  BMI cl_done
+  LDA #<pal_black
+  STA PALPTR
+  LDA #>pal_black
+  STA PALPTR+1
+  LDX #0
+  JSR KSETPAL
+  LDA #<pal_white
+  STA PALPTR
+  LDA #>pal_white
+  STA PALPTR+1
+  LDX #15
+  JSR KSETPAL
+  LDA #<IOBUF     ; slots 16-255: gray i,i,i opaque, as the host boots them
+  STA PALPTR
+  LDA #>IOBUF
+  STA PALPTR+1
+  LDA #255
+  STA IOBUF+3
+  LDA #16
+  STA TEMPA
+cl_ramp:
+  STA IOBUF
+  STA IOBUF+1
+  STA IOBUF+2
+  LDX TEMPA
+  JSR KSETPAL
+  INC TEMPA
+  LDA TEMPA
+  BNE cl_ramp
+  JSR KCLS
+  LDA #CLRCOL
+  STA CLRNOW
+  LDA #$0F
+  STA CLRCHK
+cl_done:
+  JMP prompt
+
+; Default RGBA of palette slots 0 and 15 (internal/text default palette).
+pal_black:
+  .byte 0, 0, 0, 255
+pal_white:
+  .byte 255, 255, 255, 255
+
 ; exit ends the session (request 23). The monitor's X and Q (request 4)
 ; come back to the prompt instead while a root is mounted.
 b_exit:
@@ -1005,11 +1071,13 @@ bnames:
   .byte 0
   .text "more"
   .byte 0
+  .text "clear"
+  .byte 0
   .byte 0
 btab:
   .byte <b_cd, >b_cd, <b_mkdir, >b_mkdir, <b_ls, >b_ls
   .byte <b_cat, >b_cat, <b_mon, >b_mon, <b_exit, >b_exit
-  .byte <b_rm, >b_rm, <b_more, >b_more
+  .byte <b_rm, >b_rm, <b_more, >b_more, <b_clear, >b_clear
 
 ; Powers of ten 10^7 .. 10^0, 24-bit.
 p10lo:

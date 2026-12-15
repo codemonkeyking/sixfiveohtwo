@@ -418,3 +418,125 @@ type fakeScreen struct {
 func (f *fakeScreen) Enter()         { f.calls = append(f.calls, "enter") }
 func (f *fakeScreen) Paint(*cpu.CPU) { f.calls = append(f.calls, "paint") }
 func (f *fakeScreen) Leave()         { f.calls = append(f.calls, "leave") }
+
+// row returns text row r of the 80-column text page, blanks trimmed.
+func (s *osSession) row(r int) string {
+	text := s.m.Text()
+	line := make([]byte, 80)
+	for i := range line {
+		line[i] = text[0x0400+r*80+i]
+		if line[i] == 0 {
+			line[i] = ' '
+		}
+	}
+	return strings.TrimRight(string(line), " ")
+}
+
+func TestShellClearBlanksTheScreen(t *testing.T) {
+	s := newOS(t, map[string]string{"alpha": "x", "beta": "y"})
+	s.enter("ls")
+	if s.row(1) == "" {
+		t.Fatal("ls printed nothing")
+	}
+	s.enter("clear")
+	if got := s.row(0); got != "/$" {
+		t.Fatalf("row 0 %q", got)
+	}
+	for r := 1; r < 24; r++ {
+		if got := s.row(r); got != "" {
+			t.Fatalf("row %d %q", r, got)
+		}
+	}
+	s.want("cd /", "cd /\n/$ ")
+}
+
+func TestShellClearRedirectedLeavesTheScreen(t *testing.T) {
+	s := newOS(t, map[string]string{"alpha": "x"})
+	s.enter("ls")
+	before := s.row(1)
+	if before == "" {
+		t.Fatal("ls printed nothing")
+	}
+	s.enter("clear > out.txt")
+	if got := s.file("out.txt"); got != "" {
+		t.Fatalf("out.txt %q", got)
+	}
+	if got := s.row(1); got != before {
+		t.Fatalf("row 1 %q, was %q", got, before)
+	}
+}
+
+func TestShellClearInAPipeWritesNothing(t *testing.T) {
+	s := newOS(t, map[string]string{"alpha": "x"})
+	s.enter("ls")
+	before := s.row(1)
+	s.enter("clear | cat > out.txt")
+	if got := s.file("out.txt"); got != "" {
+		t.Fatalf("out.txt %q", got)
+	}
+	if got := s.row(1); got != before {
+		t.Fatalf("row 1 %q, was %q", got, before)
+	}
+}
+
+const (
+	colorPlane  = 0x0B80 // row 0, column 0 of the color plane
+	paletteBase = 0x1300
+)
+
+func setSlot(s *osSession, slot int, rgba ...byte) {
+	copy(s.m.Text()[paletteBase+slot*4:], rgba)
+}
+
+func slot(s *osSession, slot int) []byte {
+	return append([]byte(nil), s.m.Text()[paletteBase+slot*4:paletteBase+slot*4+4]...)
+}
+
+func TestShellClearResetsColorsToWhiteOnBlack(t *testing.T) {
+	s := newOS(t, nil)
+	setSlot(s, 0, 9, 9, 9, 255)
+	setSlot(s, 15, 1, 2, 3, 255)
+	setSlot(s, 7, 4, 5, 6, 255)
+	setSlot(s, 16, 1, 1, 1, 0)
+	setSlot(s, 200, 9, 8, 7, 128)
+	setSlot(s, 255, 0, 0, 0, 255)
+	if got := s.m.Text()[colorPlane]; got != 0x70 {
+		t.Fatalf("boot color $%02X", got)
+	}
+	s.enter("clear")
+	if got := slot(s, 0); !bytes.Equal(got, []byte{0, 0, 0, 255}) {
+		t.Fatalf("slot 0 % X", got)
+	}
+	if got := slot(s, 15); !bytes.Equal(got, []byte{255, 255, 255, 255}) {
+		t.Fatalf("slot 15 % X", got)
+	}
+	if got := slot(s, 7); !bytes.Equal(got, []byte{4, 5, 6, 255}) {
+		t.Fatalf("slot 7 changed % X", got)
+	}
+	for _, i := range []int{16, 200, 255} {
+		if got := slot(s, i); !bytes.Equal(got, []byte{byte(i), byte(i), byte(i), 255}) {
+			t.Fatalf("hires slot %d % X", i, got)
+		}
+	}
+	if got := s.m.Text()[colorPlane]; got != 0xF0 {
+		t.Fatalf("prompt color $%02X, want $F0", got)
+	}
+	s.enter("ls")
+	s.enter("")
+	if got := s.m.Text()[colorPlane+80]; got == 0xF0 {
+		t.Fatalf("later prompts stay white: $%02X", got)
+	}
+}
+
+func TestShellClearRedirectedKeepsPalette(t *testing.T) {
+	s := newOS(t, nil)
+	setSlot(s, 0, 9, 9, 9, 255)
+	setSlot(s, 200, 9, 8, 7, 128)
+	s.enter("clear > out.txt")
+	if got := slot(s, 0); !bytes.Equal(got, []byte{9, 9, 9, 255}) {
+		t.Fatalf("slot 0 % X", got)
+	}
+	if got := slot(s, 200); !bytes.Equal(got, []byte{9, 8, 7, 128}) {
+		t.Fatalf("slot 200 % X", got)
+	}
+}
