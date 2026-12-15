@@ -108,6 +108,17 @@ STDGET   = $D0A2 ; load: next input byte
 STDOUT   = $80   ; STDSTAT bit: output goes to the file (hold off)
 STDIN    = $40   ; STDSTAT bit: input comes from the file (hold off)
 STDHOLD  = $01   ; store to STDSTAT: 1 reaches the real screen and keyboard
+; Real-time clock (ADR 0075). Store any value to RTCSNAP to capture the host's
+; local date and time; the fields below then hold that one instant, in binary.
+; Read before the first store gives $00. The fields are read-only.
+RTCSNAP  = $D0B0 ; store: capture the time
+RTCYEARL = $D0B1 ; year lo
+RTCYEARH = $D0B2 ; year hi
+RTCMONTH = $D0B3 ; 1-12
+RTCDAY   = $D0B4 ; 1-31
+RTCHOUR  = $D0B5 ; 0-23
+RTCMIN   = $D0B6 ; 0-59
+RTCSEC   = $D0B7 ; 0-59
 MMCOPY   = $04   ; bank MMBANK MMOFF -> bank MMDBANK MMDST
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.

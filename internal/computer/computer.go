@@ -1,6 +1,8 @@
 package computer
 
 import (
+	"time"
+
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
@@ -36,6 +38,8 @@ type Computer struct {
 	mm      memoryManager
 	stdio   StdIO
 	hold    bool
+	now     func() time.Time
+	rtc     [RTCLast - RTCSnap + 1]byte
 }
 
 var (
