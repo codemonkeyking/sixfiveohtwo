@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
@@ -993,5 +994,31 @@ func TestRootCompilesCWithToolchain(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "./hi.c: cc65 not found: /nowhere") {
 		t.Fatalf("%q", out.String())
+	}
+}
+
+func TestCacheDir(t *testing.T) {
+	origEnv := getenv
+	t.Cleanup(func() { getenv = origEnv })
+	env := "/env/cache"
+	getenv = func(key string) string {
+		if key == "GO65_CACHE" {
+			return env
+		}
+		return ""
+	}
+	if got := cacheDir(); got != env {
+		t.Fatalf("env: %q", got)
+	}
+	env = ""
+	if got := cacheDir(); got != "" && filepath.Base(got) != "go65" {
+		t.Fatalf("default: %q", got)
+	}
+}
+
+func TestCachedCompileUsesTheCache(t *testing.T) {
+	compile := cachedCompile(cc.Toolchain{Dir: "/nowhere"}, t.TempDir())
+	if _, err := compile("x.c"); err == nil || err.Error() != "cc65 not found: /nowhere" {
+		t.Fatalf("err = %v", err)
 	}
 }
