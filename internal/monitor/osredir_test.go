@@ -109,3 +109,26 @@ func TestShellRedirectAndPipe(t *testing.T) {
 	s.want("cat a | rm", "cat a | rm\nrm: missing operand\n/$ ")
 	s.want("ls", "ls\na\nb\nbin/\nc\nlist.txt\nlong.txt\n/$ ")
 }
+
+// unknownProgram makes request 99 and keeps ERRNO at $0300.
+const unknownProgram = `
+OSREQ  = $93
+YIELD  = $F7F0
+* = $0800
+  LDA #0
+  STA $A6
+  LDA #99
+  STA OSREQ
+  JSR YIELD
+  LDA $A6
+  STA $0300
+  RTS
+`
+
+func TestShellUnknownRequestIsENOSYS(t *testing.T) {
+	s := newOS(t, map[string]string{"bin/unk.asm": unknownProgram})
+	s.want("unk", "unk\n/$ ")
+	if got := s.m.CPU.Memory[0x300]; got != 38 {
+		t.Fatalf("errno %d, want 38 (ENOSYS)", got)
+	}
+}
