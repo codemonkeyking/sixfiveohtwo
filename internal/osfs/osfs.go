@@ -68,6 +68,11 @@ type handle struct {
 	dev     string // "stdin", "stdout", "stderr", or "" for a file
 }
 
+// ProgramBase is the first address a loaded program may write. Below it
+// are the zero page, the stack, and the OS buffers (ADR 0067); the shell
+// refuses a load that would change them.
+const ProgramBase = 0x0800
+
 // FS is one mounted root and its open handles.
 type FS struct {
 	root    *os.Root
@@ -478,6 +483,12 @@ func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
 		c.Memory = saved
 		return 0, ENOEXEC, fmt.Sprintf("writes firmware at $%04X", addr)
 	}
+	for addr := 0; addr < ProgramBase; addr++ {
+		if saved[addr] != c.Memory[addr] {
+			c.Memory = saved
+			return 0, ENOEXEC, fmt.Sprintf("writes OS memory at $%04X", addr)
+		}
+	}
 	return origin, OK, ""
 }
 
@@ -520,6 +531,11 @@ func (f *FS) loadImage(c *cpu.CPU, body []byte) (uint16, Errno, string) {
 	image := body[2:]
 	if addr, bad := computer.FirstFirmware(load, len(image)); bad {
 		return 0, ENOEXEC, fmt.Sprintf("writes firmware at $%04X", addr)
+	}
+	for i := range image {
+		if addr := load + uint16(i); addr < ProgramBase {
+			return 0, ENOEXEC, fmt.Sprintf("writes OS memory at $%04X", addr)
+		}
 	}
 	for i, b := range image {
 		c.Memory[load+uint16(i)] = b
