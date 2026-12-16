@@ -46,6 +46,9 @@ func newOS(t *testing.T, files map[string]string, opts ...monitor.Option) *osSes
 	if err != nil {
 		t.Fatal(err)
 	}
+	if fsys.IncludeDir, err = filepath.Abs("../../include"); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { _ = fsys.Close() })
 	m, err := computer.New()
 	if err != nil {
@@ -278,6 +281,9 @@ func TestShellRunsLifeByPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if fsys.IncludeDir, err = filepath.Abs("../../include"); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { _ = fsys.Close() })
 	m, err := computer.New()
 	if err != nil {
@@ -299,6 +305,9 @@ func TestShellRunsLifeByPath(t *testing.T) {
 func TestShellExamplesRoot(t *testing.T) {
 	fsys, err := osfs.Open("../../examples")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if fsys.IncludeDir, err = filepath.Abs("../../include"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = fsys.Close() })

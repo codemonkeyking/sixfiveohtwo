@@ -453,7 +453,7 @@ func parseGo(line string) (expr string, ok bool) {
 
 var includeLine = regexp.MustCompile(`(?i)^\s*\.include\s+"([^"]+)"\s*$`)
 
-func expandIncludes(source, dir string, stack []string) (string, error) {
+func expandIncludes(source, dir string, stack []string, allow func(abs string) bool) (string, error) {
 	var b strings.Builder
 	for _, line := range strings.Split(source, "\n") {
 		trimmed := strings.TrimSpace(stripComment(line))
@@ -475,6 +475,9 @@ func expandIncludes(source, dir string, stack []string) (string, error) {
 		if err != nil {
 			return "", fail("cannot include: " + inc)
 		}
+		if allow != nil && !allow(abs) {
+			return "", fail("include outside the allowed directories: " + inc)
+		}
 		for _, seen := range stack {
 			if seen == abs {
 				return "", fail("include cycle: " + inc)
@@ -484,7 +487,7 @@ func expandIncludes(source, dir string, stack []string) (string, error) {
 		if err != nil {
 			return "", fail("cannot include: " + inc)
 		}
-		inner, err := expandIncludes(string(body), filepath.Dir(abs), append(append([]string{}, stack...), abs))
+		inner, err := expandIncludes(string(body), filepath.Dir(abs), append(append([]string{}, stack...), abs), allow)
 		if err != nil {
 			return "", err
 		}
@@ -596,7 +599,7 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 // The returned origin is the first `* =` / `.org`, or $A000 if none was set.
 // Relative .include lines fail: use AssembleFile so paths resolve from the source file.
 func Assemble(c *cpu.CPU, source string) (uint16, error) {
-	return assembleExpanded(c, source, "")
+	return assembleExpanded(c, source, "", nil)
 }
 
 // AssembleFile reads path, expands .include relative to that file, then Assemble.
@@ -609,18 +612,26 @@ func AssembleFile(c *cpu.CPU, path string) (uint16, error) {
 	if err != nil {
 		return 0, fail("cannot include: " + path)
 	}
-	return assembleExpanded(c, string(body), filepath.Dir(abs))
+	return assembleExpanded(c, string(body), filepath.Dir(abs), nil)
 }
 
 // AssembleIn assembles source whose .include lines resolve from dir, for
 // sources read through something other than a host path (an os.Root).
 func AssembleIn(c *cpu.CPU, source, dir string) (uint16, error) {
-	return assembleExpanded(c, source, dir)
+	return assembleExpanded(c, source, dir, nil)
 }
 
-func assembleExpanded(c *cpu.CPU, source, dir string) (uint16, error) {
+// AssembleChecked is AssembleIn with a check on every included file: allow
+// receives its absolute host path, and an include it rejects fails the
+// assemble. The OS uses it to keep includes inside the mounted root and the
+// system include directory.
+func AssembleChecked(c *cpu.CPU, source, dir string, allow func(abs string) bool) (uint16, error) {
+	return assembleExpanded(c, source, dir, allow)
+}
+
+func assembleExpanded(c *cpu.CPU, source, dir string, allow func(abs string) bool) (uint16, error) {
 	snapshot := c.Memory
-	expanded, err := expandIncludes(source, dir, nil)
+	expanded, err := expandIncludes(source, dir, nil, allow)
 	if err != nil {
 		return 0, err
 	}

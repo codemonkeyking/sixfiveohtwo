@@ -461,6 +461,9 @@ func (w *world) mountRoot() error {
 		w.cc65 = dir
 	}
 	fsys.Compile = cc.Toolchain{Dir: w.cc65}.Compile
+	if inc, err := filepath.Abs(filepath.Join(w.prevDir, "..", "include")); err == nil {
+		fsys.IncludeDir = inc
+	}
 	w.fs = fsys
 	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine))
 	w.host.Keys("")
