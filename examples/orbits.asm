@@ -59,7 +59,7 @@ TURNC   = 12    ; flyby turn cos
 TURNS   = 14    ; flyby turn sin
 BANKP1  = 2     ; BANKSEL: hires page 1 (shown)
 BANKP2  = 3     ; BANKSEL: hires page 2 (the Sun and Voyager's trail)
-QTURN   = $40   ; a quarter turn in SA's high byte
+QTURN   = $40   ; a quarter turn in SANG's high byte
 QMASK   = $3F   ; angle within a quarter, high byte
 RNDH    = $40   ; smul15 rounding: + $4000 before >> 15
 XLIMLO  = 64    ; POSX < 320 when POSXH is 1
@@ -98,8 +98,8 @@ FROZR   = $64   ; stop Voyager's physics at 100 AU ($6400 / 256)
 STEPL   = $72
 STEPH   = 0
 RADIUS  = $3B
-SX      = $41
-SY      = $42
+SUNX    = $41
+SUNY    = $42
 BLOBR   = $54
 COLR    = $55
 CENTX   = $56
@@ -116,12 +116,12 @@ POSY    = $60
 FRLO    = $66
 FRHI    = $67
 PIXY     = $68   ; planet pixel y, one byte per planet (6)
-BK      = $6E   ; planet index across calls that clobber X
+BKIX    = $6E   ; planet index across calls that clobber X
 PHFR     = $30   ; planet phase fraction, one byte per planet (6)
 PHLO     = $43   ; phase low (6)
 PHHI     = $49   ; phase high (6)
-PK      = $71   ; flyby planet: 0 Jupiter, 1 Saturn, 2 Uranus, 3 Neptune
-PIDX    = $72   ; PK * 16, offset into pdata
+PKIX    = $71   ; flyby planet: 0 Jupiter, 1 Saturn, 2 Uranus, 3 Neptune
+PIDX    = $72   ; PKIX * 16, offset into pdata
 FROZ    = $73   ; nonzero once Voyager passes 100 AU
 MTFR    = $74   ; mission clock fraction (1/65536 yr)
 MTLO    = $75   ; T = MTHI:MTLO, years x 256
@@ -129,8 +129,8 @@ MTHI    = $76
 VOFFS   = $79   ; nonzero while Voyager is off the bitmap
 PLNX     = $7C   ; planet x, 1/2^24 AU (4 bytes)
 PLNY     = $80   ; planet y (4)
-UX      = $84   ; Voyager velocity relative to the planet (4)
-UY      = $88   ; (4)
+UVLX    = $84   ; Voyager velocity relative to the planet (4)
+UVLY    = $88   ; (4)
 PVELX     = $8C   ; planet velocity, 1/2^32 AU per frame (4)
 PREV    = $90   ; last distance² to each flyby planet inside its sphere (4 x 4)
 DPOS    = $61   ; position in the year, 1/256, launch offset added
@@ -151,23 +151,23 @@ VOYX     = $B0   ; Voyager x, 1/2^24 AU (4 bytes)
 VOYY     = $B4   ; Voyager y (4)
 VOYVX     = $B8   ; Voyager velocity x, 1/2^32 AU per frame (4)
 VOYVY     = $BC   ; (4)
-GX      = $C0   ; Voyager x in 1/256 AU (signed 16)
-GY      = $C2
-R2      = $C4   ; GX² + GY² (4)
-RR      = $C8   ; distance from the Sun, 1/256 AU (2)
-GG      = $CA   ; Sun pull for this distance (2)
+VGRX    = $C0   ; Voyager x in 1/256 AU (signed 16)
+VGRY    = $C2
+RSQR    = $C4   ; VGRX² + VGRY² (4)
+RDST    = $C8   ; distance from the Sun, 1/256 AU (2)
+GPUL    = $CA   ; Sun pull for this distance (2)
 PVELY     = $CC   ; planet velocity y (4)
-MA      = $D8   ; smul15 factor and result (4)
-MS      = $DC   ; smul15 sine factor (2)
-MP      = $DE   ; 48-bit product (6)
+MULA    = $D8   ; smul15 factor and result (4)
+MULS    = $DC   ; smul15 sine factor (2)
+MULP    = $DE   ; 48-bit product (6)
 SIGN     = $E4
-QN      = $E5   ; isqrt / divide numerator, quotient (4)
-QR      = $E9   ; remainder (4)
-QT      = $ED   ; trial (3)
-QQ      = $F0   ; square root (2)
-SA      = $F2   ; sine angle, 65536 per turn (2)
-SV      = $F4   ; sine result, ±32767 (2)
-T16     = $F6   ; scratch (2)
+QNUM    = $E5   ; isqrt / divide numerator, quotient (4)
+QREM    = $E9   ; remainder (4)
+QTRY    = $ED   ; trial (3)
+QSQR    = $F0   ; square root (2)
+SANG    = $F2   ; sine angle, 65536 per turn (2)
+SVAL    = $F4   ; sine result, ±32767 (2)
+TMP16   = $F6   ; scratch (2)
 RNDB    = $F8   ; smul15 rounding: 0 truncates, $40 rounds to nearest
 
 
@@ -175,9 +175,9 @@ RNDB    = $F8   ; smul15 rounding: 0 truncates, $40 rounds to nearest
   JSR KGRAPH
   JSR loadpal
   LDA #CXLO
-  STA SX
+  STA SUNX
   LDA #CYVAL
-  STA SY
+  STA SUNY
   LDX #NPLAST
 phinit:
   LDA phf0,X
@@ -293,14 +293,14 @@ fr1:
 bodies:
   LDX #ZERO
 bd1:
-  STX BK
+  STX BKIX
   LDA PHLO,X
-  STA SA
+  STA SANG
   LDA PHHI,X
-  STA SA+1
+  STA SANG+1
   LDA poff,X
   JSR ppix
-  LDX BK
+  LDX BKIX
   LDA POSX
   STA PIXL,X
   LDA POSXH
@@ -312,7 +312,7 @@ bd1:
   BNE bd1
   RTS
 
-; POSX/POSXH, POSY = Sun + A px at angle SA, rounded to the nearest pixel.
+; POSX/POSXH, POSY = Sun + A px at angle SANG, rounded to the nearest pixel.
 ppix:
   STA RADIUS
   LDA #RNDH
@@ -322,45 +322,45 @@ ppix:
   JSR smul15
   CLC
   LDA #CYVAL
-  ADC MA
+  ADC MULA
   STA POSY
   JSR sin16
   JSR marad
   JSR smul15
   SEC
   LDA #CXLO
-  SBC MA
+  SBC MULA
   STA POSX
   LDA #ZERO
-  SBC MA+1
+  SBC MULA+1
   STA POSXH
   LDA #ZERO
   STA RNDB
   RTS
 
-; MA = RADIUS, MS = SV.
+; MULA = RADIUS, MULS = SVAL.
 marad:
   LDA RADIUS
-  STA MA
+  STA MULA
   LDA #ZERO
-  STA MA+1
-  STA MA+2
-  STA MA+3
-  LDA SV
-  STA MS
-  LDA SV+1
-  STA MS+1
+  STA MULA+1
+  STA MULA+2
+  STA MULA+3
+  LDA SVAL
+  STA MULS
+  LDA SVAL+1
+  STA MULS+1
   RTS
 
 ; The Sun, drawn once on page 2.
 drawsun:
-  LDA SX
+  LDA SUNX
   STA BITX
   LDA #ZERO
   STA BITXH
   LDA #RSUN
   STA BLOBR
-  LDY SY
+  LDY SUNY
   LDA #COLSUN
   JMP disk
 
@@ -368,7 +368,7 @@ drawsun:
 draw:
   LDX #ZERO
 dr1:
-  STX BK
+  STX BKIX
   LDA PIXL,X
   STA BITX
   LDA PIXH,X
@@ -378,7 +378,7 @@ dr1:
   LDY PIXY,X
   LDA pcol,X
   JSR disk
-  LDX BK
+  LDX BKIX
   INX
   CPX #NPLAN
   BNE dr1
@@ -405,51 +405,51 @@ vstep:
   BEQ vs0
   RTS
 vs0:
-; GG = min(kgrav / R2, $FFFF): the pull for this distance.
+; GPUL = min(kgrav / RSQR, $FFFF): the pull for this distance.
   LDX #LAST4
 vskg:
   LDA kgrav,X
-  STA QN,X
+  STA QNUM,X
   DEX
   BPL vskg
   JSR udivr2
-  LDA QN+2
-  ORA QN+3
+  LDA QNUM+2
+  ORA QNUM+3
   BEQ vs1
   LDA #ALLONE
-  STA QN
-  STA QN+1
+  STA QNUM
+  STA QNUM+1
 vs1:
-  LDA QN
-  STA GG
-  LDA QN+1
-  STA GG+1
-  LDA GX
-  STA T16
-  LDA GX+1
-  STA T16+1
+  LDA QNUM
+  STA GPUL
+  LDA QNUM+1
+  STA GPUL+1
+  LDA VGRX
+  STA TMP16
+  LDA VGRX+1
+  STA TMP16+1
   JSR accel
   CLC
   LDX #ZERO
   LDY #LONG
 vsax:
   LDA VOYVX,X
-  ADC MA,X
+  ADC MULA,X
   STA VOYVX,X
   INX
   DEY
   BNE vsax
-  LDA GY
-  STA T16
-  LDA GY+1
-  STA T16+1
+  LDA VGRY
+  STA TMP16
+  LDA VGRY+1
+  STA TMP16+1
   JSR accel
   CLC
   LDX #ZERO
   LDY #LONG
 vsay:
   LDA VOYVY,X
-  ADC MA,X
+  ADC MULA,X
   STA VOYVY,X
   INX
   DEY
@@ -460,7 +460,7 @@ vsay:
   BPL vsx1
   DEX
 vsx1:
-  STX T16
+  STX TMP16
   CLC
   LDA VOYX
   ADC VOYVX+1
@@ -472,14 +472,14 @@ vsx1:
   ADC VOYVX+3
   STA VOYX+2
   LDA VOYX+3
-  ADC T16
+  ADC TMP16
   STA VOYX+3
   LDX #ZERO
   LDA VOYVY+3
   BPL vsy1
   DEX
 vsy1:
-  STX T16
+  STX TMP16
   CLC
   LDA VOYY
   ADC VOYVY+1
@@ -491,62 +491,62 @@ vsy1:
   ADC VOYVY+3
   STA VOYY+2
   LDA VOYY+3
-  ADC T16
+  ADC TMP16
   STA VOYY+3
   LDA #ZERO
-  STA PK
+  STA PKIX
 vsf:
   JSR flyby
-  INC PK
-  LDA PK
+  INC PKIX
+  LDA PKIX
   CMP #NFLY
   BNE vsf
   JMP geom
 
-; MA = -sign(T16) · ((GG · ((|T16| << 15) / RR)) >> 11): one axis of the
+; MULA = -sign(TMP16) · ((GPUL · ((|TMP16| << 15) / RDST)) >> 11): one axis of the
 ; Sun's pull, 1/2^32 AU per frame².
 accel:
-  LDA T16+1
+  LDA TMP16+1
   STA SIGN
   JSR abst
   LDA #ZERO
   STA PROD0
   STA PROD1
-  LDA T16
+  LDA TMP16
   STA PROD2
-  LDA T16+1
+  LDA TMP16+1
   STA PROD3
   LSR PROD3
   ROR PROD2
   ROR PROD1
-  LDA RR
+  LDA RDST
   STA MULALO
-  LDA RR+1
+  LDA RDST+1
   STA MULAHI
   JSR KUDIV
   LDA PROD0
   STA MULBLO
   LDA PROD1
   STA MULBHI
-  LDA GG
+  LDA GPUL
   STA MULALO
-  LDA GG+1
+  LDA GPUL+1
   STA MULAHI
   JSR KUMUL
 ; >> 11: bytes 1-3, then three more shifts.
   LDA PROD1
-  STA MA
+  STA MULA
   LDA PROD2
-  STA MA+1
+  STA MULA+1
   LDA PROD3
-  STA MA+2
+  STA MULA+2
   LDA #ZERO
-  STA MA+3
+  STA MULA+3
   LDX #SHIFT3
 acsh:
-  LSR MA+2
-  ROR MA+1
-  ROR MA
+  LSR MULA+2
+  ROR MULA+1
+  ROR MULA
   DEX
   BNE acsh
   LDA SIGN
@@ -555,48 +555,48 @@ acsh:
 acrts:
   RTS
 
-; GX, GY = position in 1/256 AU; R2 = GX² + GY²; RR = √R2.
+; VGRX, VGRY = position in 1/256 AU; RSQR = VGRX² + VGRY²; RDST = √RSQR.
 geom:
   LDA VOYX+2
-  STA GX
+  STA VGRX
   LDA VOYX+3
-  STA GX+1
+  STA VGRX+1
   LDA VOYY+2
-  STA GY
+  STA VGRY
   LDA VOYY+3
-  STA GY+1
-  LDA GX
-  STA T16
-  LDA GX+1
-  STA T16+1
+  STA VGRY+1
+  LDA VGRX
+  STA TMP16
+  LDA VGRX+1
+  STA TMP16+1
   JSR sq16
   LDX #LAST4
 gm1:
   LDA PROD0,X
-  STA R2,X
+  STA RSQR,X
   DEX
   BPL gm1
-  LDA GY
-  STA T16
-  LDA GY+1
-  STA T16+1
+  LDA VGRY
+  STA TMP16
+  LDA VGRY+1
+  STA TMP16+1
   JSR sq16
   CLC
   LDX #ZERO
   LDY #LONG
 gm2:
-  LDA R2,X
+  LDA RSQR,X
   ADC PROD0,X
-  STA R2,X
-  STA QN,X
+  STA RSQR,X
+  STA QNUM,X
   INX
   DEY
   BNE gm2
   JSR isqrt
-  LDA QQ
-  STA RR
-  LDA QQ+1
-  STA RR+1
+  LDA QSQR
+  STA RDST
+  LDA QSQR+1
+  STA RDST+1
   CMP #FROZR
   BCC gm3
   LDA #ONEVAL
@@ -604,72 +604,72 @@ gm2:
 gm3:
   RTS
 
-; PROD0-3 = T16² (T16 signed).
+; PROD0-3 = TMP16² (TMP16 signed).
 sq16:
   JSR abst
-  LDA T16
+  LDA TMP16
   STA MULALO
   STA MULBLO
-  LDA T16+1
+  LDA TMP16+1
   STA MULAHI
   STA MULBHI
   JMP KUMUL
 
-; T16 = |T16|.
+; TMP16 = |TMP16|.
 abst:
-  LDA T16+1
+  LDA TMP16+1
   BPL abrts
   SEC
   LDA #ZERO
-  SBC T16
-  STA T16
+  SBC TMP16
+  STA TMP16
   LDA #ZERO
-  SBC T16+1
-  STA T16+1
+  SBC TMP16+1
+  STA TMP16+1
 abrts:
   RTS
 
-; POSX/POSXH, POSY = Sun + (GX, GY) · 17 / √(256·RR): the square-root
+; POSX/POSXH, POSY = Sun + (VGRX, VGRY) · 17 / √(256·RDST): the square-root
 ; scale. VOFFS = 1 when the pixel is off the bitmap.
 vdisp:
   LDA #ONEVAL
   STA VOFFS
   LDA #ZERO
-  STA QN
-  STA QN+3
-  LDA RR
-  STA QN+1
-  LDA RR+1
-  STA QN+2
+  STA QNUM
+  STA QNUM+3
+  LDA RDST
+  STA QNUM+1
+  LDA RDST+1
+  STA QNUM+2
   JSR isqrt
-  LDA QQ
-  ORA QQ+1
+  LDA QSQR
+  ORA QSQR+1
   BNE vd1
   RTS
 vd1:
-  LDA GY
-  STA T16
-  LDA GY+1
-  STA T16+1
+  LDA VGRY
+  STA TMP16
+  LDA VGRY+1
+  STA TMP16+1
   JSR vscl
   SEC
   LDA #CXLO
-  SBC MA
+  SBC MULA
   STA POSX
   LDA #ZERO
-  SBC MA+1
+  SBC MULA+1
   STA POSXH
-  LDA GX
-  STA T16
-  LDA GX+1
-  STA T16+1
+  LDA VGRX
+  STA TMP16
+  LDA VGRX+1
+  STA TMP16+1
   JSR vscl
   CLC
   LDA #CYVAL
-  ADC MA
+  ADC MULA
   STA POSY
   LDA #ZERO
-  ADC MA+1
+  ADC MULA+1
   BNE vdrts
 ; X 0-319: POSXH 0, or 1 with POSX < 64.
   LDA POSXH
@@ -688,33 +688,33 @@ vdy:
 vdrts:
   RTS
 
-; MA (16-bit signed) = sign(T16) · round(|T16| · VSCALE / QQ).
+; MULA (16-bit signed) = sign(TMP16) · round(|TMP16| · VSCALE / QSQR).
 vscl:
-  LDA T16+1
+  LDA TMP16+1
   STA SIGN
   JSR abst
-  LDA T16
+  LDA TMP16
   STA MULALO
-  LDA T16+1
+  LDA TMP16+1
   STA MULAHI
   LDA #VSCALE
   STA MULBLO
   LDA #ZERO
   STA MULBHI
   JSR KUMUL
-; Round to nearest: add QQ/2 to the product before dividing.
-  LDA QQ+1
+; Round to nearest: add QSQR/2 to the product before dividing.
+  LDA QSQR+1
   LSR A
-  STA T16+1
-  LDA QQ
+  STA TMP16+1
+  LDA QSQR
   ROR A
-  STA T16
+  STA TMP16
   CLC
   LDA PROD0
-  ADC T16
+  ADC TMP16
   STA PROD0
   LDA PROD1
-  ADC T16+1
+  ADC TMP16+1
   STA PROD1
   LDA PROD2
   ADC #ZERO
@@ -722,18 +722,18 @@ vscl:
   LDA PROD3
   ADC #ZERO
   STA PROD3
-  LDA QQ
+  LDA QSQR
   STA MULALO
-  LDA QQ+1
+  LDA QSQR+1
   STA MULAHI
   JSR KUDIV
   LDA PROD0
-  STA MA
+  STA MULA
   LDA PROD1
-  STA MA+1
+  STA MULA+1
   LDA #ZERO
-  STA MA+2
-  STA MA+3
+  STA MULA+2
+  STA MULA+3
   LDA SIGN
   BPL vsrts
   JMP nega
@@ -741,10 +741,10 @@ vsrts:
   RTS
 
 ; ---- Flybys ---------------------------------------------------------------
-; PK = 0 Jupiter .. 3 Neptune. Inside the planet's sphere of influence, at
+; PKIX = 0 Jupiter .. 3 Neptune. Inside the planet's sphere of influence, at
 ; closest approach, turn Voyager's planet-relative velocity once.
 flyby:
-  LDX PK
+  LDX PKIX
   LDA DONE,X
   BEQ fb0
   RTS
@@ -753,22 +753,22 @@ fb0:
   ASL A
   TAX
   SEC
-  LDA RR
+  LDA RDST
   SBC gradt,X
-  STA T16
-  LDA RR+1
+  STA TMP16
+  LDA RDST+1
   SBC gradt+1,X
-  STA T16+1
+  STA TMP16+1
   JSR abst
-  LDA T16+1
+  LDA TMP16+1
   BNE fbo1
-  LDA T16
+  LDA TMP16
   CMP #GATE
   BCC fbin
 fbo1:
   JMP fbout
 fbin:
-  LDA PK
+  LDA PKIX
   ASL A
   ASL A
   ASL A
@@ -776,7 +776,7 @@ fbin:
   STA PIDX
   JSR pang
   JSR ppos
-; QN = ((VOYX - PLNX) >> 16)² + ((VOYY - PLNY) >> 16)²
+; QNUM = ((VOYX - PLNX) >> 16)² + ((VOYY - PLNY) >> 16)²
   SEC
   LDA VOYX
   SBC PLNX
@@ -784,15 +784,15 @@ fbin:
   SBC PLNX+1
   LDA VOYX+2
   SBC PLNX+2
-  STA T16
+  STA TMP16
   LDA VOYX+3
   SBC PLNX+3
-  STA T16+1
+  STA TMP16+1
   JSR sq16
   LDX #LAST4
 fbd1:
   LDA PROD0,X
-  STA QN,X
+  STA QNUM,X
   DEX
   BPL fbd1
   SEC
@@ -802,57 +802,57 @@ fbd1:
   SBC PLNY+1
   LDA VOYY+2
   SBC PLNY+2
-  STA T16
+  STA TMP16
   LDA VOYY+3
   SBC PLNY+3
-  STA T16+1
+  STA TMP16+1
   JSR sq16
   CLC
   LDX #ZERO
   LDY #LONG
 fbd2:
-  LDA QN,X
+  LDA QNUM,X
   ADC PROD0,X
-  STA QN,X
+  STA QNUM,X
   INX
   DEY
   BNE fbd2
 ; Outside the sphere of influence?
   LDX PIDX
-  LDA QN
+  LDA QNUM
   CMP pdata+8,X
-  LDA QN+1
+  LDA QNUM+1
   SBC pdata+9,X
-  LDA QN+2
+  LDA QNUM+2
   SBC pdata+10,X
-  LDA QN+3
+  LDA QNUM+3
   SBC pdata+11,X
   BCS fbout
 ; Moving away again: closest approach was last frame.
-  LDA PK
+  LDA PKIX
   ASL A
   ASL A
   TAX
   LDA PREV,X
-  CMP QN
+  CMP QNUM
   LDA PREV+1,X
-  SBC QN+1
+  SBC QNUM+1
   LDA PREV+2,X
-  SBC QN+2
+  SBC QNUM+2
   LDA PREV+3,X
-  SBC QN+3
+  SBC QNUM+3
   BCC fbturn
-  LDA QN
+  LDA QNUM
   STA PREV,X
-  LDA QN+1
+  LDA QNUM+1
   STA PREV+1,X
-  LDA QN+2
+  LDA QNUM+2
   STA PREV+2,X
-  LDA QN+3
+  LDA QNUM+3
   STA PREV+3,X
   RTS
 fbout:
-  LDA PK
+  LDA PKIX
   ASL A
   ASL A
   TAX
@@ -863,10 +863,10 @@ fbout:
   STA PREV+3,X
   RTS
 fbturn:
-  LDX PK
+  LDX PKIX
   LDA #ONEVAL
   STA DONE,X
-  LDA PK
+  LDA PKIX
   CLC
   ADC #ONEVAL
   STA encnew
@@ -878,7 +878,7 @@ fbturn:
 fbu1:
   LDA VOYVX,X
   SBC PVELX,X
-  STA UX,X
+  STA UVLX,X
   INX
   DEY
   BNE fbu1
@@ -888,19 +888,19 @@ fbu1:
 fbu2:
   LDA VOYVY,X
   SBC PVELY,X
-  STA UY,X
+  STA UVLY,X
   INX
   DEY
   BNE fbu2
-; QN = UX·cos - UY·sin
+; QNUM = UVLX·cos - UVLY·sin
   JSR maux
   LDY #TURNC
   JSR msturn
   JSR smul15
   LDX #LAST4
 fbr1:
-  LDA MA,X
-  STA QN,X
+  LDA MULA,X
+  STA QNUM,X
   DEX
   BPL fbr1
   JSR mauy
@@ -911,20 +911,20 @@ fbr1:
   LDX #ZERO
   LDY #LONG
 fbr2:
-  LDA QN,X
-  SBC MA,X
-  STA QN,X
+  LDA QNUM,X
+  SBC MULA,X
+  STA QNUM,X
   INX
   DEY
   BNE fbr2
-; VOYVY = UX·sin + UY·cos + PVELY
+; VOYVY = UVLX·sin + UVLY·cos + PVELY
   JSR maux
   LDY #TURNS
   JSR msturn
   JSR smul15
   LDX #LAST4
 fbr3:
-  LDA MA,X
+  LDA MULA,X
   STA VOYVY,X
   DEX
   BPL fbr3
@@ -937,7 +937,7 @@ fbr3:
   LDY #LONG
 fbr4:
   LDA VOYVY,X
-  ADC MA,X
+  ADC MULA,X
   STA VOYVY,X
   INX
   DEY
@@ -952,12 +952,12 @@ fbr5:
   INX
   DEY
   BNE fbr5
-; VOYVX = QN + PVELX
+; VOYVX = QNUM + PVELX
   CLC
   LDX #ZERO
   LDY #LONG
 fbr6:
-  LDA QN,X
+  LDA QNUM,X
   ADC PVELX,X
   STA VOYVX,X
   INX
@@ -968,8 +968,8 @@ fbr6:
 maux:
   LDX #LAST4
 mux1:
-  LDA UX,X
-  STA MA,X
+  LDA UVLX,X
+  STA MULA,X
   DEX
   BPL mux1
   RTS
@@ -977,35 +977,35 @@ mux1:
 mauy:
   LDX #LAST4
 muy1:
-  LDA UY,X
-  STA MA,X
+  LDA UVLY,X
+  STA MULA,X
   DEX
   BPL muy1
   RTS
 
-; MS = the planet's turn cos (Y = 12) or sin (Y = 14).
+; MULS = the planet's turn cos (Y = 12) or sin (Y = 14).
 msturn:
   TYA
   CLC
   ADC PIDX
   TAX
   LDA pdata,X
-  STA MS
+  STA MULS
   LDA pdata+1,X
-  STA MS+1
+  STA MULS+1
   RTS
 
-; SA = the flyby planet's angle.
+; SANG = the flyby planet's angle.
 pang:
 ; Jupiter is planet 2, so its phase is PHLO+2.
-  LDX PK
+  LDX PKIX
   LDA PHLO+2,X
-  STA SA
+  STA SANG
   LDA PHHI+2,X
-  STA SA+1
+  STA SANG+1
   RTS
 
-; PLNX, PLNY = orbit radius · (cos, sin) of SA.
+; PLNX, PLNY = orbit radius · (cos, sin) of SANG.
 ppos:
   JSR cos16
   LDY #PRAD
@@ -1013,7 +1013,7 @@ ppos:
   JSR smul15
   LDX #LAST4
 pp1:
-  LDA MA,X
+  LDA MULA,X
   STA PLNX,X
   DEX
   BPL pp1
@@ -1023,13 +1023,13 @@ pp1:
   JSR smul15
   LDX #LAST4
 pp2:
-  LDA MA,X
+  LDA MULA,X
   STA PLNY,X
   DEX
   BPL pp2
   RTS
 
-; PVELX, PVELY = orbital speed · (-sin, cos) of SA.
+; PVELX, PVELY = orbital speed · (-sin, cos) of SANG.
 pvel:
   JSR sin16
   LDY #PSPEED
@@ -1038,7 +1038,7 @@ pvel:
   JSR nega
   LDX #LAST4
 pv1:
-  LDA MA,X
+  LDA MULA,X
   STA PVELX,X
   DEX
   BPL pv1
@@ -1048,118 +1048,118 @@ pv1:
   JSR smul15
   LDX #LAST4
 pv2:
-  LDA MA,X
+  LDA MULA,X
   STA PVELY,X
   DEX
   BPL pv2
   RTS
 
-; MA = pdata[PIDX + Y .. +3], MS = SV.
+; MULA = pdata[PIDX + Y .. +3], MULS = SVAL.
 mapd:
   TYA
   CLC
   ADC PIDX
   TAX
   LDA pdata,X
-  STA MA
+  STA MULA
   LDA pdata+1,X
-  STA MA+1
+  STA MULA+1
   LDA pdata+2,X
-  STA MA+2
+  STA MULA+2
   LDA pdata+3,X
-  STA MA+3
-  LDA SV
-  STA MS
-  LDA SV+1
-  STA MS+1
+  STA MULA+3
+  LDA SVAL
+  STA MULS
+  LDA SVAL+1
+  STA MULS+1
   RTS
 
 ; ---- Fixed-point helpers -------------------------------------------------
-; MA = sign(MA·MS) · ((|MA| · |MS| + RNDB·256) >> 15); MA signed 32, MS
+; MULA = sign(MULA·MULS) · ((|MULA| · |MULS| + RNDB·256) >> 15); MULA signed 32, MULS
 ; signed 16.
 smul15:
-  LDA MA+3
-  EOR MS+1
+  LDA MULA+3
+  EOR MULS+1
   STA SIGN
-  LDA MA+3
+  LDA MULA+3
   BPL sm1
   JSR nega
 sm1:
-  LDA MS+1
+  LDA MULS+1
   BPL sm2
   SEC
   LDA #ZERO
-  SBC MS
-  STA MS
+  SBC MULS
+  STA MULS
   LDA #ZERO
-  SBC MS+1
-  STA MS+1
+  SBC MULS+1
+  STA MULS+1
 sm2:
-  LDA MS
+  LDA MULS
   STA MULALO
-  LDA MS+1
+  LDA MULS+1
   STA MULAHI
-  LDA MA
+  LDA MULA
   STA MULBLO
-  LDA MA+1
+  LDA MULA+1
   STA MULBHI
   JSR KUMUL
   LDX #LAST4
 sm3:
   LDA PROD0,X
-  STA MP,X
+  STA MULP,X
   DEX
   BPL sm3
   LDA #ZERO
-  STA MP+4
-  STA MP+5
-  LDA MA+2
-  ORA MA+3
+  STA MULP+4
+  STA MULP+5
+  LDA MULA+2
+  ORA MULA+3
   BEQ sm4
-  LDA MS
+  LDA MULS
   STA MULALO
-  LDA MS+1
+  LDA MULS+1
   STA MULAHI
-  LDA MA+2
+  LDA MULA+2
   STA MULBLO
-  LDA MA+3
+  LDA MULA+3
   STA MULBHI
   JSR KUMUL
   CLC
-  LDA MP+2
+  LDA MULP+2
   ADC PROD0
-  STA MP+2
-  LDA MP+3
+  STA MULP+2
+  LDA MULP+3
   ADC PROD1
-  STA MP+3
+  STA MULP+3
   LDA PROD2
   ADC #ZERO
-  STA MP+4
+  STA MULP+4
   LDA PROD3
   ADC #ZERO
-  STA MP+5
+  STA MULP+5
 sm4:
   CLC
-  LDA MP+1
+  LDA MULP+1
   ADC RNDB
-  STA MP+1
+  STA MULP+1
   LDX #MPMID
 smr:
-  LDA MP,X
+  LDA MULP,X
   ADC #ZERO
-  STA MP,X
+  STA MULP,X
   INX
   CPX #MPLEN
   BNE smr
-  ASL MP+1
-  ROL MP+2
-  ROL MP+3
-  ROL MP+4
-  ROL MP+5
+  ASL MULP+1
+  ROL MULP+2
+  ROL MULP+3
+  ROL MULP+4
+  ROL MULP+5
   LDX #LAST4
 sm5:
-  LDA MP+2,X
-  STA MA,X
+  LDA MULP+2,X
+  STA MULA,X
   DEX
   BPL sm5
   LDA SIGN
@@ -1168,52 +1168,52 @@ sm5:
 sm6:
   RTS
 
-; MA = -MA (32-bit).
+; MULA = -MULA (32-bit).
 nega:
   SEC
   LDX #ZERO
   LDY #LONG
 ng1:
   LDA #ZERO
-  SBC MA,X
-  STA MA,X
+  SBC MULA,X
+  STA MULA,X
   INX
   DEY
   BNE ng1
   RTS
 
-; SV = cos(SA) = sin(SA + $4000); SA is left unchanged.
+; SVAL = cos(SANG) = sin(SANG + $4000); SANG is left unchanged.
 cos16:
   CLC
-  LDA SA+1
+  LDA SANG+1
   ADC #QTURN
-  STA SA+1
+  STA SANG+1
   JSR sin16
   SEC
-  LDA SA+1
+  LDA SANG+1
   SBC #QTURN
-  STA SA+1
+  STA SANG+1
   RTS
 
-; SV = 32767·sin(SA·2π/65536): quarter table with linear interpolation.
+; SVAL = 32767·sin(SANG·2π/65536): quarter table with linear interpolation.
 sin16:
-  LDA SA
-  STA T16
-  LDA SA+1
+  LDA SANG
+  STA TMP16
+  LDA SANG+1
   AND #QMASK
-  STA T16+1
-  LDA SA+1
+  STA TMP16+1
+  LDA SANG+1
   AND #QTURN
   BEQ sn1
   SEC
   LDA #ZERO
-  SBC T16
-  STA T16
+  SBC TMP16
+  STA TMP16
   LDA #QTURN
-  SBC T16+1
-  STA T16+1
+  SBC TMP16+1
+  STA TMP16+1
 sn1:
-  LDA T16+1
+  LDA TMP16+1
   ASL A
   TAX
   SEC
@@ -1223,7 +1223,7 @@ sn1:
   LDA sin16t+3,X
   SBC sin16t+1,X
   STA MULAHI
-  LDA T16
+  LDA TMP16
   STA MULBLO
   LDA #ZERO
   STA MULBHI
@@ -1231,119 +1231,119 @@ sn1:
   CLC
   LDA sin16t,X
   ADC PROD1
-  STA SV
+  STA SVAL
   LDA sin16t+1,X
   ADC PROD2
-  STA SV+1
-  LDA SA+1
+  STA SVAL+1
+  LDA SANG+1
   BPL sn2
   SEC
   LDA #ZERO
-  SBC SV
-  STA SV
+  SBC SVAL
+  STA SVAL
   LDA #ZERO
-  SBC SV+1
-  STA SV+1
+  SBC SVAL+1
+  STA SVAL+1
 sn2:
   RTS
 
-; QQ = floor(√QN), 32-bit in, 16-bit out. QN is consumed.
+; QSQR = floor(√QNUM), 32-bit in, 16-bit out. QNUM is consumed.
 isqrt:
   LDA #ZERO
-  STA QQ
-  STA QQ+1
-  STA QR
-  STA QR+1
-  STA QR+2
+  STA QSQR
+  STA QSQR+1
+  STA QREM
+  STA QREM+1
+  STA QREM+2
   LDX #SQBITS
 isq1:
-  ASL QN
-  ROL QN+1
-  ROL QN+2
-  ROL QN+3
-  ROL QR
-  ROL QR+1
-  ROL QR+2
-  ASL QN
-  ROL QN+1
-  ROL QN+2
-  ROL QN+3
-  ROL QR
-  ROL QR+1
-  ROL QR+2
-  ASL QQ
-  ROL QQ+1
-  LDA QQ
+  ASL QNUM
+  ROL QNUM+1
+  ROL QNUM+2
+  ROL QNUM+3
+  ROL QREM
+  ROL QREM+1
+  ROL QREM+2
+  ASL QNUM
+  ROL QNUM+1
+  ROL QNUM+2
+  ROL QNUM+3
+  ROL QREM
+  ROL QREM+1
+  ROL QREM+2
+  ASL QSQR
+  ROL QSQR+1
+  LDA QSQR
   ASL A
   ORA #ONEVAL
-  STA QT
-  LDA QQ+1
+  STA QTRY
+  LDA QSQR+1
   ROL A
-  STA QT+1
+  STA QTRY+1
   LDA #ZERO
   ROL A
-  STA QT+2
-  LDA QR
-  CMP QT
-  LDA QR+1
-  SBC QT+1
-  LDA QR+2
-  SBC QT+2
+  STA QTRY+2
+  LDA QREM
+  CMP QTRY
+  LDA QREM+1
+  SBC QTRY+1
+  LDA QREM+2
+  SBC QTRY+2
   BCC isq2
-  LDA QR
+  LDA QREM
   SEC
-  SBC QT
-  STA QR
-  LDA QR+1
-  SBC QT+1
-  STA QR+1
-  LDA QR+2
-  SBC QT+2
-  STA QR+2
-  INC QQ
+  SBC QTRY
+  STA QREM
+  LDA QREM+1
+  SBC QTRY+1
+  STA QREM+1
+  LDA QREM+2
+  SBC QTRY+2
+  STA QREM+2
+  INC QSQR
 isq2:
   DEX
   BNE isq1
   RTS
 
-; QN = floor(QN / R2), 32-bit by 32-bit.
+; QNUM = floor(QNUM / RSQR), 32-bit by 32-bit.
 udivr2:
   LDA #ZERO
-  STA QR
-  STA QR+1
-  STA QR+2
-  STA QR+3
+  STA QREM
+  STA QREM+1
+  STA QREM+2
+  STA QREM+3
   LDX #DIVBITS
 ud1:
-  ASL QN
-  ROL QN+1
-  ROL QN+2
-  ROL QN+3
-  ROL QR
-  ROL QR+1
-  ROL QR+2
-  ROL QR+3
+  ASL QNUM
+  ROL QNUM+1
+  ROL QNUM+2
+  ROL QNUM+3
+  ROL QREM
+  ROL QREM+1
+  ROL QREM+2
+  ROL QREM+3
   SEC
-  LDA QR
-  SBC R2
-  STA QT
-  LDA QR+1
-  SBC R2+1
-  STA QT+1
-  LDA QR+2
-  SBC R2+2
-  STA QT+2
-  LDA QR+3
-  SBC R2+3
+  LDA QREM
+  SBC RSQR
+  STA QTRY
+  LDA QREM+1
+  SBC RSQR+1
+  STA QTRY+1
+  LDA QREM+2
+  SBC RSQR+2
+  STA QTRY+2
+  LDA QREM+3
+  SBC RSQR+3
   BCC ud2
-  STA QR+3
-  LDA QT+2
-  STA QR+2
-  LDA QT+1
-  STA QR+1
-  LDA QT
-  STA QR
-  INC QN
+  STA QREM+3
+  LDA QTRY+2
+  STA QREM+2
+  LDA QTRY+1
+  STA QREM+1
+  LDA QTRY
+  STA QREM
+  INC QNUM
 ud2:
   DEX
   BNE ud1
@@ -1433,18 +1433,18 @@ dinc:
   RTS
 
 ; The title text on page 2 (BANKSEL is BANKP2), green, left to right.
-; BK is the character index; HCHAR keeps BITX, so it steps by one cell.
+; BKIX is the character index; HCHAR keeps BITX, so it steps by one cell.
 title:
   LDA #COLTTL
   STA HCHINK
   LDA #ZERO
   STA HCHFLAG
   STA BITXH
-  STA BK
+  STA BKIX
   LDA #TTLEFT
   STA BITX
 nextch:
-  LDX BK
+  LDX BKIX
   LDA ttext,X
   BEQ titled
   LDY #TTTOP
@@ -1453,7 +1453,7 @@ nextch:
   LDA BITX
   ADC #CHARW
   STA BITX
-  INC BK
+  INC BKIX
   JMP nextch
 titled:
   RTS
@@ -1661,17 +1661,17 @@ lbldraw:
   LDA #ZERO
   STA HCHBACK
   STA BITXH
-  STA BK
+  STA BKIX
   LDA #HCHPAINT
   STA HCHFLAG
   LDA #TTLEFT
   STA BITX
 lblchar:
-  LDX BK
+  LDX BKIX
   LDA lblbuf,X
   BEQ lbldone
   JSR putch
-  INC BK
+  INC BKIX
   JMP lblchar
 lbldone:
   RTS
@@ -1723,7 +1723,7 @@ loadpal:
   STA PALPTRH
   LDX #ZERO
 lp1:
-  STX BK
+  STX BKIX
   LDA pcol,X
   TAX
   JSR KSETPAL
@@ -1731,7 +1731,7 @@ lp1:
   LDA PALPTR
   ADC #LONG
   STA PALPTR
-  LDX BK
+  LDX BKIX
   INX
   CPX #NPLAN
   BNE lp1
@@ -1800,7 +1800,7 @@ phh0:
   .byte $E9, $1F, $39, $64, $9D, $B5
 
 ; ---- Generated by TestOrbitsFit (ORBITS_FIT=1) ----------------------------
-; Sun's pull: GM·dt²·2^44, so kgrav / R2 is in 1/2^28 AU/frame²
+; Sun's pull: GM·dt²·2^44, so kgrav / RSQR is in 1/2^28 AU/frame²
 kgrav:
   .byte $3E, $58, $42, $7D
 ; Voyager x, y (1/2^24 AU) at Earth on 1977-08-20; vx, vy (1/2^32 AU per
