@@ -38,7 +38,7 @@ All sixteen findings have a GitHub issue (table at the end) and a merged PR. One
 | R-08 | Fixed (a key from the losing read is kept). |
 | R-10 | A load below `$0800` is refused (`writes OS memory at $xxxx`). |
 
-Not covered by this review, and queued as backlog item 8: see "Not checked" above.
+Not covered by this review, and closed without a second pass: see "Not checked" above.
 
 ## Findings
 

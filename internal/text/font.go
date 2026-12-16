@@ -11,8 +11,11 @@ const (
 	FontBytes  = FontGlyphs * FontRows
 )
 
-// fontRows is the public-domain font8x8_basic table for 0x20-0x7E with
-// bit 0 as the leftmost pixel; InitFont reverses each row.
+// fontRows is the font8x8_basic table by Daniel Hepper
+// (https://github.com/dhepper/font8x8), Public Domain, itself based on a
+// public domain VGA font credited to Marcel Sondaar and IBM. Rows for
+// 0x20-0x7E match upstream; bit 0 is the leftmost pixel and InitFont reverses
+// each row. See NOTICE.
 var fontRows = [FontGlyphs - 1][FontRows]byte{
 	{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, // space
 	{0x18, 0x3C, 0x3C, 0x18, 0x18, 0x00, 0x18, 0x00}, // !
