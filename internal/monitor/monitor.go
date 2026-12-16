@@ -446,6 +446,8 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		default:
 			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqStageDone {
 				h.serviceOS(req)
+			} else {
+				h.CPU.Memory[osErrno] = byte(osfs.ENOSYS)
 			}
 			h.CPU.Memory[computer.ReqByte] = 0
 		}
