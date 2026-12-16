@@ -151,7 +151,7 @@ func WriteString(b *Bank, row, col int, text string, fg, bg int) error {
 	start := row*TextColumns + col
 	chars := []byte(text)
 	if start+len(chars) > TextCells {
-		return fmt.Errorf("invalid text row: %d", row)
+		return fmt.Errorf("text of %d bytes does not fit from row %d, column %d", len(chars), row, col)
 	}
 	for i, ch := range chars {
 		index := start + i

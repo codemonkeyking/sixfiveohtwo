@@ -1,5 +1,7 @@
 package computer
 
+import "github.com/codemonkeyking/sixfiveohtwo/internal/text"
+
 // The memory manager (ADR 0067) is a DMA-style device in the I/O page,
 // modeled on the C64 RAM Expansion Unit. The 6502 stores a main address,
 // a bank and offset, a length, and a command; the host carries the command
@@ -111,5 +113,5 @@ func (m *Computer) touchesVideo(bank, off, n int) bool {
 		return bank == Hires1 || bank == Hires2
 	}
 	end := off + n
-	return end > 0x0400 && off < 0x1700 || end > 0x10000
+	return end > text.TextBase && off < text.PaletteBase+text.PaletteBytes || end > 0x10000
 }
