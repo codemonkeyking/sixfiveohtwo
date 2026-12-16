@@ -137,6 +137,9 @@ func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 		}
 		steps++
 		if options.Slice != 0 && steps >= options.Slice {
+			if c.PC == resume {
+				return Result{Stop: "rts"}
+			}
 			return Result{Stop: "slice"}
 		}
 	}
