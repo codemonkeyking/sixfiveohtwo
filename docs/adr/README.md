@@ -83,3 +83,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0077](0077-dev-standard-streams.md) | A virtual /dev with the standard streams | Accepted |
 | [0078](0078-cache-compiled-c.md) | A host cache for compiled C programs | Accepted |
 | [0079](0079-opt-in-hardware-brk.md) | An opt-in hardware BRK | Accepted |
+| [0080](0080-path-aware-local-gates.md) | Local commit gates follow the staged files | Accepted |

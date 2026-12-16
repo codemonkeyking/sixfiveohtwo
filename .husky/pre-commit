@@ -1,5 +1,3 @@
 #!/bin/sh
 set -e
-make test
-make lint
-make bdd
+exec scripts/gates.sh
