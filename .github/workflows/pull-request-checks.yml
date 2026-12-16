@@ -49,6 +49,9 @@ jobs:
           key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
       - run: make cc65 clib
       - run: make test
+      # Klaus Dormann's functional test (GPLv3, fetched, not committed). The
+      # target fails, rather than skips, when the binary is missing.
+      - run: make functional
 
   go-lint:
     runs-on: ubuntu-latest
