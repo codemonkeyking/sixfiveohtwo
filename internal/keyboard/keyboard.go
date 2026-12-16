@@ -84,12 +84,9 @@ func (d *Device) Fill() bool {
 		return d.fillByte(d.Read())
 	}
 	if d.in == nil || d.inDone {
-		// One source: read it in place, no goroutine to leave behind.
-		if d.srcWait != nil {
-			r := <-d.srcWait
-			d.srcWait = nil
-			return d.fillWindow(r.b, r.ok)
-		}
+		// One source: read it in place, no goroutine to leave behind. A
+		// window read is never in flight here: Fill only sets inDone while
+		// it waits for that read, and returns once it arrives.
 		return d.fillWindow(d.src.Read())
 	}
 	begin(&d.srcWait, d.src.Read)

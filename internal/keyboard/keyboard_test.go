@@ -169,3 +169,33 @@ func TestFillKeepsKeyOfTheReadThatLostTheRace(t *testing.T) {
 		t.Fatalf("second fill lost the window key: $27=%02X", c.Memory[0x27])
 	}
 }
+
+func TestFillWaitsForWindowKeyAfterStdinEnds(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte)}
+	dev := keyboard.NewDevice(c, strings.NewReader("")) // stdin ends at once
+	dev.SetSource(src)
+	done := make(chan bool)
+	go func() { done <- dev.Fill() }()
+	src.ch <- 'a' // the window key arrives only after stdin has ended
+	if !<-done || c.Memory[0x27] != 'a'|0x80 {
+		t.Fatalf("first fill: $27=%02X", c.Memory[0x27])
+	}
+	c.Memory[0x27] = 0
+	go func() { done <- dev.Fill() }() // stdin is finished: the window source alone
+	src.ch <- 'b'
+	if !<-done || c.Memory[0x27] != 'b'|0x80 {
+		t.Fatalf("second fill: $27=%02X", c.Memory[0x27])
+	}
+}
+
+func TestFillWindowCtrlCWithStdinEnded(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte, 1)}
+	dev := keyboard.NewDevice(c, strings.NewReader(""))
+	dev.SetSource(src)
+	go func() { src.ch <- 3 }()
+	if dev.Fill() || c.Memory[0x27] != 0 {
+		t.Fatalf("Ctrl+C filled the latch: $27=%02X", c.Memory[0x27])
+	}
+}
