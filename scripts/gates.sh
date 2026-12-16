@@ -24,7 +24,8 @@ classify() {
       # them, golangci-lint does not.
       rom/*|include/*|examples/*|lib/*|features/*|tools/*)
         test=1 bdd=1 ;;
-      # The gates, the hooks, and anything unrecognized.
+      # The gates, the hooks, the workflow, and anything unrecognized.
+      .github/*|scripts/*|.husky/*) all=1 ;;
       *) all=1 ;;
     esac
   done
