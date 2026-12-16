@@ -20,6 +20,9 @@ type Device struct {
 	CPU *cpu.CPU
 	in  *bufio.Reader
 	src Source
+
+	srcWait, inWait pending // reads in flight (Fill with both sources)
+	inDone          bool    // stdin reached its end
 }
 
 func NewDevice(c *cpu.CPU, in io.Reader) *Device {
@@ -53,43 +56,53 @@ func (d *Device) Read() (byte, bool) {
 	}
 }
 
+// pending is one read that has been started and not yet delivered.
+type pending chan struct {
+	b  byte
+	ok bool
+}
+
+// begin starts read unless one is already in flight, so a read that lost a
+// race keeps running and its key is delivered by a later Fill, not dropped.
+func begin(p *pending, read func() (byte, bool)) {
+	if *p != nil {
+		return
+	}
+	ch := make(pending, 1)
+	*p = ch
+	go func() {
+		b, ok := read()
+		ch <- struct {
+			b  byte
+			ok bool
+		}{b, ok}
+	}()
+}
+
 func (d *Device) Fill() bool {
 	if d.src == nil {
 		return d.fillByte(d.Read())
 	}
-	srcCh := make(chan struct {
-		b  byte
-		ok bool
-	}, 1)
-	go func() {
-		b, ok := d.src.Read()
-		srcCh <- struct {
-			b  byte
-			ok bool
-		}{b, ok}
-	}()
-	if d.in == nil {
-		r := <-srcCh
-		return d.fillWindow(r.b, r.ok)
+	if d.in == nil || d.inDone {
+		// One source: read it in place, no goroutine to leave behind.
+		if d.srcWait != nil {
+			r := <-d.srcWait
+			d.srcWait = nil
+			return d.fillWindow(r.b, r.ok)
+		}
+		return d.fillWindow(d.src.Read())
 	}
-	readCh := make(chan struct {
-		b  byte
-		ok bool
-	}, 1)
-	go func() {
-		b, ok := d.Read()
-		readCh <- struct {
-			b  byte
-			ok bool
-		}{b, ok}
-	}()
+	begin(&d.srcWait, d.src.Read)
+	begin(&d.inWait, d.Read)
 	for {
 		select {
-		case r := <-srcCh:
+		case r := <-d.srcWait:
+			d.srcWait = nil
 			return d.fillWindow(r.b, r.ok)
-		case r := <-readCh:
+		case r := <-d.inWait:
+			d.inWait = nil
 			if !r.ok {
-				readCh = nil
+				d.inDone = true
 				continue
 			}
 			return d.fillByte(r.b, true)
