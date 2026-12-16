@@ -80,6 +80,10 @@ type FS struct {
 	// Compile turns the C file at a host path into a load image (ADR 0071).
 	// Nil refuses .c programs.
 	Compile func(hostPath string) ([]byte, error)
+	// IncludeDir is the host directory of system includes (include/kernal.asm
+	// and the like). An .asm file in the root may .include files inside the
+	// root and inside IncludeDir, and nowhere else. Empty allows the root only.
+	IncludeDir string
 	// Screen draws one character on the screen for /dev/stdout and
 	// /dev/stderr (ADR 0077). Nil drops it.
 	Screen func(b byte)
@@ -465,7 +469,7 @@ func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
 	}
 	saved := c.Memory
 	dir := filepath.Join(f.hostDir, filepath.FromSlash(path.Dir(abs)))
-	origin, err := assemble.AssembleIn(c, string(body), dir)
+	origin, err := assemble.AssembleChecked(c, string(body), dir, f.includeAllowed)
 	if err != nil {
 		c.Memory = saved
 		return 0, ENOEXEC, err.Error()
@@ -475,6 +479,28 @@ func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
 		return 0, ENOEXEC, fmt.Sprintf("writes firmware at $%04X", addr)
 	}
 	return origin, OK, ""
+}
+
+// includeAllowed reports whether the host file at abs, after symlinks, lies
+// inside the mounted root or the system include directory.
+func (f *FS) includeAllowed(abs string) bool {
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return true // unreadable: the include fails on its own with "cannot include"
+	}
+	for _, dir := range []string{f.hostDir, f.IncludeDir} {
+		if dir == "" {
+			continue
+		}
+		base, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			continue
+		}
+		if r, err := filepath.Rel(base, real); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (f *FS) loadBinary(c *cpu.CPU, bin string) (uint16, Errno, string) {

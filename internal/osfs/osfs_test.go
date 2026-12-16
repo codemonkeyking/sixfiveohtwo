@@ -322,6 +322,7 @@ func TestExecByPath(t *testing.T) {
 		"bin/b.asm":       "* = $A200\nRTS\n",
 		"games/notes.txt": "x",
 	})
+	f.IncludeDir = filepath.Dir(inc)
 	c := cpu.New()
 	if e := f.Chdir("games"); e != osfs.OK {
 		t.Fatal(e)

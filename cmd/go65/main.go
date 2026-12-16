@@ -43,6 +43,10 @@ var getenv = os.Getenv
 // defaultCC65 is the toolchain `make cc65` builds, relative to the repo.
 const defaultCC65 = "tools/cc65"
 
+// defaultInclude is the system include directory for .asm programs in a
+// mounted root, relative to the working directory like defaultCC65.
+const defaultInclude = "include"
+
 var rawStdin = tty.Raw
 
 type textWindow interface {
@@ -182,6 +186,14 @@ func cc65Dir(flagValue string) string {
 	return defaultCC65
 }
 
+// includeDir is the system include directory: $GO65_INCLUDE, else include.
+func includeDir() string {
+	if env := getenv("GO65_INCLUDE"); env != "" {
+		return env
+	}
+	return defaultInclude
+}
+
 // cacheDir is where compiled C images are kept (ADR 0078): $GO65_CACHE,
 // else go65 under the user cache directory; empty turns the cache off.
 func cacheDir() string {
@@ -206,6 +218,9 @@ func startRoot(in io.Reader, out io.Writer, tty bool, root, cc65 string, hz int)
 		return fmt.Errorf("-root: %w", err)
 	}
 	fsys.Compile = cachedCompile(cc.Toolchain{Dir: cc65}, cacheDir())
+	if abs, err := filepath.Abs(includeDir()); err == nil {
+		fsys.IncludeDir = abs
+	}
 	mounted = fsys
 	defer func() {
 		mounted = nil

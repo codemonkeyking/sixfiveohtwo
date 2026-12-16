@@ -1022,3 +1022,15 @@ func TestCachedCompileUsesTheCache(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// The repo's include directory is where tests find kernal.asm and os.asm.
+func init() {
+	base := getenv
+	getenv = func(key string) string {
+		if key == "GO65_INCLUDE" {
+			abs, _ := filepath.Abs("../../include")
+			return abs
+		}
+		return base(key)
+	}
+}
