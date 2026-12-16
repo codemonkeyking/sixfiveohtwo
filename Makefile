@@ -219,7 +219,7 @@ functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not co
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched $(FUNCTIONAL_ROM)\n'
 
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
-	@$(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
+	@FUNCTIONAL_TEST_REQUIRED=1 $(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
 
 run: clib ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 -root examples$(C_RESET)\n'

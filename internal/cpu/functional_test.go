@@ -28,6 +28,9 @@ func functionalBinary(t *testing.T) []byte {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
+		if os.Getenv("FUNCTIONAL_TEST_REQUIRED") != "" {
+			t.Fatalf("functional test binary not found: %v", err)
+		}
 		t.Skipf("functional test binary not found (run make functional-rom): %v", err)
 	}
 	if len(data) != 0x10000 {
