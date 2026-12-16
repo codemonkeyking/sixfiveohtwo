@@ -14,6 +14,7 @@ type Clock struct {
 	base  uint64
 }
 
+// New returns a clock at DefaultHz.
 func New() *Clock {
 	return &Clock{Hz: DefaultHz, Sleep: time.Sleep}
 }
