@@ -109,10 +109,10 @@ func CallFromMemory(c *CPU, addr uint16, options RunOptions) Result {
 	return RunFromMemory(c, resume, options)
 }
 
-// RunFromMemory executes from PC until RTS to resume, BRK, unknown, pause, break, or slice.
+// RunFromMemory executes from PC until RTS to resume, BRK, unknown, pause, break, slice, or limit.
+// A program that runs Limit instructions without another stop ends with Stop "limit".
 func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 	limit := options.limit()
-	start := c.PC
 	steps := 0
 	for steps < limit {
 		if steps > 0 && c.PC == resume {
@@ -140,5 +140,5 @@ func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 			return Result{Stop: "slice"}
 		}
 	}
-	panic(fmt.Sprintf("GO did not return: $%s", hexWord(start)))
+	return Result{Stop: "limit"}
 }
