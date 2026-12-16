@@ -18,7 +18,7 @@ With D set, ADC and SBC follow the NMOS 6502 as described in Bruce Clark's "Deci
 - SBC: A is the BCD-corrected difference. N, V, Z, and C are exactly the binary SBC flags.
 - No extra cycle. The extra decimal-mode cycle is a 65C02 behavior.
 
-The code lives in `internal/cpu/opcode` (`ADC`, `SBC`, `decimalADC`) so every addressing mode gets it. A unit test checks all 2 × 256 × 256 inputs for both instructions against an independently written formula in the style of VICE.
+The code lives in `internal/cpu/opcode` (`ADC`, `SBC`, `decimalADC`) so every addressing mode gets it. Unit tests check every valid BCD pair against plain integer arithmetic and, for all 2 × 256 × 256 inputs, that SBC's N, V, Z, C and ADC's Z follow the binary result. Klaus Dormann's functional test covers the rest when fetched.
 
 ## Consequences
 

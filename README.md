@@ -159,3 +159,7 @@ mise exec -- make bdd
 ```
 
 Go tests use `testing` with a 90% statement floor (`make test`). Gherkin under `features/` runs with Godog (`make bdd`).
+
+## License
+
+MIT, see [LICENSE](LICENSE). Credits for outside material are in [NOTICE](NOTICE).

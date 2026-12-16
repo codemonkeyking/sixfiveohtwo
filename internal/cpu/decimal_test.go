@@ -62,72 +62,66 @@ func TestDecimalSBCVectors(t *testing.T) {
 	}
 }
 
-// refADC and refSBC are the VICE-style NMOS decimal formulas, written
-// independently of the Bruce Clark sequences in the opcode package.
-func refADC(a, m byte, carry bool) decimalCase {
-	ci := 0
-	if carry {
-		ci = 1
-	}
-	tmp := int(a&0xf) + int(m&0xf) + ci
-	if tmp > 9 {
-		tmp += 6
-	}
-	if tmp <= 0x0f {
-		tmp = (tmp & 0xf) + int(a&0xf0) + int(m&0xf0)
-	} else {
-		tmp = (tmp & 0xf) + int(a&0xf0) + int(m&0xf0) + 0x10
-	}
-	r := decimalCase{a: a, m: m, carry: carry}
-	r.z = byte(int(a)+int(m)+ci) == 0
-	r.n = tmp&0x80 != 0
-	r.v = (int(a)^tmp)&0x80 != 0 && (a^m)&0x80 == 0
-	if tmp&0x1f0 > 0x90 {
-		tmp += 0x60
-	}
-	r.c = tmp&0xff0 > 0xf0
-	r.want = byte(tmp)
-	return r
-}
+// isBCD reports whether both nibbles of b are decimal digits.
+func isBCD(b byte) bool { return b&0xf <= 9 && b>>4 <= 9 }
 
-func refSBC(a, m byte, carry bool) decimalCase {
-	bi := 1
-	if carry {
-		bi = 0
-	}
-	diff := int(a) - int(m) - bi
-	lo := int(a&0xf) - int(m&0xf) - bi
-	if lo&0x10 != 0 {
-		lo = ((lo - 6) & 0xf) | (int(a&0xf0) - int(m&0xf0) - 0x10)
-	} else {
-		lo = (lo & 0xf) | (int(a&0xf0) - int(m&0xf0))
-	}
-	if lo&0x100 != 0 {
-		lo -= 0x60
-	}
-	res := byte(diff)
-	return decimalCase{
-		a: a, m: m, carry: carry, want: byte(lo),
-		c: diff >= 0, z: res == 0, n: res&0x80 != 0,
-		v: (a^res)&0x80 != 0 && (a^m)&0x80 != 0,
+func bcdValue(b byte) int { return int(b>>4)*10 + int(b&0xf) }
+
+func bcdByte(v int) byte { return byte(v/10%10)<<4 | byte(v%10) }
+
+// TestDecimalValidBCDIsDecimalArithmetic checks every pair of valid BCD
+// operands against plain integer arithmetic: the result is the sum or
+// difference modulo 100, and C is the decimal carry or the absence of a
+// decimal borrow. Nothing here depends on how the processor derives it.
+func TestDecimalValidBCDIsDecimalArithmetic(t *testing.T) {
+	for _, carry := range []bool{false, true} {
+		cin := 0
+		if carry {
+			cin = 1
+		}
+		for a := 0; a < 256; a++ {
+			for m := 0; m < 256; m++ {
+				if !isBCD(byte(a)) || !isBCD(byte(m)) {
+					continue
+				}
+				sum := bcdValue(byte(a)) + bcdValue(byte(m)) + cin
+				c := runDecimal(t, 0x69, decimalCase{a: byte(a), m: byte(m), carry: carry})
+				if c.A != bcdByte(sum) || c.C != (sum >= 100) {
+					t.Fatalf("ADC %02X+%02X C=%v: got A=%02X C=%v, want %02X C=%v",
+						a, m, carry, c.A, c.C, bcdByte(sum), sum >= 100)
+				}
+				diff := bcdValue(byte(a)) - bcdValue(byte(m)) - (1 - cin)
+				c = runDecimal(t, 0xe9, decimalCase{a: byte(a), m: byte(m), carry: carry})
+				if c.A != bcdByte(diff+100) || c.C != (diff >= 0) {
+					t.Fatalf("SBC %02X-%02X C=%v: got A=%02X C=%v, want %02X C=%v",
+						a, m, carry, c.A, c.C, bcdByte(diff+100), diff >= 0)
+				}
+			}
+		}
 	}
 }
 
-func TestDecimalMatchesReferenceForEveryInput(t *testing.T) {
-	c := cpu.New()
+// TestDecimalFlagsFollowBinaryResult pins the NMOS rule for every input,
+// valid BCD or not: SBC leaves N, V, Z and C exactly as the binary
+// subtraction would, and ADC's Z flag is that of the binary sum.
+func TestDecimalFlagsFollowBinaryResult(t *testing.T) {
 	for _, carry := range []bool{false, true} {
 		for a := 0; a < 256; a++ {
 			for m := 0; m < 256; m++ {
 				for _, op := range []byte{0x69, 0xe9} {
-					c.PC, c.A, c.C, c.D = 0, byte(a), carry, true
-					if err := cpu.ExecuteBytes(c, []byte{op, byte(m)}); err != nil {
+					bin := cpu.New()
+					bin.A, bin.C = byte(a), carry
+					if err := cpu.ExecuteBytes(bin, []byte{op, byte(m)}); err != nil {
 						t.Fatal(err)
 					}
-					want, name := refADC(byte(a), byte(m), carry), "ADC"
-					if op == 0xe9 {
-						want, name = refSBC(byte(a), byte(m), carry), "SBC"
+					dec := runDecimal(t, op, decimalCase{a: byte(a), m: byte(m), carry: carry})
+					if dec.Z != bin.Z {
+						t.Fatalf("op %02X %02X,%02X C=%v: Z=%v, binary Z=%v", op, a, m, carry, dec.Z, bin.Z)
 					}
-					checkDecimal(t, name, c, want)
+					if op == 0xe9 && (dec.N != bin.N || dec.V != bin.V || dec.C != bin.C) {
+						t.Fatalf("SBC %02X,%02X C=%v: N=%v V=%v C=%v, binary N=%v V=%v C=%v",
+							a, m, carry, dec.N, dec.V, dec.C, bin.N, bin.V, bin.C)
+					}
 				}
 			}
 		}

@@ -1,0 +1,35 @@
+sixfiveohtwo (MIT, see LICENSE)
+Third-party material and credits. This is a notice file, not legal advice.
+
+sixfiveohtwo is not affiliated with or endorsed by Apple Inc., Commodore, MOS
+Technology or any other company named in its docs. Apple, Apple II, Apple IIe,
+Apple IIgs and Commodore 64 are trademarks of their owners, used here only to
+describe memory-map and monitor conventions the simulator follows.
+
+8x8 font (internal/text/font.go)
+  font8x8_basic by Daniel Hepper, https://github.com/dhepper/font8x8,
+  Public Domain. It is based on a public domain VGA font credited to
+  Marcel Sondaar and International Business Machines.
+
+6502 instruction cycle counts (internal/cpu/nmos_cycles_test.go, ADR 0048)
+  Checked against the NMOS table at https://www.masswerk.at/6502/6502_instruction_set.html
+
+NMOS decimal-mode behavior (internal/cpu/opcode/helpers.go, ADR 0057)
+  Bruce Clark, "Decimal Mode in NMOS 6500 series", http://www.6502.org/tutorials/decimal_mode.html
+
+Klaus Dormann's 6502 functional test (internal/cpu/functional_test.go)
+  https://github.com/Klaus2m5/6502_65C02_functional_tests, GPLv3. It is
+  downloaded by `make functional-rom` and is not part of this repository.
+
+cc65 V2.19 (Makefile, lib/go65, include/go65.h)
+  https://github.com/cc65/cc65, zlib-style license. It is built from source
+  into tools/cc65 and is not committed. If a release bundles cc65 or a
+  go65.lib that embeds the cc65 runtime, include cc65's license text with it.
+
+Orbital start positions (examples/orbits.asm)
+  Heliocentric ecliptic longitudes of Earth, Mars, Jupiter, Saturn, Uranus and
+  Neptune on 1977-08-20 from NASA/JPL Horizons, https://ssd.jpl.nasa.gov/horizons/
+
+Go modules (go.mod)
+  This repository ships source only. Fyne, godog and their dependencies are
+  downloaded by `go` when you build and keep their own licenses.
