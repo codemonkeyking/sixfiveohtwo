@@ -132,7 +132,7 @@ func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 		}
 		operand := OperandFromMemory(c, pc, row.Bytes)
 		applyInstruction(c, row, operand, pc)
-		if op == 0x00 {
+		if op == 0x00 && !c.HardwareBRK {
 			return Result{Opcode: op, Stop: "brk"}
 		}
 		steps++
