@@ -4,7 +4,18 @@ import "github.com/codemonkeyking/sixfiveohtwo/internal/cpu/opcode"
 
 func init() {
 	r := opcode.Register
-	r(0x00, opcode.Row{Bytes: 1, Cycles: 7, Execute: func(*opcode.CPU, uint16) {}, Missing: "incomplete BRK", Mnemonic: "BRK", Mode: "imp"})
+	r(0x00, opcode.Row{Bytes: 1, Cycles: 7, Flow: true, Execute: func(c *opcode.CPU, _ uint16) {
+		if !c.HardwareBRK {
+			c.PC++
+			return
+		}
+		ret := c.PC + 2
+		opcode.Push(c, byte(ret>>8))
+		opcode.Push(c, byte(ret))
+		opcode.Push(c, opcode.PackStatus(c))
+		c.I = true
+		c.PC = uint16(opcode.Load(c, 0xfffe)) | uint16(opcode.Load(c, 0xffff))<<8
+	}, Missing: "incomplete BRK", Mnemonic: "BRK", Mode: "imp"})
 	r(0x08, opcode.Row{Bytes: 1, Cycles: 3, Execute: func(c *opcode.CPU, _ uint16) {
 		opcode.Push(c, opcode.PackStatus(c))
 	}, Missing: "incomplete PHP", Mnemonic: "PHP", Mode: "imp"})

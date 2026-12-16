@@ -12,10 +12,14 @@ type CPU struct {
 	PC               uint16
 	C, Z, I, D, V, N bool
 	Cycles           uint64
-	Memory           [MemorySize]byte
-	OnStore          func(addr uint16, value byte)
-	MapLoad          func(addr uint16) (byte, bool)
-	MapStore         func(addr uint16, value byte) bool
+	// HardwareBRK makes BRK take the interrupt sequence of an NMOS 6502:
+	// push PC+2 and the status with B set, set I, and jump through $FFFE.
+	// Off (the default), BRK is a one-byte stop (ADR 0009).
+	HardwareBRK bool
+	Memory      [MemorySize]byte
+	OnStore     func(addr uint16, value byte)
+	MapLoad     func(addr uint16) (byte, bool)
+	MapStore    func(addr uint16, value byte) bool
 }
 
 // Load reads addr, using MapLoad when it handles the address.
