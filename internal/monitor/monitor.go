@@ -122,7 +122,7 @@ func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) (cpu.CPU, cpu.Result)
 	if result.Stop == "unknown" {
 		goStop = 2
 	}
-	if result.Stop == "break" {
+	if result.Stop == "break" || result.Stop == "limit" {
 		goStop = 3
 	}
 	c.Memory[0x2d] = goStop
