@@ -136,6 +136,9 @@ test: clib ## Run unit tests with 90% statement coverage
 		"./internal/keyboard ./internal/keyboard" \
 		"./internal/osfs ./internal/osfs" \
 		"./internal/cc ./internal/cc" \
+		"./internal/text ./internal/text" \
+		"./internal/video ./internal/video" \
+		"./internal/monitor ./internal/monitor" \
 		"./cmd/go65 ./cmd/go65"; do \
 		set -- $$spec; \
 		pkg=$$1; coverpkg=$$2; \
