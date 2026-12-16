@@ -152,3 +152,20 @@ func TestFillCtrlCLeavesLatch(t *testing.T) {
 		t.Fatalf("$27=%02X", c.Memory[0x27])
 	}
 }
+
+func TestFillKeepsKeyOfTheReadThatLostTheRace(t *testing.T) {
+	c := cpu.New()
+	src := &queueSource{ch: make(chan byte)}
+	dev := keyboard.NewDevice(c, strings.NewReader("1"))
+	dev.SetSource(src)
+	if !dev.Fill() || c.Memory[0x27] != 0xb1 {
+		t.Fatalf("first fill: $27=%02X", c.Memory[0x27])
+	}
+	c.Memory[0x27] = 0
+	done := make(chan bool)
+	go func() { done <- dev.Fill() }()
+	src.ch <- 'a'
+	if !<-done || c.Memory[0x27] != 'a'|0x80 {
+		t.Fatalf("second fill lost the window key: $27=%02X", c.Memory[0x27])
+	}
+}
