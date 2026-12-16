@@ -19,7 +19,42 @@ env:
   GOLANGCI_LINT_VERSION: v2.16.0
 
 jobs:
+  # Chooses the jobs the changed files can affect, with the same table the
+  # local commit gates use (scripts/gates.sh, ADR 0080 and 0081). Any doubt
+  # runs everything: a push to main, or a diff that cannot be read.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      test: ${{ steps.gates.outputs.test }}
+      lint: ${{ steps.gates.outputs.lint }}
+      bdd: ${{ steps.gates.outputs.bdd }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: gates
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gates="test lint bdd"
+          if [ "$EVENT" = "pull_request" ]; then
+            if files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
+              gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd"
+            fi
+          fi
+          echo "changed-file gates: ${gates:-none}"
+          for g in test lint bdd; do
+            case " $gates " in
+              *" $g "*) echo "$g=true" >> "$GITHUB_OUTPUT" ;;
+              *) echo "$g=false" >> "$GITHUB_OUTPUT" ;;
+            esac
+          done
+
   go-unit-tests:
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,6 +89,8 @@ jobs:
       - run: make functional
 
   go-lint:
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -85,6 +122,8 @@ jobs:
       - run: make lint
 
   godog:
+    needs: changes
+    if: needs.changes.outputs.bdd == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

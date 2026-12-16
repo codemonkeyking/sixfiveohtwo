@@ -35,6 +35,8 @@ func TestGateSelection(t *testing.T) {
 		{"unknown file", []string{"notes.txt"}, "test lint bdd"},
 		{"workflow", []string{".github/workflows/pull-request-checks.yml"}, "test lint bdd"},
 		{"the gates themselves", []string{"scripts/gates.sh"}, "test lint bdd"},
+		{"workflow plus docs", []string{".github/workflows/pull-request-checks.yml", "docs/a.md"}, "test lint bdd"},
+		{"the gates test", []string{"scripts/gates_test.go"}, "test lint bdd"},
 		{"the hook", []string{".husky/pre-commit"}, "test lint bdd"},
 		{"docs plus an unknown file", []string{"docs/a.md", "notes.txt"}, "test lint bdd"},
 	} {
