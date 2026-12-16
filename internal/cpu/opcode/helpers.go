@@ -229,13 +229,13 @@ func Branch(c *CPU, operand uint16, taken bool) {
 }
 
 func Push(c *CPU, value byte) {
-	c.Memory[stackPage+uint16(c.S)] = value
+	Store(c, stackPage+uint16(c.S), value)
 	c.S--
 }
 
 func Pull(c *CPU) byte {
 	c.S++
-	return c.Memory[stackPage+uint16(c.S)]
+	return Load(c, stackPage+uint16(c.S))
 }
 
 func PackStatus(c *CPU) byte {

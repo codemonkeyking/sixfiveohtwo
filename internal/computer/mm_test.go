@@ -337,3 +337,19 @@ func TestMemoryManagerVideoRangeFollowsTextConstants(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryManagerFetchNotifiesStoreHook(t *testing.T) {
+	m := newMachine(t)
+	m.Banks[0][0x1000] = 0x55
+	hits := 0
+	m.CPU.OnStore = func(addr uint16, _ byte) {
+		if addr == 0x28 {
+			hits++
+		}
+	}
+	mmRun(m, 1, 0x28, 0x1000, 1, 0, 0, computer.MMFetch)
+	// the register stores that set up the command are at $D0xx, not $28
+	if hits != 1 || m.CPU.Memory[0x28] != 0x55 {
+		t.Fatalf("hook calls at $28: %d, $28=%02X", hits, m.CPU.Memory[0x28])
+	}
+}

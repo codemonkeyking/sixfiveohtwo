@@ -80,6 +80,9 @@ func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 			at := (main + i) & 0xffff
 			if at < IOBase {
 				mem[at] = bank[(off+i)&0xffff]
+				if m.CPU.OnStore != nil {
+					m.CPU.OnStore(uint16(at), mem[at])
+				}
 			}
 		}
 	case MMFillC:
