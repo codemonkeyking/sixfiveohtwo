@@ -18,7 +18,11 @@ The default is to run everything. All three jobs run for a push to `main`, a cha
 
 Rejected: `paths-ignore` on the trigger, which skips the whole workflow and cannot express the three-way table, and a third-party path-filter action, which adds a dependency.
 
-Example pull requests: a docs-only change runs no job; a change under `internal/` runs all three; a change to the workflow runs all three. Links are added when those pull requests are opened.
+Example pull requests:
+
+- Docs-only: [#72](https://github.com/codemonkeyking/sixfiveohtwo/pull/72) skipped all three jobs.
+- Go-only: [#73](https://github.com/codemonkeyking/sixfiveohtwo/pull/73), a change under `internal/`, runs all three.
+- Workflow change: [#71](https://github.com/codemonkeyking/sixfiveohtwo/pull/71), this change itself, ran all three.
 
 ## Consequences
 
