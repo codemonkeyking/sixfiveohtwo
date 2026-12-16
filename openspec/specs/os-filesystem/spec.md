@@ -7,7 +7,7 @@ Gives 6502 code a Linux-style view of one mounted host directory: absolute and r
 ## Requirements
 
 ### Requirement: The mounted directory is the root
-With `go65 -root dir`, `/` MUST be the host directory `dir`. Absolute paths MUST start at `/`. Relative paths MUST start at the current directory. `.` and `..` MUST work, and `..` at `/` MUST stay at `/`. No path, `..` or symlink included, MUST reach a host file outside `dir`, except that an `.asm` file in `dir` MAY `.include` files in the system include directory (`include/`, or `$GO65_INCLUDE`). An `.asm` include of any other file outside `dir` MUST fail.
+With `go65 -root dir`, `/` MUST be the host directory `dir`. Absolute paths MUST start at `/`. Relative paths MUST start at the current directory. `.` and `..` MUST work, and `..` at `/` MUST stay at `/`. No path, `..` or symlink included, MUST reach a host file outside `dir`, except that an `.asm` file in `dir` MAY `.include` files in the system include directory (`include/`, or `$GO65_INCLUDE`). An `.asm` include of any other file outside `dir` MUST fail. This does not yet hold for a `#include` in a `.c` file: cc65 reads it unsandboxed, so a `..` path or a symlink in `dir` can reach a host file outside `dir` (issue #67).
 
 #### Scenario: Parent of the root stays at the root
 - **GIVEN** a shell on a mounted root
