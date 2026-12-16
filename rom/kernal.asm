@@ -835,12 +835,12 @@ smul_b:
 smul_ok:
   RTS
 
-; 32-bit $04-$07 / 16-bit $00/$01 -> quot $04/$05 rem $06/$07. C=1 if divisor 0.
+; 32-bit $04-$07 / 16-bit $00/$01 -> quot $04/$05 rem $06/$07. C=1 and the
+; numerator unchanged if the divisor is 0 or the quotient needs over 16 bits
+; (high word $06/$07 not below the divisor).
 udiv:
-  LDA $00
-  ORA $01
-  BNE udiv_go
-  SEC
+  JSR udiv_chk
+  BCC udiv_go
   RTS
 udiv_go:
   LDX #16
@@ -1015,6 +1015,17 @@ usqrt_nx:
   STX $00
   LDA #0
   STA $01
+  RTS
+
+; C=1 when the numerator's high word $06/$07 is not below the divisor $00/$01,
+; which includes a divisor of 0.
+udiv_chk:
+  LDA $07
+  CMP $01
+  BNE udiv_cr
+  LDA $06
+  CMP $00
+udiv_cr:
   RTS
 
 ; HCHAR: draw the glyph for A (outside $20-$7E draws as $7F) with its top

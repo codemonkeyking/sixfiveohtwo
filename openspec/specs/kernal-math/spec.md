@@ -7,7 +7,7 @@ Gives 6502 programs unsigned and signed divide and an unsigned integer square-ro
 ## Requirements
 
 ### Requirement: UDIV divides a 32-bit numerator by 16 bits
-JSR `$FFB6` MUST divide unsigned `$04`–`$07` (little-endian 32-bit) by unsigned `$00`/`$01` (16-bit). The 16-bit quotient MUST land in `$04`/`$05` and the 16-bit remainder in `$06`/`$07`. A zero divisor MUST leave those eight bytes unchanged and set carry.
+JSR `$FFB6` MUST divide unsigned `$04`–`$07` (little-endian 32-bit) by unsigned `$00`/`$01` (16-bit). The 16-bit quotient MUST land in `$04`/`$05` and the 16-bit remainder in `$06`/`$07`. A zero divisor MUST leave those eight bytes unchanged and set carry. A numerator whose high word `$06`/`$07` is not below the divisor has a quotient over 16 bits: UDIV MUST then leave the eight bytes unchanged and set carry.
 
 #### Scenario: 1000 divided by 10
 - **GIVEN** a computer with kernal loaded
@@ -27,7 +27,7 @@ JSR `$FFB6` MUST divide unsigned `$04`–`$07` (little-endian 32-bit) by unsigne
 - **AND** carry is set
 
 ### Requirement: SDIV divides signed 32-bit by signed 16-bit
-JSR `$FFB9` MUST treat `$04`–`$07` as a signed 32-bit numerator and `$00`/`$01` as a signed 16-bit divisor, put the signed 16-bit quotient in `$04`/`$05`, and set carry on a zero divisor without writing the quotient.
+JSR `$FFB9` MUST treat `$04`–`$07` as a signed 32-bit numerator and `$00`/`$01` as a signed 16-bit divisor, put the signed 16-bit quotient in `$04`/`$05`, and set carry on a zero divisor without writing the quotient. When the quotient needs over 16 bits, SDIV MUST set carry; the numerator and divisor are then left as their absolute values.
 
 #### Scenario: Negative over positive
 - **GIVEN** a computer with kernal loaded

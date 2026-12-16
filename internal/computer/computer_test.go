@@ -1639,3 +1639,44 @@ func TestOrbitsPage2SwapsTheLayers(t *testing.T) {
 		t.Fatalf("PAGE2 on %v", px)
 	}
 }
+
+func TestUdivQuotientOverflowSetsCarry(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[6] = 2 // numerator $00020000, divisor 2: the quotient is $10000
+	m.CPU.Memory[0] = 2
+	jsrKernal(t, m, 0xffb6, 200000)
+	if !m.CPU.C || m.CPU.Memory[4] != 0 || m.CPU.Memory[5] != 0 || m.CPU.Memory[6] != 2 || m.CPU.Memory[7] != 0 {
+		t.Fatalf("C=%v bytes %v", m.CPU.C, m.CPU.Memory[4:8])
+	}
+}
+
+func TestUdivHighWordBelowDivisorStillDivides(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[5] = 0xff // numerator $0001FF00 / 2 = $FF80, high word 1 < 2
+	m.CPU.Memory[6] = 1
+	m.CPU.Memory[0] = 2
+	jsrKernal(t, m, 0xffb6, 200000)
+	if m.CPU.C || m.CPU.Memory[4] != 0x80 || m.CPU.Memory[5] != 0xff || m.CPU.Memory[6] != 0 {
+		t.Fatalf("C=%v bytes %v", m.CPU.C, m.CPU.Memory[4:8])
+	}
+}
+
+func TestSdivQuotientOverflowSetsCarry(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.Memory[6] = 0xfe // numerator -$20000, divisor 2
+	m.CPU.Memory[7] = 0xff
+	m.CPU.Memory[0] = 2
+	jsrKernal(t, m, 0xffb9, 200000)
+	if !m.CPU.C {
+		t.Fatalf("carry clear, bytes %v", m.CPU.Memory[4:8])
+	}
+}
