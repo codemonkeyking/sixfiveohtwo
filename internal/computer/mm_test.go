@@ -5,6 +5,7 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 )
 
 // mmRun sets the memory-manager registers and stores cmd at MMCMD.
@@ -310,5 +311,29 @@ func TestMemoryManagerCopyDirtiesEitherHiresPage(t *testing.T) {
 	mmCopy(m, 2, 3, 0, 0, 16)
 	if dirty != 1 {
 		t.Fatalf("copy onto the hidden page repainted %d times", dirty)
+	}
+}
+
+// The memory manager marks video dirty exactly over the text page, the color
+// plane, and the palette: text.TextBase up to text.PaletteBase+text.PaletteBytes.
+func TestMemoryManagerVideoRangeFollowsTextConstants(t *testing.T) {
+	end := text.PaletteBase + text.PaletteBytes
+	for _, tc := range []struct {
+		off  int
+		n    uint16
+		want int
+	}{
+		{text.TextBase - 1, 1, 0},
+		{text.TextBase, 1, 1},
+		{end - 1, 1, 1},
+		{end, 1, 0},
+	} {
+		m := newMachine(t)
+		n := 0
+		m.OnVideo = func() { n++ }
+		mmRun(m, 1, 0x26, uint16(tc.off), tc.n, 0, 0, computer.MMStash)
+		if n != tc.want {
+			t.Fatalf("off $%04X: video calls %d, want %d", tc.off, n, tc.want)
+		}
 	}
 }
