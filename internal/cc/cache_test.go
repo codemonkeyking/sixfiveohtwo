@@ -194,3 +194,41 @@ func TestCachedMissingDependencyListIsStale(t *testing.T) {
 		t.Fatalf("%q %v", image, err)
 	}
 }
+
+func TestCachedSourceRestoredToAnOlderTimeRecompiles(t *testing.T) {
+	tc, cache := toolchain(t), t.TempDir()
+	src := source(t, "a.c", "int main(void) { return 0; }\n")
+	if _, err := tc.CompileCached(src, cache); err != nil {
+		t.Fatal(err)
+	}
+	mark(t, cache)
+	// a checkout puts back an older version: older than the cached image
+	if err := os.WriteFile(src, []byte("int main(void) { return 1; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(src, old, old); err != nil {
+		t.Fatal(err)
+	}
+	image, err := tc.CompileCached(src, cache)
+	if err != nil || !compiled(t, image) {
+		t.Fatalf("an older source reused the cached image: %q %v", image, err)
+	}
+}
+
+func TestCachedDependencyListWithoutSourceIDIsStale(t *testing.T) {
+	tc, cache := toolchain(t), t.TempDir()
+	src := source(t, "a.c", "int main(void) { return 0; }\n")
+	if _, err := tc.CompileCached(src, cache); err != nil {
+		t.Fatal(err)
+	}
+	mark(t, cache)
+	dep := strings.TrimSuffix(cacheFile(t, cache), ".img") + ".dep"
+	if err := os.WriteFile(dep, []byte(src+"\n"), 0o644); err != nil { // the old format
+		t.Fatal(err)
+	}
+	image, err := tc.CompileCached(src, cache)
+	if err != nil || !compiled(t, image) {
+		t.Fatalf("%q %v", image, err)
+	}
+}
