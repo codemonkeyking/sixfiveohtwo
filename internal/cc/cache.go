@@ -3,6 +3,7 @@ package cc
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,13 +27,14 @@ func (t Toolchain) CompileCached(src, cacheDir string) ([]byte, error) {
 	if image, ok := t.cached(abs, base); ok {
 		return image, nil
 	}
+	id := sourceID(abs) // taken before the compile, so an edit during it is seen
 	image, deps, err := t.compile(abs, true)
 	if err != nil {
 		_ = os.Remove(base + ".img")
 		_ = os.Remove(base + ".dep")
 		return nil, err
 	}
-	save(cacheDir, base, image, deps)
+	save(cacheDir, base, image, deps, id)
 	return image, nil
 }
 
@@ -46,7 +48,11 @@ func (t Toolchain) cached(src, base string) ([]byte, bool) {
 	if err != nil {
 		return nil, false
 	}
-	inputs := append([]string{src}, strings.Split(strings.TrimSpace(string(list)), "\n")...)
+	head, rest, _ := strings.Cut(string(list), "\n")
+	if id := sourceID(src); id == "" || head != "source "+id {
+		return nil, false
+	}
+	inputs := append([]string{src}, strings.Split(strings.TrimSpace(rest), "\n")...)
 	for _, name := range []string{"cc65", "ca65", "ld65"} {
 		inputs = append(inputs, t.bin(name))
 	}
@@ -68,14 +74,26 @@ func newer(p string, t time.Time) bool {
 	return err != nil || info.ModTime().After(t)
 }
 
+// sourceID names one state of the source file: its modification time and
+// size. The entry is fresh only for exactly that state, so a source restored
+// to an older time (git checkout, cp -p) is not mistaken for the cached one.
+// It is empty when the file cannot be read.
+func sourceID(src string) string {
+	info, err := os.Stat(src)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d %d", info.ModTime().UnixNano(), info.Size())
+}
+
 // save writes the dependency list and then the image, each through a
 // temporary file and a rename, so no partial entry is ever read. Any error
 // leaves the cache without an entry.
-func save(dir, base string, image []byte, deps []string) {
+func save(dir, base string, image []byte, deps []string, id string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
-	if writeAtomic(dir, base+".dep", []byte(strings.Join(deps, "\n")+"\n")) != nil ||
+	if writeAtomic(dir, base+".dep", []byte("source "+id+"\n"+strings.Join(deps, "\n")+"\n")) != nil ||
 		writeAtomic(dir, base+".img", image) != nil {
 		_ = os.Remove(base + ".img")
 	}
@@ -108,11 +126,37 @@ func parseDeps(text, dir string) []string {
 		text = rest
 	}
 	var deps []string
-	for _, p := range strings.Fields(text) {
+	for _, p := range splitDeps(text) {
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(dir, p)
 		}
 		deps = append(deps, p)
 	}
 	return deps
+}
+
+// splitDeps splits a make prerequisite list on spaces; a backslash before a
+// space keeps it inside the name.
+func splitDeps(text string) []string {
+	var out []string
+	var cur strings.Builder
+	flush := func() {
+		if cur.Len() > 0 {
+			out = append(out, cur.String())
+			cur.Reset()
+		}
+	}
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\' && i+1 < len(text) && text[i+1] == ' ':
+			cur.WriteByte(' ')
+			i++
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			flush()
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	flush()
+	return out
 }

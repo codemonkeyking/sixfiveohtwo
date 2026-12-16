@@ -51,7 +51,7 @@ After a successful compile, the host MUST save the load image in a cache directo
 - **AND** cc65 is not run
 
 ### Requirement: A changed input makes the image stale
-The image MUST be stale, and the host MUST recompile and save again, when the source, a header it included, `go65.h`, `go65.lib`, `go65.cfg`, or a cc65 binary has a modification time after the image's, or when the list of files the build read is missing.
+The image MUST be stale, and the host MUST recompile and save again, when the source, a header it included, `go65.h`, `go65.lib`, `go65.cfg`, or a cc65 binary has a modification time after the image's, or when the list of files the build read is missing. The image MUST also be stale when the source's modification time or size differs from the one recorded when it was built, so a source restored to an older time is recompiled.
 
 #### Scenario: Edited source
 - **GIVEN** `hello.c` is cached
