@@ -24,11 +24,11 @@ The repository MUST include a root `README.md` that states the project is a MOS 
 - **AND** it does not show `go run ./examples`
 
 ### Requirement: README lists monitor commands
-The README MUST name the monitor prompt and the main commands: examine, deposit, assemble, registers, GO, save, load, disassemble, and quit. It MUST say that a successful assemble stays in line-entry at the next address until an empty line.
+The README MUST name the monitor prompt and the main commands: examine, deposit, assemble, registers, GO, disassemble, and quit. It MUST say that a successful assemble stays in line-entry at the next address until an empty line.
 
 #### Scenario: Command list
 - **WHEN** a reader looks for how to use the `*` prompt
-- **THEN** the README lists examine, deposit, assemble, registers, GO, save, load, disassemble, and quit
+- **THEN** the README lists examine, deposit, assemble, registers, GO, disassemble, and quit
 - **AND** the README says assemble continues at the next address
 
 ### Requirement: README describes public layout

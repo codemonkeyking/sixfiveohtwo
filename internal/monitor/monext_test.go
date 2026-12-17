@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
@@ -259,79 +260,6 @@ func TestGoReturnsInTextMode(t *testing.T) {
 	}
 }
 
-func TestRunReturnsInTextMode(t *testing.T) {
-	s := newFileSession(t)
-	path := s.write("b.asm", "* = $A000\n  JSR $FFC3\n  RTS\n")
-	got := s.enter("RUN " + path)
-	if s.m.CPU.Memory[0x28] != 0 || rowStarting(s, "A=$") < 0 {
-		t.Fatalf("$28 %02X %q", s.m.CPU.Memory[0x28], got)
-	}
-}
-
-func TestAssembleRefusesIOPage(t *testing.T) {
-	s := newFileSession(t)
-	before := s.m.CPU.Memory[0xd000]
-	path := s.write("x.asm", "* = $D000\n  NOP\n")
-	got := s.enter("A " + path)
-	if !strings.Contains(got, "assembly writes firmware at $D000") {
-		t.Fatalf("%q", got)
-	}
-	if s.m.CPU.Memory[0xd000] != before {
-		t.Fatalf("$D000 %02X", s.m.CPU.Memory[0xd000])
-	}
-	path = s.write("y.asm", "* = $C000\n  NOP\n")
-	if got := s.enter("RUN " + path); strings.Contains(got, "firmware") {
-		t.Fatalf("%q", got)
-	}
-}
-
-func TestSaveAndLoadUseParsedAddresses(t *testing.T) {
-	s := newFileSession(t)
-	s.m.CPU.Memory[0xffff], s.m.CPU.Memory[0x0000] = 0xaa, 0xbb
-	path := s.dir + "/w.bin"
-	if got := s.enter("S $FFFF.0   " + path + "  "); strings.Contains(got, "invalid") {
-		t.Fatalf("%q", got)
-	}
-	s.m.CPU.Memory[0xffff], s.m.CPU.Memory[0x0000] = 0, 0
-	if data, _ := os.ReadFile(path); string(data) != "\xff\xff\xaa\xbb" {
-		t.Fatalf("file % X", data)
-	}
-	s.m.CPU.Memory[0xffff], s.m.CPU.Memory[0x0000] = 0, 0
-	if got := s.enter("L 0800 " + path); !strings.Contains(got, "$0800") {
-		t.Fatalf("%q", got)
-	}
-	if s.m.CPU.Memory[0x0800] != 0xaa || s.m.CPU.Memory[0x0801] != 0xbb {
-		t.Fatalf("% X", s.m.CPU.Memory[0x0800:0x0802])
-	}
-}
-
-func TestLoadReadsTheImageAddress(t *testing.T) {
-	s := newFileSession(t)
-	s.m.CPU.Memory[0xa000], s.m.CPU.Memory[0xa001] = 0xa9, 0x42
-	path := s.dir + "/a.bin"
-	s.enter("S A000.A001 " + path)
-	s.m.CPU.Memory[0xa000], s.m.CPU.Memory[0xa001] = 0, 0
-	if got := s.enter("L " + path); !strings.Contains(got, "\n$A000\n") {
-		t.Fatalf("%q", got)
-	}
-	if s.m.CPU.Memory[0xa000] != 0xa9 || s.m.CPU.Memory[0xa001] != 0x42 {
-		t.Fatalf("% X", s.m.CPU.Memory[0xa000:0xa002])
-	}
-	if got := s.enter("L $900   " + path); !strings.Contains(got, "$0900") || s.m.CPU.Memory[0x0900] != 0xa9 {
-		t.Fatalf("%q", got)
-	}
-	raw := s.write("raw.bin", "\xa9\x42")
-	if got := s.enter("L " + raw); !strings.Contains(got, "not a load image: "+raw) || s.m.CPU.Memory[0x4200] != 0 {
-		t.Fatalf("%q", got)
-	}
-	if got := s.enter("L"); !strings.Contains(got, "invalid command") {
-		t.Fatalf("%q", got)
-	}
-	if got := s.enter("L 800"); !strings.Contains(got, "800") || s.m.CPU.Memory[0x0800] != 0 {
-		t.Fatalf("%q", got)
-	}
-}
-
 func TestWindowStartPageIsDrawnByFirmware(t *testing.T) {
 	m := newComputer(t)
 	for i := 0; i < 1920; i++ {
@@ -451,7 +379,10 @@ func TestFirmwareStoresNothingIntoROM(t *testing.T) {
 		"  LDA #<pal\n  STA PALPTR\n  LDA #>pal\n  STA PALPTRH\n  LDX #9\n  JSR KSETPAL\n"+
 		"  JSR KGRAPH\n  JSR KBCLS\n  LDA #10\n  STA BITX\n  LDA #0\n  STA BITXH\n  LDY #5\n  LDA #3\n  JSR KHPLOT\n"+
 		"  JSR KTEXT\n  LDA #$77\n  STA $A100\n  RTS\npal:\n  .byte 1, 2, 3, 255\n")
-	got := s.enter("RUN " + prog)
+	if _, err := assemble.AssembleFile(c, prog); err != nil {
+		t.Fatal(err)
+	}
+	got := s.enter("G A000")
 	if c.Memory[0xa100] != 0x77 {
 		t.Fatalf("program did not finish: %q", got)
 	}

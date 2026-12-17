@@ -57,5 +57,5 @@ The shell JSRs `$0800`. Startup zeroes BSS, sets the C stack, runs constructors,
 ## Limits
 
 - cc65 has no floating point.
-- Only the OS shell compiles C. The monitor's `A`/`RUN`/`L` and `go65 file.c` take assembly or images.
+- Only the OS shell compiles C. The monitor loads no files, and `go65 file` takes assembly.
 - Compiling takes a moment on every run. To skip it, copy a built image into `/bin`.

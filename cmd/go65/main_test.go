@@ -866,18 +866,19 @@ func TestProgramName(t *testing.T) {
 	}
 }
 
-func TestMonitorRunTitlesWindow(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "hello.asm")
+func TestShellProgramTitlesWindow(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "hello.asm")
 	if err := os.WriteFile(path, []byte("* = $A000\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	keys := []byte("RUN " + path + "\rX\r")
+	keys := []byte("./hello.asm\rexit\r")
 	tw := &titledWindow{fakeWindow: &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(keys))}}
 	useWindow(t, tw)
 	for _, b := range keys {
 		tw.keys <- b
 	}
-	if err := startWithFiles(strings.NewReader(""), io.Discard, true, nil, 0); err != nil {
+	if err := startRoot(strings.NewReader(""), io.Discard, true, root, "", 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := tw.got(); got != "hello" {

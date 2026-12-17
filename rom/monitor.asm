@@ -1,10 +1,6 @@
 ; Resident hex monitor at $F000. Yield RTS at $F7F0.
 ; Line $0200 length $3B. Latch $27. Request $93 (not VIDMOD $28, ADR 0063).
 ; Addrs $29-$2C.
-; A path (request 11) assembles a host .asm file; RUN path (request 12)
-; assembles and runs it, then reports like GO. $2D = $FF: nothing ran.
-; After a program ran, RUN resets PACKCOL to MONCOL and starts a new line
-; when CURCOL is not 0 (run_reset).
 ; Stop $2D opcode $2E. Operator shadow $2F-$36.
 ; Assemble continue $1F; next PC $20/$21.
 ; Input cursor (RDKCUR in the monitor extension): color pointer $90/$91,
@@ -18,7 +14,6 @@ MONREQ = $93
 KSCROLL = $FFEA
 CURPTR = $90
 CURSAV = $92
-MONCOL = $70
 ; Monitor extension jump table at $D100 (rom/monext.asm, ADR 0063/0064).
 DISLIST = $D100
 ASMLINE = $D103
@@ -74,14 +69,6 @@ gl_bs:
   JSR COUT
   JMP gl_rd
 
-; After RUN: restore the monitor text color, then CR unless at column 0.
-run_reset:
-  LDA #MONCOL
-  STA $26
-  LDA $24
-  BNE crout
-  RTS
-
 gl_done:
 crout:
   LDA #$0D
@@ -108,26 +95,10 @@ ds_notcls:
   STA MONREQ
   JMP YIELD
 ds_notq:
-  JSR is_run
-  BCS ds_notrun
-  JMP cmd_run
-ds_notrun:
-  JSR is_a
-  BCS ds_nota
-  JMP cmd_a
-ds_nota:
   JSR is_r
   BCS ds_notr
   JMP print_state
 ds_notr:
-  JSR is_s
-  BCS ds_nots
-  JMP cmd_s
-ds_nots:
-  JSR is_lcmd
-  BCS ds_notl
-  JMP cmd_l
-ds_notl:
   JSR is_d
   BCS ds_notdcmd
   JMP cmd_d
@@ -472,81 +443,6 @@ is_g_only:
   LDX #>w_g
   JMP word_at
 
-; A followed by a space; a bare A still examines $000A.
-is_a:
-  JSR peek
-  JSR toupper
-  CMP #$41
-  BNE flag_no
-  LDY $3C
-  INY
-  CPY $3B
-  BEQ flag_no
-  LDA buffer,Y
-  CMP #$20
-  BNE flag_no
-  STY $3C
-  CLC
-  RTS
-
-; RUN alone or followed by a space.
-is_run:
-  LDY $3C
-  LDX #0
-ir_lp:
-  CPY $3B
-  BEQ flag_no
-  LDA buffer,Y
-  JSR toupper
-  CMP w_run,X
-  BNE flag_no
-  INY
-  INX
-  CPX #3
-  BNE ir_lp
-  CPY $3B
-  BEQ s_yes
-  LDA buffer,Y
-  CMP #$20
-  BNE flag_no
-  JMP s_yes
-
-is_s:
-  JSR peek
-  JSR toupper
-  CMP #$53
-  BNE flag_no
-  LDY $3C
-  INY
-  CPY $3B
-  BEQ s_yes
-  LDA buffer,Y
-  CMP #$20
-  BNE flag_no
-s_yes:
-  STY $3C
-  CLC
-  RTS
-flag_no:
-  SEC
-  RTS
-
-is_lcmd:
-  JSR peek
-  JSR toupper
-  CMP #$4C
-  BNE flag_no
-  LDY $3C
-  INY
-  CPY $3B
-  BEQ s_yes
-  LDA buffer,Y
-  CMP #$20
-  BNE flag_no
-  STY $3C
-  CLC
-  RTS
-
 is_d:
   JSR peek
   JSR toupper
@@ -561,6 +457,14 @@ is_d:
   BNE flag_no
   STY $3C
   CLC
+  RTS
+
+s_yes:
+  STY $3C
+  CLC
+  RTS
+flag_no:
+  SEC
   RTS
 
 is_g_space:
@@ -748,33 +652,6 @@ cg_out:
 
 bad_jmp:
   JMP bad
-
-cmd_s:
-  JSR parse_addr
-  BCS bad_jmp
-  JSR peek
-  CMP #$2E
-  BNE bad_jmp
-  INC $3C
-  JSR parse_end
-  BCS bad_jmp
-  JSR skipsp
-  LDA $3C
-  CMP $3B
-  BEQ bad_jmp
-  LDA #2
-  STA MONREQ
-  JMP YIELD
-
-; L [addr] path: the host reads the arguments and the image's load address.
-cmd_l:
-  JSR skipsp
-  LDA $3C
-  CMP $3B
-  BEQ bad_jmp
-  LDA #3
-  STA MONREQ
-  JMP YIELD
 
 cmd_d:
   JSR parse_addr
@@ -1051,36 +928,6 @@ d10s:
   LDA $37
   RTS
 
-; C=1 when no path follows the command word.
-file_arg:
-  JSR skipsp
-  LDA $3C
-  CMP $3B
-  RTS
-
-cmd_a:
-  JSR file_arg
-  BCS fa_bad
-  LDA #11
-  STA MONREQ
-  JMP YIELD
-
-cmd_run:
-  JSR file_arg
-  BCS fa_bad
-  LDA #12
-  STA MONREQ
-  JSR YIELD
-  LDA $2D
-  CMP #$FF
-  BEQ run_out
-  JSR run_reset
-  JMP go_done
-run_out:
-  RTS
-fa_bad:
-  JMP bad
-
 print_ax:
   STA $22
   STX $23
@@ -1107,9 +954,6 @@ w_r:
   .byte 0
 w_g:
   .text "G"
-  .byte 0
-w_run:
-  .text "RUN"
   .byte 0
 w_quit:
   .text "QUIT"

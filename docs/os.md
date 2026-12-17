@@ -36,13 +36,13 @@ A command word that contains `/` is a path, resolved from the current directory:
 
 The extension decides the format, for paths and for `/bin` files alike:
 
-- **Binary:** any other file. The first two bytes are the little-endian load address and the rest is the image. The monitor's `S` writes this format ([ADR 0066](adr/0066-load-images.md)).
+- **Binary:** any other file. The first two bytes are the little-endian load address and the rest is the image. The monitor's former `S` command wrote this format ([ADR 0066](adr/0066-load-images.md)).
 - **Source:** a file ending in `.asm` is assembled at its origin (`$0800` by default). `.include` paths resolve from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello.asm` in `examples/` includes `../include/kernal.asm`.
 - **C:** a file ending in `.c` is compiled on the host with cc65 for the go65 target and loaded at `$0800` ([C programs](c.md), ADR 0071). A compile error prints as `name: <error>`.
 
 A program that would write `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
 
-The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. A program can draw in frames as under the monitor's `RUN`: each BRK shows the page, keeps the clock in step, latches a pending key in `KEYLAT`, and continues after the BRK, so `./life.asm` or `./orbits.asm` runs until a key stops it. Ctrl+C stops a program, and an unknown opcode stops it with `name: stopped at $XXXX (unknown)`; either way the shell prompts again. A key the program leaves latched is cleared at the prompt. In the window the title names the running program.
+The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. A program can draw in frames: each BRK shows the page, keeps the clock in step, latches a pending key in `KEYLAT`, and continues after the BRK, so `./life.asm` or `./orbits.asm` runs until a key stops it. Ctrl+C stops a program, and an unknown opcode stops it with `name: stopped at $XXXX (unknown)`; either way the shell prompts again. A key the program leaves latched is cleared at the prompt. In the window the title names the running program.
 
 ## Syscalls
 

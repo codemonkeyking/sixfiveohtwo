@@ -348,47 +348,6 @@ func (w *world) workspace() error {
 	return os.Chdir(dir)
 }
 
-func (w *world) writeHex(hex, name string) error {
-	bytes, err := cpu.ParseHexBytes(hex)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(w.fileDir, name), bytes, 0o644)
-}
-
-func (w *world) save(rng, name string) error {
-	w.ensureHost()
-	w.host.Type("S " + rng + " " + filepath.Join(w.fileDir, name))
-	return nil
-}
-
-func (w *world) load(addr, name string) error {
-	w.ensureHost()
-	w.host.Type("L " + addr + " " + filepath.Join(w.fileDir, name))
-	return nil
-}
-
-func (w *world) loadImage(name string) error {
-	w.ensureHost()
-	w.host.Type("L " + filepath.Join(w.fileDir, name))
-	return nil
-}
-
-func (w *world) fileHolds(name, hex string) error {
-	want, err := cpu.ParseHexBytes(hex)
-	if err != nil {
-		return err
-	}
-	got, err := os.ReadFile(filepath.Join(w.fileDir, name))
-	if err != nil {
-		return err
-	}
-	if string(got) != string(want) {
-		return fmt.Errorf("%s = %x want %x", name, got, want)
-	}
-	return nil
-}
-
 func unescapeKeys(text string) string {
 	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f", `^F`, "\x06", `^B`, "\x02", `^D`, "\x04").Replace(text)
 }
@@ -403,12 +362,6 @@ func (w *world) writeNumbered(n int, name string) error {
 
 func (w *world) writeText(text, name string) error {
 	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(unescapeKeys(text)), 0o644)
-}
-
-func (w *world) fileCommand(cmd, name string) error {
-	w.ensureHost()
-	w.host.Type(cmd + " " + filepath.Join(w.fileDir, name))
-	return nil
 }
 
 // sample copies examples/bin/<name>.asm into the root's bin, pointing its
@@ -623,15 +576,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the monitor reports "([^"]*)"$`, w.reports)
 	ctx.Step(`^the monitor reports an error$`, w.reportsError)
 	ctx.Step(`^a file workspace$`, w.workspace)
-	ctx.Step(`^I write hex "([^"]*)" to "([^"]*)"$`, w.writeHex)
-	ctx.Step(`^I save "([^"]*)" to "([^"]*)"$`, w.save)
-	ctx.Step(`^I load "([^"]*)" from "([^"]*)"$`, w.load)
-	ctx.Step(`^I load the image "([^"]*)"$`, w.loadImage)
-	ctx.Step(`^the file "([^"]*)" holds hex "([^"]*)"$`, w.fileHolds)
 	ctx.Step(`^I write text "([^"]*)" to "([^"]*)"$`, w.writeText)
 	ctx.Step(`^I write (\d+) numbered lines to "([^"]*)"$`, w.writeNumbered)
 	ctx.Step(`^I edit "([^"]*)"$`, w.edit)
-	ctx.Step(`^I enter "(A|RUN)" with the file "([^"]*)"$`, w.fileCommand)
 	ctx.Step(`^I press "([^"]*)"$`, w.press)
 	ctx.Step(`^editor row (\d+) is "([^"]*)"$`, w.rowIs)
 	ctx.Step(`^screen row (\d+) is "([^"]*)"$`, w.rowIs)

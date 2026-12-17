@@ -47,7 +47,7 @@ type Screen struct {
 }
 
 // SetInterrupt makes Ctrl+C call f first; when f reports true the window
-// stays open (a monitor RUN program was stopped instead).
+// stays open (a shell program was stopped instead).
 func (s *Screen) SetInterrupt(f func() bool) {
 	s.interrupt.Store(&f)
 }

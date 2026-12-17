@@ -65,7 +65,7 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0059](0059-resident-vi-editor.md) | Resident vi-style editor at $E400 with an aux gap buffer | Accepted |
 | [0060](0060-vi-paging-and-replace-mode.md) | Paging, word motions, replace mode, yanks, and counts in the resident editor | Accepted |
 | [0061](0061-cout-return-and-backspace.md) | COUT treats Return and Backspace as cursor moves | Accepted |
-| [0062](0062-monitor-assemble-and-run-files.md) | Monitor A and RUN assemble host .asm files | Accepted |
+| [0062](0062-monitor-assemble-and-run-files.md) | Monitor A and RUN assemble host .asm files | Superseded by ADR 0082 |
 | [0063](0063-monitor-extension-rom.md) | Monitor extension ROM at $D000 and request byte $93 | Accepted |
 | [0064](0064-rom-above-d000.md) | Video tables low, I/O page at $D000, and read-only ROM from $D100 | Accepted |
 | [0065](0065-lightweight-os.md) | A Linux-style OS shell in ROM over a mounted host directory | Accepted |
@@ -85,3 +85,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0079](0079-opt-in-hardware-brk.md) | An opt-in hardware BRK | Accepted |
 | [0080](0080-path-aware-local-gates.md) | Local commit gates follow the staged files | Accepted |
 | [0081](0081-path-aware-ci.md) | Pull request checks follow the changed files | Accepted |
+| [0082](0082-minimal-monitor-without-file-commands.md) | The monitor has no file commands | Accepted |
