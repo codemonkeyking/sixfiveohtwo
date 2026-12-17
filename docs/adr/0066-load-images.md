@@ -6,6 +6,8 @@ Date: 2026-12-13
 
 Accepted
 
+The monitor's `L` and `S` commands were removed by [ADR 0082](0082-minimal-monitor-without-file-commands.md).
+
 ## Context
 
 The monitor's `S` wrote raw memory images with no header, and `L addr path` loaded them at an address the operator had to remember (ADR 0010). The OS shell (ADR 0065) runs binaries whose first two bytes are their little-endian load address, and `mon path` loads the same format. An image saved with `S` could not run from the shell or load with `mon`.

@@ -9,7 +9,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 )
 
-// runHooks paces a monitor RUN program at the -hz clock, flushes the
+// runHooks paces a shell program at the -hz clock, flushes the
 // window between slices, and stops the program on Ctrl+C: a terminal
 // SIGINT while it runs, or the window's Ctrl+C through Interrupt.
 type runHooks struct {
@@ -63,7 +63,7 @@ func (r *runHooks) Interrupt() bool {
 	return true
 }
 
-// interrupter is a window whose Ctrl+C can be offered to a RUN program.
+// interrupter is a window whose Ctrl+C can be offered to a shell program.
 type interrupter interface {
 	SetInterrupt(func() bool)
 }

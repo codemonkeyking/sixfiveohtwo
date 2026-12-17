@@ -152,7 +152,7 @@ A command word that contains `/` MUST run the file at that path, resolved from t
 - **AND** a new prompt `/$ ` follows
 
 ### Requirement: A program can draw frames with BRK
-While a `/bin` or path program runs, each BRK MUST show the page, latch a pending key in `KEYLAT`, and continue after the BRK, as under the monitor's `RUN`. A key the program leaves latched MUST be cleared before the next prompt.
+While a `/bin` or path program runs, each BRK MUST show the page, latch a pending key in `KEYLAT`, and continue after the BRK. A key the program leaves latched MUST be cleared before the next prompt.
 
 #### Scenario: life runs until a key
 - **GIVEN** the root `examples/`

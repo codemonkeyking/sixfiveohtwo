@@ -4,7 +4,7 @@ Date: 2026-12-12
 
 ## Status
 
-Accepted
+Superseded by [ADR 0082](0082-minimal-monitor-without-file-commands.md)
 
 ## Context
 

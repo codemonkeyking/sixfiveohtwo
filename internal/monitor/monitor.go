@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"os"
-	"strconv"
 	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -23,7 +21,6 @@ const (
 	COUT    = 0xfded
 	CHROUT  = 0xffd2
 	GOLimit = 1048576
-	GOSlice = 8192
 	// MonSlice bounds one run of the resident monitor between host checks,
 	// so a listing of any length never reaches HostLimit.
 	MonSlice = 1 << 20
@@ -131,100 +128,6 @@ func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) (cpu.CPU, cpu.Result)
 	return shadow, result
 }
 
-// pathArg is the path the monitor left in the line buffer from the scan
-// position $3C to the line length $3B, with surrounding spaces removed.
-func pathArg(c *cpu.CPU) string {
-	start, length := int(c.Memory[0x3c]), int(c.Memory[0x3b])
-	if start > length {
-		return ""
-	}
-	return strings.TrimSpace(string(c.Memory[0x0200+start : 0x0200+length]))
-}
-
-func rangeLength(start, end uint16) int {
-	if end >= start {
-		return int(end) - int(start) + 1
-	}
-	return int(0x10000-int(start)) + int(end) + 1
-}
-
-func copyRange(c *cpu.CPU, start, end uint16) []byte {
-	length := rangeLength(start, end)
-	bytes := make([]byte, length)
-	addr := start
-	for i := 0; i < length; i++ {
-		bytes[i] = c.Memory[addr]
-		addr++
-	}
-	return bytes
-}
-
-func pokeBytes(c *cpu.CPU, addr uint16, bytes []byte) {
-	at := addr
-	for _, b := range bytes {
-		c.Memory[at] = b
-		at++
-	}
-}
-
-// serviceSave writes $29/$2A through $2B/$2C, as the monitor parsed them,
-// to the path at $3C.
-func serviceSave(c *cpu.CPU, line string) error {
-	path := pathArg(c)
-	if path == "" {
-		return fmt.Errorf("invalid command: %s", line)
-	}
-	start := wordAt(c, 0x29)
-	image := append([]byte{byte(start), byte(start >> 8)}, copyRange(c, start, wordAt(c, 0x2b))...)
-	return os.WriteFile(path, image, 0o644)
-}
-
-// serviceLoad reads `[addr] path` at $3C. The file is a load image: a
-// little-endian load address, then the bytes. addr, when given, loads the
-// bytes there instead. It returns the address the bytes went to.
-func serviceLoad(c *cpu.CPU, line string) (uint16, error) {
-	args := pathArg(c)
-	if args == "" {
-		return 0, fmt.Errorf("invalid command: %s", line)
-	}
-	path := args
-	var at uint16
-	override := false
-	if fields := strings.Fields(args); len(fields) >= 2 {
-		if v, ok := parseHexAddr(fields[0]); ok {
-			at, override = v, true
-			path = strings.TrimSpace(args[len(fields[0]):])
-		}
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	if len(data) < 3 {
-		return 0, fmt.Errorf("not a load image: %s", path)
-	}
-	start := uint16(data[0]) | uint16(data[1])<<8
-	if override {
-		start = at
-	}
-	image := data[2:]
-	if addr, bad := computer.FirstFirmware(start, len(image)); bad {
-		return 0, fmt.Errorf("load writes firmware at $%04X", addr)
-	}
-	pokeBytes(c, start, image)
-	return start, nil
-}
-
-// parseHexAddr reads 1-4 hex digits with an optional $.
-func parseHexAddr(text string) (uint16, bool) {
-	text = strings.TrimPrefix(text, "$")
-	if len(text) == 0 || len(text) > 4 {
-		return 0, false
-	}
-	v, err := strconv.ParseUint(text, 16, 16)
-	return uint16(v), err == nil
-}
-
 func printChars(c *cpu.CPU, text string, options computer.HostedOptions) {
 	for i := 0; i < len(text); i++ {
 		c.A = text[i] & 0x7f
@@ -271,7 +174,6 @@ type Host struct {
 	title   func(name string)
 	fs      *osfs.FS
 	prog    string
-	run     *runState
 	bank    func(n int) *[65536]byte
 	scratch *[65536]byte
 	port    Port
@@ -351,12 +253,6 @@ func (h *Host) hosted() computer.HostedOptions {
 func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	hosted := h.hosted()
 	for !h.closed {
-		if h.run != nil {
-			if !h.stepRun(wait, waitKey) {
-				return
-			}
-			continue
-		}
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
 		if result.Stop == "slice" {
 			if h.prog != "" && h.hooks != nil && h.hooks.Break() {
@@ -413,31 +309,9 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			ctx := captureGo(h.CPU, h.shadow)
 			goResult := cpu.CallFromMemory(h.CPU, ctx.addr, cpu.RunOptions{Limit: GOLimit})
 			h.shadow, _ = applyGoStop(h.CPU, ctx, goResult)
-		case 2:
-			if err := serviceSave(h.CPU, line); err != nil {
-				printChars(h.CPU, err.Error(), hosted)
-				h.CPU.A = 0x0d
-				computer.CallFromMemory(h.CPU, COUT, hosted)
-			}
-			h.CPU.Memory[computer.ReqByte] = 0
-		case 3:
-			text := ""
-			if start, err := serviceLoad(h.CPU, line); err != nil {
-				text = err.Error()
-			} else {
-				text = fmt.Sprintf("$%04X", start)
-			}
-			printChars(h.CPU, text, hosted)
-			h.CPU.A = 0x0d
-			computer.CallFromMemory(h.CPU, COUT, hosted)
-			h.CPU.Memory[computer.ReqByte] = 0
 		case ReqScreenOn:
 			h.setFull(true)
 			h.CPU.Memory[computer.ReqByte] = 0
-		case ReqAssemble:
-			h.serviceAssemble(line)
-		case ReqRun:
-			h.serviceRun(line)
 		case ReqScreenOff:
 			h.setFull(false)
 			h.CPU.Memory[computer.ReqByte] = 0

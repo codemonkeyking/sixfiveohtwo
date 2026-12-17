@@ -12,6 +12,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
 
 func TestRunHooksPaceAndFlush(t *testing.T) {
@@ -74,13 +75,14 @@ func TestRunHooksSignalBreaks(t *testing.T) {
 	}
 }
 
-// A window Ctrl+C during RUN stops the program and the session goes on.
-func TestMonitorRunBreaksFromWindowInterrupt(t *testing.T) {
+// A window Ctrl+C during a shell program stops the program and the session goes on.
+func TestShellProgramBreaksFromWindowInterrupt(t *testing.T) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "spin.asm")
+	root := t.TempDir()
+	path := filepath.Join(root, "spin.asm")
 	if err := os.WriteFile(path, []byte("* = $A000\nspin:\n  JMP spin\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -88,16 +90,21 @@ func TestMonitorRunBreaksFromWindowInterrupt(t *testing.T) {
 	clk.Hz = 0
 	h := &runHooks{clk: clk}
 	var out bytes.Buffer
-	host := monitor.Attach(m.CPU, &out, monitor.WithRunHooks(h))
-	host.Type("")
+	fsys, err := osfs.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
+	host := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithRunHooks(h))
+	host.Keys("")
 	go func() {
 		for !h.running.Load() {
 			time.Sleep(time.Millisecond)
 		}
 		h.Interrupt()
 	}()
-	host.Type("RUN " + path)
-	if !strings.HasSuffix(out.String(), "\n* ") || h.running.Load() {
+	host.Type("./spin.asm")
+	if !strings.HasSuffix(out.String(), "./spin.asm: interrupted\n/$ ") {
 		t.Fatalf("%q", out.String())
 	}
 }

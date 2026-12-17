@@ -239,85 +239,6 @@ A `G` line without an address, or an `addrG` line whose address is missing, MUST
 - **AND** the accumulator remains $00
 - **AND** the cycle total remains 0
 
-### Requirement: Save writes a memory range to a file
-The command `S start.end path` MUST write a load image to the local file at `path`: `start` as two little-endian bytes, then every byte from `start` through `end` inclusive, wrapping at 16 bits. This is the binary format the OS shell and `mon path` load. Save MUST overwrite an existing file. Save MUST NOT change the accumulator, flags, program counter, cycle total, or memory.
-
-#### Scenario: Save a short range
-- **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **WHEN** the operator enters `S 800.801 image.bin`
-- **THEN** the file `image.bin` contains the bytes $00 $08 $A9 $42
-- **AND** the accumulator remains $00
-- **AND** the cycle total remains 0
-
-#### Scenario: Save wraps the address space
-- **GIVEN** a reset processor
-- **AND** memory $FFFF holds $AA
-- **AND** memory $0000 holds $BB
-- **WHEN** the operator enters `S FFFF.0000 wrap.bin`
-- **THEN** the file `wrap.bin` contains the bytes $FF $FF $AA $BB
-
-### Requirement: Load writes a file into memory at an address
-The command `L path` MUST load a load image from the local file at `path` at the address in its first two bytes and print that address as `$XXXX`. `L addr path` MUST load it at `addr` instead. Load MUST NOT change the accumulator, flags, program counter, or cycle total. An image that would write any byte from `$D000` through `$FFFF`, wrapping included, MUST be rejected without writing memory.
-
-#### Scenario: Load at the saved address
-- **GIVEN** a reset processor
-- **AND** the file `image.bin` contains the bytes $00 $08 $A9 $42
-- **WHEN** the operator enters `L image.bin`
-- **THEN** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **AND** the monitor output is `$0800`
-- **AND** the accumulator remains $00
-- **AND** the cycle total remains 0
-
-#### Scenario: Load at an address
-- **GIVEN** a reset processor
-- **AND** the file `image.bin` contains the bytes $00 $08 $A9 $42
-- **WHEN** the operator enters `L 900 image.bin`
-- **THEN** memory $0900 is $A9
-- **AND** memory $0800 remains $00
-
-#### Scenario: Load wraps the address space
-- **GIVEN** a reset processor
-- **AND** the file `wrap.bin` contains the bytes $FF $FF $AA $BB
-- **WHEN** the operator enters `L wrap.bin`
-- **THEN** the monitor reports `load writes firmware at $FFFF`
-
-### Requirement: Incomplete save or load is rejected
-A `S` line that is missing a range or a path MUST be rejected, and so MUST an `L` line with no argument or a file too short to hold a load address and one byte. Memory and registers MUST be unchanged.
-
-#### Scenario: S without a path
-- **GIVEN** a reset processor
-- **WHEN** the operator enters `S 800.801`
-- **THEN** the monitor reports an error
-- **AND** the accumulator remains $00
-- **AND** the cycle total remains 0
-
-#### Scenario: L without a path
-- **GIVEN** a reset processor
-- **WHEN** the operator enters `L`
-- **THEN** the monitor reports an error
-- **AND** memory $0800 remains $00
-
-#### Scenario: L of a file without a load address
-- **GIVEN** a reset processor
-- **AND** the file `raw.bin` contains the bytes $A9 $42
-- **WHEN** the operator enters `L raw.bin`
-- **THEN** the monitor reports `not a load image: raw.bin`
-- **AND** memory $0800 remains $00
-
-### Requirement: A failed file operation leaves state unchanged
-When the host cannot read or write the named file, the monitor MUST report an error. Processor registers and memory MUST be unchanged.
-
-#### Scenario: Load of a missing file
-- **GIVEN** a reset processor
-- **AND** the file `missing.bin` does not exist
-- **WHEN** the operator enters `L 800 missing.bin`
-- **THEN** the monitor reports an error
-- **AND** memory $0800 remains $00
-- **AND** the accumulator remains $00
-
 ### Requirement: D lists one instruction
 The command `D addr` MUST print one instruction starting at `addr`. The line MUST show the address, the instruction bytes, and the mnemonic with operand in assembler form. The listing MUST NOT execute the instruction or change registers, flags, the program counter, or the cycle total. An optional `$` prefix on the address MUST be accepted.
 
@@ -376,7 +297,7 @@ A `D` line without an address MUST be rejected. Memory and registers MUST be unc
 - **AND** the cycle total remains 0
 
 ### Requirement: A bad command leaves state unchanged
-A line that is not a valid examine, range dump, deposit, register, GO, save, load, disassemble, or quit command MUST be rejected. The processor and memory MUST be unchanged. The error MUST be reported without printing a dump, a listing, or a register line as if the command succeeded.
+A line that is not a valid examine, range dump, deposit, register, GO, disassemble, or quit command MUST be rejected. The processor and memory MUST be unchanged. The error MUST be reported without printing a dump, a listing, or a register line as if the command succeeded.
 
 #### Scenario: Unknown command
 - **GIVEN** memory $0010 holds $00
@@ -479,55 +400,6 @@ With no files, when a text window opens the monitor session MUST read keys from 
 - **AND** `PACKCOL` is `$70` and the cursor is at column 0, row 0
 - **AND** the operator registers and cycle total are unchanged
 
-### Requirement: A assembles a file into memory
-`A path` MUST assemble the `.asm` file at path into memory, resolving `.include` relative to that file, and MUST print the origin as `$XXXX` on its own line. `A` alone MUST still examine address `$000A`.
-
-#### Scenario: Assemble a file
-- **GIVEN** `t.asm` holds `* = $A000` and `LDA #$42` and `RTS`
-- **WHEN** the operator enters `A t.asm`
-- **THEN** the monitor prints `$A000`
-- **AND** memory `$A000`–`$2002` holds `A9 42 60`
-
-#### Scenario: Bare A examines
-- **WHEN** the operator enters `A`
-- **THEN** the monitor prints the byte at `$000A`
-
-### Requirement: A failed assembly leaves memory unchanged
-When the file is missing, does not assemble, or would write into the I/O page or ROM `$D000`–`$FFFF`, `A` and `RUN` MUST print the error on one line, MUST leave memory unchanged, and MUST NOT run anything.
-
-#### Scenario: Assembly error
-- **GIVEN** `bad.asm` holds `LDQ #1`
-- **WHEN** the operator enters `A bad.asm`
-- **THEN** the monitor prints an error naming `LDQ`
-- **AND** memory is unchanged and the `*` prompt returns
-
-#### Scenario: Firmware is protected
-- **GIVEN** `rom.asm` assembles a byte at `$F000`
-- **WHEN** the operator enters `RUN rom.asm`
-- **THEN** the monitor prints an error naming `$F000`
-- **AND** memory `$F000` is unchanged
-
-### Requirement: RUN assembles and runs a file
-`RUN path` MUST assemble the file as `A` does, then run it from its origin the way `go65 path` runs a file. RDKEY MUST wait for the operator's keys, the text page MUST be shown while the program runs, and execution MUST be paced at the `-hz` rate when a clock is set. The monitor MUST return to the `*` prompt on RTS, an unknown opcode, or Ctrl+C. It MUST switch back to text mode first when the program left another video mode, and MUST keep the stopped registers for `R`.
-
-#### Scenario: Run then return
-- **GIVEN** `t.asm` holds `* = $A000` and `LDA #$42` and `RTS`
-- **WHEN** the operator enters `RUN t.asm`
-- **THEN** the `*` prompt returns
-- **AND** `R` shows A = `42`
-
-#### Scenario: A program waits for a key
-- **GIVEN** `k.asm` calls RDKEY and then returns
-- **WHEN** the operator enters `RUN k.asm` and then presses `x`
-- **THEN** the program receives `x` and the `*` prompt returns
-
-### Requirement: Incomplete A or RUN is rejected
-`A ` and `RUN` with no path MUST be rejected as an invalid command with memory unchanged.
-
-#### Scenario: RUN without a path
-- **WHEN** the operator enters `RUN`
-- **THEN** the monitor reports an error
-
 ### Requirement: Each monitor line starts at column 0 in the window
 In the text window, the typed command, any output or error, and the next `* ` prompt MUST each start at column 0 of a new row.
 
@@ -544,7 +416,7 @@ Backspace (`$7F` or `$08`) on the monitor line MUST remove the last typed charac
 - **THEN** row 0 shows `* 10` and the monitor dumps `$0010`
 
 ### Requirement: The monitor shows a cursor while it waits for a key
-While the monitor's line reader waits at `RDKEY`, the color byte of the cell at `CURCOL`, `CURROW` MUST hold the monitor's text color (`PACKCOL`) with its foreground and background nibbles swapped. When the key arrives, the monitor MUST restore that cell's previous color byte before it echoes, erases, or ends the line. The glyph under the cursor MUST NOT change. Programs run with GO or RUN that call `RDKEY` themselves MUST NOT get a cursor from the monitor.
+While the monitor's line reader waits at `RDKEY`, the color byte of the cell at `CURCOL`, `CURROW` MUST hold the monitor's text color (`PACKCOL`) with its foreground and background nibbles swapped. When the key arrives, the monitor MUST restore that cell's previous color byte before it echoes, erases, or ends the line. The glyph under the cursor MUST NOT change. Programs run with GO that call `RDKEY` themselves MUST NOT get a cursor from the monitor.
 
 #### Scenario: Cursor after the prompt
 - **GIVEN** the monitor runs with `PACKCOL` `$70`
@@ -565,48 +437,6 @@ While the monitor's line reader waits at `RDKEY`, the color byte of the cell at 
 #### Scenario: No cursor left after Return
 - **WHEN** the operator enters `10` after `* ` on row 0
 - **THEN** no cell on row 0 has color `$07`
-
-### Requirement: BRK ends a frame in a RUN program
-BRK MUST NOT stop a `RUN` program. As with `go65 path`, BRK MUST show the page, move a pending key into `KEYLAT` without waiting for one, and continue at the next instruction. A Ctrl+C taken at BRK MUST stop the program as Ctrl+C does. A key still in `KEYLAT` when the program stops MUST NOT reach the monitor. After its first BRK, the screen MUST be painted only at BRK and when the program stops, never in mid-frame. GO still stops on BRK.
-
-#### Scenario: No mid-frame paint
-- **GIVEN** `w.asm` clears the bitmap after each BRK and draws for several slices before the next BRK
-- **WHEN** the operator enters `RUN w.asm`
-- **THEN** the window is painted once per BRK and never between the clear and the next BRK
-
-#### Scenario: BRK ends a frame, not the program
-- **GIVEN** `f.asm` loops on `BRK` until `KEYLAT` is set, then returns
-- **WHEN** the operator enters `RUN f.asm` and later presses `q`
-- **THEN** the program keeps running after each BRK and `BRK stopped execution` is not printed
-- **AND** after `q` the `*` prompt returns with an empty line
-
-### Requirement: RUN returns on a fresh line in the monitor text color
-When a `RUN` program stops on RTS, an unknown opcode, or Ctrl+C, the monitor MUST set `PACKCOL` to its text color `$70` (light gray on black) before it prints anything. If `CURCOL` is not 0, it MUST then send one CR through `COUT`. The state line and the next `* ` prompt MUST start at column 0 in `$70`. When `CURCOL` is already 0, the monitor MUST NOT add a blank line. When `RUN` fails to assemble, nothing ran and the monitor MUST NOT change `PACKCOL`.
-
-#### Scenario: Program stops mid-line in another color
-- **GIVEN** the monitor runs in the text window and `c.asm` sets `PACKCOL` to `$1E`, prints `HI` without a CR, and returns
-- **WHEN** the operator enters `RUN c.asm`
-- **THEN** the row after the command starts with `HI`
-- **AND** the state line starts at column 0 of the next row
-- **AND** the state line and the `* ` prompt have color byte `$70`
-
-#### Scenario: Program ends with CR
-- **GIVEN** `n.asm` prints `HI` followed by CR and returns
-- **WHEN** the operator enters `RUN n.asm`
-- **THEN** the state line is on the row right after `HI`, with no blank row between them
-
-#### Scenario: Program stopped by an unknown opcode
-- **GIVEN** `u.asm` sets `PACKCOL` to `$1E`, prints `X`, and executes opcode `$02`
-- **WHEN** the operator enters `RUN u.asm`
-- **THEN** the unknown-opcode report is printed at column 0 in `$70`
-
-### Requirement: RUN restores the palette
-When a `RUN` program stops, the monitor MUST put back the palette table at text bank `$1300`–`$16FF` as it was when the program started, so `SETPAL` calls made by the program do not change the monitor's text colors. A `RUN` that fails to assemble MUST NOT touch the palette.
-
-#### Scenario: Program changes slot 7
-- **GIVEN** `p.asm` uses `SETPAL` to set palette slot 7 to `230,210,160,255` and returns
-- **WHEN** the operator enters `RUN p.asm`
-- **THEN** palette slot 7 at text bank `$131C` is back to `170,170,170,255`
 
 ### Requirement: CLS clears the screen and shows the registers
 The command `CLS` MUST select text mode, set `PACKCOL` to `$70`, blank the 80×24 page in `$70`, and home the cursor. It MUST then print the register line on row 0, a CR, and the `* ` prompt on row 1. It MUST NOT change the operator registers, flags, program counter, cycle total, or palette.
@@ -672,19 +502,19 @@ A one-line instruction MUST encode to the same bytes as the file assembler for t
 - **AND** memory `$0800` remains `$00`
 
 ### Requirement: Monitor requests do not change the video mode
-The monitor and editor MUST make host requests through a request byte that is not `VIDMOD` (`$28`). Entering a monitor command, GO, RUN, S, L, A, or E MUST NOT write `$28`, except where the command selects a video mode (`CLS`, and the return after GO or RUN).
+The monitor and editor MUST make host requests through a request byte that is not `VIDMOD` (`$28`). Entering a monitor command, GO, or E MUST NOT write `$28`, except where the command selects a video mode (`CLS`, and the return after GO).
 
 #### Scenario: GO runs in the current video mode
 - **GIVEN** `$0800` holds `A5 28 85 50 60` (`LDA $28`, `STA $50`, `RTS`) and `VIDMOD` is `$00`
 - **WHEN** the operator enters `G 800`
 - **THEN** memory `$50` is `$00`
 
-### Requirement: The monitor returns in text mode after GO or RUN
-When a GO or RUN program stops for any reason, the monitor MUST set `VIDMOD` to `$00` before it prints the register line.
+### Requirement: The monitor returns in text mode after GO
+When a GO program stops for any reason, the monitor MUST set `VIDMOD` to `$00` before it prints the register line.
 
 #### Scenario: Program leaves bitmap mode on
-- **GIVEN** `b.asm` calls `KGRAPH` and returns
-- **WHEN** the operator enters `RUN b.asm`
+- **GIVEN** `$0800` holds `20 C3 FF 60` (`JSR KGRAPH`, `RTS`)
+- **WHEN** the operator enters `G 800`
 - **THEN** `VIDMOD` is `$00`
 - **AND** the register line is on the text page
 
@@ -704,3 +534,16 @@ An address written as `n/addr`, where `n` is 0–3, MUST name offset `addr` of a
 #### Scenario: A bad bank is rejected
 - **WHEN** the operator enters `4/400`
 - **THEN** the monitor reports an error
+
+### Requirement: The monitor has no file commands
+A line that begins with `A `, `RUN`, `L`, or `S` followed by a path or range MUST be rejected as an invalid command. It MUST NOT read or write a host file, and memory and registers MUST be unchanged.
+
+#### Scenario: Former file commands are rejected
+- **GIVEN** a monitor session and a file `hello.asm`
+- **WHEN** the operator enters `A hello.asm`, `RUN hello.asm`, `L hello.asm`, or `S 800.8FF out.bin`
+- **THEN** the monitor prints `invalid command: ` and the line
+- **AND** memory is unchanged and `out.bin` does not exist
+
+#### Scenario: Bare A still examines
+- **WHEN** the operator enters `A`
+- **THEN** the monitor dumps the byte at `$000A`

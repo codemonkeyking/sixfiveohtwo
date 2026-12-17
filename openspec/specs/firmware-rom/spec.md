@@ -50,15 +50,6 @@ Creating a computer MUST place the monitor extension (opcode tables, disassemble
 - **THEN** memory `$D100` is a `JMP` opcode
 - **AND** no firmware byte lies in `$D000`–`$D0FF`
 
-### Requirement: L refuses to load into the I/O page or ROM
-`L addr path` MUST reject a file that would write any byte from `$D000` through `$FFFF`, wrapping included. It MUST print an error naming the first such address and MUST leave memory unchanged.
-
-#### Scenario: Load runs into the I/O page
-- **GIVEN** the file `two.bin` holds `$11 $22`
-- **WHEN** the operator enters `L CFFF two.bin`
-- **THEN** the monitor reports `load writes firmware at $D000`
-- **AND** memory `$CFFF` is unchanged
-
 ### Requirement: go65 refuses files that write the I/O page or ROM
 `go65 file.asm` MUST fail with an error naming the first address from `$D000` through `$FFFF` that the file would write, MUST leave memory unchanged, and MUST NOT run anything.
 

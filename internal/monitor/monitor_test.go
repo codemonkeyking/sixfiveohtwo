@@ -12,6 +12,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
 
 func TestFillKeySetsBit7(t *testing.T) {
@@ -151,7 +152,7 @@ func (s *colorScreen) Paint(*cpu.CPU) {
 	s.shots = append(s.shots, append([]byte(nil), s.tb[0x0b80:0x1300]...))
 }
 
-func cursorShots(t *testing.T, m *computer.Computer, keys string) [][]byte {
+func cursorShots(t *testing.T, m *computer.Computer, keys string, opts ...monitor.Option) [][]byte {
 	t.Helper()
 	screen := &colorScreen{tb: m.Text()}
 	queue := []byte(keys)
@@ -162,7 +163,7 @@ func cursorShots(t *testing.T, m *computer.Computer, keys string) [][]byte {
 		k := queue[0]
 		queue = queue[1:]
 		return k, true
-	}, screen)
+	}, screen, opts...)
 	return screen.shots
 }
 
@@ -220,13 +221,18 @@ func TestWindowCursorScrollsAfterWrap(t *testing.T) {
 	}
 }
 
-func TestWindowRunKeyWaitHasNoCursor(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "k.asm")
-	if err := os.WriteFile(path, []byte("* = $A000\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
+func TestWindowProgramKeyWaitHasNoCursor(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "k.asm"), []byte("* = $A000\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	line := "RUN " + path + "\r"
-	shots := cursorShots(t, newComputer(t), line+"q")
+	fsys, err := osfs.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
+	line := "./k.asm\r"
+	shots := cursorShots(t, newComputer(t), line+"q", monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
 	if len(shots) <= len(line) {
 		t.Fatalf("paints %d", len(shots))
 	}

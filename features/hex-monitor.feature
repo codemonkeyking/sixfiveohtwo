@@ -168,65 +168,18 @@ Feature: Hex monitor
     And the cycle total is 2
     And the monitor reports "unimplemented opcode $02"
 
-  Scenario: Save a short range
+  Scenario Outline: The former file commands are rejected
     Given a reset processor
-    And a file workspace
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    When I save "800.801" to "image.bin"
-    Then the file "image.bin" holds hex "00 08 A9 42"
-    And the accumulator is $00
-    And the cycle total is 0
+    When I enter the monitor command "<command>"
+    Then the monitor reports "invalid command: <command>"
+    And memory $A000 is $00
 
-  Scenario: Save wraps the address space
-    Given a reset processor
-    And a file workspace
-    And I poke $AA into memory $FFFF
-    And I poke $BB into memory $0000
-    When I save "FFFF.0000" to "wrap.bin"
-    Then the file "wrap.bin" holds hex "FF FF AA BB"
-
-  Scenario: Load at the saved address
-    Given a reset processor
-    And a file workspace
-    And I write hex "00 08 A9 42" to "image.bin"
-    When I load the image "image.bin"
-    Then memory $0800 is $A9
-    And memory $0801 is $42
-    And the monitor reports "$0800"
-    And the accumulator is $00
-    And the cycle total is 0
-
-  Scenario: Load at an address
-    Given a reset processor
-    And a file workspace
-    And I write hex "00 08 A9 42" to "image.bin"
-    When I load "900" from "image.bin"
-    Then memory $0900 is $A9
-    And memory $0800 is $00
-
-  Scenario: L of a file without a load address
-    Given a reset processor
-    And a file workspace
-    And I write hex "A9 42" to "raw.bin"
-    When I load the image "raw.bin"
-    Then the monitor reports "not a load image"
-    And memory $0800 is $00
-
-  Scenario: Load wraps the address space
-    Given a reset processor
-    And a file workspace
-    And I write hex "FF FF AA BB" to "wrap.bin"
-    When I load the image "wrap.bin"
-    Then the monitor reports "load writes firmware at $FFFF"
-
-  Scenario: Load of a missing file
-    Given a reset processor
-    And a file workspace
-    When I load "800" from "missing.bin"
-    Then the monitor reports an error
-    And memory $0800 is $00
-    And the accumulator is $00
+    Examples:
+      | command       |
+      | A t.asm       |
+      | RUN t.asm     |
+      | L image.bin   |
+      | S 800.801 out |
 
   Scenario: D lists one instruction
     Given a reset processor
@@ -301,65 +254,6 @@ Feature: Hex monitor
     And the program counter is $0000
     And the cycle total is 14
 
-  Scenario: A assembles a file without running it
-    Given a reset processor
-    And a file workspace
-    And I write text "* = $A000\n  LDA #$42\n  RTS\n" to "t.asm"
-    When I enter "A" with the file "t.asm"
-    Then the monitor reports "$A000"
-    And memory $A000 is $A9
-    And memory $A001 is $42
-    And the monitor is at the * prompt
-
-  Scenario: A failed assembly leaves memory unchanged
-    Given a reset processor
-    And a file workspace
-    And I write text "* = $A000\n  NOP\n  LDQ #1\n" to "bad.asm"
-    When I enter "A" with the file "bad.asm"
-    Then the monitor reports "LDQ"
-    And memory $A000 is $00
-
-  Scenario: RUN assembles and runs a file
-    Given a reset processor
-    And a file workspace
-    And I write text "* = $A000\n  LDA #$42\n  RTS\n" to "t.asm"
-    When I enter "RUN" with the file "t.asm"
-    Then the monitor reports "A=$42"
-    And the monitor is at the * prompt
-
-  Scenario: RUN returns on a fresh line in the monitor color
-    Given a reset processor
-    And a file workspace
-    And I write text "* = $A000\n  LDA #$1E\n  STA $26\n  LDA #$48\n  JSR $FDED\n  LDA #$49\n  JSR $FDED\n  RTS\n" to "c.asm"
-    When I enter "RUN" with the file "c.asm"
-    Then the monitor reports "HI\nA="
-    And memory $0026 is $70
-    And the monitor is at the * prompt
-
-  Scenario: BRK ends a frame in a RUN program
-    Given a reset processor
-    And a file workspace
-    And I write text "* = $A000\nframe:\n  BRK\n  LDA $27\n  BEQ frame\n  RTS\n" to "f.asm"
-    When I enter "RUN" with the file "f.asm"
-    And I press "q"
-    Then the monitor reports "A=$F1"
-    And memory $0027 is $00
-    And the monitor is at the * prompt
-
-  Scenario: RUN serves RDKEY to the program
-    Given a reset processor
-    And a file workspace
-    And I write text "* = $A000\n  JSR $FD0C\n  STA $A080\n  RTS\n" to "k.asm"
-    When I enter "RUN" with the file "k.asm"
-    And I press "x"
-    Then memory $A080 is $78
-    And the monitor is at the * prompt
-
-  Scenario: RUN without a path is rejected
-    Given a reset processor
-    When I enter the monitor command "RUN"
-    Then the monitor reports an error
-
   Scenario: Cursor after the prompt
     Given a reset processor
     And I poke $70 into memory $0026
@@ -401,14 +295,6 @@ Feature: Hex monitor
     And I poke $99 into memory $CFFF
     When I enter the monitor command "G A000"
     Then memory $F000 is $A5
-    And memory $CFFF is $00
-
-  Scenario: Load into the I/O page is refused
-    Given a reset processor
-    And a file workspace
-    And I write hex "00 00 11 22" to "two.bin"
-    When I load "CFFF" from "two.bin"
-    Then the monitor reports "load writes firmware at $D000"
     And memory $CFFF is $00
 
   Scenario: Dump the text bank
@@ -458,11 +344,10 @@ Feature: Hex monitor
     When I enter the monitor command "4/400"
     Then the monitor reports an error
 
-  Scenario: RUN calls kernal WAIT and keeps X, Y, and memory
+  Scenario: GO calls kernal WAIT and keeps X, Y, and memory
     Given a reset processor
-    And a file workspace
-    And I write text "* = $A000\n  LDX #$12\n  LDY #$34\n  LDA #$01\n  JSR $FCA8\n  STA $A080\n  STX $A081\n  STY $A082\n  RTS\n" to "w.asm"
-    When I enter "RUN" with the file "w.asm"
+    When I enter the monitor command "A000: A2 12 A0 34 A9 01 20 A8 FC 8D 80 A0 8E 81 A0 8C 82 A0 60"
+    And I enter the monitor command "A000G"
     Then memory $A080 is $00
     And memory $A081 is $12
     And memory $A082 is $34
