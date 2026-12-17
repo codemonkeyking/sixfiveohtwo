@@ -17,9 +17,13 @@ mise exec -- go run ./cmd/go65 examples/ttt.asm
 mise exec -- go run ./cmd/go65 examples/wheel.asm
 mise exec -- go run ./cmd/go65 examples/life.asm
 mise exec -- go run ./cmd/go65 -root examples
+mise exec -- go run ./cmd/go65 -headless -screenshot hello.png examples/hello.asm
+mise exec -- go run ./cmd/go65 -headless -cycles 2000000 -screenshot life.png examples/life.asm
 ```
 
 `go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). `-root dir` boots the OS shell instead of the monitor, with `dir` mounted as `/` (see [OS shell](#os-shell)); it cannot be combined with `.asm` files. With no files the monitor runs in the text window when one can open (keys from the window, output on its 80×24 page); otherwise typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+
+`-headless` (or `GO65_NO_WINDOW`) never opens a window. A headless `.asm` run paints the terminal when stdin and stdout are both terminals, and otherwise prints the final text page as plain text; the monitor and shell stream their output as usual, so `echo '800.80F' | go65 -headless` works. `-screenshot file.png` writes the screen, text or bitmap, when the run or session ends. `-cycles n` ends a `.asm` run after about n CPU cycles, for programs that never stop. Piped input to a `.asm` run drops Return and line feed.
 
 ## Monitor
 

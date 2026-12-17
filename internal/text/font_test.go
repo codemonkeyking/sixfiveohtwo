@@ -53,3 +53,22 @@ func TestInitFontEveryPrintableHasInk(t *testing.T) {
 		}
 	}
 }
+
+func TestGlyphMatchesTheInstalledFont(t *testing.T) {
+	b := new(Bank)
+	InitFont(b)
+	for c := FontFirst; c < 0x7f; c++ {
+		rows := Glyph(byte(c))
+		at := FontBase + (c-FontFirst)*FontRows
+		for r, row := range rows {
+			if b[at+r] != row {
+				t.Fatalf("%02X row %d: %02X != %02X", c, r, row, b[at+r])
+			}
+		}
+	}
+	for _, c := range []byte{0x00, 0x1f, 0x7f, 0xff} {
+		if Glyph(c) != ([FontRows]byte{}) {
+			t.Fatalf("%02X not blank", c)
+		}
+	}
+}
