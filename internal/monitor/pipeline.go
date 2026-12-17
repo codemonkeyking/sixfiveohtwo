@@ -156,7 +156,7 @@ func (h *Host) startStage() osfs.Errno {
 // next one or leave COUNT 0.
 func (h *Host) serviceStageDone() osfs.Errno {
 	setCount(h.CPU, 0)
-	h.prog = ""
+	h.endProgram()
 	if h.pipe == nil {
 		return osfs.OK
 	}
