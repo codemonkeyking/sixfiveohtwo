@@ -217,7 +217,11 @@ func startRoot(in io.Reader, out io.Writer, tty bool, root, cc65 string, hz int)
 	if err != nil {
 		return fmt.Errorf("-root: %w", err)
 	}
-	fsys.Compile = cachedCompile(cc.Toolchain{Dir: cc65}, cacheDir())
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return fmt.Errorf("-root: %w", err)
+	}
+	fsys.Compile = cachedCompile(cc.Toolchain{Dir: cc65, Root: abs}, cacheDir())
 	if abs, err := filepath.Abs(includeDir()); err == nil {
 		fsys.IncludeDir = abs
 	}

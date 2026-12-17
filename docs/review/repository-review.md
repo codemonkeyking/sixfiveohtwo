@@ -25,12 +25,12 @@ Not checked, and so open for a follow-up pass: the command bodies of the shell, 
 
 ## Status (2026-12-16)
 
-All sixteen findings have a GitHub issue (table at the end) and a merged PR. One part stays open: the C `#include` half of R-03 (issue #67).
+All sixteen findings have a GitHub issue (table at the end) and a merged PR. The C `#include` half of R-03 (issue #67) was fixed later (ADR 0083).
 
 | Finding | Outcome |
 | --- | --- |
 | R-01, R-02, R-09, R-11, R-12, R-13, R-14, R-15, R-16 | Fixed, each with its own test. |
-| R-03 | Fixed for `.asm` includes (allowed: the root and the system include directory). **Not fixed for a C `#include`**, which cc65 reads unsandboxed: issue #67. |
+| R-03 | Fixed for `.asm` includes (allowed: the root and the system include directory). A C `#include` is fixed by ADR 0083 (issue #67). |
 | R-04 | `make functional` runs in CI and fails if its binary is missing. |
 | R-05 | `internal/text`, `video` and `monitor` are in the 90% gate. `tty`, `window` and `rom` stay out (a pty, a GUI, and unreachable error branches). |
 | R-06 | CPU edge-case tests added; the cpu packages are at 99.0%. The duplicate-opcode panic in `opcode.Register` is not reachable through `internal/cpu`. |

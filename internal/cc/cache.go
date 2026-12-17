@@ -28,7 +28,7 @@ func (t Toolchain) CompileCached(src, cacheDir string) ([]byte, error) {
 		return image, nil
 	}
 	id := sourceID(abs) // taken before the compile, so an edit during it is seen
-	image, deps, err := t.compile(abs, true)
+	image, deps, err := t.compile(abs)
 	if err != nil {
 		_ = os.Remove(base + ".img")
 		_ = os.Remove(base + ".dep")
@@ -49,7 +49,7 @@ func (t Toolchain) cached(src, base string) ([]byte, bool) {
 		return nil, false
 	}
 	head, rest, _ := strings.Cut(string(list), "\n")
-	if id := sourceID(src); id == "" || head != "source "+id {
+	if id := sourceID(src); id == "" || head != "inputs "+id {
 		return nil, false
 	}
 	inputs := append([]string{src}, strings.Split(strings.TrimSpace(rest), "\n")...)
@@ -61,6 +61,13 @@ func (t Toolchain) cached(src, base string) ([]byte, bool) {
 	}
 	for _, p := range inputs {
 		if p != "" && newer(p, info.ModTime()) {
+			return nil, false
+		}
+	}
+	// A symlink may have been retargeted, or Root may differ from the run
+	// that saved the entry: compile again, which reports it.
+	for _, p := range append([]string{src}, strings.Split(strings.TrimSpace(rest), "\n")...) {
+		if p != "" && t.allowed(p) != nil {
 			return nil, false
 		}
 	}
@@ -93,7 +100,7 @@ func save(dir, base string, image []byte, deps []string, id string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
-	if writeAtomic(dir, base+".dep", []byte("source "+id+"\n"+strings.Join(deps, "\n")+"\n")) != nil ||
+	if writeAtomic(dir, base+".dep", []byte("inputs "+id+"\n"+strings.Join(deps, "\n")+"\n")) != nil ||
 		writeAtomic(dir, base+".img", image) != nil {
 		_ = os.Remove(base + ".img")
 	}
@@ -115,48 +122,4 @@ func writeAtomic(dir, name string, body []byte) error {
 		_ = os.Remove(f.Name())
 	}
 	return err
-}
-
-// parseDeps reads the first make rule ("target: a b \<newline> c") and returns its
-// prerequisites as absolute paths, relative ones taken from dir.
-func parseDeps(text, dir string) []string {
-	text = strings.ReplaceAll(text, "\\\n", " ")
-	text, _, _ = strings.Cut(text, "\n") // the rule; a phony rule follows
-	if _, rest, ok := strings.Cut(text, ":"); ok {
-		text = rest
-	}
-	var deps []string
-	for _, p := range splitDeps(text) {
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
-		}
-		deps = append(deps, p)
-	}
-	return deps
-}
-
-// splitDeps splits a make prerequisite list on spaces; a backslash before a
-// space keeps it inside the name.
-func splitDeps(text string) []string {
-	var out []string
-	var cur strings.Builder
-	flush := func() {
-		if cur.Len() > 0 {
-			out = append(out, cur.String())
-			cur.Reset()
-		}
-	}
-	for i := 0; i < len(text); i++ {
-		switch c := text[i]; {
-		case c == '\\' && i+1 < len(text) && text[i+1] == ' ':
-			cur.WriteByte(' ')
-			i++
-		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
-			flush()
-		default:
-			cur.WriteByte(c)
-		}
-	}
-	flush()
-	return out
 }
