@@ -167,3 +167,32 @@ func TestShellProgramReadsAKey(t *testing.T) {
 		t.Fatalf("key %02X %q", k, s.out.String())
 	}
 }
+
+func TestShellProgramCallsDoneOnceWhenItEnds(t *testing.T) {
+	hooks := &countHooks{}
+	s := newOS(t, map[string]string{
+		"bin/quick.asm":  "* = $A000\n  RTS\n",
+		"bin/crash":      string([]byte{0x00, 0xa0, 0xea, 0x02}),
+		"bin/frames.asm": framesAsm,
+	}, monitor.WithRunHooks(hooks))
+	want := func(line string, ended int) {
+		t.Helper()
+		s.enter(line)
+		if hooks.dones != ended || hooks.starts != ended {
+			t.Fatalf("%s: %+v, want %d", line, hooks, ended)
+		}
+	}
+	want("ls", 0)
+	want("quick", 1)
+	want("crash", 2)
+	s.enter("frames")
+	if hooks.dones != 2 {
+		t.Fatalf("done while running: %+v", hooks)
+	}
+	s.h.Keys("\x03")
+	if hooks.dones != 3 {
+		t.Fatalf("interrupted: %+v", hooks)
+	}
+	want("quick | quick", 5)
+	want("ls", 5)
+}

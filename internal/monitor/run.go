@@ -5,7 +5,7 @@ const ctrlC = 0x03
 // RunHooks lets the launcher pace a shell program and stop it. Start is
 // called when the program starts and again after each key wait, Sync after
 // each slice, Break before each slice (true stops the program), and Done
-// when the program has returned.
+// when the program has ended.
 type RunHooks interface {
 	Start(cycles uint64)
 	Sync(cycles uint64)

@@ -104,7 +104,7 @@ func TestShellProgramBreaksFromWindowInterrupt(t *testing.T) {
 		h.Interrupt()
 	}()
 	host.Type("./spin.asm")
-	if !strings.HasSuffix(out.String(), "./spin.asm: interrupted\n/$ ") {
+	if !strings.HasSuffix(out.String(), "./spin.asm: interrupted\n/$ ") || h.running.Load() || h.Interrupt() {
 		t.Fatalf("%q", out.String())
 	}
 }

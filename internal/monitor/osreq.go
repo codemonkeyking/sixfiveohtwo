@@ -221,7 +221,7 @@ func (h *Host) serviceOS(req byte) {
 		e = h.fs.Write(fd, c.Memory[osIOBuf:osIOBuf+n])
 	case ReqClose:
 		if fd == closeAll {
-			h.prog = ""
+			h.endProgram()
 			h.pipe = nil
 			h.fs.CloseAll()
 			h.clearHold()
@@ -316,6 +316,14 @@ func (h *Host) stepProgram(result cpu.Result, wait bool) bool {
 // abort entry, which prints "<name>: <reason>" and prompts again.
 func (h *Host) stopProgram(reason string) {
 	putString(h.CPU, osIOBuf, h.prog+": "+reason)
-	h.prog = ""
+	h.endProgram()
 	h.CPU.PC = ShellAbort
+}
+
+// endProgram forgets the running program, if any, and tells the hooks.
+func (h *Host) endProgram() {
+	if h.prog != "" && h.hooks != nil {
+		h.hooks.Done()
+	}
+	h.prog = ""
 }
