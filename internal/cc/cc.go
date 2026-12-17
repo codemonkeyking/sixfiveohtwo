@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -20,6 +21,9 @@ var ErrNotFound = errors.New("cc65 not found")
 // Toolchain is a cc65 install with the go65 target.
 type Toolchain struct {
 	Dir string
+	// Root, when set, is the only directory besides the toolchain's headers
+	// that the source and its #include files may come from.
+	Root string
 }
 
 func (t Toolchain) bin(name string) string {
@@ -45,17 +49,21 @@ func (t Toolchain) Check() error {
 // returns the load image: two bytes of load address, then the program.
 // Build files go to a temporary directory, never beside src. #include
 // "..." resolves from src's directory. A compile or link error returns the
-// first error line the tools printed.
+// first error line the tools printed. A source or #include outside Root
+// returns ErrOutsideRoot, and nothing else from the build.
 func (t Toolchain) Compile(src string) ([]byte, error) {
-	image, _, err := t.compile(src, false)
+	image, _, err := t.compile(src)
 	return image, err
 }
 
-// compile is Compile, and with deps also returns the files the build read
-// (the source and its #include "..." files) as absolute paths.
-func (t Toolchain) compile(src string, deps bool) ([]byte, []string, error) {
+// compile is Compile, and also returns the files the build read (the source
+// and every #include file) as paths.
+func (t Toolchain) compile(src string) ([]byte, []string, error) {
 	if err := t.Check(); err != nil {
 		return nil, nil, err
+	}
+	if err := t.allowed(src); err != nil {
+		return nil, nil, fmt.Errorf("source is %w", err)
 	}
 	tmp, err := os.MkdirTemp("", "go65-cc-")
 	if err != nil {
@@ -66,48 +74,56 @@ func (t Toolchain) compile(src string, deps bool) ([]byte, []string, error) {
 	asm := filepath.Join(tmp, "prog.s")
 	obj := filepath.Join(tmp, "prog.o")
 	out := filepath.Join(tmp, "prog.bin")
-	depFile := filepath.Join(tmp, "prog.dep")
-	compile := []string{t.bin("cc65"), "-t", "none", "-O", "-I", t.target("include"), "-o", asm, name}
-	if deps {
-		compile = append(compile, "--create-dep", depFile)
+	// cc65 reads #include files itself; -v makes it name each one, also
+	// when the compile then fails.
+	stdout, stderr, err := t.run(dir, []string{t.bin("cc65"), "-v", "-t", "none", "-O", "-I", t.target("include"), "-o", asm, name})
+	opened, complete := report(stdout, asm)
+	deps, outside := t.inputs(opened, dir)
+	if outside != nil {
+		return nil, nil, outside
 	}
-	steps := [][]string{
-		compile,
+	if !complete && t.Root != "" {
+		return nil, nil, fmt.Errorf("an #include is %w", ErrOutsideRoot)
+	}
+	if err != nil {
+		return nil, nil, toolError("cc65", stderr, err)
+	}
+	for _, step := range [][]string{
 		{t.bin("ca65"), "-t", "none", "-o", obj, asm},
 		{t.bin("ld65"), "-C", t.target("go65.cfg"), "-o", out, obj, t.target("go65.lib")},
-	}
-	for _, step := range steps {
-		if err := t.run(dir, step); err != nil {
-			return nil, nil, err
+	} {
+		if stdout, stderr, err := t.run(dir, step); err != nil {
+			return nil, nil, toolError(filepath.Base(step[0]), stderr+stdout, err)
 		}
 	}
 	image, err := os.ReadFile(out)
-	if err != nil || !deps {
-		return image, nil, err
-	}
-	text, err := os.ReadFile(depFile)
 	if err != nil {
 		return nil, nil, err
 	}
-	return image, parseDeps(string(text), dir), nil
+	return image, append([]string{src}, deps...), nil
 }
 
-func (t Toolchain) run(dir string, args []string) error {
+func (t Toolchain) run(dir string, args []string) (string, string, error) {
 	cmd := exec.Command(args[0], args[1:]...)
 	if dir != "" {
 		cmd.Dir = dir
 	}
-	cmd.Env = append(os.Environ(), "CC65_HOME="+filepath.Join(t.Dir, "share", "cc65"))
-	var msg bytes.Buffer
-	cmd.Stdout = &msg
-	cmd.Stderr = &msg
-	if err := cmd.Run(); err != nil {
-		if line := firstError(msg.String()); line != "" {
-			return errors.New(line)
-		}
-		return fmt.Errorf("%s: %w", filepath.Base(args[0]), err)
+	// CC65_INC would add header directories of the caller's choosing.
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "CC65_INC=") }),
+		"CC65_HOME="+filepath.Join(t.Dir, "share", "cc65"))
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stdout.String(), stderr.String(), err
+}
+
+// toolError is the tool's first error line, or its exit status.
+func toolError(tool, text string, err error) error {
+	if line := firstError(text); line != "" {
+		return errors.New(line)
 	}
-	return nil
+	return fmt.Errorf("%s: %w", tool, err)
 }
 
 // firstError picks the line that says which memory area overflowed, else
