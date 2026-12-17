@@ -133,3 +133,16 @@ func InitFont(b *Bank) {
 		}
 	}
 }
+
+// Glyph returns the built-in font rows for c, top first, bit 7 the leftmost
+// pixel. A character outside 0x20-0x7E is blank.
+func Glyph(c byte) [FontRows]byte {
+	var rows [FontRows]byte
+	if c < FontFirst || int(c-FontFirst) >= len(fontRows) {
+		return rows
+	}
+	for r, row := range fontRows[c-FontFirst] {
+		rows[r] = reverseBits(row)
+	}
+	return rows
+}

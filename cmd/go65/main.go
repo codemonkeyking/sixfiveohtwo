@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,6 +22,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/tty"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 )
 
 var (
@@ -28,7 +31,11 @@ var (
 	stderr    io.Writer = os.Stderr
 	fatalExit           = os.Exit
 	statStdin           = func() (os.FileInfo, error) { return os.Stdin.Stat() }
-	getArgs             = func() []string {
+	stdoutTTY           = func() bool {
+		fi, err := os.Stdout.Stat()
+		return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	}
+	getArgs = func() []string {
 		if len(os.Args) < 2 {
 			return nil
 		}
@@ -144,10 +151,13 @@ func (w windowScreen) Paint(*cpu.CPU) { w.device.Flush() }
 
 // launch is what the command line asks for.
 type launch struct {
-	files []string
-	hz    int
-	root  string
-	cc65  string
+	files      []string
+	hz         int
+	root       string
+	cc65       string
+	headless   bool
+	screenshot string
+	cycles     uint64
 }
 
 func parseArgs(args []string, out io.Writer) (launch, bool, error) {
@@ -156,8 +166,11 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	hzFlag := fs.Int("hz", 0, "CPU clock Hertz (default 1023000)")
 	rootFlag := fs.String("root", "", "boot the OS shell with this host directory mounted as /")
 	cc65Flag := fs.String("cc65", "", "cc65 toolchain for .c programs (default $GO65_CC65, then "+defaultCC65+")")
+	headlessFlag := fs.Bool("headless", false, "run without a window (or set GO65_NO_WINDOW)")
+	screenshotFlag := fs.String("screenshot", "", "write the screen to this PNG file when the run ends")
+	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run after about this many CPU cycles")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-cycles n] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
@@ -167,7 +180,21 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 		}
 		return launch{}, false, err
 	}
-	l := launch{files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag)}
+	l := launch{
+		files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag),
+		headless: *headlessFlag, screenshot: *screenshotFlag,
+	}
+	cyclesSet := false
+	fs.Visit(func(f *flag.Flag) { cyclesSet = cyclesSet || f.Name == "cycles" })
+	if cyclesSet {
+		if *cyclesFlag <= 0 {
+			return launch{}, false, fmt.Errorf("-cycles must be greater than 0, got %d", *cyclesFlag)
+		}
+		if len(l.files) == 0 {
+			return launch{}, false, fmt.Errorf("-cycles needs .asm files")
+		}
+		l.cycles = uint64(*cyclesFlag)
+	}
 	if l.root != "" && len(l.files) > 0 {
 		return launch{}, false, fmt.Errorf("-root cannot be combined with .asm files")
 	}
@@ -213,15 +240,20 @@ func cachedCompile(t cc.Toolchain, dir string) func(string) ([]byte, error) {
 
 // startRoot mounts root and boots the OS shell instead of the monitor.
 func startRoot(in io.Reader, out io.Writer, tty bool, root, cc65 string, hz int) error {
-	fsys, err := osfs.Open(root)
+	return startMounted(in, out, tty, launch{root: root, cc65: cc65, hz: hz})
+}
+
+// startMounted runs l with l.root mounted as the shell's /.
+func startMounted(in io.Reader, out io.Writer, tty bool, l launch) error {
+	fsys, err := osfs.Open(l.root)
 	if err != nil {
 		return fmt.Errorf("-root: %w", err)
 	}
-	abs, err := filepath.Abs(root)
+	abs, err := filepath.Abs(l.root)
 	if err != nil {
 		return fmt.Errorf("-root: %w", err)
 	}
-	fsys.Compile = cachedCompile(cc.Toolchain{Dir: cc65, Root: abs}, cacheDir())
+	fsys.Compile = cachedCompile(cc.Toolchain{Dir: l.cc65, Root: abs}, cacheDir())
 	if abs, err := filepath.Abs(includeDir()); err == nil {
 		fsys.IncludeDir = abs
 	}
@@ -230,14 +262,56 @@ func startRoot(in io.Reader, out io.Writer, tty bool, root, cc65 string, hz int)
 		mounted = nil
 		_ = fsys.Close()
 	}()
-	return startWithFiles(in, out, tty, nil, hz)
+	return startLaunch(in, out, tty, l)
 }
 
 func start(in io.Reader, out io.Writer, tty bool) error {
 	return startWithFiles(in, out, tty, nil, 0)
 }
 
+// noWindow reports whether no window may be opened (ADR 0084).
+func (l launch) noWindow() bool {
+	return l.headless || getenv("GO65_NO_WINDOW") != ""
+}
+
+// openWindow opens the text window unless the launch is headless.
+func (l launch) openWindow() (textWindow, error) {
+	if l.noWindow() {
+		return nil, errors.New("headless")
+	}
+	return openTextWindow()
+}
+
+// writeScreenshot saves the machine's screen as a PNG (ADR 0084).
+func writeScreenshot(path string, m *computer.Computer) error {
+	img := display.Snapshot(m.CPU.Memory[0x28], m.Text(), m.Shown(), m.Other())
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return fmt.Errorf("-screenshot %s: %w", path, err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		return fmt.Errorf("-screenshot: %w", err)
+	}
+	return nil
+}
+
+// finish writes the screenshot after a run; the run's error comes first.
+func (l launch) finish(m *computer.Computer, runErr error) error {
+	if l.screenshot == "" {
+		return runErr
+	}
+	if err := writeScreenshot(l.screenshot, m); err != nil && runErr == nil {
+		return err
+	}
+	return runErr
+}
+
 func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz int) error {
+	return startLaunch(in, out, tty, launch{files: files, hz: hz})
+}
+
+func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
+	files, hz := l.files, l.hz
 	machine, err := newComputer()
 	if err != nil {
 		return err
@@ -251,13 +325,14 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 	var screen *display.Device
 	var win textWindow
 	if len(files) > 0 {
-		if w, err := openTextWindow(); err == nil {
+		if w, err := l.openWindow(); err == nil {
 			win = w
 			screen = newScreen(machine, out)
 			screen.Sink = win
 		}
 	}
-	if screen == nil && tty {
+	// A headless run paints the terminal live only when both ends are one.
+	if screen == nil && tty && (!l.noWindow() || stdoutTTY()) {
 		screen = newScreen(machine, out)
 	}
 	if len(files) > 0 {
@@ -284,7 +359,7 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 			}
 		}
 		hosted := func() error {
-			return runHosted(machine.CPU, in, clk, screen, origin, win)
+			return runHosted(machine.CPU, in, clk, screen, origin, win, l.cycles)
 		}
 		if win != nil {
 			errc := make(chan error, 1)
@@ -297,12 +372,16 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 				win.Close()
 			}()
 			win.Run()
-			return <-errc
+			return l.finish(machine, <-errc)
 		}
-		return hosted()
+		err := hosted()
+		if l.noWindow() && screen == nil && machine.CPU.Memory[0x28] != video.ModeBitmap {
+			_, _ = fmt.Fprintln(out, display.FormatPlainPage(machine.Text()))
+		}
+		return l.finish(machine, err)
 	}
 	machine.CPU.PC = 0xf000
-	if w, err := openTextWindow(); err == nil {
+	if w, err := l.openWindow(); err == nil {
 		screen := newScreen(machine, out)
 		screen.Sink = w
 		hooks := &runHooks{clk: clk, screen: screen}
@@ -318,31 +397,48 @@ func startWithFiles(in io.Reader, out io.Writer, tty bool, files []string, hz in
 		}()
 		w.Run()
 		<-done
-		return nil
+		return l.finish(machine, nil)
+	}
+	// Without a window nothing blanks the page, and its colors start black
+	// on black; clear it so a screenshot can be read.
+	if l.noWindow() || l.screenshot != "" {
+		monitor.ClearPage(machine.CPU)
 	}
 	if tty && mounted == nil {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
 	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1)})
-	return nil
+	return l.finish(machine, nil)
 }
 
-func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Device, origin uint16, keysSrc keyboard.Source) error {
+// sliceSteps is how often a -cycles run checks its budget.
+const sliceSteps = 10000
+
+func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Device, origin uint16, keysSrc keyboard.Source, cycles uint64) error {
 	keys := keyboard.NewDevice(c, in)
 	if keysSrc != nil {
 		keys.SetSource(keysSrc)
 	}
 	hosted := computer.HostedOptions{}
+	if cycles != 0 {
+		hosted.Slice = sliceSteps
+	}
 	clk.Start(c.Cycles)
+	first := c.Cycles
 	result := computer.CallFromMemory(c, origin, hosted)
 	for {
 		clk.Sync(c.Cycles)
 		if screen != nil {
 			screen.Flush()
 		}
+		if cycles != 0 && c.Cycles-first >= cycles {
+			return nil
+		}
 		switch result.Stop {
 		case "rts", "unknown":
 			return nil
+		case "slice":
+			result = computer.RunHosted(c, 0, hosted)
 		case "pause":
 			if c.PC != computer.KeyWait {
 				return fmt.Errorf("program stopped: pause")
@@ -373,9 +469,9 @@ func run(args []string) error {
 	fi, err := statStdin()
 	tty := err == nil && fi != nil && fi.Mode()&os.ModeCharDevice != 0
 	if l.root != "" {
-		return startRoot(stdin, stdout, tty, l.root, l.cc65, l.hz)
+		return startMounted(stdin, stdout, tty, l)
 	}
-	return startWithFiles(stdin, stdout, tty, l.files, l.hz)
+	return startLaunch(stdin, stdout, tty, l)
 }
 
 func runApp() error {
