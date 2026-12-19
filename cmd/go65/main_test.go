@@ -671,7 +671,12 @@ func viRoot(t *testing.T, name, body string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.ReplaceAll(string(src), "\"../../include/", "\""+inc+"/")
+	rel, err := filepath.Rel(filepath.Join(root, "bin"), inc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A root-absolute include would be read from the root (ADR 0086).
+	text := strings.ReplaceAll(string(src), "\"../../include/", "\""+filepath.ToSlash(rel)+"/")
 	if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}

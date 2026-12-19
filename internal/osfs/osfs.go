@@ -474,7 +474,7 @@ func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
 	}
 	saved := c.Memory
 	dir := filepath.Join(f.hostDir, filepath.FromSlash(path.Dir(abs)))
-	origin, err := assemble.AssembleChecked(c, string(body), dir, f.includeAllowed)
+	origin, err := assemble.AssembleRooted(c, string(body), dir, f.hostDir, f.includeAllowed)
 	if err != nil {
 		c.Memory = saved
 		return 0, ENOEXEC, err.Error()

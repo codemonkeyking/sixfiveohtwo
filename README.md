@@ -60,9 +60,11 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is compiled with cc65 ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0800`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo`, `vi`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0800`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
+
+`mcc file.c` is a small C compiler that runs inside the machine and writes `file.asm`; run it with `./file.asm`. It handles a subset that covers hello world with `<stdio.h>`. See [docs/mini-c.md](docs/mini-c.md).
 
 ### vi
 

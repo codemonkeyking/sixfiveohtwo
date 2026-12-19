@@ -1,0 +1,45 @@
+/* bank.c: the string literal pool, kept in aux bank 3 (ADR 0086).
+ *
+ * String literals go to bank 3 through the memory manager as the lexer reads
+ * them, so they take no main memory, and come back at the end to be written
+ * after the code. Each string is its bytes and a NUL. At most 64 KiB. */
+
+#define POOLBANK 3
+#define POOLCHUNK 128
+
+static unsigned char poolbuf[POOLCHUNK];
+static unsigned poolfill;  /* bytes waiting in poolbuf */
+static unsigned poolbase;  /* bank offset of poolbuf[0] */
+static unsigned long poollen;
+
+static void pool_flush(void)
+{
+    if (poolfill != 0) {
+        if (mm_stash(poolbuf, POOLBANK, poolbase, poolfill) != 0) {
+            fail("cannot use aux bank 3");
+        }
+        poolbase += poolfill;
+        poolfill = 0;
+    }
+}
+
+static void pool_put(unsigned char c)
+{
+    if (poollen >= 0xFFFFUL) {
+        fail("string literals do not fit in bank 3");
+    }
+    if (poolfill == POOLCHUNK) {
+        pool_flush();
+    }
+    poolbuf[poolfill++] = c;
+    ++poollen;
+}
+
+/* pool_read copies up to len pool bytes starting at offset off into buf. */
+static void pool_read(unsigned char* buf, unsigned off, unsigned len)
+{
+    pool_flush();
+    if (mm_fetch(buf, POOLBANK, off, len) != 0) {
+        fail("cannot use aux bank 3");
+    }
+}

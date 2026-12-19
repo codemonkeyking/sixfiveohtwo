@@ -81,3 +81,37 @@ func TestIncludeWithoutSystemDirStaysInRoot(t *testing.T) {
 		t.Fatal("system include accepted with no system directory")
 	}
 }
+
+func TestIncludeFromTheRoot(t *testing.T) {
+	parent, fsys := includeFixture(t)
+	if err := os.MkdirAll(filepath.Join(parent, "root", "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(parent, "root", "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parent, "root", "lib", "hi.inc"), []byte("HIVAL = $41\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := "* = $0800\n.include \"/lib/hi.inc\"\n  LDA #HIVAL\n  RTS\n"
+	if err := os.WriteFile(filepath.Join(parent, "root", "a", "b", "run.asm"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, e, msg := fsys.Load(c, "/a/b/run.asm"); e != osfs.OK || c.Memory[0x0801] != 0x41 {
+		t.Fatalf("root include %v %q $%02X", e, msg, c.Memory[0x0801])
+	}
+}
+
+func TestRootIncludeCannotLeaveRoot(t *testing.T) {
+	parent, fsys := includeFixture(t)
+	for _, inc := range []string{"/../outside.inc", "/a/../../outside.inc", "/nosuch.inc"} {
+		if e := loadAsm(t, parent, fsys, inc); e == osfs.OK {
+			t.Fatalf("root include %q was accepted", inc)
+		}
+	}
+	// "/.." is "/", so this names root/outside.inc, which does not exist.
+	if _, err := os.Stat(filepath.Join(parent, "root", "outside.inc")); err == nil {
+		t.Fatal("fixture has root/outside.inc")
+	}
+}
