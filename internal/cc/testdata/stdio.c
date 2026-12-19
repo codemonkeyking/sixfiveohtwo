@@ -9,6 +9,7 @@ int main(void)
 {
     char line[16];
     char* heap;
+    int moved;
     FILE* f = fopen("t.txt", "w");
     fputs("abc\n", f);
     fclose(f);
@@ -20,5 +21,10 @@ int main(void)
     f = fopen("nope", "r");
     printf("%d %d %d %d\n", f == NULL, errno == ENOENT, _oserror, heap != NULL);
     free(heap);
+    f = fopen("v.txt", "w");
+    fputs("r\n", f);
+    fclose(f);
+    moved = rename("v.txt", "w.txt");
+    printf("ren %d %d\n", moved, rename("v.txt", "x.txt"));
     return 0;
 }

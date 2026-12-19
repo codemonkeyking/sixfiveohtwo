@@ -13,6 +13,7 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 | `ls [-l] [path]` | List a directory in name order, or name one file. Directories end in `/` | `ls: path: No such file or directory` |
 | `cat [file...]` | Print each file; a missing one is reported and skipped. With no file, copy standard input: typed lines until Ctrl+D on an empty line, or the redirected input | `cat: file: No such file or directory`, `Is a directory` |
 | `rm file...` | Remove each file; a failure is reported and the rest go on | `rm: file: No such file or directory`, `Is a directory`, `missing operand` |
+| `mv src dst` | Move `src` to `dst`, or into `dst` when it is a directory; a file at `dst` is replaced | `mv: src: No such file or directory`, `Permission denied`, `missing operand`, `too many operands` |
 | `more [file]` | Print the file, or standard input, pausing with `--More--` after 23 rows: Space shows a page, Return one row, `q` quits. No pauses when output is redirected | `more: file: No such file or directory` |
 | `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it | `mon: path: No such file or directory`, loader errors |
 | `exit` | End the session | |
@@ -64,6 +65,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SHWARM` | `$DA24` | (host only) | Prompts again; the monitor's `X`/`Q` land here |
 | `SYSLOAD` | `$DA27` | `PATHPTR` = a path (never `/bin`) | File loaded, `ENTRY`; error text in `IOBUF` |
 | `SYSREMOVE` | `$DA2A` | `PATHPTR` | File removed; `EISDIR` for a directory |
+| `SYSRENAME` | `$DA2D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
 
 Four handles can be open at once. Paths are absolute or relative to the current directory. The shell closes every handle and leaves full screen before each prompt.
 

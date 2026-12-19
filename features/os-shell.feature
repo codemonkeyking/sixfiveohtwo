@@ -97,6 +97,23 @@ Feature: OS shell on a mounted root
     Then the shell shows "rm: bin: Is a directory"
     And the directory "bin" exists
 
+  Scenario: Rename a file
+    Given I write text "x" to "a.txt"
+    And a mounted root
+    When I enter the shell command "mv a.txt b.txt"
+    Then there is no file "a.txt"
+    And the file "b.txt" holds text "x"
+
+  Scenario: Move a file into a directory
+    Given I write text "x" to "a.txt"
+    And a mounted root
+    When I enter the shell command "mkdir docs"
+    And I enter the shell command "mv a.txt docs"
+    Then there is no file "a.txt"
+    And the file "docs/a.txt" holds text "x"
+    When I enter the shell command "mv nope b.txt"
+    Then the shell shows "mv: nope: No such file or directory"
+
   Scenario: more pauses after 23 rows
     Given I write text "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n" to "long.txt"
     And a mounted root

@@ -21,6 +21,7 @@ void go65_closeall_link(void);
 #define SYSWRITE  0xDA06u
 #define SYSCLOSE  0xDA09u
 #define SYSREMOVE 0xDA2Au
+#define SYSRENAME 0xDA2Du
 
 #define PATHPTR (*(const char**)0xA0)
 #define FD      (*(unsigned char*)0xA2)
@@ -264,4 +265,16 @@ unsigned char __fastcall__ _sysremove(const char* name)
 {
     PATHPTR = name;
     return go65_sys(SYSREMOVE);
+}
+
+/* rename() in cc65's library calls _sysrename and maps the result. The
+ * destination travels in IOBUF (ADR 0085). */
+unsigned char __fastcall__ _sysrename(const char* oldname, const char* newname)
+{
+    if (strlen(newname) > 255) {
+        return OS_ENOENT;
+    }
+    strcpy(IOBUF, newname);
+    PATHPTR = oldname;
+    return go65_sys(SYSRENAME);
 }

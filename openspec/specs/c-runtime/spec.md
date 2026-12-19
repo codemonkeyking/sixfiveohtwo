@@ -55,7 +55,7 @@ The runtime MUST provide `putchar`, `cputc`, `cputs`, `gotoxy`, `wherex`, `where
 - **THEN** the host file `out.txt` holds `HELLO` and a newline
 
 ### Requirement: Files through stdio
-`fopen` with modes `r`, `w`, and `a`, and `fread`, `fwrite`, `fgetc`, `fgets`, `fputc`, `fputs`, `fprintf`, `fclose`, and `remove`, MUST work on paths inside the mounted root through the OS syscalls. `stdin`, `stdout`, and `stderr` MUST use the console. On failure a call MUST return its C error value, set `_oserror` to the OS error code (`ENOENT` 2, `EISDIR` 21, and so on), and set `errno` to the matching cc65 constant from `<errno.h>`, so `errno == ENOENT` and `strerror` work.
+`fopen` with modes `r`, `w`, and `a`, and `fread`, `fwrite`, `fgetc`, `fgets`, `fputc`, `fputs`, `fprintf`, `fclose`, `remove`, and `rename`, MUST work on paths inside the mounted root through the OS syscalls. `stdin`, `stdout`, and `stderr` MUST use the console. On failure a call MUST return its C error value, set `_oserror` to the OS error code (`ENOENT` 2, `EISDIR` 21, and so on), and set `errno` to the matching cc65 constant from `<errno.h>`, so `errno == ENOENT` and `strerror` work.
 
 #### Scenario: Write and read back
 - **WHEN** a C program writes `abc\n` to `t.txt` with `fopen`/`fputs`/`fclose`, then reads it with `fgets`
@@ -65,6 +65,11 @@ The runtime MUST provide `putchar`, `cputc`, `cputs`, `gotoxy`, `wherex`, `where
 #### Scenario: Missing file
 - **WHEN** a C program calls `fopen("nope", "r")`
 - **THEN** it returns `NULL`, `errno` is `ENOENT`, and `_oserror` is `2`
+
+#### Scenario: Rename a file
+- **GIVEN** a root holding `t.txt`
+- **WHEN** a C program calls `rename("t.txt", "u.txt")`
+- **THEN** it returns 0 and the host file `u.txt` exists while `t.txt` does not
 
 ### Requirement: C can draw hires text and read the clock
 `include/go65.h` MUST declare `k_hchar(unsigned x, unsigned char y, char c)` for the kernal `HCHAR` routine, and MUST name `HCHINK`, `HCHBACK`, `HCHFLAG`, `RTCSNAP`, and the seven RTC field registers. `lib/go65/kernal.s` MUST provide `_k_hchar`.

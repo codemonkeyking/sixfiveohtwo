@@ -1,11 +1,11 @@
 ; OS shell at $DA00 (ADR 0065). go65 -root dir boots here with dir mounted
 ; as /. The image starts with the syscall jump table (include/os.asm), then
-; the shell: a /path$ prompt, built-ins cd, mkdir, ls [-l], cat, rm, more,
+; the shell: a /path$ prompt, built-ins cd, mkdir, ls [-l], cat, rm, mv, more,
 ; clear, mon, and exit, and /bin programs for every other name. The host checks
 ; each line for < > and | and hands the shell one stage at a time.
 ; A command word with / runs the .asm or binary file at that path.
 ;
-; Syscalls store a request code (13-22, 24, 26-28) at $93 and call YIELD; the host
+; Syscalls store a request code (13-22, 24, 26-29) at $93 and call YIELD; the host
 ; works on the mounted root and sets ERRNO, so carry clear means success.
 ; Zero page: $A0-$AF syscall arguments, $B0-$BF and $40-$4C shell scratch.
 ; RAM: IOBUF $0400, CWDBUF $0500, ARGBUF $0600 (copy of the command line).
@@ -89,6 +89,7 @@ EMFILE   = 24
   JMP prompt
   JMP sys_load
   JMP sys_remove
+  JMP sys_rename
 
 sys_open:
   LDA #13
@@ -122,6 +123,9 @@ sys_load:
   BNE syscall
 sys_remove:
   LDA #26
+  BNE syscall
+sys_rename:
+  LDA #29
   BNE syscall
 sys_line:
   LDA #27
@@ -634,6 +638,42 @@ rm_next:
   BCC rm_loop
   JMP prompt
 
+; mv src dst: move src to dst, or into dst when it is a directory. The
+; destination path goes to IOBUF for SYSRENAME.
+b_mv:
+  LDA WORDN
+  CMP #3
+  BEQ mv_go
+  LDX #<m_miss
+  LDY #>m_miss
+  BCC mv_err
+  LDX #<m_many
+  LDY #>m_many
+mv_err:
+  STX TEMPA
+  STY TEMPB
+  JSR name0
+  LDA TEMPA
+  LDX TEMPB
+  JSR puts
+  JMP prompt
+mv_go:
+  LDX #2
+  JSR wordptr
+  LDY #$FF
+mv_copy:
+  INY
+  LDA (PRLO),Y
+  STA IOBUF,Y
+  BNE mv_copy
+  LDX #1
+  JSR setpath
+  JSR sys_rename
+  BCC mv_ok
+  JSR fail
+mv_ok:
+  JMP prompt
+
 ; more [file]: print the file, or standard input until $04, pausing with
 ; --More-- after 23 rows unless output is redirected. Space shows a page,
 ; Return one row, q quits.
@@ -1069,6 +1109,8 @@ bnames:
   .byte 0
   .text "rm"
   .byte 0
+  .text "mv"
+  .byte 0
   .text "more"
   .byte 0
   .text "clear"
@@ -1077,7 +1119,7 @@ bnames:
 btab:
   .byte <b_cd, >b_cd, <b_mkdir, >b_mkdir, <b_ls, >b_ls
   .byte <b_cat, >b_cat, <b_mon, >b_mon, <b_exit, >b_exit
-  .byte <b_rm, >b_rm, <b_more, >b_more, <b_clear, >b_clear
+  .byte <b_rm, >b_rm, <b_mv, >b_mv, <b_more, >b_more, <b_clear, >b_clear
 
 ; Powers of ten 10^7 .. 10^0, 24-bit.
 p10lo:
@@ -1108,6 +1150,9 @@ m_cnf:
   .byte $0D, 0
 m_miss:
   .text "missing operand"
+  .byte $0D, 0
+m_many:
+  .text "too many operands"
   .byte $0D, 0
 m_more:
   .text "--More--"
