@@ -25,6 +25,20 @@
 #define T_OROR   272
 #define T_SHL    273
 #define T_SHR    274
+#define T_INC    275
+#define T_DEC    276
+#define T_PLUSEQ 277 /* += -= *= /= %= &= |= ^= are 277..284, in that order */
+#define T_SHLEQ  285
+#define T_SHREQ  286
+#define T_WHILE  287
+#define T_DO     288
+#define T_FOR    289
+#define T_BREAK  290
+#define T_CONTINUE 291
+#define T_SWITCH 292
+#define T_CASE   293
+#define T_DEFAULT 294
+#define T_SIZEOF 295
 
 #define MAXNAME  16
 #define IBLOCK   128
@@ -58,11 +72,23 @@ static char tokname[MAXNAME];
 static unsigned errline = 1;
 
 static const char* const unsup[] = {
-    "while", "for", "do", "break", "continue", "switch", "case",
-    "default", "struct", "union", "enum", "typedef", "static", "extern",
-    "const", "unsigned", "signed", "long", "short", "goto", "sizeof",
+    "struct", "union", "enum", "typedef", "static", "extern",
+    "const", "unsigned", "signed", "long", "short", "goto",
     "volatile", "register", "auto", 0
 };
+
+static const char* const kwname[] = {
+    "int", "char", "void", "return", "if", "else", "while", "do", "for",
+    "break", "continue", "switch", "case", "default", "sizeof", 0
+};
+
+static const int kwtok[] = {
+    T_INT, T_CHAR, T_VOID, T_RETURN, T_IF, T_ELSE, T_WHILE, T_DO, T_FOR,
+    T_BREAK, T_CONTINUE, T_SWITCH, T_CASE, T_DEFAULT, T_SIZEOF
+};
+
+/* The compound assignment operators, in the order of T_PLUSEQ. */
+static const char cops[] = "+-*/%&|^";
 
 static int getch(void)
 {
@@ -236,24 +262,16 @@ static void ident(int c)
     ungetch(c);
     tokname[n] = 0;
     tok = T_ID;
-    if (strcmp(tokname, "int") == 0) {
-        tok = T_INT;
-    } else if (strcmp(tokname, "char") == 0) {
-        tok = T_CHAR;
-    } else if (strcmp(tokname, "void") == 0) {
-        tok = T_VOID;
-    } else if (strcmp(tokname, "return") == 0) {
-        tok = T_RETURN;
-    } else if (strcmp(tokname, "if") == 0) {
-        tok = T_IF;
-    } else if (strcmp(tokname, "else") == 0) {
-        tok = T_ELSE;
-    } else {
-        for (i = 0; unsup[i] != 0; ++i) {
-            if (strcmp(tokname, unsup[i]) == 0) {
-                tok = T_UNSUP;
-                break;
-            }
+    for (i = 0; kwname[i] != 0; ++i) {
+        if (strcmp(tokname, kwname[i]) == 0) {
+            tok = kwtok[i];
+            return;
+        }
+    }
+    for (i = 0; unsup[i] != 0; ++i) {
+        if (strcmp(tokname, unsup[i]) == 0) {
+            tok = T_UNSUP;
+            break;
         }
     }
 }
@@ -388,8 +406,20 @@ static void next(void)
         d = getch();
         if (d == '=' && (c == '=' || c == '!' || c == '<' || c == '>')) {
             tok = c == '=' ? T_EQ : c == '!' ? T_NE : c == '<' ? T_LE : T_GE;
+        } else if (d == '=' && strchr(cops, c) != 0) {
+            tok = T_PLUSEQ + (int)(strchr(cops, c) - cops);
         } else if (d == c && (c == '&' || c == '|' || c == '<' || c == '>')) {
             tok = c == '&' ? T_ANDAND : c == '|' ? T_OROR : c == '<' ? T_SHL : T_SHR;
+            if (c == '<' || c == '>') {
+                d = getch();
+                if (d == '=') {
+                    tok = c == '<' ? T_SHLEQ : T_SHREQ;
+                } else {
+                    ungetch(d);
+                }
+            }
+        } else if (d == c && (c == '+' || c == '-')) {
+            tok = c == '+' ? T_INC : T_DEC;
         } else {
             ungetch(d);
         }

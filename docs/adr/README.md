@@ -91,3 +91,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0085](0085-rename-syscall.md) | Rename syscall with the destination in IOBUF | Accepted |
 | [0086](0086-mini-c-compiler.md) | Mini-C compiler | Accepted |
 | [0087](0087-mini-c-operators-and-if.md) | Mini-C operators, the conditional expression, and if/else | Accepted |
+| [0088](0088-mini-c-loops-switch-and-pointers.md) | Mini-C assignment operators, pointers, loops, and switch | Accepted |
