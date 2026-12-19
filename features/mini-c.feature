@@ -42,10 +42,10 @@ Feature: The mini-C compiler (ADR 0086)
     And there is no file "bad.asm"
 
   Scenario: An unsupported statement leaves the old output alone
-    Given I write text "int main(void) {\n  while (1) { }\n}\n" to "loop.c"
+    Given I write text "int main(void) {\n  goto done;\n}\n" to "loop.c"
     And I write text "old" to "loop.asm"
     When I enter the shell command "mcc loop.c"
-    Then the shell shows "loop.c:2: unsupported: while"
+    Then the shell shows "loop.c:2: unsupported: goto"
     And the file "loop.asm" holds text "old"
     And there is no file "loop.asm.tmp"
 
@@ -98,8 +98,74 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./branch.asm"
     Then the shell shows "y"
 
-  Scenario: A loop is still unsupported
-    Given I write text "int main(void) {\n  while (1) { }\n}\n" to "loop2.c"
-    When I enter the shell command "mcc loop2.c"
-    Then the shell shows "loop2.c:2: unsupported: while"
-    And there is no file "loop2.asm"
+  Scenario: Compound assignment, increment, and the comma operator
+    Given the root has the file "loops.c" from "examples/mcc/loops.c"
+    When I enter the shell command "mcc loops.c"
+    And I enter the shell command "./loops.asm"
+    Then the shell shows "compound 15"
+    And the shell shows "incr 5 7 7 5 5"
+    And the shell shows "chain 6"
+    And the shell shows "comma 3"
+
+  Scenario: while, do while, for, break, and continue
+    Given the root has the file "loops.c" from "examples/mcc/loops.c"
+    When I enter the shell command "mcc loops.c"
+    And I enter the shell command "./loops.asm"
+    Then the shell shows "while 10"
+    And the shell shows "do 10"
+    And the shell shows "for 30"
+    And the shell shows "skip 0 2 4"
+
+  Scenario: Declarations in any block hide outer names
+    Given the root has the file "loops.c" from "examples/mcc/loops.c"
+    When I enter the shell command "mcc loops.c"
+    And I enter the shell command "./loops.asm"
+    Then the shell shows "inner 99"
+    And the shell shows "outer 15"
+
+  Scenario: Pointers, indexing, and sizeof
+    Given the root has the file "pointers.c" from "examples/mcc/pointers.c"
+    When I enter the shell command "mcc pointers.c"
+    And I enter the shell command "./pointers.asm"
+    Then the shell shows "swap 2 1"
+    And the shell shows "index e o w"
+    And the shell shows "length 5"
+    And the shell shows "through 13 13"
+    And the shell shows "wrap 0"
+    And the shell shows "sizeof 2 1 2 2"
+    And the shell shows "noeffect 2 4"
+
+  Scenario: Pointer arithmetic scales and compares unsigned
+    Given the root has the file "pointers.c" from "examples/mcc/pointers.c"
+    When I enter the shell command "mcc pointers.c"
+    And I enter the shell command "./pointers.asm"
+    Then the shell shows "diff 3"
+    And the shell shows "chars 2 l"
+    And the shell shows "order 1 0"
+
+  Scenario: switch with default, fall-through, break, and continue
+    Given the root has the file "switch.c" from "examples/mcc/switch.c"
+    When I enter the shell command "mcc switch.c"
+    And I enter the shell command "./switch.asm"
+    Then the shell shows "pick 10 20 0"
+    And the shell shows "spill 3 2 4 0"
+    And the shell shows "sign 1 2 0"
+    And the shell shows "total 404"
+
+  Scenario Outline: A statement or operand that cannot work is reported
+    Given I write text "<source>" to "bad.c"
+    When I enter the shell command "mcc bad.c"
+    Then the shell shows "<message>"
+    And there is no file "bad.asm"
+
+    Examples:
+      | source                                                   | message                                      |
+      | int main(void) {\n  3 = 1;\n}\n                            | bad.c:2: invalid assignment                  |
+      | int main(void) {\n  int v;\n  *v = 1;\n}\n                | bad.c:3: not a pointer                       |
+      | int main(void) {\n  { int y; }\n  y = 1;\n}\n             | bad.c:3: undeclared: y                       |
+      | int main(void) {\n  break;\n}\n                           | bad.c:2: break outside a loop or switch      |
+      | int main(void) {\n  continue;\n}\n                        | bad.c:2: continue outside a loop             |
+      | int main(void) {\n  switch (1) { case 1: case 1: }\n}\n   | bad.c:2: duplicate case                      |
+      | int main(void) {\n  switch (1) { default: default: }\n}\n | bad.c:2: duplicate default                   |
+      | int main(void) {\n  case 1: ;\n}\n                        | bad.c:2: case outside a switch               |
+      | int main(void) {\n  int x;\n  int x;\n}\n                 | bad.c:3: duplicate name: x                   |

@@ -302,6 +302,130 @@ MCNE:
   JSR MCEQ
   JMP MCLNOT
 
+; Pointers and memory (ADR 0088).
+
+; MCFPADD sets MCAC to the frame pointer plus A: the address of a slot.
+MCFPADD:
+  CLC
+  ADC MCFP
+  STA MCAC
+  LDA MCFP+1
+  ADC #$00
+  STA MCACH
+  RTS
+
+; MCDBL doubles MCAC, to scale an index by the size of an int.
+MCDBL:
+  ASL MCAC
+  ROL MCACH
+  RTS
+
+; MCHALF halves MCAC, keeping the sign: the distance of two int pointers.
+MCHALF:
+  LDA MCACH
+  CMP #$80
+  ROR MCACH
+  ROR MCAC
+  RTS
+
+; MCLOW keeps only the low byte of MCAC.
+MCLOW:
+  LDA #$00
+  STA MCACH
+  RTS
+
+; MCADDS sets MCAC to the pushed int, doubled, plus MCAC: n + p for int *p.
+MCADDS:
+  JSR MCPOPL
+  ASL MCT0
+  ROL MCT0+1
+  CLC
+  LDA MCT0
+  ADC MCAC
+  STA MCAC
+  LDA MCT0+1
+  ADC MCACH
+  STA MCACH
+  RTS
+
+; MCLDB and MCLDW replace the address in MCAC with the byte or word there.
+MCLDB:
+  LDA MCAC
+  STA MCT0
+  LDA MCACH
+  STA MCT0+1
+  LDY #$00
+  LDA (MCT0),Y
+  STA MCAC
+  STY MCACH
+  RTS
+
+MCLDW:
+  LDA MCAC
+  STA MCT0
+  LDA MCACH
+  STA MCT0+1
+  LDY #$00
+  LDA (MCT0),Y
+  STA MCT1
+  INY
+  LDA (MCT0),Y
+  STA MCACH
+  LDA MCT1
+  STA MCAC
+  RTS
+
+; MCSTB and MCSTW store MCAC at the address pushed under it and drop it. A
+; byte store leaves MCAC as that byte.
+MCSTB:
+  JSR MCPOPL
+  LDY #$00
+  LDA MCAC
+  STA (MCT0),Y
+  STY MCACH
+  RTS
+
+MCSTW:
+  JSR MCPOPL
+  LDY #$00
+  LDA MCAC
+  STA (MCT0),Y
+  INY
+  LDA MCACH
+  STA (MCT0),Y
+  RTS
+
+; Unsigned compares, for pointers: left < right, left > right, and so on.
+MCULT:
+  JSR MCPOPL
+  LDA MCT0
+  CMP MCAC
+  LDA MCT0+1
+  SBC MCACH
+  BCC MCULT1
+  JMP MCFALSE
+MCULT1:
+  JMP MCTRUE
+
+MCUGT:
+  JSR MCPOPL
+  LDA MCAC
+  CMP MCT0
+  LDA MCACH
+  SBC MCT0+1
+  BCC MCUGT1
+  JMP MCFALSE
+MCUGT1:
+  JMP MCTRUE
+
+MCULE:
+  JSR MCUGT
+  JMP MCLNOT
+
+MCUGE:
+  JSR MCULT
+  JMP MCLNOT
+
 ; MCMUL is left * right, the low 16 bits (the same signed or unsigned).
 MCMUL:
   JSR MCPOPL
