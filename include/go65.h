@@ -107,6 +107,7 @@ unsigned char __fastcall__ go65_sys(unsigned entry);
 #define SYSGETCWD 0xDA15u
 #define SYSSCREEN 0xDA1Bu
 #define SYSREMOVE 0xDA2Au
+#define SYSRENAME 0xDA2Du
 #define OS_PATHPTR (*(const char**)0xA0)
 #define OS_FD      (*(unsigned char*)0xA2)
 #define OS_OMODE   (*(unsigned char*)0xA3)

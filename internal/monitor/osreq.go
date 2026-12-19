@@ -35,6 +35,8 @@ const (
 	ReqLine = 27
 	// ReqStageDone ends one stage and sets up the next, if any.
 	ReqStageDone = 28
+	// ReqRename moves PATHPTR to the path in IOBUF (SYSRENAME, ADR 0085).
+	ReqRename = 29
 
 	// Shell is the OS shell's cold entry (rom/shell.asm).
 	Shell = 0xda1e
@@ -145,6 +147,17 @@ func cString(c *cpu.CPU, addr uint16) string {
 	return string(b)
 }
 
+// terminated reads the C string at addr when a NUL ends it within 256
+// bytes.
+func terminated(c *cpu.CPU, addr uint16) (string, bool) {
+	for i := range 256 {
+		if c.Memory[addr+uint16(i)] == 0 {
+			return string(c.Memory[addr : addr+uint16(i)]), true
+		}
+	}
+	return "", false
+}
+
 // putString writes s and a NUL at addr, cut to 255 bytes.
 func putString(c *cpu.CPU, addr uint16, s string) {
 	if len(s) > 255 {
@@ -244,6 +257,11 @@ func (h *Host) serviceOS(req byte) {
 		e = h.fs.Mkdir(path)
 	case ReqRemove:
 		e = h.fs.Remove(path)
+	case ReqRename:
+		e = osfs.ENOENT
+		if dst, ok := terminated(c, osIOBuf); ok {
+			e = h.fs.Rename(path, dst)
+		}
 	case ReqGetcwd:
 		putString(c, osCwdBuf, h.fs.Cwd())
 	case ReqLoad:

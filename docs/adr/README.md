@@ -88,3 +88,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0082](0082-minimal-monitor-without-file-commands.md) | The monitor has no file commands | Accepted |
 | [0083](0083-confine-c-includes.md) | A C build may read only the mounted root and the toolchain's headers | Accepted |
 | [0084](0084-headless-mode-and-screenshots.md) | Headless mode and PNG screenshots | Accepted |
+| [0085](0085-rename-syscall.md) | Rename syscall with the destination in IOBUF | Accepted |

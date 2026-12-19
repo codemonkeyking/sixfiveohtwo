@@ -318,7 +318,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case ReqBank:
 			h.serviceBank(line)
 		default:
-			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqStageDone {
+			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqRename {
 				h.serviceOS(req)
 			} else {
 				h.CPU.Memory[osErrno] = byte(osfs.ENOSYS)

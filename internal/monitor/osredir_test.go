@@ -61,6 +61,72 @@ func TestShellRm(t *testing.T) {
 	s.want("rm", "rm\nrm: missing operand\n/$ ")
 }
 
+// renameAsm is a /bin program that calls SYSRENAME on a.txt -> b.txt and
+// prints K on success or E and the error code.
+const renameAsm = `* = $A000
+  LDX #0
+copy:
+  LDA dest,X
+  STA IOBUF,X
+  BEQ go
+  INX
+  BNE copy
+go:
+  LDA #<src
+  STA PATHPTR
+  LDA #>src
+  STA PATHPTRH
+  JSR SYSRENAME
+  BCS bad
+  LDA #$4B ; K
+  JSR KCOUT
+  LDA #$0D
+  JMP KCOUT
+bad:
+  CLC
+  ADC #$30 ; digit
+  PHA
+  LDA #$45 ; E
+  JSR KCOUT
+  PLA
+  JSR KCOUT
+  LDA #$0D
+  JMP KCOUT
+src:
+  .text "a.txt"
+  .byte 0
+dest:
+  .text "b.txt"
+  .byte 0
+`
+
+func TestShellRenameSyscall(t *testing.T) {
+	inc := filepath.Dir(repoInclude(t))
+	head := ".include \"" + filepath.Join(inc, "kernal.asm") + "\"\n.include \"" + filepath.Join(inc, "os.asm") + "\"\n"
+	s := newOS(t, map[string]string{"a.txt": "hi", "bin/ren.asm": head + renameAsm})
+	s.want("ren", "ren\nK\n/$ ")
+	if s.file("b.txt") != "hi" {
+		t.Fatal("b.txt not renamed")
+	}
+	s.want("ren", "ren\nE2\n/$ ")
+}
+
+func TestShellMv(t *testing.T) {
+	s := newOS(t, map[string]string{"a.txt": "x", "docs/": "", "bin/": ""})
+	s.want("mv a.txt b.txt", "mv a.txt b.txt\n/$ ")
+	s.want("ls", "ls\nb.txt\nbin/\ndocs/\n/$ ")
+	s.want("mv b.txt docs", "mv b.txt docs\n/$ ")
+	s.want("ls docs", "ls docs\nb.txt\n/$ ")
+	s.want("mv nope b.txt", "mv nope b.txt\nmv: nope: No such file or directory\n/$ ")
+	s.want("mv docs docs/sub", "mv docs docs/sub\nmv: docs: Permission denied\n/$ ")
+	s.want("mv a.txt", "mv a.txt\nmv: missing operand\n/$ ")
+	s.want("mv", "mv\nmv: missing operand\n/$ ")
+	s.want("mv a b c", "mv a b c\nmv: too many operands\n/$ ")
+	if s.file("docs/b.txt") != "x" {
+		t.Fatal("docs/b.txt")
+	}
+}
+
 func TestShellMorePages(t *testing.T) {
 	s := newOS(t, map[string]string{"long.txt": numbered(40)})
 	got := s.enter("more long.txt")

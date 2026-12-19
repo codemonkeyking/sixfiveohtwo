@@ -41,6 +41,9 @@ Feature: C programs in the OS shell (ADR 0071)
     Then the shell shows "got abc"
     And the shell shows "1 1 2 1"
     And the file "t.txt" holds text "abc\n"
+    And the shell shows "ren 0 -1"
+    And the file "w.txt" holds text "r\n"
+    And there is no file "v.txt"
 
   Scenario: A compile error is reported
     Given I write text "int main( {\n" to "bad.c"

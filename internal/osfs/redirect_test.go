@@ -36,6 +36,62 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+func TestRename(t *testing.T) {
+	f, dir := mount(t, map[string]string{"a.txt": "hi", "old.txt": "old", "docs/": "", "c.txt": "c"})
+	host := func(name string) string { return filepath.Join(dir, filepath.FromSlash(name)) }
+	if e := f.Rename("a.txt", "b.txt"); e != osfs.OK {
+		t.Fatalf("rename: %v", e)
+	}
+	if _, err := os.Stat(host("a.txt")); !os.IsNotExist(err) {
+		t.Fatalf("a.txt still there: %v", err)
+	}
+	if b, _ := os.ReadFile(host("b.txt")); string(b) != "hi" {
+		t.Fatalf("b.txt = %q", b)
+	}
+	if e := f.Rename("b.txt", "old.txt"); e != osfs.OK {
+		t.Fatalf("replace: %v", e)
+	}
+	if b, _ := os.ReadFile(host("old.txt")); string(b) != "hi" {
+		t.Fatalf("old.txt = %q", b)
+	}
+	if e := f.Rename("old.txt", "docs"); e != osfs.OK {
+		t.Fatalf("into dir: %v", e)
+	}
+	if _, err := os.Stat(host("docs/old.txt")); err != nil {
+		t.Fatalf("docs/old.txt: %v", err)
+	}
+	if e := f.Rename("old.txt", "x.txt"); e != osfs.ENOENT {
+		t.Fatalf("missing: %v", e)
+	}
+	if _, err := os.Stat(host("x.txt")); !os.IsNotExist(err) {
+		t.Fatalf("x.txt created: %v", err)
+	}
+	if e := f.Rename("c.txt", "c.txt"); e != osfs.OK {
+		t.Fatalf("same name: %v", e)
+	}
+	for _, tc := range []struct {
+		src, dst string
+		want     osfs.Errno
+	}{
+		{"docs", "c.txt", osfs.EISDIR},
+		{"docs", "docs/sub", osfs.EACCES},
+		{"docs", "docs", osfs.EACCES},
+		{"/", "r", osfs.EACCES},
+		{"c.txt", "/dev/x", osfs.EACCES},
+		{"/dev/stdin", "s", osfs.EACCES},
+	} {
+		if e := f.Rename(tc.src, tc.dst); e != tc.want {
+			t.Fatalf("%s -> %s: %v, want %v", tc.src, tc.dst, e, tc.want)
+		}
+	}
+	if b, _ := os.ReadFile(host("c.txt")); string(b) != "c" {
+		t.Fatalf("c.txt = %q", b)
+	}
+	if _, err := os.Stat(host("docs/old.txt")); err != nil {
+		t.Fatalf("docs changed: %v", err)
+	}
+}
+
 func TestRedirectOutAndIn(t *testing.T) {
 	f, dir := mount(t, map[string]string{"in.txt": "ab\n", "bin/": ""})
 	if out, in := f.Redirects(); out || in {

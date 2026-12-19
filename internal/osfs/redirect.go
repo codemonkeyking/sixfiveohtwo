@@ -3,6 +3,8 @@ package osfs
 import (
 	"bufio"
 	"os"
+	"path"
+	"strings"
 )
 
 // Redirect and pipe files (ADR 0068) sit outside the four program handles.
@@ -43,6 +45,36 @@ func (f *FS) Remove(p string) Errno {
 		return EISDIR
 	}
 	return errno(f.root.Remove(rel(abs)))
+}
+
+// Rename moves src to dst inside the root (ADR 0085). When dst is a
+// directory, src moves into it and keeps its name. A file at dst is
+// replaced unless src is a directory. /dev, the root itself, and a
+// directory moving into itself are refused before anything changes.
+func (f *FS) Rename(src, dst string) Errno {
+	from, to := f.Resolve(src), f.Resolve(dst)
+	if isDevPath(from) || isDevPath(to) || from == "/" {
+		return EACCES
+	}
+	info, e := f.stat(from)
+	if e != OK {
+		return e
+	}
+	if target, e := f.stat(to); e == OK {
+		switch {
+		case target.IsDir():
+			to = path.Join(to, path.Base(from))
+		case info.IsDir():
+			return EISDIR
+		}
+	}
+	if info.IsDir() && (to == from || strings.HasPrefix(to, from+"/")) {
+		return EACCES
+	}
+	if to == from {
+		return OK
+	}
+	return errno(f.root.Rename(rel(from), rel(to)))
 }
 
 // RedirectIn takes key input from the file p.
