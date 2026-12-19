@@ -27,8 +27,6 @@ static void g_store(unsigned char off, unsigned char isch)
 }
 
 static void g_push(void) { fputs("  JSR MCPUSH\n", outf); }
-static void g_add(void) { fputs("  JSR MCADD\n", outf); }
-static void g_sub(void) { fputs("  JSR MCSUB\n", outf); }
 static void g_neg(void) { fputs("  JSR MCNEG\n", outf); }
 
 static void g_call(const char* name, unsigned char nargs)
@@ -52,4 +50,42 @@ static void g_return(const char* name)
 static void g_epilogue(const char* name, unsigned char locals)
 {
     fprintf(outf, "E_%s:\n  LDA #$%02X\n  JMP MCLEAVE\n\n", name, locals);
+}
+
+/* Labels: L_<n> for jump targets, K_<n> for the short skips inside a test. */
+static unsigned nlabels;
+static unsigned nskips;
+
+static unsigned newlabel(void)
+{
+    return nlabels++;
+}
+
+static void g_label(unsigned n)
+{
+    fprintf(outf, "L_%u:\n", n);
+}
+
+static void g_jump(unsigned n)
+{
+    fprintf(outf, "  JMP L_%u\n", n);
+}
+
+/* A test jumps over a JMP, so no branch is ever out of range. */
+static void g_jumpfalse(unsigned n)
+{
+    fprintf(outf, "  LDA MCAC\n  ORA MCACH\n  BNE K_%u\n  JMP L_%u\nK_%u:\n", nskips, n, nskips);
+    ++nskips;
+}
+
+static void g_jumptrue(unsigned n)
+{
+    fprintf(outf, "  LDA MCAC\n  ORA MCACH\n  BEQ K_%u\n  JMP L_%u\nK_%u:\n", nskips, n, nskips);
+    ++nskips;
+}
+
+/* g_helper calls a crt.asm helper that combines the pushed word with MCAC. */
+static void g_helper(const char* name)
+{
+    fprintf(outf, "  JSR %s\n", name);
 }

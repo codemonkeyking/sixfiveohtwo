@@ -90,3 +90,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0084](0084-headless-mode-and-screenshots.md) | Headless mode and PNG screenshots | Accepted |
 | [0085](0085-rename-syscall.md) | Rename syscall with the destination in IOBUF | Accepted |
 | [0086](0086-mini-c-compiler.md) | Mini-C compiler | Accepted |
+| [0087](0087-mini-c-operators-and-if.md) | Mini-C operators, the conditional expression, and if/else | Accepted |

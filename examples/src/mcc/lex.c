@@ -15,6 +15,16 @@
 #define T_RETURN 262
 #define T_ELL    263
 #define T_UNSUP  264
+#define T_IF     265
+#define T_ELSE   266
+#define T_EQ     267
+#define T_NE     268
+#define T_LE     269
+#define T_GE     270
+#define T_ANDAND 271
+#define T_OROR   272
+#define T_SHL    273
+#define T_SHR    274
 
 #define MAXNAME  16
 #define IBLOCK   128
@@ -48,7 +58,7 @@ static char tokname[MAXNAME];
 static unsigned errline = 1;
 
 static const char* const unsup[] = {
-    "if", "else", "while", "for", "do", "break", "continue", "switch", "case",
+    "while", "for", "do", "break", "continue", "switch", "case",
     "default", "struct", "union", "enum", "typedef", "static", "extern",
     "const", "unsigned", "signed", "long", "short", "goto", "sizeof",
     "volatile", "register", "auto", 0
@@ -62,6 +72,9 @@ static int getch(void)
     if (pushed >= 0) {
         c = pushed;
         pushed = -1;
+        if (c == '\n') {
+            ++ins[depth - 1].line;
+        }
         return c;
     }
     in = &ins[depth - 1];
@@ -231,6 +244,10 @@ static void ident(int c)
         tok = T_VOID;
     } else if (strcmp(tokname, "return") == 0) {
         tok = T_RETURN;
+    } else if (strcmp(tokname, "if") == 0) {
+        tok = T_IF;
+    } else if (strcmp(tokname, "else") == 0) {
+        tok = T_ELSE;
     } else {
         for (i = 0; unsup[i] != 0; ++i) {
             if (strcmp(tokname, unsup[i]) == 0) {
@@ -368,5 +385,13 @@ static void next(void)
         tok = T_ELL;
     } else {
         tok = c;
+        d = getch();
+        if (d == '=' && (c == '=' || c == '!' || c == '<' || c == '>')) {
+            tok = c == '=' ? T_EQ : c == '!' ? T_NE : c == '<' ? T_LE : T_GE;
+        } else if (d == c && (c == '&' || c == '|' || c == '<' || c == '>')) {
+            tok = c == '&' ? T_ANDAND : c == '|' ? T_OROR : c == '<' ? T_SHL : T_SHR;
+        } else {
+            ungetch(d);
+        }
     }
 }

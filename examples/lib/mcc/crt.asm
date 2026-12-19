@@ -159,3 +159,321 @@ MCPUTC:
   LDA #$0D
 MCPUT1:
   JMP MCOUT
+
+; The operator helpers combine the word the caller pushed (the left operand)
+; with MCAC (the right operand), drop the word, and leave the result in MCAC
+; (ADR 0087).
+
+; MCPOPL moves the pushed word to MCT0 and drops it.
+MCPOPL:
+  LDY #$00
+  LDA (MCSP),Y
+  STA MCT0
+  INY
+  LDA (MCSP),Y
+  STA MCT0+1
+  LDA #$02
+  JMP MCDROP
+
+MCAND:
+  JSR MCPOPL
+  LDA MCT0
+  AND MCAC
+  STA MCAC
+  LDA MCT0+1
+  AND MCACH
+  STA MCACH
+  RTS
+
+MCOR:
+  JSR MCPOPL
+  LDA MCT0
+  ORA MCAC
+  STA MCAC
+  LDA MCT0+1
+  ORA MCACH
+  STA MCACH
+  RTS
+
+MCXOR:
+  JSR MCPOPL
+  LDA MCT0
+  EOR MCAC
+  STA MCAC
+  LDA MCT0+1
+  EOR MCACH
+  STA MCACH
+  RTS
+
+; MCCOM is bitwise ~ on MCAC.
+MCCOM:
+  LDA MCAC
+  EOR #$FF
+  STA MCAC
+  LDA MCACH
+  EOR #$FF
+  STA MCACH
+  RTS
+
+; MCBOOL makes MCAC 1 when it is not zero, else 0.
+MCBOOL:
+  LDA MCAC
+  ORA MCACH
+  BEQ MCBOO1
+  LDA #$01
+MCBOO1:
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  RTS
+
+; MCLNOT is logical ! on MCAC.
+MCLNOT:
+  LDA MCAC
+  ORA MCACH
+  BEQ MCLNO1
+  LDA #$00
+  BEQ MCLNO2
+MCLNO1:
+  LDA #$01
+MCLNO2:
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  RTS
+
+; MCFALSE and MCTRUE set MCAC to 0 and 1.
+MCFALSE:
+  LDA #$00
+  STA MCAC
+  STA MCACH
+  RTS
+MCTRUE:
+  LDA #$01
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  RTS
+
+; Signed compares. MCLT is left < right, MCGT is left > right.
+MCLT:
+  JSR MCPOPL
+  LDA MCT0
+  CMP MCAC
+  LDA MCT0+1
+  SBC MCACH
+  BVC MCLT1
+  EOR #$80
+MCLT1:
+  BMI MCTRUE
+  BPL MCFALSE
+
+MCGT:
+  JSR MCPOPL
+  LDA MCAC
+  CMP MCT0
+  LDA MCACH
+  SBC MCT0+1
+  BVC MCGT1
+  EOR #$80
+MCGT1:
+  BMI MCTRUE
+  BPL MCFALSE
+
+MCLE:
+  JSR MCGT
+  JMP MCLNOT
+
+MCGE:
+  JSR MCLT
+  JMP MCLNOT
+
+MCEQ:
+  JSR MCPOPL
+  LDA MCT0
+  CMP MCAC
+  BNE MCFALSE
+  LDA MCT0+1
+  CMP MCACH
+  BNE MCFALSE
+  BEQ MCTRUE
+
+MCNE:
+  JSR MCEQ
+  JMP MCLNOT
+
+; MCMUL is left * right, the low 16 bits (the same signed or unsigned).
+MCMUL:
+  JSR MCPOPL
+  LDA #$00
+  STA MCT1
+  STA MCT1+1
+  LDA #$10
+  STA MCT2
+MCMUL1:
+  LSR MCACH
+  ROR MCAC
+  BCC MCMUL2
+  CLC
+  LDA MCT1
+  ADC MCT0
+  STA MCT1
+  LDA MCT1+1
+  ADC MCT0+1
+  STA MCT1+1
+MCMUL2:
+  ASL MCT0
+  ROL MCT0+1
+  DEC MCT2
+  BNE MCMUL1
+  LDA MCT1
+  STA MCAC
+  LDA MCT1+1
+  STA MCACH
+  RTS
+
+; MCDIVM divides the magnitudes: quotient in MCT0, remainder in MCT1, MCT3
+; and MCT4 hold the quotient's and the remainder's sign (bit 7). Carry is
+; set, and nothing done, when the divisor is zero.
+MCDIVM:
+  LDA MCAC
+  ORA MCACH
+  BNE MCDM1
+  SEC
+  RTS
+MCDM1:
+  LDA MCT0+1
+  AND #$80
+  STA MCT4
+  LDA MCACH
+  AND #$80
+  EOR MCT4
+  STA MCT3
+  LDA MCT0+1
+  BPL MCDM2
+  SEC
+  LDA #$00
+  SBC MCT0
+  STA MCT0
+  LDA #$00
+  SBC MCT0+1
+  STA MCT0+1
+MCDM2:
+  LDA MCACH
+  BPL MCDM3
+  JSR MCNEG
+MCDM3:
+  LDA #$00
+  STA MCT1
+  STA MCT1+1
+  LDA #$10
+  STA MCT2
+MCDM4:
+  ASL MCT0
+  ROL MCT0+1
+  ROL MCT1
+  ROL MCT1+1
+  SEC
+  LDA MCT1
+  SBC MCAC
+  TAX
+  LDA MCT1+1
+  SBC MCACH
+  BCC MCDM5
+  STA MCT1+1
+  STX MCT1
+  INC MCT0
+MCDM5:
+  DEC MCT2
+  BNE MCDM4
+  CLC
+  RTS
+
+; MCDIV is left / right, truncated toward zero; a zero divisor gives 0.
+MCDIV:
+  JSR MCPOPL
+  JSR MCDIVM
+  BCS MCDIV0
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  LDA MCT3
+  BPL MCDIV1
+  JSR MCNEG
+MCDIV1:
+  RTS
+MCDIV0:
+  JMP MCFALSE
+
+; MCMOD is left % right; it has the sign of the left operand, and 0 for a
+; zero divisor.
+MCMOD:
+  JSR MCPOPL
+  JSR MCDIVM
+  BCS MCDIV0
+  LDA MCT1
+  STA MCAC
+  LDA MCT1+1
+  STA MCACH
+  LDA MCT4
+  BPL MCMOD1
+  JSR MCNEG
+MCMOD1:
+  RTS
+
+; MCSHL is left << right. A count of 16 or more, or a negative one, gives 0.
+MCSHL:
+  JSR MCPOPL
+  LDA MCACH
+  BNE MCSHL0
+  LDA MCAC
+  CMP #$10
+  BCS MCSHL0
+  TAX
+  BEQ MCSHL2
+MCSHL1:
+  ASL MCT0
+  ROL MCT0+1
+  DEX
+  BNE MCSHL1
+MCSHL2:
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  RTS
+MCSHL0:
+  JMP MCFALSE
+
+; MCSHR is left >> right, arithmetic. A count of 16 or more, or a negative
+; one, gives 0, or -1 when the left operand is negative.
+MCSHR:
+  JSR MCPOPL
+  LDA MCACH
+  BNE MCSHR0
+  LDA MCAC
+  CMP #$10
+  BCS MCSHR0
+  TAX
+  BEQ MCSHR2
+MCSHR1:
+  LDA MCT0+1
+  CMP #$80
+  ROR MCT0+1
+  ROR MCT0
+  DEX
+  BNE MCSHR1
+MCSHR2:
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  RTS
+MCSHR0:
+  LDA MCT0+1
+  BPL MCSHL0
+  LDA #$FF
+  STA MCAC
+  STA MCACH
+  RTS

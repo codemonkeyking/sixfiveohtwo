@@ -1,7 +1,8 @@
 /* parse.c: recursive descent over the mini-C subset, emitting as it goes
- * (ADR 0086). Declarations: functions only. Statements: expression,
- * return, block, empty. Expressions: assignment, + and -, unary -, calls,
- * names, and literals. */
+ * (ADR 0086, ADR 0087). Declarations: functions only. Statements: expression,
+ * if/else, return, block, empty. Expressions, loosest first: assignment,
+ * ?:, ||, &&, | ^ &, == !=, < <= > >=, << >>, + -, * / %, unary - + ! ~,
+ * calls, names, and literals. */
 
 static unsigned char exprstart;
 static unsigned char lastch;   /* the type just parsed is a plain char */
@@ -9,6 +10,7 @@ static unsigned char lastvoid; /* ... a plain void */
 static char curfunc[MAXNAME];
 
 static void expr(void);
+static void statement(void);
 
 static void expect(int t, const char* what)
 {
@@ -117,38 +119,129 @@ static void primary(void)
 
 static void unary(void)
 {
-    if (tok == '-') {
+    if (tok == '-' || tok == '!' || tok == '~' || tok == '+') {
+        int op = tok;
         exprstart = 0;
         next();
         unary();
-        g_neg();
+        if (op == '-') {
+            g_neg();
+        } else if (op == '!') {
+            g_helper("MCLNOT");
+        } else if (op == '~') {
+            g_helper("MCCOM");
+        }
     } else {
         primary();
     }
 }
 
-static void additive(void)
+/* helper names the crt.asm routine for token t at binary level lv, else 0.
+ * Levels, tightest first: 1 * / %, 2 + -, 3 << >>, 4 < <= > >=, 5 == !=,
+ * 6 &, 7 ^, 8 |. */
+static const char* helper(unsigned char lv, int t)
 {
-    int op;
+    switch (lv) {
+    case 1:
+        return t == '*' ? "MCMUL" : t == '/' ? "MCDIV" : t == '%' ? "MCMOD" : 0;
+    case 2:
+        return t == '+' ? "MCADD" : t == '-' ? "MCSUB" : 0;
+    case 3:
+        return t == T_SHL ? "MCSHL" : t == T_SHR ? "MCSHR" : 0;
+    case 4:
+        return t == '<' ? "MCLT" : t == T_LE ? "MCLE" : t == '>' ? "MCGT" : t == T_GE ? "MCGE" : 0;
+    case 5:
+        return t == T_EQ ? "MCEQ" : t == T_NE ? "MCNE" : 0;
+    case 6:
+        return t == '&' ? "MCAND" : 0;
+    case 7:
+        return t == '^' ? "MCXOR" : 0;
+    case 8:
+        return t == '|' ? "MCOR" : 0;
+    }
+    return 0;
+}
 
-    unary();
-    while (tok == '+' || tok == '-') {
-        op = tok;
+static void level(unsigned char lv)
+{
+    const char* h;
+
+    if (lv == 0) {
+        unary();
+        return;
+    }
+    level((unsigned char)(lv - 1));
+    while ((h = helper(lv, tok)) != 0) {
         next();
         g_push();
-        unary();
-        if (op == '+') {
-            g_add();
-        } else {
-            g_sub();
-        }
+        level((unsigned char)(lv - 1));
+        g_helper(h);
     }
+}
+
+/* && and || skip the right side: a false (true) left jumps to the end, where
+ * the value is made 0 or 1. */
+static void land(void)
+{
+    unsigned f;
+
+    level(8);
+    if (tok != T_ANDAND) {
+        return;
+    }
+    f = newlabel();
+    while (tok == T_ANDAND) {
+        g_jumpfalse(f);
+        next();
+        level(8);
+    }
+    g_label(f);
+    g_helper("MCBOOL");
+}
+
+static void lor(void)
+{
+    unsigned t;
+
+    land();
+    if (tok != T_OROR) {
+        return;
+    }
+    t = newlabel();
+    while (tok == T_OROR) {
+        g_jumptrue(t);
+        next();
+        land();
+    }
+    g_label(t);
+    g_helper("MCBOOL");
+}
+
+static void cond(void)
+{
+    unsigned f;
+    unsigned e;
+
+    lor();
+    if (tok != '?') {
+        return;
+    }
+    f = newlabel();
+    e = newlabel();
+    g_jumpfalse(f);
+    next();
+    expr();
+    expect(':', "':'");
+    g_jump(e);
+    g_label(f);
+    cond();
+    g_label(e);
 }
 
 static void expr(void)
 {
     exprstart = 1;
-    additive();
+    cond();
 }
 
 static void statement(void)
@@ -173,6 +266,27 @@ static void statement(void)
         }
         g_return(curfunc);
         expect(';', "';'");
+    } else if (tok == T_IF) {
+        unsigned f;
+        unsigned e;
+
+        next();
+        expect('(', "'('");
+        expr();
+        expect(')', "')'");
+        f = newlabel();
+        g_jumpfalse(f);
+        statement();
+        if (tok == T_ELSE) {
+            e = newlabel();
+            g_jump(e);
+            g_label(f);
+            next();
+            statement();
+            g_label(e);
+        } else {
+            g_label(f);
+        }
     } else if (tok == ';') {
         next();
     } else {
