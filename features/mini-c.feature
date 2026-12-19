@@ -57,3 +57,49 @@ Feature: The mini-C compiler (ADR 0086)
   Scenario: No argument prints the usage
     When I enter the shell command "mcc"
     Then the shell shows "usage: mcc file.c"
+
+  Scenario: Arithmetic and bitwise operators
+    Given the root has the file "ops.c" from "examples/mcc/ops.c"
+    When I enter the shell command "mcc ops.c"
+    And I enter the shell command "./ops.asm"
+    Then the shell shows "14 20"
+    And the shell shows "-3 -1 -3 1"
+    And the shell shows "16 -4 51 -6 10"
+    And the shell shows "0 0"
+    And the shell shows "30000 0 0"
+    And the shell shows "10 -5"
+
+  Scenario: Comparison and logical operators give 0 or 1
+    Given the root has the file "ops.c" from "examples/mcc/ops.c"
+    When I enter the shell command "mcc ops.c"
+    And I enter the shell command "./ops.asm"
+    Then the shell shows "1 1 0 0 1"
+    And the shell shows "0 1 1 1"
+
+  Scenario: if, else, and the conditional expression
+    Given the root has the file "branch.c" from "examples/mcc/branch.c"
+    When I enter the shell command "mcc branch.c"
+    And I enter the shell command "./branch.asm"
+    Then the shell shows "9 7"
+    And the shell shows "-1 0 1"
+    And the shell shows "10 20"
+    And the shell shows "3"
+
+  Scenario: The skipped side of a condition has no effect
+    Given the root has the file "branch.c" from "examples/mcc/branch.c"
+    When I enter the shell command "mcc branch.c"
+    And I enter the shell command "./branch.asm"
+    Then the shell shows "done"
+    And the shell does not show "#"
+
+  Scenario: An else belongs to the nearest if
+    Given the root has the file "branch.c" from "examples/mcc/branch.c"
+    When I enter the shell command "mcc branch.c"
+    And I enter the shell command "./branch.asm"
+    Then the shell shows "y"
+
+  Scenario: A loop is still unsupported
+    Given I write text "int main(void) {\n  while (1) { }\n}\n" to "loop2.c"
+    When I enter the shell command "mcc loop2.c"
+    Then the shell shows "loop2.c:2: unsupported: while"
+    And there is no file "loop2.asm"

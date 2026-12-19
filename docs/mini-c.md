@@ -18,10 +18,18 @@ answer: -8 x%
 - Functions with parameters, and prototypes. `main` is required and returns when the program ends.
 - Types `int` and `char`, `void`, and pointers. Every value is 16 bits; a `char` variable keeps its low byte.
 - Locals, declared at the top of a function body. No globals.
-- Statements: expression, `return`, block, and the empty statement.
-- Expressions: assignment, `+`, `-`, unary `-`, calls, names, and number, character and string literals.
+- Statements: expression, `if (e) s`, `if (e) s else s` (a statement or a block each; `else if` chains; an `else` goes with the nearest `if`), `return`, block, and the empty statement.
+- Expressions, loosest first: assignment, `a ? b : c`, `||`, `&&`, `|`, `^`, `&`, `==` `!=`, `<` `<=` `>` `>=`, `<<` `>>`, `+` `-`, `*` `/` `%`, unary `-` `+` `!` `~`, calls, names, and number, character and string literals. Values are 16-bit signed.
 - `#include <name.h>` reads `/lib/mcc/name.h` and makes the output include `/lib/mcc/name.asm` once. `#include "name.h"` reads it from the source's directory. Includes nest two deep. `/* */` comments work; `//` does not.
-- Anything else (`if`, `while`, arrays, structs, `sizeof` and so on) stops with `unsupported: name`.
+- Anything else (`while`, `for`, arrays, structs, `sizeof` and so on) stops with `unsupported: name`.
+
+## Operator rules
+
+- `/` truncates toward zero and `%` takes the sign of the left operand. `/` and `%` by zero give 0; the program does not stop.
+- `>>` is arithmetic. A shift by 16 or more gives 0 (`-1` when `>>` shifts a negative value).
+- Comparisons are signed. `==`, `!=`, `<`, `<=`, `>`, `>=`, `!`, `&&` and `||` give 1 or 0, and any non-zero value is true.
+- `&&`, `||` and `?:` do not evaluate the side they do not need. Arithmetic wraps to 16 bits.
+- `examples/mcc/ops.c` and `branch.c` print one line for each rule above.
 
 ## stdio
 
@@ -42,4 +50,4 @@ The caller pushes each argument as a 16-bit word, left to right, loads A with th
 
 ## Limits
 
-16 names per identifier, 24 variables and 40 functions per program, and 64 KiB of string literals. There are no control flow statements, arrays, structs, globals, multiplication or comparisons yet. Those and a native assembler come in later changes; the one-pass design leaves room to split the compiler into passes that hand work over through temporary files.
+16 names per identifier, 24 variables and 40 functions per program, and 64 KiB of string literals. There are no loops, compound assignment, `++`/`--`, arrays, structs or globals yet. Those and a native assembler come in later changes; the one-pass design leaves room to split the compiler into passes that hand work over through temporary files.
