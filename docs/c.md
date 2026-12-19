@@ -6,7 +6,7 @@ The OS shell compiles and runs C with [cc65](https://cc65.github.io/) for a cust
 
 `make cc65` builds the cc65 tag named by `CC65_VERSION` in the Makefile into `tools/cc65/`. It is git-ignored, and a second run does nothing. `make clib` builds the go65 runtime from `lib/go65/` into `tools/cc65/go65/`. `make test`, `make bdd`, and `make run` build both when needed. Building cc65 needs a host C compiler and make.
 
-`go65` finds the toolchain with `-cc65 dir`, then `$GO65_CC65`, then `tools/cc65`. When it is missing, running a `.c` file prints `path: cc65 not found: dir`.
+`go65` finds the toolchain with `-cc65 dir`, then `$GO65_CC65`, then `tools/cc65`. A relative directory is taken from where `go65` starts. When it is missing, running a `.c` file prints `path: cc65 not found: dir`.
 
 ## Running
 
