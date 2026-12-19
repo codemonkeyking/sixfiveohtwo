@@ -38,6 +38,13 @@ func newOS(t *testing.T, files map[string]string, opts ...monitor.Option) *osSes
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		// @INC@ names the repo's include directory, relative to the file: a
+		// root-absolute include would be read from the root (ADR 0086).
+		inc, err := filepath.Rel(filepath.Dir(p), repoIncludeDir(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = strings.ReplaceAll(body, "@INC@", filepath.ToSlash(inc))
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -171,9 +178,8 @@ func TestShellLineEditing(t *testing.T) {
 }
 
 func TestShellBinPrograms(t *testing.T) {
-	inc := repoInclude(t)
 	s := newOS(t, map[string]string{
-		"bin/hello.asm": ".include \"" + inc + "\"\n* = $A000\n  LDA #$48\n  JSR KCOUT\n  LDA #$49\n  JSR KCOUT\n  LDA #$0D\n  JMP KCOUT\n",
+		"bin/hello.asm": ".include \"@INC@/kernal.asm\"\n* = $A000\n  LDA #$48\n  JSR KCOUT\n  LDA #$49\n  JSR KCOUT\n  LDA #$0D\n  JMP KCOUT\n",
 		"bin/hi":        string([]byte{0x00, 0xb0, 0xa9, 0x5a, 0x8d, 0x00, 0x30, 0x60}),
 		"bin/bad.asm":   "* = $F000\nRTS\n",
 		"bin/oops.asm":  "* = $A000\nLDQ #1\n",
@@ -217,11 +223,10 @@ func binaryOf(t *testing.T, path string) []byte {
 }
 
 func TestShellRunsByPath(t *testing.T) {
-	inc := repoInclude(t)
 	echo := binaryOf(t, "../../examples/bin/echo.asm")
 	var titles []string
 	s := newOS(t, map[string]string{
-		"games/hi.asm": ".include \"" + inc + "\"\n* = $A000\n  LDA #$48\n  JSR KCOUT\n  LDA #$49\n  JSR KCOUT\n  LDA #$0D\n  JMP KCOUT\n",
+		"games/hi.asm": ".include \"@INC@/kernal.asm\"\n* = $A000\n  LDA #$48\n  JSR KCOUT\n  LDA #$49\n  JSR KCOUT\n  LDA #$0D\n  JMP KCOUT\n",
 		"tools/echo":   string(echo),
 		"bin/hi.asm":   "* = $A000\nRTS\n",
 		"bad.asm":      "* = $F000\nRTS\n",

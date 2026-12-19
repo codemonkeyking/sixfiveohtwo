@@ -263,3 +263,45 @@ func TestIncludeCycleFails(t *testing.T) {
 		t.Fatal("memory changed")
 	}
 }
+
+func TestAssembleRootedResolvesSlashPathsFromTheRoot(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "a", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "lib", "v.asm"), []byte("VALUE = $42\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "a", "v.asm"), []byte("VALUE = $99\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "a", "b")
+	for _, inc := range []string{"/lib/v.asm", "/../lib/v.asm", "/a/../lib/v.asm"} {
+		c := cpu.New()
+		if _, err := assemble.AssembleRooted(c, "* = $A000\n.include \""+inc+"\"\nLDA #VALUE\n", dir, root, nil); err != nil {
+			t.Fatalf("%s: %v", inc, err)
+		}
+		if c.Memory[0xa001] != 0x42 {
+			t.Fatalf("%s: operand %02X", inc, c.Memory[0xa001])
+		}
+	}
+	// A relative path still resolves from the including file's directory.
+	c := cpu.New()
+	if _, err := assemble.AssembleRooted(c, "* = $A000\n.include \"../v.asm\"\nLDA #VALUE\n", dir, root, nil); err != nil || c.Memory[0xa001] != 0x99 {
+		t.Fatalf("relative: %v %02X", err, c.Memory[0xa001])
+	}
+	// With no root, a slash path is a host path as before.
+	c = cpu.New()
+	host := filepath.Join(root, "lib", "v.asm")
+	if _, err := assemble.AssembleRooted(c, "* = $A000\n.include \""+host+"\"\nLDA #VALUE\n", dir, "", nil); err != nil || c.Memory[0xa001] != 0x42 {
+		t.Fatalf("no root: %v %02X", err, c.Memory[0xa001])
+	}
+	// A root-absolute path that is not there fails and leaves memory alone.
+	c = cpu.New()
+	if _, err := assemble.AssembleRooted(c, "* = $A000\n.include \"/nosuch.asm\"\nLDA #1\n", dir, root, nil); err == nil || c.Memory[0xa000] != 0 {
+		t.Fatalf("missing: %v", err)
+	}
+}

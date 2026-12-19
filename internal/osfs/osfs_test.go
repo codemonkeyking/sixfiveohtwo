@@ -311,9 +311,8 @@ func TestExecByPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, _ := mount(t, map[string]string{
+	f, dir := mount(t, map[string]string{
 		"games/hi.asm":    ".include \"defs.asm\"\n* = $A100\nLDA #VALUE\nJSR KCOUT\nRTS\n",
-		"games/defs.asm":  ".include \"" + inc + "\"\nVALUE = $48\n",
 		"tools/echo":      string([]byte{0x00, 0xb0, 0x60, 0xea}),
 		"tools/echo.asm":  "* = $A000\nRTS\n",
 		"bad.asm":         "* = $F000\nRTS\n",
@@ -323,6 +322,13 @@ func TestExecByPath(t *testing.T) {
 		"games/notes.txt": "x",
 	})
 	f.IncludeDir = filepath.Dir(inc)
+	relInc, err := filepath.Rel(filepath.Join(dir, "games"), inc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "games", "defs.asm"), []byte(".include \""+filepath.ToSlash(relInc)+"\"\nVALUE = $48\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	c := cpu.New()
 	if e := f.Chdir("games"); e != osfs.OK {
 		t.Fatal(e)

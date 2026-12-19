@@ -1,0 +1,129 @@
+/* mcc.c: the mini-C compiler (ADR 0086).
+ *
+ * Runs from the OS shell as `mcc hello.c` and writes hello.asm beside the
+ * source. Run the result with `./hello.asm`. It writes hello.asm.tmp and
+ * renames it over hello.asm only when the whole compile succeeds, so a
+ * failed compile leaves the old output as it was.
+ *
+ * The compiler is one pass: the parser reads the source a character at a
+ * time and writes assembly as it goes. String literals wait in aux bank 3.
+ * The pieces are in ../src/mcc/. */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <go65.h>
+
+#define MAXPATH 72
+
+static FILE* outf;
+static char outpath[MAXPATH];
+static char tmppath[MAXPATH + 4];
+
+static void fail2(const char* msg, const char* arg);
+static void fail(const char* msg);
+
+#include "../src/mcc/bank.c"
+#include "../src/mcc/lex.c"
+#include "../src/mcc/sym.c"
+#include "../src/mcc/gen.c"
+#include "../src/mcc/parse.c"
+
+static void fail2(const char* msg, const char* arg)
+{
+    if (outf != NULL) {
+        fclose(outf);
+        remove(tmppath);
+    }
+    printf("%s:%u: %s%s\n", depth > 0 ? ins[depth - 1].name : "mcc", errline, msg, arg);
+    exit(1);
+}
+
+static void fail(const char* msg)
+{
+    fail2(msg, "");
+}
+
+/* finish writes what follows the code: the libraries and the strings. */
+static void finish(void)
+{
+    unsigned char i;
+    unsigned off;
+    unsigned s;
+    unsigned char buf[1];
+
+    if (findfunc("main") < 0 || !funcs[findfunc("main")].defined) {
+        errline = 1;
+        fail("no main function");
+    }
+    for (i = 0; i < nlibs; ++i) {
+        fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, libs[i]);
+    }
+    off = 0;
+    for (s = 0; s < nstr; ++s) {
+        fprintf(outf, "S_%u:\n", s);
+        for (;;) {
+            pool_read(buf, off, 1);
+            ++off;
+            fprintf(outf, "  .byte $%02X\n", buf[0]);
+            if (buf[0] == 0) {
+                break;
+            }
+        }
+    }
+}
+
+int main(int argc, char* argv[])
+{
+    char* src;
+    unsigned char i;
+    unsigned char slash;
+
+    if (argc != 2) {
+        puts("usage: mcc file.c");
+        return 1;
+    }
+    src = argv[1];
+    if (strlen(src) > MAXPATH - 8 || strlen(src) < 3 || strcmp(src + strlen(src) - 2, ".c") != 0) {
+        puts("mcc: the source must be a .c file");
+        return 1;
+    }
+    slash = 0;
+    for (i = 0; src[i] != 0; ++i) {
+        if (src[i] == '/') {
+            slash = (unsigned char)(i + 1);
+        }
+    }
+    memcpy(srcdir, src, slash);
+    srcdir[slash] = 0;
+    strcpy(outpath, src);
+    strcpy(outpath + strlen(src) - 1, "asm");
+    strcpy(tmppath, outpath);
+    strcat(tmppath, ".tmp");
+
+    ins[0].f = fopen(src, "r");
+    if (ins[0].f == NULL) {
+        printf("mcc: cannot open %s\n", src);
+        return 1;
+    }
+    strcpy(ins[0].name, src + slash);
+    ins[0].line = 1;
+    depth = 1;
+
+    outf = fopen(tmppath, "w");
+    if (outf == NULL) {
+        printf("mcc: cannot write %s\n", tmppath);
+        return 1;
+    }
+    fprintf(outf, "; %s, written by mcc (ADR 0086).\n.include \"%scrt.asm\"\n\n", outpath, LIBDIR);
+    program();
+    finish();
+    fclose(outf);
+    outf = NULL;
+    if (rename(tmppath, outpath) != 0) {
+        remove(tmppath);
+        printf("mcc: cannot write %s\n", outpath);
+        return 1;
+    }
+    return 0;
+}

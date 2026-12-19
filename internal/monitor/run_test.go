@@ -48,6 +48,12 @@ func (s *fileSession) enter(line string) string {
 	return s.out.String()[start:]
 }
 
+// repoIncludeDir is the repo's include directory.
+func repoIncludeDir(t *testing.T) string {
+	t.Helper()
+	return filepath.Dir(repoInclude(t))
+}
+
 func repoInclude(t *testing.T) string {
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(file), "..", "..", "include", "kernal.asm")

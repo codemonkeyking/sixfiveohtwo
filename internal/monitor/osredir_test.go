@@ -101,8 +101,7 @@ dest:
 `
 
 func TestShellRenameSyscall(t *testing.T) {
-	inc := filepath.Dir(repoInclude(t))
-	head := ".include \"" + filepath.Join(inc, "kernal.asm") + "\"\n.include \"" + filepath.Join(inc, "os.asm") + "\"\n"
+	head := ".include \"@INC@/kernal.asm\"\n.include \"@INC@/os.asm\"\n"
 	s := newOS(t, map[string]string{"a.txt": "hi", "bin/ren.asm": head + renameAsm})
 	s.want("ren", "ren\nK\n/$ ")
 	if s.file("b.txt") != "hi" {

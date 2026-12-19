@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -375,7 +376,12 @@ func (w *world) sample(name string) error {
 	if err != nil {
 		return err
 	}
-	text := strings.ReplaceAll(string(src), "\"../../include/", "\""+inc+"/")
+	rel, err := filepath.Rel(filepath.Join(w.fileDir, "bin"), inc)
+	if err != nil {
+		return err
+	}
+	// A root-absolute include would be read from the root (ADR 0086).
+	text := strings.ReplaceAll(string(src), "\"../../include/", "\""+filepath.ToSlash(rel)+"/")
 	if err := os.MkdirAll(filepath.Join(w.fileDir, "bin"), 0o755); err != nil {
 		return err
 	}
@@ -468,6 +474,38 @@ func (w *world) rootFile(name, from string) error {
 		return err
 	}
 	return os.WriteFile(dst, body, 0o644)
+}
+
+// miniC copies the mini-C compiler, its sources, and its library into the
+// mounted root, where mcc expects them (ADR 0086).
+func (w *world) miniC() error {
+	for _, f := range []string{
+		"bin/mcc.c",
+		"src/mcc/bank.c", "src/mcc/lex.c", "src/mcc/sym.c", "src/mcc/gen.c", "src/mcc/parse.c",
+		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
+	} {
+		if err := w.rootFile(f, "examples/"+f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var zeroPageWrite = regexp.MustCompile(`(?im)^\s*(STA|STX|STY|INC|DEC|ASL|LSR|ROL|ROR)\s+\$([0-9A-F]{2})(\s|,|;|$)`)
+
+// noLowZeroPage checks that an assembly file in the root names no zero page
+// address below $C0 as the operand of a store or read-modify-write.
+func (w *world) noLowZeroPage(name string) error {
+	body, err := os.ReadFile(filepath.Join(w.fileDir, filepath.FromSlash(name)))
+	if err != nil {
+		return err
+	}
+	for _, m := range zeroPageWrite.FindAllStringSubmatch(string(body), -1) {
+		if m[2] < "C0" {
+			return fmt.Errorf("%s writes zero page $%s", name, m[2])
+		}
+	}
+	return nil
 }
 
 func (w *world) toolchain(dir string) error {
@@ -595,6 +633,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the shell does not show "([^"]*)"$`, w.shellLacks)
 	ctx.Step(`^the root has the file "([^"]*)" from "([^"]*)"$`, w.rootFile)
 	ctx.Step(`^the C toolchain is "([^"]*)"$`, w.toolchain)
+	ctx.Step(`^the root has the mini-C compiler$`, w.miniC)
+	ctx.Step(`^the file "([^"]*)" writes no zero page below \$C0$`, w.noLowZeroPage)
 	ctx.Step(`^the directory "([^"]*)" exists$`, w.dirExists)
 }
 
