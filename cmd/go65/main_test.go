@@ -977,7 +977,7 @@ func TestCC65Flag(t *testing.T) {
 		t.Fatalf("env: %q", l.cc65)
 	}
 	env = ""
-	if l, _, _ = parseArgs(nil, &out); l.cc65 != defaultCC65 {
+	if l, _, _ = parseArgs(nil, &out); l.cc65 != mustAbs(t, defaultCC65) {
 		t.Fatalf("default: %q", l.cc65)
 	}
 	out.Reset()
@@ -1039,4 +1039,13 @@ func init() {
 		}
 		return base(key)
 	}
+}
+
+func mustAbs(t *testing.T, path string) string {
+	t.Helper()
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return abs
 }

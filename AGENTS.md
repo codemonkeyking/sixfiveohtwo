@@ -5,13 +5,13 @@ Guardrails for working on sixfiveohtwo, a 6502 simulator. `cmd/go65` creates the
 ## Go
 
 - Stay on the toolchain in `mise.toml`: Go 1.27.5 and golangci-lint. Run commands with `mise exec` when the shell is not already activated.
-- Keep stdin and stdout in `cmd/go65` only as launch: parse `-h`/`-help` and optional `.asm` paths, create the computer, GO loaded files and exit, or start the monitor when no files are given. Command parsing lives in `rom/monitor.asm`. `internal/monitor` feeds keys, files, GO, and the session pump. Processor behavior stays in functions that tests can call without starting the session.
+- Keep stdin and stdout in `cmd/go65` only as launch: parse its flags (`go65 -h` lists them) and optional `.asm` paths, create the computer, GO loaded files and exit, boot the OS shell when `-root` is given, or start the monitor when no files are given. Command parsing lives in `rom/monitor.asm`. `internal/monitor` feeds keys, files, GO, and the session pump. Processor behavior stays in functions that tests can call without starting the session.
 - Memory is a 64KiB `[65536]byte`. Addresses are 16-bit and wrap.
 - Return an error with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - Prefer the Go standard library. Add a module dependency only when it cannot do the job, and record that choice in an ADR.
 - Match the style already in the file you are editing. Name exports. Keep packages focused enough to test without a harness.
 - Commit subjects are a capitalized imperative sentence (why, not a Conventional Commits prefix), optional trailing period, at most 120 characters.
-- Example and include `.asm` files follow [ADR 0049](docs/adr/0049-documented-asm-includes.md): comments, `.include` of `include/kernal.asm`, and `=` names for immediates and addresses (at least four characters, [ADR 0074](docs/adr/0074-kernal-names-four-characters.md)).
+- Example and include `.asm` files follow [ADR 0049](docs/adr/0049-documented-asm-includes.md): comments, `.include` of `include/kernal.asm`, and `=` names for immediates and addresses (at least four characters, [ADR 0074](docs/adr/0074-kernal-names-four-characters.md)). The mini-C library in `examples/lib/mcc/` defines its own kernal names instead ([ADR 0086](docs/adr/0086-mini-c-compiler.md)).
 
 ## SOLID
 

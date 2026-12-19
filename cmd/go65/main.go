@@ -202,15 +202,19 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 }
 
 // cc65Dir picks the cc65 toolchain: the -cc65 flag, then $GO65_CC65, then
-// tools/cc65 (ADR 0071).
+// tools/cc65 (ADR 0071). The result is absolute, because the compiler runs
+// from the source's directory and a relative path would not find it there.
 func cc65Dir(flagValue string) string {
+	dir := defaultCC65
 	if flagValue != "" {
-		return flagValue
+		dir = flagValue
+	} else if env := getenv("GO65_CC65"); env != "" {
+		dir = env
 	}
-	if env := getenv("GO65_CC65"); env != "" {
-		return env
+	if abs, err := filepath.Abs(dir); err == nil {
+		return abs
 	}
-	return defaultCC65
+	return dir
 }
 
 // includeDir is the system include directory: $GO65_INCLUDE, else include.
