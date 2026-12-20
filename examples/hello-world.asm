@@ -1,4 +1,4 @@
-; hello.asm — Lorem fill, SCROLL it off, then print Hello, World!
+; hello-world.asm — Lorem fill, SCROLL it off, then print Hello, World!
 ;
 ; Loads at $0800. Paints lorem via CHROUT with cycling palettes, scrolls
 ; the page off, PLOTs Hello, World!, RSCROLLs, then RDKEY.

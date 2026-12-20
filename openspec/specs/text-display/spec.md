@@ -41,10 +41,10 @@ The repository MUST include `examples/ttt.asm` that CLS/PLOT/CHROUT a 3×3 board
 - **AND** it contains the glyphs `X` and `O`
 
 ### Requirement: Hello example centers the greeting
-`examples/hello.asm` MUST, after scrolling Lorem off, JSR `$FFED` with column 33 and row 11, write `Hello, World!` via CHROUT, then JSR `$FFD5` twelve times so the greeting sits on row 23.
+`examples/hello-world.asm` MUST, after scrolling Lorem off, JSR `$FFED` with column 33 and row 11, write `Hello, World!` via CHROUT, then JSR `$FFD5` twelve times so the greeting sits on row 23.
 
 #### Scenario: Hello source plots then greets
-- **WHEN** a reader opens `examples/hello.asm`
+- **WHEN** a reader opens `examples/hello-world.asm`
 - **THEN** it contains `JSR $FFED` and `Hello, World!`
 - **AND** it loads X with 33 and Y with 11 before that JSR
 - **AND** it contains `JSR $FFD5`

@@ -176,7 +176,7 @@ Feature: The 6502 assembler (ADR 0096)
       | examples/bin/echo.asm | examples/bin/echo |
       | examples/bin/vi.asm | examples/bin/vi |
       | examples/dots.asm | examples/dots |
-      | examples/hello.asm | examples/hello |
+      | examples/hello-world.asm | examples/hello-world |
       | examples/life.asm | examples/life |
       | examples/lorem.asm | examples/lorem |
       | examples/mandel.asm | examples/mandel |

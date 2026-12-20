@@ -243,7 +243,7 @@ Copies glyph rows 0–22 onto 1–23 from the high end of each plane, then fills
 | Out | Page shifted down one row |
 | Clobbers | A, X, Y, `$00`–`$09` |
 
-`examples/hello.asm` JSRs RSCROLL after the centered greeting so the line walks toward the bottom of the page.
+`examples/hello-world.asm` JSRs RSCROLL after the centered greeting so the line walks toward the bottom of the page.
 
 ## CLS — `$FFE7`
 
@@ -273,7 +273,7 @@ LDY #11
 JSR $FFED
 ```
 
-`examples/hello.asm` uses that pair before CHROUT of `Hello, World!`.
+`examples/hello-world.asm` uses that pair before CHROUT of `Hello, World!`.
 
 ## SETCOL — `$FFD8`
 
@@ -363,7 +363,7 @@ Returns after A jiffies, one jiffy being 17050 cycles (1/60 s at 1,023,000 Hz), 
 | Format the page for a terminal | `internal/display` `FormatTextPage` |
 | Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
 
-`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
+`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello-world.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
 
 ## Not in this image
 

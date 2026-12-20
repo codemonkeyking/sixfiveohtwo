@@ -19,7 +19,7 @@ With `-headless`, or with `GO65_NO_WINDOW` set, `go65` MUST NOT open a window fo
 When a headless `.asm` run ends in text mode and stdin or stdout is not a terminal, `go65` MUST print the 24 rows of the text page to stdout once, with no escape sequences. Glyph `$00` MUST print as a space, other non-printable bytes as `.`, and trailing spaces MUST be dropped.
 
 #### Scenario: Output read from a file
-- **WHEN** `go65 -headless examples/hello.asm > out.txt` runs
+- **WHEN** `go65 -headless examples/hello-world.asm > out.txt` runs
 - **THEN** `out.txt` holds the program's text
 - **AND** it contains no escape byte
 
@@ -42,7 +42,7 @@ With `-cycles n` (n greater than 0), a `.asm` run MUST stop at the first host st
 With `-screenshot path`, `go65` MUST write a PNG of the screen to `path` when the run or session ends, including a run that ends with a program error. A path that cannot be written MUST make go65 exit non-zero with an error naming it.
 
 #### Scenario: Screenshot of a file run
-- **WHEN** `go65 -headless -screenshot hello.png examples/hello.asm` runs
+- **WHEN** `go65 -headless -screenshot hello.png examples/hello-world.asm` runs
 - **THEN** `hello.png` is a PNG showing the program's text
 
 #### Scenario: Unwritable path

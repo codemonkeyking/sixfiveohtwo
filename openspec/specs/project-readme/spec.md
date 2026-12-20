@@ -15,7 +15,7 @@ The repository MUST include a root `README.md` that states the project is a MOS 
 
 #### Scenario: Assembly files
 - **WHEN** a reader looks for how to run a host assembly file
-- **THEN** the README shows `go65` with an `.asm` path such as `examples/hello.asm`
+- **THEN** the README shows `go65` with an `.asm` path such as `examples/hello-world.asm`
 - **AND** the README names `-h` or `-help`
 
 #### Scenario: Tic-tac-toe via go65
