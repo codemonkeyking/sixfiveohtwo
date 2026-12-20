@@ -922,25 +922,32 @@ hd_num:
   ADC #$30
   JMP out
 
-; clear: put palette slots 0 and 15 back to black and white and the hires
+; clear: put palette slots 0-15 back to the default text colors and the hires
 ; slots 16-255 back to the default gray ramp, blank the text page, and show the next prompt on row 0 in white on black. Output that is
 ; redirected to a file or a pipe is left alone: nothing is written and the
 ; screen and palette stay as they are.
 b_clear:
   BIT STDSTAT
   BMI cl_done
-  LDA #<pal_black
+  LDA #<pal_text
   STA PALPTR
-  LDA #>pal_black
+  LDA #>pal_text
   STA PALPTR+1
   LDX #0
+cl_text:
+  STX TEMPA
   JSR KSETPAL
-  LDA #<pal_white
+  LDA PALPTR
+  CLC
+  ADC #4
   STA PALPTR
-  LDA #>pal_white
-  STA PALPTR+1
-  LDX #15
-  JSR KSETPAL
+  BCC cl_nc
+  INC PALPTR+1
+cl_nc:
+  LDX TEMPA
+  INX
+  CPX #16
+  BNE cl_text
   LDA #<IOBUF     ; slots 16-255: gray i,i,i opaque, as the host boots them
   STA PALPTR
   LDA #>IOBUF
@@ -966,10 +973,23 @@ cl_ramp:
 cl_done:
   JMP prompt
 
-; Default RGBA of palette slots 0 and 15 (internal/text default palette).
-pal_black:
+; Default RGBA of the 16 text palette slots (internal/text defaultPalette).
+pal_text:
   .byte 0, 0, 0, 255
-pal_white:
+  .byte 152, 40, 40, 255
+  .byte 40, 136, 48, 255
+  .byte 152, 80, 40, 255
+  .byte 40, 48, 136, 255
+  .byte 136, 40, 136, 255
+  .byte 40, 136, 136, 255
+  .byte 170, 170, 170, 255
+  .byte 85, 85, 85, 255
+  .byte 255, 85, 85, 255
+  .byte 85, 255, 85, 255
+  .byte 255, 255, 85, 255
+  .byte 85, 85, 255, 255
+  .byte 255, 85, 255, 255
+  .byte 85, 255, 255, 255
   .byte 255, 255, 255, 255
 
 ; exit ends the session (request 23). The monitor's X and Q (request 4)

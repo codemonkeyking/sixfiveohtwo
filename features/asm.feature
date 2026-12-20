@@ -236,3 +236,12 @@ Feature: The 6502 assembler (ADR 0096)
     And there is a file "bin/cpp"
     When I enter the shell command "cpp macros.c > native.i"
     Then the file "native.i" is the same as "cc65.i"
+
+  Scenario: The system includes are found when the root is examples
+    Given the root has the file "life.asm" from "examples/life.asm"
+    And the root has the file "bin/date.asm" from "examples/bin/date.asm"
+    When I enter the shell command "asm life.asm"
+    And I enter the shell command "asm bin/date.asm"
+    Then the shell prompt is "/$ "
+    And there is a file "life"
+    And there is a file "bin/date"

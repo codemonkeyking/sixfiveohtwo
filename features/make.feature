@@ -74,3 +74,16 @@ Feature: make rebuilds only what changed (ADR 0095)
     Then the shell shows "cpp bad.c > bad.i"
     And the shell shows "mcc bad.i"
     And the shell does not show "echo unreachable"
+
+  Scenario: The examples Makefile builds the hello binary through cpp, mcc and asm
+    Given the root has make and the mini-C compiler
+    And the root has the assembler
+    And the root has the file "Makefile" from "examples/Makefile"
+    And the root has the file "hello.c" from "examples/hello.c"
+    When I enter the shell command "make"
+    Then the shell shows "asm hello.asm"
+    And there is a file "hello"
+    When I enter the shell command "./hello"
+    Then the shell shows "HELLO"
+    When I enter the shell command "make"
+    Then the shell shows "make: 'hello' is up to date."

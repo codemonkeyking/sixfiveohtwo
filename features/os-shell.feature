@@ -150,6 +150,15 @@ Feature: OS shell on a mounted root
     Then screen row 0 is "/$"
     And screen row 1 is ""
 
+  Scenario: clear restores every text palette slot a program changed
+    Given a mounted root
+    When I poke $00 into text bank $131C
+    And I poke $00 into text bank $1304
+    And I enter the shell command "clear"
+    Then text bank $131C is $AA
+    And text bank $1304 is $98
+    And text bank $133C is $FF
+
   Scenario: Redirected clear writes nothing
     Given I write text "x" to "alpha"
     And a mounted root

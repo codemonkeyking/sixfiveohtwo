@@ -115,3 +115,48 @@ func TestRootIncludeCannotLeaveRoot(t *testing.T) {
 		t.Fatal("fixture has root/outside.inc")
 	}
 }
+
+// A program in the root reads the system includes as /include/name, where
+// ../include/name from the root lands, unless the root has its own (ADR 0096).
+func TestSystemIncludeReadableAsSlashInclude(t *testing.T) {
+	parent, fsys := includeFixture(t)
+	if err := os.MkdirAll(filepath.Join(parent, "sys", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parent, "sys", "own.inc"), []byte("SYS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := func(p string) (string, osfs.Errno) {
+		h, _, e := fsys.OpenFile(p, osfs.ModeRead)
+		if e != osfs.OK {
+			return "", e
+		}
+		defer fsys.CloseHandle(h)
+		buf := make([]byte, osfs.BlockSize)
+		n, e := fsys.Read(h, buf)
+		return string(buf[:n]), e
+	}
+	for _, p := range []string{"/include/sys.inc", "../include/sys.inc", "/bin/../../include/sys.inc"} {
+		if got, e := read(p); e != osfs.OK || got != "SYSV = 2\n" {
+			t.Errorf("read %s = %q, %v", p, got, e)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(parent, "root", "include"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parent, "root", "include", "own.inc"), []byte("ROOT\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, e := read("/include/own.inc"); e != osfs.OK || got != "ROOT\n" {
+		t.Errorf("the root's own file lost: %q, %v", got, e)
+	}
+	for _, p := range []string{"/include/nope.inc", "/include/sub", "/include/../outside.inc", "/include/"} {
+		if _, e := read(p); e == osfs.OK {
+			t.Errorf("read %s succeeded", p)
+		}
+	}
+	fsys.IncludeDir = ""
+	if _, e := read("/include/sys.inc"); e == osfs.OK {
+		t.Error("read without IncludeDir succeeded")
+	}
+}

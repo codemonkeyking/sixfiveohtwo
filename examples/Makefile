@@ -1,5 +1,8 @@
-# make (ADR 0095): `make` builds hello.asm from hello.c in two steps and
-# runs only the steps whose input changed. Run the result with ./hello.asm.
+# make (ADR 0095): `make` builds hello from hello.c in three steps (cpp, mcc,
+# asm) and runs only the steps whose input changed. Run the result with ./hello.
+
+hello: hello.asm
+	asm $<
 
 hello.asm:
 

@@ -236,6 +236,12 @@ func (f *FS) OpenFile(p string, mode int) (int, Entry, Errno) {
 	}
 	if mode == ModeRead {
 		info, e := f.stat(abs)
+		if e == ENOENT {
+			if file, entry, ok := f.systemInclude(abs); ok {
+				f.handles[slot] = &handle{file: file}
+				return slot, entry, OK
+			}
+		}
 		if e != OK {
 			return 0, Entry{}, e
 		}
@@ -537,6 +543,32 @@ func (f *FS) putSegments(segs []assemble.Segment) string {
 		}
 	}
 	return ""
+}
+
+// systemInclude opens a file of IncludeDir for reading when abs is a path
+// under /include that the root does not have, so a program in the root finds
+// include/kernal.asm as /include/kernal.asm, which is where ../include/ from
+// the root or from /bin lands (ADR 0096). The root's own files win.
+func (f *FS) systemInclude(abs string) (*os.File, Entry, bool) {
+	name, ok := strings.CutPrefix(abs, "/include/")
+	if !ok || f.IncludeDir == "" || name == "" {
+		return nil, Entry{}, false
+	}
+	dir, err := os.OpenRoot(f.IncludeDir)
+	if err != nil {
+		return nil, Entry{}, false
+	}
+	defer func() { _ = dir.Close() }()
+	file, err := dir.Open(name)
+	if err != nil {
+		return nil, Entry{}, false
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, Entry{}, false
+	}
+	return file, Entry{Name: path.Base(abs), Size: info.Size(), Mtime: info.ModTime().Unix()}, true
 }
 
 // includeAllowed reports whether the host file at abs, after symlinks, lies

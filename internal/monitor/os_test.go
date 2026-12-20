@@ -524,8 +524,8 @@ func TestShellClearResetsColorsToWhiteOnBlack(t *testing.T) {
 	if got := slot(s, 15); !bytes.Equal(got, []byte{255, 255, 255, 255}) {
 		t.Fatalf("slot 15 % X", got)
 	}
-	if got := slot(s, 7); !bytes.Equal(got, []byte{4, 5, 6, 255}) {
-		t.Fatalf("slot 7 changed % X", got)
+	if got := slot(s, 7); !bytes.Equal(got, []byte{170, 170, 170, 255}) {
+		t.Fatalf("slot 7 % X, want the default gray", got)
 	}
 	for _, i := range []int{16, 200, 255} {
 		if got := slot(s, i); !bytes.Equal(got, []byte{byte(i), byte(i), byte(i), 255}) {
