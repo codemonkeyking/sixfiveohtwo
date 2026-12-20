@@ -100,3 +100,5 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0094](0094-compile-cpp-with-mcc.md) | mcc compiles cpp | Accepted |
 | [0095](0095-make-and-the-shell-queue.md) | make, a shell command queue, and exit status | Accepted |
 | [0096](0096-native-assembler.md) | asm, an assembler in mini-C | Accepted |
+| [0097](0097-system-includes-under-slash-include.md) | System includes read as /include inside the machine | Accepted |
+| [0098](0098-clear-restores-the-text-palette.md) | clear restores all 16 text palette slots | Accepted |
