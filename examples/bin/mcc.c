@@ -25,6 +25,7 @@ static void fail2(const char* msg, const char* arg);
 static void fail(const char* msg);
 
 #include "../src/mcc/bank.c"
+#include "../src/mcc/names.c"
 #include "../src/mcc/types.c"
 #include "../src/mcc/lex.c"
 #include "../src/mcc/sym.c"
@@ -54,6 +55,7 @@ static void finish(void)
     unsigned off;
     unsigned s;
     unsigned char buf[1];
+    unsigned char streams;
 
     if (findfunc("main") < 0 || !funcs[findfunc("main")].defined) {
         errline = 1;
@@ -74,10 +76,24 @@ static void finish(void)
             }
         }
     }
-    fprintf(outf, "MCEND:\nMCBSS = $%04X\n", (unsigned)bssoff);
+    streams = 0;
+    for (i = 0; i < nlibs; ++i) {
+        if (strcmp(libs[i], "stdio") == 0) {
+            streams = 1;
+        }
+    }
+    fprintf(outf, "MCEND:\n");
+    if (streams) {
+        /* four 256-byte stream buffers, then four 16-byte records (ADR 0090) */
+        fprintf(outf, "MCFBUF = MCEND+%u\nMCFTAB = MCEND+%u\n", (unsigned)bssoff, (unsigned)bssoff + 1024);
+        bssoff += 1088;
+    } else {
+        fprintf(outf, "MCFCLOSEALL:\n  RTS\n");
+    }
+    fprintf(outf, "MCBSS = $%04X\n", (unsigned)bssoff);
     for (s = 0; s < nglobs; ++s) {
         if (goff[s]) {
-            fprintf(outf, "GV_%s = MCEND+%u\n", gname[s], goff[s] - 1);
+            fprintf(outf, "GV_%s = MCEND+%u\n", GNAME(s), goff[s] - 1);
         }
     }
 }

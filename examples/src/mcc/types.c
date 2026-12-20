@@ -3,8 +3,8 @@
  * demand. A value of a type of up to 2 bytes lives in MCAC; a long also uses
  * MCHI. */
 
-#define MAXTYPES 48
-#define MAXMEM   40
+#define MAXTYPES 64
+#define MAXMEM   96
 
 #define KIND_INT  0
 #define KIND_VOID 1
@@ -28,10 +28,8 @@ static unsigned char ttarget[MAXTYPES]; /* a pointer's or array's element */
 static unsigned tcount[MAXTYPES];       /* an array's length */
 static unsigned char tunion[MAXTYPES];
 static unsigned char tdone[MAXTYPES];   /* an aggregate that has been defined */
-static char ttag[MAXTYPES][MAXNAME];
 static unsigned char ntypes;
 
-static char mname[MAXMEM][MAXNAME];
 static unsigned char mtype[MAXMEM];
 static unsigned char mowner[MAXMEM]; /* the aggregate a member belongs to */
 static unsigned moff[MAXMEM];
@@ -68,7 +66,7 @@ static unsigned char newtype(unsigned char kind, unsigned bytes)
     tcount[ntypes] = 0;
     tunion[ntypes] = 0;
     tdone[ntypes] = 1;
-    ttag[ntypes][0] = 0;
+    SETTTAG(ntypes, "");
     return ntypes++;
 }
 
@@ -169,7 +167,7 @@ static int findtag(const char* name, unsigned char isunion)
     unsigned char i;
 
     for (i = TY_FIXED; i < ntypes; ++i) {
-        if (tkind[i] == KIND_AGG && tunion[i] == isunion && strcmp(ttag[i], name) == 0 && name[0] != 0) {
+        if (tkind[i] == KIND_AGG && tunion[i] == isunion && name[0] != 0 && strcmp(TTAG(i), name) == 0) {
             return i;
         }
     }
@@ -182,7 +180,7 @@ static unsigned char newagg(const char* name, unsigned char isunion)
 
     tunion[t] = isunion;
     tdone[t] = 0;
-    strcpy(ttag[t], name);
+    SETTTAG(t, name);
     return t;
 }
 
@@ -195,14 +193,14 @@ static void addmember(unsigned char t, const char* name, unsigned char mt)
         fail("member of an incomplete type");
     }
     for (i = 0; i < nmem; ++i) {
-        if (mowner[i] == t && name[0] != 0 && strcmp(mname[i], name) == 0) {
+        if (mowner[i] == t && name[0] != 0 && strcmp(MNAME(i), name) == 0) {
             fail2("duplicate member: ", name);
         }
     }
     if (nmem == MAXMEM) {
         fail("too many members");
     }
-    strcpy(mname[nmem], name);
+    SETMNAME(nmem, name);
     mtype[nmem] = mt;
     mowner[nmem] = t;
     if (tunion[t]) {
@@ -225,7 +223,7 @@ static int findmember(unsigned char t, const char* name)
     unsigned char i;
 
     for (i = 0; i < nmem; ++i) {
-        if (mowner[i] == t && strcmp(mname[i], name) == 0) {
+        if (mowner[i] == t && strcmp(MNAME(i), name) == 0) {
             return i;
         }
     }

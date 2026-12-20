@@ -481,13 +481,38 @@ func (w *world) rootFile(name, from string) error {
 func (w *world) miniC() error {
 	for _, f := range []string{
 		"bin/mcc.c",
-		"src/mcc/bank.c", "src/mcc/types.c", "src/mcc/lex.c", "src/mcc/sym.c", "src/mcc/gen.c", "src/mcc/const.c",
-		"src/mcc/parse.c",
+		"src/mcc/bank.c", "src/mcc/names.c", "src/mcc/types.c", "src/mcc/lex.c", "src/mcc/sym.c", "src/mcc/gen.c",
+		"src/mcc/const.c", "src/mcc/parse.c",
 		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
+		"lib/mcc/string.asm", "lib/mcc/string.h", "lib/mcc/stdlib.asm", "lib/mcc/stdlib.h",
+		"lib/mcc/go65.asm", "lib/mcc/go65.h",
 	} {
 		if err := w.rootFile(f, "examples/"+f); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// miniCSource copies the compiler's own source under dir, so mcc can compile
+// it without the output landing beside the running /bin/mcc (ADR 0090).
+func (w *world) miniCSource(dir string) error {
+	for _, f := range []string{
+		"bin/mcc.c",
+		"src/mcc/bank.c", "src/mcc/names.c", "src/mcc/types.c", "src/mcc/lex.c", "src/mcc/sym.c", "src/mcc/gen.c",
+		"src/mcc/const.c", "src/mcc/parse.c",
+	} {
+		if err := w.rootFile(dir+"/"+f, "examples/"+f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fileExists checks that a file in the root exists.
+func (w *world) fileExists(name string) error {
+	if _, err := os.Stat(filepath.Join(w.fileDir, filepath.FromSlash(name))); err != nil {
+		return fmt.Errorf("%s does not exist (%v)", name, err)
 	}
 	return nil
 }
@@ -635,6 +660,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the root has the file "([^"]*)" from "([^"]*)"$`, w.rootFile)
 	ctx.Step(`^the C toolchain is "([^"]*)"$`, w.toolchain)
 	ctx.Step(`^the root has the mini-C compiler$`, w.miniC)
+	ctx.Step(`^the root has the compiler source under "([^"]*)"$`, w.miniCSource)
+	ctx.Step(`^there is a file "([^"]*)"$`, w.fileExists)
 	ctx.Step(`^the file "([^"]*)" writes no zero page below \$C0$`, w.noLowZeroPage)
 	ctx.Step(`^the directory "([^"]*)" exists$`, w.dirExists)
 }
