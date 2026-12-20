@@ -139,11 +139,11 @@ int main(int argc, char* argv[])
         }
     }
     if (src == 0) {
-        puts("usage: mcc [-overlay] [-segsize bytes] file.c");
+        puts("usage: mcc [-overlay] [-segsize bytes] file.c|file.i");
         return 1;
     }
-    if (strlen(src) > MAXPATH - 8 || strlen(src) < 3 || strcmp(src + strlen(src) - 2, ".c") != 0) {
-        puts("mcc: the source must be a .c file");
+    if (strlen(src) > MAXPATH - 8 || strlen(src) < 3 || (strcmp(src + strlen(src) - 2, ".c") != 0 && strcmp(src + strlen(src) - 2, ".i") != 0)) {
+        puts("mcc: the source must be a .c or .i file");
         return 1;
     }
     slash = 0;
@@ -152,8 +152,6 @@ int main(int argc, char* argv[])
             slash = (unsigned char)(i + 1);
         }
     }
-    memcpy(srcdir, src, slash);
-    srcdir[slash] = 0;
     strcpy(outpath, src);
     strcpy(outpath + strlen(src) - 1, "asm");
     strcpy(tmppath, outpath);

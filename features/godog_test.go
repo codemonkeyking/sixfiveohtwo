@@ -363,6 +363,23 @@ func (w *world) writeNumbered(n int, name string) error {
 	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(b.String()), 0o644)
 }
 
+// writeDoc writes a doc string to a file in the root, for text with quotes.
+func (w *world) writeDoc(name string, doc *godog.DocString) error {
+	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(doc.Content+"\n"), 0o644)
+}
+
+// fileHasDoc checks that a file in the root contains a doc string as it is.
+func (w *world) fileHasDoc(name string, doc *godog.DocString) error {
+	got, err := os.ReadFile(filepath.Join(w.fileDir, name))
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(got), doc.Content) {
+		return fmt.Errorf("%s does not contain %q", name, doc.Content)
+	}
+	return nil
+}
+
 func (w *world) writeText(text, name string) error {
 	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(unescapeKeys(text)), 0o644)
 }
@@ -482,7 +499,7 @@ func (w *world) rootFile(name, from string) error {
 // mounted root, where mcc expects them (ADR 0086).
 func (w *world) miniC() error {
 	for _, f := range []string{
-		"bin/mcc.c",
+		"bin/mcc.c", "bin/cpp.c",
 		"src/mcc/bank.c", "src/mcc/names.c", "src/mcc/types.c", "src/mcc/lex.c", "src/mcc/sym.c", "src/mcc/gen.c",
 		"src/mcc/const.c", "src/mcc/parse.c",
 		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
@@ -694,6 +711,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the monitor reports an error$`, w.reportsError)
 	ctx.Step(`^a file workspace$`, w.workspace)
 	ctx.Step(`^I write text "([^"]*)" to "([^"]*)"$`, w.writeText)
+	ctx.Step(`^I write the file "([^"]*)":$`, w.writeDoc)
+	ctx.Step(`^the file "([^"]*)" contains:$`, w.fileHasDoc)
 	ctx.Step(`^I write (\d+) numbered lines to "([^"]*)"$`, w.writeNumbered)
 	ctx.Step(`^I edit "([^"]*)"$`, w.edit)
 	ctx.Step(`^I press "([^"]*)"$`, w.press)

@@ -11,7 +11,24 @@ Hello, World!
 answer: -8 x%
 ```
 
-`mcc file.c` writes `file.asm` beside the source. It writes `file.asm.tmp` first and renames it over `file.asm` only after the whole compile succeeds, so a failed compile leaves the old `file.asm` alone and no `.tmp` behind. The first error stops the compile and prints as `file.c:line: message`. `make run` mounts `examples/`, which has everything `mcc` needs: `bin/mcc.c`, `src/mcc/` and `lib/mcc/`. Any other root needs copies of those. The first run compiles `mcc` itself with cc65 and caches it.
+`mcc file.c` (or `file.i`, see [the preprocessor](#the-preprocessor)) writes `file.asm` beside the source. It writes `file.asm.tmp` first and renames it over `file.asm` only after the whole compile succeeds, so a failed compile leaves the old `file.asm` alone and no `.tmp` behind. The first error stops the compile and prints as `file.c:line: message`. `make run` mounts `examples/`, which has everything `mcc` needs: `bin/mcc.c`, `src/mcc/` and `lib/mcc/`. Any other root needs copies of those. The first run compiles `mcc` itself with cc65 and caches it.
+
+## The preprocessor
+
+`cpp` is a separate program, written in mini-C and built by cc65 ([ADR 0093](adr/0093-mini-c-preprocessor.md)). It expands macros and conditionals and writes the result to standard output, which a redirect puts in a file for `mcc`:
+
+```text
+/$ cpp mcc/macros.c > macros.i
+/$ mcc macros.i
+/$ ./macros.asm
+```
+
+- `#define NAME text` and `#define NAME(a, b) text`: the arguments are expanded first unless they sit next to `#` (make a string) or `##` (join two tokens). A macro is not replaced inside its own text, nor inside a string or character literal. Defining a name twice with different text is an error. `#undef`, `__LINE__`, `__FILE__` and `__STDC__` work.
+- `#if` and `#elif` take an integer constant expression: `defined NAME`, `defined(NAME)`, the C operators on a `long`, `?:`, character constants, and macro replacement; an unknown name is 0. `#ifdef`, `#ifndef`, `#else` and `#endif` nest 16 deep.
+- `#include "name.h"` is replaced by the text of `name.h`, read from the including file's directory, four files deep. `#include <name.h>` passes through for `mcc`. `#error` stops, `#line` sets the line and file, and `#pragma` is dropped.
+- Comments become a space, and every directive line becomes a blank line or a `#line N "file"` marker, so `mcc` reports errors against the original file and line.
+
+Limits: 256 macros of up to 150 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
 ## The subset
 
@@ -20,9 +37,9 @@ answer: -8 x%
 - Locals, declared in any block (`int a = 1, *b = &a;`) or in a `for` header, visible to the end of the block. Globals, `static` and `extern`, initializers (`{1, 2}`, `"text"`, `&g`), and arrays up to two dimensions and more.
 - Statements: expression, declaration, `if`/`else` (`else if` chains; an `else` goes with the nearest `if`), `while`, `do`/`while`, `for` (any clause may be empty), `switch` with `case` constants and `default` (fall-through as in C), `break`, `continue`, `return`, `goto` with labels, block, and the empty statement.
 - Expressions, loosest first: comma, assignment (`=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`), `a ? b : c`, `||`, `&&`, `|`, `^`, `&`, `==` `!=`, `<` `<=` `>` `>=`, `<<` `>>`, `+` `-`, `*` `/` `%`, unary `-` `+` `!` `~` `*` `&` `++` `--` `sizeof`, postfix `[i]` `++` `--`, calls, names, and number, character and string literals. Values are 16-bit signed unless the type is `unsigned` or `long`.
-- `#define NAME text` and `#undef NAME` (object-like only; the text may name other macros, never itself). A function-like macro, a conflicting redefinition and `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif` are errors.
-- `#include <name.h>` reads `/lib/mcc/name.h` and makes the output include `/lib/mcc/name.asm` once. `#include "name.h"` reads it from the source's directory. Includes nest two deep. `/* */` comments work; `//` does not.
-- Anything else (`float`, `double`, `long long`, a struct passed by value, a function-like macro) stops with `unsupported: name`.
+- Macros and conditional directives are `cpp`'s ([below](#the-preprocessor)); `mcc` itself stops with `run cpp first` at a `#define`, `#undef`, `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif` or `#include "name"`. `NULL` is 0. `#line N "file"` sets the file and line that errors report.
+- `#include <name.h>` reads `/lib/mcc/name.h` and makes the output include `/lib/mcc/name.asm` once. The source and one header are open at once. `/* */` comments work; `//` does not.
+- Anything else (`float`, `double`, `long long`, a struct passed by value) stops with `unsupported: name`.
 
 ## Operator rules
 
@@ -72,19 +89,19 @@ The output starts with `.include "/lib/mcc/crt.asm"`, which loads at `$0800`, se
 
 `MCHI`, the high word of a `long`, is an ordinary variable in `crt.asm`, not zero page.
 
-The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments (a `long` is four), and JSRs `F_name`. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 2 as they are read and written after the code as `S_<n>` labels. Macro text and the compiler's name tables sit in aux bank 2 too. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
+The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments (a `long` is four), and JSRs `F_name`. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 2 as they are read and written after the code as `S_<n>` labels. The compiler's name tables sit in aux bank 2 too. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
 
 ## Limits
 
-15 characters per name, 32 variables in view, 192 functions and 192 globals per program, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 112 macros of up to 119 characters, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or preprocessor beyond `#include`. A native assembler comes in a later change.
+15 characters per name, 32 variables in view, 250 functions and 250 globals per program, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. A native assembler comes in a later change.
 
 ## Compiling itself
 
-`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). Compiled plainly the result is too big for the 47,104 bytes a program can use, so it is compiled with `-overlay`.
+`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). The source uses macros, so it goes through `cpp` first: `cpp stage/bin/mcc.c > stage/mcc.i`, then `mcc -overlay stage/mcc.i`. Compiled plainly the result is too big for the 47,104 bytes a program can use, so it is compiled with `-overlay`. Moving the macros out of `mcc` took about 3.3 KB of estimated code off it (57,254 to 53,910 bytes).
 
 ## Conformance tests
 
-`make c-testsuite` fetches [c-testsuite](https://github.com/c-testsuite/c-testsuite) (not committed) and compiles its 174 C89 tests with `mcc`, runs them and compares their output. 101 pass; the other 73 are listed with a reason in `features/c-testsuite.skip`, which is the list of what C89 still needs ([ADR 0092](adr/0092-c-testsuite.md)).
+`make c-testsuite` fetches [c-testsuite](https://github.com/c-testsuite/c-testsuite) (not committed) and runs each of its 174 C89 tests through `cpp` and `mcc`, runs them and compares their output. 124 pass; the other 50 are listed with a reason in `features/c-testsuite.skip`, which is the list of what C89 still needs ([ADR 0092](adr/0092-c-testsuite.md)).
 
 ## Overlays
 

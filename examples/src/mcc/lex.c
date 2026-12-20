@@ -1,11 +1,11 @@
-/* lex.c: characters, tokens, comments, #include and #define (ADR 0086, 0090).
+/* lex.c: characters, tokens, comments, #include <name.h> and #line (ADR 0086, 0090, 0093).
  *
- * The source is read in 128-byte blocks, never whole. #include <name.h>
- * reads /lib/mcc/name.h and remembers that /lib/mcc/name.asm is to be
- * included once in the output; #include "name.h" reads name.h from the
- * source's directory. An object-like #define keeps its text in aux bank 2;
- * using the name pushes that text onto a small stack that getch reads before
- * the file, so a macro may name other macros but never itself. */
+ * The source is read in 128-byte blocks, never whole, and it is already
+ * preprocessed: cpp has expanded the macros and the conditionals and inlined
+ * the quoted includes (ADR 0093). #include <name.h> reads /lib/mcc/name.h
+ * and remembers that /lib/mcc/name.asm is to be included once in the output.
+ * #line N "name" sets the line and file that errors report. NULL is known
+ * to the lexer as 0, so the headers need no #define. */
 
 #define T_EOF    0
 #define T_NUM    256
@@ -56,7 +56,7 @@
 #define T_ARROW  308
 
 #define IBLOCK   128
-#define MAXDEPTH 2
+#define MAXDEPTH 2 /* the source and one header */
 #define MAXLIBS  6
 #define LIBDIR   "/lib/mcc/"
 
@@ -74,28 +74,6 @@ static unsigned char depth;
 static int pushed = -1;
 static unsigned char bol = 1;
 static unsigned char sawend;
-static char srcdir[MAXPATH];
-
-#define MAXMACROS 112
-#define MACBANK   2
-#define MACTEXT   120 /* the longest macro text */
-#define MAXMEXP   6   /* macros expanding inside one another */
-#define MACBUF    16
-
-static unsigned doff[MAXMACROS];      /* the text's offset in bank 2 */
-static unsigned char dlen[MAXMACROS];
-static unsigned char ndefs;
-static unsigned dtop = MACORG;        /* the next free bank 2 offset for macro text */
-
-static unsigned char xmac[MAXMEXP];   /* the macro each level expands */
-static unsigned xoff[MAXMEXP];        /* the next text byte in bank 2 */
-static unsigned char xleft[MAXMEXP];  /* text bytes not yet fetched */
-static unsigned char xbuf[MAXMEXP][MACBUF];
-static unsigned char xpos[MAXMEXP];
-static unsigned char xn[MAXMEXP];
-static unsigned char xended[MAXMEXP]; /* the space after the text was given */
-static int xafter[MAXMEXP];           /* the character read after the name, or -1 */
-static unsigned char mdepth;
 
 static char libs[MAXLIBS][MAXNAME];
 static unsigned char nlibs;
@@ -148,39 +126,6 @@ static int getch(void)
         }
         return c;
     }
-    /* Macro text first. A space ends each expansion, and the level stays on
-     * the stack until the character after it is read, so the name a macro's
-     * last token spells is still known to be expanding. */
-    while (mdepth > 0) {
-        i = (unsigned char)(mdepth - 1);
-        if (xpos[i] < xn[i]) {
-            return xbuf[i][xpos[i]++];
-        }
-        if (xleft[i] > 0) {
-            n = xleft[i] > MACBUF ? MACBUF : xleft[i];
-            if (mm_fetch(xbuf[i], MACBANK, xoff[i], n) != 0) {
-                fail("cannot use aux bank 2");
-            }
-            xoff[i] += n;
-            xleft[i] = (unsigned char)(xleft[i] - n);
-            xn[i] = n;
-            xpos[i] = 0;
-            continue;
-        }
-        if (!xended[i]) {
-            xended[i] = 1;
-            return ' ';
-        }
-        if (xafter[i] >= 0) {
-            c = xafter[i];
-            xafter[i] = -1;
-            if (c == '\n') {
-                ++ins[depth - 1].line;
-            }
-            return c;
-        }
-        --mdepth;
-    }
     in = &ins[depth - 1];
     if (in->pos >= in->len) {
         if (sawend) {
@@ -227,214 +172,16 @@ static void add_lib(const char* base)
     strcpy(libs[nlibs++], base);
 }
 
-static int findmacro(const char* name)
-{
-    unsigned char i;
-
-    for (i = 0; i < ndefs; ++i) {
-        if (strcmp(DNAME(i), name) == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-static int isidch(int c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
-}
-
-/* macroname reads the name after #define or #undef into name and returns the
- * character after it. */
-static int macroname(char* name)
-{
-    unsigned char n = 0;
-    int c;
-
-    do {
-        c = getch();
-    } while (c == ' ' || c == '\t');
-    if (!isidch(c) || (c >= '0' && c <= '9')) {
-        fail("bad macro name");
-    }
-    while (isidch(c)) {
-        if (n >= MAXNAME - 1) {
-            fail("name too long");
-        }
-        name[n++] = (char)c;
-        c = getch();
-    }
-    name[n] = 0;
-    return c;
-}
-
-/* define reads the rest of a #define line: the text, with comments made
- * spaces and the spaces around it dropped. */
-static unsigned char mtext[MACTEXT]; /* a macro's text while it is read */
-
-static void define(void)
-{
-    char name[MAXNAME];
-    unsigned char chunk[16];
-    unsigned char n = 0;
-    unsigned char len;
-    unsigned char j;
-    unsigned k;
-    int c;
-    int q;
-    int m;
-
-    c = macroname(name);
-    if (c == '(') {
-        fail("unsupported: function-like macro");
-    }
-    for (;;) {
-        if (c < 0 || c == '\n') {
-            break;
-        }
-        if (c == '/') {
-            q = getch();
-            if (q == '*') {
-                for (;;) {
-                    c = getch();
-                    if (c < 0) {
-                        fail("unterminated comment");
-                    }
-                    if (c == '*') {
-                        c = getch();
-                        if (c == '/') {
-                            break;
-                        }
-                        ungetch(c);
-                    }
-                }
-                c = ' ';
-            } else {
-                ungetch(q);
-            }
-        }
-        if ((c == ' ' || c == '\t') && (n == 0 || mtext[n - 1] == ' ')) {
-            c = getch();
-            continue;
-        }
-        if (n >= MACTEXT - 1) {
-            fail("macro text too long");
-        }
-        mtext[n++] = (unsigned char)(c == '\t' ? ' ' : c);
-        if (c == '"' || c == '\'') {
-            q = c;
-            for (;;) {
-                c = getch();
-                if (c < 0 || c == '\n') {
-                    fail("unterminated literal");
-                }
-                if (n >= MACTEXT - 1) {
-                    fail("macro text too long");
-                }
-                mtext[n++] = (unsigned char)c;
-                if (c == '\\') {
-                    c = getch();
-                    mtext[n++] = (unsigned char)c;
-                } else if (c == q) {
-                    break;
-                }
-            }
-        }
-        c = getch();
-    }
-    while (n > 0 && mtext[n - 1] == ' ') {
-        --n;
-    }
-    bol = 1;
-    m = findmacro(name);
-    if (m >= 0) {
-        if (dlen[m] != n) {
-            fail2("redefined: ", name);
-        }
-        for (k = 0; k < n; k += 16) {
-            len = n - k < 16 ? n - k : 16;
-            if (mm_fetch(chunk, MACBANK, doff[m] + k, len) != 0) {
-                fail("cannot use aux bank 2");
-            }
-            for (j = 0; j < len; ++j) {
-                if (chunk[j] != mtext[k + j]) {
-                    fail2("redefined: ", name);
-                }
-            }
-        }
-        return;
-    }
-    if (ndefs == MAXMACROS) {
-        fail("too many macros");
-    }
-    if (dtop + n > NM_TEXT) {
-        fail("macro text does not fit in bank 2");
-    }
-    if (n > 0 && mm_stash(mtext, MACBANK, dtop, n) != 0) {
-        fail("cannot use aux bank 2");
-    }
-    SETDNAME(ndefs, name);
-    doff[ndefs] = dtop;
-    dlen[ndefs] = n;
-    ++ndefs;
-    dtop += n;
-}
-
-static void undef(void)
-{
-    char name[MAXNAME];
-    int c;
-    int m;
-
-    c = macroname(name);
-    while (c >= 0 && c != '\n') {
-        c = getch();
-    }
-    bol = 1;
-    m = findmacro(name);
-    if (m >= 0) {
-        --ndefs;
-        SETDNAME(m, DNAME(ndefs));
-        doff[m] = doff[ndefs];
-        dlen[m] = dlen[ndefs];
-    }
-}
-
-/* expand starts reading macro m's text, unless m is already expanding, and
- * returns whether it did. */
-static int expand(int m)
-{
-    unsigned char i;
-
-    for (i = 0; i < mdepth; ++i) {
-        if (xmac[i] == m) {
-            return 0;
-        }
-    }
-    if (mdepth == MAXMEXP) {
-        fail("macros nested too deep");
-    }
-    xmac[mdepth] = (unsigned char)m;
-    xoff[mdepth] = doff[m];
-    xleft[mdepth] = dlen[m];
-    xpos[mdepth] = 0;
-    xn[mdepth] = 0;
-    xended[mdepth] = 0;
-    xafter[mdepth] = pushed; /* the lookahead that ended the name comes after the text */
-    pushed = -1;
-    ++mdepth;
-    return 1;
-}
-
-/* directive reads a line that began with '#': #include, #define or #undef. */
+/* directive reads a line that began with '#': #include <name.h> or #line.
+ * The others cpp has already dealt with, so they are errors here. */
 static void directive(void)
 {
     char word[12];
     char name[MAXPATH];
     char path[2 * MAXPATH];
     unsigned char n;
+    unsigned v;
     int c;
-    int close;
     struct infile* in;
 
     errline = ins[depth - 1].line;
@@ -447,33 +194,65 @@ static void directive(void)
         c = getch();
     }
     word[n] = 0;
-    if (strcmp(word, "define") == 0) {
-        ungetch(c);
-        define();
-        return;
-    }
-    if (strcmp(word, "undef") == 0) {
-        ungetch(c);
-        undef();
+    if (strcmp(word, "line") == 0) {
+        /* #line N "name": the next line is line N of name (cpp writes these) */
+        v = 0;
+        while (c == ' ' || c == '\t') {
+            c = getch();
+        }
+        while (c >= '0' && c <= '9') {
+            v = v * 10 + c - '0';
+            c = getch();
+        }
+        while (c == ' ' || c == '\t') {
+            c = getch();
+        }
+        n = 0;
+        if (c == '"') {
+            for (;;) {
+                c = getch();
+                if (c == '"') {
+                    break;
+                }
+                if (c < 0 || c == '\n' || n >= MAXPATH - 1) {
+                    fail("bad #line");
+                }
+                name[n++] = (char)c;
+            }
+            name[n] = 0;
+            c = getch();
+        }
+        while (c >= 0 && c != '\n') {
+            c = getch();
+        }
+        if (n > 0) {
+            strcpy(ins[depth - 1].name, name);
+        }
+        ins[depth - 1].line = v;
+        bol = 1;
         return;
     }
     if (strcmp(word, "include") != 0) {
+        if (strcmp(word, "define") == 0 || strcmp(word, "undef") == 0 || strcmp(word, "if") == 0 ||
+            strcmp(word, "ifdef") == 0 || strcmp(word, "ifndef") == 0 || strcmp(word, "elif") == 0 ||
+            strcmp(word, "else") == 0 || strcmp(word, "endif") == 0) {
+            fail("run cpp first");
+        }
         fail2("unsupported: #", word);
     }
     while (c == ' ' || c == '\t') {
         c = getch();
     }
-    if (c == '<') {
-        close = '>';
-    } else if (c == '"') {
-        close = '"';
-    } else {
+    if (c == '"') {
+        fail("run cpp first");
+    }
+    if (c != '<') {
         fail("bad #include");
     }
     n = 0;
     for (;;) {
         c = getch();
-        if (c == close) {
+        if (c == '>') {
             break;
         }
         if (c < 0 || c == '\n' || n >= MAXPATH - 1) {
@@ -489,19 +268,14 @@ static void directive(void)
     if (depth >= MAXDEPTH) {
         fail("#include nested too deep");
     }
-    if (close == '>') {
-        strcpy(path, LIBDIR);
-        strcat(path, name);
-    } else {
-        strcpy(path, srcdir);
-        strcat(path, name);
-    }
+    strcpy(path, LIBDIR);
+    strcat(path, name);
     in = &ins[depth];
     in->f = fopen(path, "r");
     if (in->f == NULL) {
-        path[0] = (char)(close == '>' ? '<' : '"');
+        path[0] = '<';
         strcpy(path + 1, name);
-        path[n + 1] = (char)close;
+        path[n + 1] = '>';
         path[n + 2] = 0;
         fail2("cannot open ", path);
     }
@@ -510,13 +284,11 @@ static void directive(void)
     in->len = 0;
     in->line = 1;
     ++depth;
-    if (close == '>') {
-        if (n < 3 || name[n - 2] != '.' || name[n - 1] != 'h') {
-            fail2("not a header: ", name);
-        }
-        name[n - 2] = 0;
-        add_lib(name);
+    if (n < 3 || name[n - 2] != '.' || name[n - 1] != 'h') {
+        fail2("not a header: ", name);
     }
+    name[n - 2] = 0;
+    add_lib(name);
 }
 
 static int hexval(int c)
@@ -594,9 +366,11 @@ static void ident(int c)
     }
     ungetch(c);
     tokname[n] = 0;
-    i = (unsigned char)findmacro(tokname);
-    if (i != 0xFF && expand(i)) {
-        next();
+    if (strcmp(tokname, "NULL") == 0) {
+        tok = T_NUM;
+        tokl = 0;
+        tokval = 0;
+        toktype = TY_INT;
         return;
     }
     tok = T_ID;

@@ -1,0 +1,61 @@
+## ADDED Requirements
+
+### Requirement: cpp writes the preprocessed source
+`cpp file.c` MUST write the preprocessed text to standard output, with comments replaced by a space and each directive line replaced by a blank line or a `#line` marker, and MUST exit with an error that names the file and line when the source cannot be preprocessed.
+
+#### Scenario: Redirect to a file
+- **GIVEN** `hello.c` with a `#define GREETING "hello"` that `main` prints
+- **WHEN** the operator enters `cpp hello.c > hello.i` and then `mcc hello.i` and `./hello.asm`
+- **THEN** the screen shows `hello`
+
+### Requirement: Object-like macros
+`#define NAME text` MUST replace each later `NAME` token with `text` until `#undef NAME` or the end of the source. The text MAY name other macros, which MUST be replaced in turn, and a macro MUST NOT be replaced inside its own text. A macro defined twice with different text MUST be an error. Names inside string and character literals MUST NOT be replaced.
+
+#### Scenario: Nested macros
+- **GIVEN** `#define BASE 256` and `#define TOP (BASE + 1)`
+- **WHEN** `TOP` is preprocessed
+- **THEN** the output holds `(256 + 1)`
+
+#### Scenario: A name in a string
+- **GIVEN** `#define N 1` and `printf("N")`
+- **WHEN** the source is preprocessed
+- **THEN** the string is `"N"`
+
+### Requirement: Function-like macros
+`#define NAME(a, b) text` MUST replace `NAME(x, y)` with `text` after replacing each parameter with its argument, which MUST be macro-expanded first unless it is an operand of `#` or `##`. `#a` MUST give the argument as a string literal, and `x ## y` MUST join the two tokens. A use with the wrong number of arguments MUST be an error.
+
+#### Scenario: Square
+- **GIVEN** `#define SQ(x) ((x) * (x))`
+- **WHEN** `SQ(1 + 2)` is preprocessed
+- **THEN** the output holds `((1 + 2) * (1 + 2))`
+
+#### Scenario: Stringize and paste
+- **GIVEN** `#define S(a) #a` and `#define J(a, b) a ## b`
+- **WHEN** `S(hi)` and `J(x, 1)` are preprocessed
+- **THEN** the output holds `"hi"` and `x1`
+
+### Requirement: Conditional directives
+`#ifdef`, `#ifndef`, `#if`, `#elif`, `#else` and `#endif` MUST keep or drop the lines between them. `#if` and `#elif` MUST evaluate an integer constant expression with `defined NAME`, `defined(NAME)`, the C operators on integers, and macro replacement, where an unknown name is 0. Conditionals MUST nest, and an unmatched `#else`, `#elif` or `#endif`, or a missing `#endif`, MUST be an error.
+
+#### Scenario: Nested conditionals
+- **GIVEN** `#define A 2`, then `#if A > 1 && defined(A)` around `int x;` and an `#else` branch with `int y;`
+- **WHEN** the source is preprocessed
+- **THEN** the output holds `int x;` and not `int y;`
+
+#### Scenario: A missing endif
+- **GIVEN** a source with `#ifdef A` and no `#endif`
+- **WHEN** it is preprocessed
+- **THEN** cpp reports `unterminated #ifdef`
+
+### Requirement: Includes and line markers
+`#include "name.h"` MUST be replaced by the preprocessed text of `name.h`, read from the including file's directory, with `#line` markers before and after so a later error names the right file and line; includes MUST nest at least four deep and a missing file MUST be an error. `#include <name.h>` MUST be copied through unchanged. `#line N "file"` MUST set the line number and name for what follows, and `#error text` MUST stop with that text.
+
+#### Scenario: A quoted include
+- **GIVEN** `main.c` includes `"defs.h"`, which has an error on its line 3
+- **WHEN** `cpp main.c > main.i` and `mcc main.i` run
+- **THEN** mcc reports `defs.h:3:` and the message
+
+#### Scenario: A system include passes through
+- **GIVEN** a source that includes `<stdio.h>`
+- **WHEN** it is preprocessed
+- **THEN** the `#include <stdio.h>` line is in the output

@@ -12,12 +12,9 @@
 #define NM_ENUMS 0x3C00 /* 64 enum constants */
 #define NM_TDEFS 0x4000 /* 32 typedef names */
 #define NM_LABS  0x4200 /* 16 goto labels */
-#define NM_MACS  0x4300 /* 112 macros */
 #define NM_FUNCS 0x4B00 /* 256 functions */
-#define NM_PTYS  0x7300 /* 192 functions, 8 parameter types each, to 0x7900 */
-#define NM_GLOBS 0x5B00 /* 192 globals, 32 bytes each, to 0x7300: bank 2 from $8000 holds an overlay (ADR 0091) */
-#define MACORG   0x2000 /* the macro text, 4 KB, follows the string pool (bank.c) */
-#define NM_TEXT  0x3000 /* ... and ends where the tables begin */
+#define NM_PTYS  0x4300 /* 250 functions, 8 parameter types each, to 0x4AD0 (the room the macro names had) */
+#define NM_GLOBS 0x5B00 /* 250 globals, 32 bytes each, to 0x7A40: bank 2 from $8000 holds an overlay (ADR 0091) */
 
 static char nmbuf[4][2 * MAXNAME];
 static unsigned char nmnext;
@@ -98,16 +95,6 @@ static char* LNAME(unsigned i)
 static void SETLNAME(unsigned i, const char* s)
 {
     nmput(NM_LABS + i * 16, s);
-}
-
-static char* DNAME(unsigned i)
-{
-    return nmget(NM_MACS + i * 16, 16);
-}
-
-static void SETDNAME(unsigned i, const char* s)
-{
-    nmput(NM_MACS + i * 16, s);
 }
 
 static char* FNAME(unsigned i)

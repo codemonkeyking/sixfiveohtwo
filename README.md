@@ -64,7 +64,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 
 C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
 
-`mcc file.c` is a small C compiler that runs inside the machine and writes `file.asm`; run it with `./file.asm`. It handles most of C's operators and statements, `int`, `unsigned` and `long`, pointers, arrays, `struct`, `union`, `enum`, `typedef`, globals and `<stdio.h>`. See [docs/mini-c.md](docs/mini-c.md).
+`mcc file.c` is a small C compiler that runs inside the machine and writes `file.asm`; run it with `./file.asm`. A source with macros, `#if` or quoted includes goes through `cpp file.c > file.i` first, then `mcc file.i`. It handles most of C's operators and statements, `int`, `unsigned` and `long`, pointers, arrays, `struct`, `union`, `enum`, `typedef`, globals and `<stdio.h>`. See [docs/mini-c.md](docs/mini-c.md).
 
 ### vi
 

@@ -3,9 +3,9 @@
  * 0088, 0089). A name is visible from its declaration to the end of its
  * block; a local's slot is never reused. */
 
-#define MAXFUNCS  192
+#define MAXFUNCS  250 /* counts are 8-bit, and 255 marks "none" */
 #define MAXVARS   32
-#define MAXGLOBS  192
+#define MAXGLOBS  250
 #define MAXENUMS  64
 #define MAXTYPEDEFS 32
 #define MAXLABELS 16

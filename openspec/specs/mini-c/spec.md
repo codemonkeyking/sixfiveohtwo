@@ -29,12 +29,17 @@ The written `.asm` MUST assemble and run with the shell's `./file.asm`. It MUST 
 - **AND** the shell prompt follows
 
 ### Requirement: Angle-bracket headers come from /lib/mcc
-`#include <name.h>` MUST read `/lib/mcc/name.h` and MUST make the output include `/lib/mcc/name.asm` once, however often the header is included. `#include "name.h"` MUST read `name.h` from the source's directory. A header that cannot be opened MUST be an error.
+`#include <name.h>` MUST read `/lib/mcc/name.h` and MUST make the output include `/lib/mcc/name.asm` once, however often the header is included. A header that cannot be opened MUST be an error. `#include "name.h"` MUST be an error that says to run `cpp` first.
 
 #### Scenario: Missing header
 - **GIVEN** `bad.c` includes `<nosuch.h>`
 - **WHEN** the operator enters `mcc bad.c`
 - **THEN** `bad.c:1: cannot open <nosuch.h>` appears
+
+#### Scenario: A quoted include needs cpp
+- **GIVEN** `bad.c` includes `"x.h"`
+- **WHEN** the operator enters `mcc bad.c`
+- **THEN** `bad.c:1: run cpp first` appears
 
 ### Requirement: stdio prints to the console
 `<stdio.h>` MUST declare `putchar(c)`, `puts(s)` and `printf(fmt, ...)`. They MUST write through COUT, so `>` redirection applies. `puts` MUST add a new line. `printf` MUST support `%d` (signed 16-bit), `%s`, `%c` and `%%`.
@@ -501,24 +506,6 @@ mcc MUST accept `const`, `volatile`, `register` and `auto` and ignore them, and 
 - **WHEN** `mcc` compiles it
 - **THEN** it prints `file.c:line: undefined label: nowhere`
 
-### Requirement: Object-like macros
-`#define NAME text` MUST replace each later `NAME` token with `text` until the end of the source or an `#undef NAME`. The text MAY hold any tokens and MAY name other macros, which MUST be replaced in turn, and a macro MUST NOT be replaced inside its own text. A macro defined twice with different text, a function-like macro, and `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif` MUST be errors.
-
-#### Scenario: Constants and nested macros
-- **GIVEN** `#define BASE 256` and `#define TOP (BASE + 1)`
-- **WHEN** `main` prints `TOP` and `sizeof(char[BASE])` with `%d`
-- **THEN** the screen shows `257` and `256`
-
-#### Scenario: undef
-- **GIVEN** `#define N 1`, then `#undef N`, then `int N = 7;`
-- **WHEN** `main` prints `N`
-- **THEN** the screen shows `7`
-
-#### Scenario: Function-like macro is rejected
-- **GIVEN** a source whose line 1 is `#define SQ(x) ((x) * (x))`
-- **WHEN** `mcc` compiles it
-- **THEN** it prints `file.c:1: unsupported: function-like macro`
-
 ### Requirement: Integer literal types follow C89
 A decimal literal without a suffix MUST be `int` when it fits, else `long`, else `unsigned long`. An octal or hexadecimal literal MUST be the first of `int`, `unsigned`, `long`, `unsigned long` that holds it. A `u` or `l` suffix MUST select the first fitting type of that kind.
 
@@ -577,13 +564,13 @@ mcc MUST accept at least 160 functions, 160 file-scope variables, 64 enum consta
 - **THEN** the program prints the sum of their results
 
 ### Requirement: mcc compiles its own source
-mcc MUST compile its own source, `bin/mcc.c` with the `src/mcc/` files it includes, without an error, writing `mcc.asm` beside it.
+mcc MUST compile its own source, `bin/mcc.c` with the `src/mcc/` files it includes, without an error, once `cpp` has preprocessed it, writing the `.asm` file beside the `.i` file.
 
 #### Scenario: Self-compile
 - **GIVEN** a root with a copy of `bin/mcc.c` and `src/mcc/` under `/stage`, and the `/lib/mcc` library
-- **WHEN** the operator enters `mcc /stage/bin/mcc.c`
+- **WHEN** the operator enters `cpp /stage/bin/mcc.c > /stage/mcc.i` and `mcc /stage/mcc.i`
 - **THEN** no error appears
-- **AND** `/stage/bin/mcc.asm` exists
+- **AND** `/stage/mcc.asm` exists
 
 ### Requirement: Generated code uses fused helpers
 mcc MUST emit one runtime helper call, not four or more instructions, for pushing a constant, loading a global or local, jumping on the truth of a value, and applying a binary operator to a byte constant. A program compiled this way MUST print what it printed before.
@@ -615,3 +602,19 @@ The assembly `mcc` writes for its own source, compiled with `-overlay`, MUST loa
 - **GIVEN** `stage/bin/mcc.asm` written by `mcc -overlay /stage/bin/mcc.c`
 - **WHEN** the operator runs `./stage/bin/mcc.asm hello.c`
 - **THEN** `hello.asm` is identical to the one the cc65-built `mcc` writes
+
+### Requirement: Line markers
+`#line N "file"` MUST set the line number and file name that errors report for the lines after it.
+
+#### Scenario: An error after a marker
+- **GIVEN** a source with `#line 40 "orig.c"` followed by a line with a syntax error
+- **WHEN** it is compiled
+- **THEN** the message starts with `orig.c:40:`
+
+### Requirement: Preprocessor directives need cpp
+`#define`, `#undef`, `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else` and `#endif` MUST be an error that says to run `cpp` first.
+
+#### Scenario: A define without cpp
+- **GIVEN** a source whose line 1 is `#define N 1`
+- **WHEN** `mcc` compiles it
+- **THEN** it prints `file.c:1: run cpp first`
