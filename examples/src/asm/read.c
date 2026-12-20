@@ -1,0 +1,519 @@
+/* read.c: source lines, includes and macros (ADR 0096).
+ *
+ * progline returns the next logical line of the program: comment removed and
+ * trimmed, blank lines skipped, .include spliced in, .macro definitions
+ * swallowed and macro calls replaced by their body. The source is read a
+ * block at a time, so a file of any size takes only BUFN bytes per level.
+ *
+ * Host behaviors kept on purpose (internal/assemble/assemble.go):
+ *  - a ; inside "quotes" does not start a comment;
+ *  - a macro must be defined before its first use and its body is not
+ *    searched for further macro calls;
+ *  - parameters are replaced as whole [A-Za-z0-9_] words. */
+
+#define MAXMAC 16
+#define MAXPAR 4
+#define PARLEN 12
+#define MTEXT 2400
+#define ARGLEN 40
+
+static FILE* srcf[MAXDEPTH];
+static char srcpath[MAXDEPTH * MAXPATH];
+static unsigned srcln[MAXDEPTH];
+static unsigned char srcbuf[MAXDEPTH * BUFN];
+static unsigned char srcpos[MAXDEPTH];
+static unsigned char srcn[MAXDEPTH];
+static unsigned char depth;
+static char line[MAXLINE];
+
+static char mname[MAXMAC * PARLEN];
+static unsigned char mnpar[MAXMAC];
+static char mpar[MAXMAC * MAXPAR * PARLEN];
+static unsigned mbeg[MAXMAC];
+static unsigned mend[MAXMAC];
+static char mtext[MTEXT];
+static unsigned mfill;
+static unsigned char nmac;
+
+static unsigned char xm;      /* macro being expanded, or 255 */
+static unsigned xpos;         /* next body line of it in mtext */
+static char xarg[MAXPAR * ARGLEN];
+
+static int isw(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+static int isws(char c)
+{
+    return c == ' ' || c == '\t' || c == '\r';
+}
+
+static char up(char c)
+{
+    if (c >= 'a' && c <= 'z') {
+        return (char)(c - 32);
+    }
+    return c;
+}
+
+/* startci tells whether s begins with word (compared without case) and the
+ * next character of s is the end, a space or a tab. */
+static int startci(const char* s, const char* word)
+{
+    while (*word != 0) {
+        if (up(*s) != up(*word)) {
+            return 0;
+        }
+        ++s;
+        ++word;
+    }
+    return *s == 0 || *s == ' ' || *s == '\t';
+}
+
+/* trim removes leading and trailing blanks from s in place and returns s. */
+static char* trim(char* s)
+{
+    unsigned n;
+    unsigned i;
+
+    n = 0;
+    while (isws(s[n])) {
+        ++n;
+    }
+    i = 0;
+    while (s[n] != 0) {
+        s[i] = s[n];
+        ++i;
+        ++n;
+    }
+    s[i] = 0;
+    while (i > 0 && isws(s[i - 1])) {
+        --i;
+        s[i] = 0;
+    }
+    return s;
+}
+
+static char* pathof(unsigned char d)
+{
+    return srcpath + d * MAXPATH;
+}
+
+static int getch(void)
+{
+    unsigned char d;
+    unsigned char p;
+
+    d = (unsigned char)(depth - 1);
+    if (srcpos[d] == srcn[d]) {
+        srcn[d] = (unsigned char)fread(srcbuf + d * BUFN, 1, BUFN, srcf[d]);
+        srcpos[d] = 0;
+        if (srcn[d] == 0) {
+            return -1;
+        }
+    }
+    p = srcpos[d];
+    srcpos[d] = (unsigned char)(p + 1);
+    return srcbuf[d * BUFN + p];
+}
+
+/* rawline reads one line of the current source into line, without its
+ * comment. It returns 0 at the end of the source. */
+static int rawline(void)
+{
+    int c;
+    unsigned char inq;
+    unsigned char skip;
+    unsigned n;
+
+    c = getch();
+    if (c < 0) {
+        return 0;
+    }
+    inq = 0;
+    skip = 0;
+    n = 0;
+    while (c >= 0 && c != '\n') {
+        if (c != '\r' && !skip) {
+            if (c == '"') {
+                inq = (unsigned char)(inq ^ 1);
+            }
+            if (c == ';' && !inq) {
+                skip = 1;
+            } else {
+                if (n >= MAXLINE - 1) {
+                    errline = (unsigned)(srcln[depth - 1] + 1);
+                    errd = (unsigned char)(depth - 1);
+                    die("line too long", "");
+                }
+                line[n] = (char)c;
+                ++n;
+            }
+        }
+        c = getch();
+    }
+    line[n] = 0;
+    srcln[depth - 1] = (unsigned)(srcln[depth - 1] + 1);
+    errline = srcln[depth - 1];
+    errd = (unsigned char)(depth - 1);
+    return 1;
+}
+
+static void pushsrc(const char* path, const char* inc)
+{
+    unsigned char d;
+
+    d = depth;
+    srcf[d] = fopen(path, "r");
+    if (srcf[d] == NULL) {
+        die("cannot include: ", inc);
+    }
+    strcpy(pathof(d), path);
+    srcln[d] = 0;
+    srcpos[d] = 0;
+    srcn[d] = 0;
+    depth = (unsigned char)(d + 1);
+}
+
+/* doinclude opens the file named inc: from the root when it starts with a
+ * slash, else beside the file that names it. */
+static void doinclude(const char* inc)
+{
+    char path[MAXPATH];
+    unsigned char d;
+    unsigned n;
+    unsigned slash;
+    char* cur;
+
+    cur = pathof(depth - 1);
+    n = 0;
+    if (inc[0] != '/') {
+        slash = 0;
+        for (d = 0; cur[d] != 0; ++d) {
+            if (cur[d] == '/') {
+                slash = (unsigned)(d + 1);
+            }
+        }
+        if (slash + strlen(inc) >= MAXPATH) {
+            die("include path too long: ", inc);
+        }
+        memcpy(path, cur, slash);
+        n = slash;
+    } else if (strlen(inc) >= MAXPATH) {
+        die("include path too long: ", inc);
+    }
+    strcpy(path + n, inc);
+    for (d = 0; d < depth; ++d) {
+        if (strcmp(pathof(d), path) == 0) {
+            die("include cycle: ", inc);
+        }
+    }
+    if (depth >= MAXDEPTH) {
+        die("includes nested too deeply: ", inc);
+    }
+    pushsrc(path, inc);
+}
+
+/* isinclude tells whether line is .include "path" and, if so, cuts the path
+ * out of it (at line + 0 when it returns 1). */
+static int isinclude(void)
+{
+    char* p;
+    char* q;
+
+    if (!startci(line, ".include")) {
+        return 0;
+    }
+    p = line + 8;
+    if (!isws(*p)) {
+        return 0;
+    }
+    while (isws(*p)) {
+        ++p;
+    }
+    if (*p != '"') {
+        return 0;
+    }
+    ++p;
+    q = p;
+    while (*q != 0 && *q != '"') {
+        ++q;
+    }
+    if (*q != '"' || q == p || q[1] != 0) {
+        return 0;
+    }
+    *q = 0;
+    strcpy(line, p);
+    return 1;
+}
+
+/* nextline returns the next trimmed, non-blank line of the program with
+ * includes spliced in, or 0 at the end. */
+static int nextline(void)
+{
+    for (;;) {
+        if (!rawline()) {
+            if (depth == 1) {
+                return 0;
+            }
+            fclose(srcf[depth - 1]);
+            --depth;
+            continue;
+        }
+        trim(line);
+        if (line[0] == 0) {
+            continue;
+        }
+        if (isinclude()) {
+            doinclude(line);
+            continue;
+        }
+        return 1;
+    }
+}
+
+/* ---- macros */
+
+static char* mnameof(unsigned char m)
+{
+    return mname + m * PARLEN;
+}
+
+static char* mparof(unsigned char m, unsigned char i)
+{
+    return mpar + (m * MAXPAR + i) * PARLEN;
+}
+
+static char* xargof(unsigned char i)
+{
+    return xarg + i * ARGLEN;
+}
+
+static void mputc(char c)
+{
+    if (mfill >= MTEXT) {
+        die("macro text is full", "");
+    }
+    mtext[mfill] = c;
+    ++mfill;
+}
+
+/* splitargs cuts s at its commas into at most max pieces of at most size
+ * bytes each, trimmed, in dst. It returns how many pieces s has; missing
+ * ones are empty. */
+static unsigned char splitargs(char* s, char* dst, unsigned char max, unsigned char size)
+{
+    unsigned char n;
+    unsigned char k;
+    char* q;
+
+    for (n = 0; n < max; ++n) {
+        dst[n * size] = 0;
+    }
+    if (*s == 0) {
+        return 0;
+    }
+    n = 0;
+    for (;;) {
+        q = s;
+        while (*q != 0 && *q != ',') {
+            ++q;
+        }
+        k = (unsigned char)(*q != 0);
+        *q = 0;
+        trim(s);
+        if (n < max) {
+            if (strlen(s) >= size) {
+                die("macro argument too long: ", s);
+            }
+            strcpy(dst + n * size, s);
+        }
+        ++n;
+        if (!k) {
+            break;
+        }
+        s = q + 1;
+    }
+    return n;
+}
+
+/* definemacro reads a .macro header in line and the body after it. */
+static void definemacro(void)
+{
+    char* p;
+    char* name;
+    unsigned char n;
+    unsigned char i;
+
+    p = line + 6;
+    while (isws(*p)) {
+        ++p;
+    }
+    name = p;
+    while (isw(*p)) {
+        ++p;
+    }
+    if (p == name) {
+        die("macro needs a name: ", line);
+    }
+    if (nmac >= MAXMAC) {
+        die("too many macros", "");
+    }
+    n = (unsigned char)(p - name);
+    if (n >= PARLEN) {
+        die("macro name too long: ", name);
+    }
+    memcpy(mnameof(nmac), name, n);
+    mnameof(nmac)[n] = 0;
+    i = splitargs(p, mpar + nmac * MAXPAR * PARLEN, MAXPAR, PARLEN);
+    if (i > MAXPAR) {
+        die("too many macro parameters: ", name);
+    }
+    mnpar[nmac] = i;
+    mbeg[nmac] = mfill;
+    for (;;) {
+        if (!nextline()) {
+            die("missing .endmacro", "");
+        }
+        if (startci(line, ".endmacro")) {
+            break;
+        }
+        for (p = line; *p != 0; ++p) {
+            mputc(*p);
+        }
+        mputc(0);
+    }
+    mend[nmac] = mfill;
+    ++nmac;
+}
+
+/* findmacro returns the macro a line calls, or 255. A call is a macro's name
+ * alone or followed by blanks and arguments. */
+static unsigned char findmacro(void)
+{
+    unsigned char m;
+    unsigned char n;
+
+    for (n = 0; isw(line[n]); ++n) {
+    }
+    if (n == 0 || (line[n] != 0 && !isws(line[n]))) {
+        return 255;
+    }
+    for (m = 0; m < nmac; ++m) {
+        if (strlen(mnameof(m)) == n && memcmp(mnameof(m), line, n) == 0) {
+            return m;
+        }
+    }
+    return 255;
+}
+
+/* callmacro starts expanding the macro that line calls. */
+static void callmacro(unsigned char m)
+{
+    char* p;
+
+    p = line;
+    while (isw(*p)) {
+        ++p;
+    }
+    while (isws(*p)) {
+        ++p;
+    }
+    splitargs(p, xarg, MAXPAR, ARGLEN);
+    xm = m;
+    xpos = mbeg[m];
+}
+
+/* expandline puts the next body line of the macro being expanded into line,
+ * with each parameter word replaced by its argument. */
+static void expandline(void)
+{
+    unsigned n;
+    unsigned char i;
+    unsigned char w;
+    unsigned char k;
+    char word[MAXLINE];
+    char c;
+
+    n = 0;
+    while (mtext[xpos] != 0) {
+        c = mtext[xpos];
+        if (isw(c)) {
+            w = 0;
+            while (isw(mtext[xpos])) {
+                if (w >= MAXLINE - 1) {
+                    die("line too long", "");
+                }
+                word[w] = mtext[xpos];
+                ++w;
+                ++xpos;
+            }
+            word[w] = 0;
+            k = 255;
+            for (i = 0; i < mnpar[xm]; ++i) {
+                if (strcmp(mparof(xm, i), word) == 0) {
+                    k = i;
+                    break;
+                }
+            }
+            if (k != 255) {
+                if (n + strlen(xargof(k)) >= MAXLINE) {
+                    die("line too long", "");
+                }
+                strcpy(line + n, xargof(k));
+                n += strlen(xargof(k));
+            } else {
+                if (n + w >= MAXLINE) {
+                    die("line too long", "");
+                }
+                strcpy(line + n, word);
+                n += w;
+            }
+        } else {
+            if (n >= MAXLINE - 1) {
+                die("line too long", "");
+            }
+            line[n] = c;
+            ++n;
+            ++xpos;
+        }
+    }
+    line[n] = 0;
+    ++xpos;
+    trim(line);
+}
+
+/* progline puts the next line of the program in line. It returns 0 at the end. */
+static int progline(void)
+{
+    unsigned char m;
+
+    for (;;) {
+        if (xm != 255) {
+            if (xpos < mend[xm]) {
+                expandline();
+                if (line[0] == 0) {
+                    continue;
+                }
+                return 1;
+            }
+            xm = 255;
+        }
+        if (!nextline()) {
+            return 0;
+        }
+        if (startci(line, ".macro") && isws(line[6])) {
+            definemacro();
+            continue;
+        }
+        if (nmac > 0) {
+            m = findmacro();
+            if (m != 255) {
+                callmacro(m);
+                continue;
+            }
+        }
+        return 1;
+    }
+}

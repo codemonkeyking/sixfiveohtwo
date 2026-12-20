@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
@@ -366,6 +367,9 @@ func (w *world) writeNumbered(n int, name string) error {
 // writeDoc writes a doc string to a file in the root, for text with quotes.
 func (w *world) writeDoc(name string, doc *godog.DocString) error {
 	// A feature file cannot hold a tab in a doc string reliably, so <TAB> stands for one.
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(w.fileDir, name)), 0o755); err != nil {
+		return err
+	}
 	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(strings.ReplaceAll(doc.Content, "<TAB>", "\t")+"\n"), 0o644)
 }
 
@@ -539,6 +543,96 @@ func (w *world) miniCSource(dir string) error {
 	} {
 		if err := w.rootFile(dir+"/"+f, "examples/"+f); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// assembler puts asm and its sources in the mounted root (ADR 0096).
+func (w *world) assembler() error {
+	for _, f := range []string{
+		"bin/asm.c", "src/asm/optab.c", "src/asm/sym.c", "src/asm/read.c", "src/asm/enc.c",
+	} {
+		if err := w.rootFile(f, "examples/"+f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// systemIncludes copies include/*.asm into the root, where the examples find
+// them as ../include/ (ADR 0096).
+func (w *world) systemIncludes() error {
+	found, err := filepath.Glob(filepath.Join(w.prevDir, "..", "include", "*.asm"))
+	if err != nil || len(found) == 0 {
+		return fmt.Errorf("no include files: %v", err)
+	}
+	for _, f := range found {
+		if err := w.rootFile("include/"+filepath.Base(f), "include/"+filepath.Base(f)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeBytes writes a file in the workspace from hex bytes.
+func (w *world) writeBytes(name, hexBytes string) error {
+	data, err := cpu.ParseHexBytes(hexBytes)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(w.fileDir, filepath.FromSlash(name)), data, 0o644)
+}
+
+// imageIs checks that an image in the root is the load address and bytes given
+// as hex, and nothing more.
+func (w *world) imageIs(name, hexBytes string) error {
+	body, err := os.ReadFile(filepath.Join(w.fileDir, filepath.FromSlash(name)))
+	if err != nil {
+		return err
+	}
+	want, err := cpu.ParseHexBytes(hexBytes)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(body, want) {
+		return fmt.Errorf("%s holds % X, want % X", name, body, want)
+	}
+	return nil
+}
+
+// imageMatchesHost checks that an image in the root holds the origin and the
+// bytes the host assembler writes for the same source file in the root.
+func (w *world) imageMatchesHost(image, source string) error {
+	body, err := os.ReadFile(filepath.Join(w.fileDir, filepath.FromSlash(image)))
+	if err != nil {
+		return err
+	}
+	if len(body) < 2 {
+		return fmt.Errorf("%s is %d bytes, not an image", image, len(body))
+	}
+	src := filepath.Join(w.fileDir, filepath.FromSlash(source))
+	text, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	c := cpu.New()
+	origin, err := assemble.AssembleRooted(c, string(text), filepath.Dir(src), w.fileDir, nil)
+	if err != nil {
+		return err
+	}
+	if got := uint16(body[0]) | uint16(body[1])<<8; got != origin {
+		return fmt.Errorf("%s starts at $%04X, the host assembler at $%04X", image, got, origin)
+	}
+	for i, b := range body[2:] {
+		if want := c.Memory[uint16(int(origin)+i)]; b != want {
+			return fmt.Errorf("%s differs at $%04X: %02X, the host assembler wrote %02X", image, int(origin)+i, b, want)
+		}
+	}
+	// Nothing the host wrote may be missing from the end of the image.
+	for i := len(body) - 2; i < len(body)-2+256 && int(origin)+i <= 0xFFFF; i++ {
+		if want := c.Memory[uint16(int(origin)+i)]; want != 0 {
+			return fmt.Errorf("%s ends at $%04X, but the host assembler wrote %02X at $%04X", image, int(origin)+len(body)-2, want, int(origin)+i)
 		}
 	}
 	return nil
@@ -749,6 +843,11 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the C toolchain is "([^"]*)"$`, w.toolchain)
 	ctx.Step(`^the root has the mini-C compiler$`, w.miniC)
 	ctx.Step(`^the root has make and the mini-C compiler$`, w.makeProgram)
+	ctx.Step(`^the root has the assembler$`, w.assembler)
+	ctx.Step(`^the root has the system includes$`, w.systemIncludes)
+	ctx.Step(`^I write the file "([^"]*)" with the bytes "([^"]*)"$`, w.writeBytes)
+	ctx.Step(`^the file "([^"]*)" holds the bytes "([^"]*)"$`, w.imageIs)
+	ctx.Step(`^the image "([^"]*)" matches the host assembler on "([^"]*)"$`, w.imageMatchesHost)
 	ctx.Step(`^the file "([^"]*)" is (\d+) seconds old$`, w.fileAge)
 	ctx.Step(`^the root has the compiler source under "([^"]*)"$`, w.miniCSource)
 	ctx.Step(`^there is a file "([^"]*)"$`, w.fileExists)
