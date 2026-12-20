@@ -7,20 +7,8 @@
 00044 struct tag declared again in an inner block
 00053 struct tag declared again in an inner block
 00058 adjacent string literals
-00062 conditional directive
-00063 conditional directive
-00065 function-like macro
-00066 function-like macro
-00067 conditional directive
-00068 conditional directive
-00069 conditional directive
-00070 conditional directive
-00071 conditional directive
-00074 conditional directive
-00075 conditional directive
 00078 local array larger than the 250-byte frame
-00079 function-like macro
-00084 function-like macro
+00084 variadic macro (C99)
 00087 function pointer
 00088 function pointer
 00089 function pointer
@@ -28,47 +16,36 @@
 00094 extern declared and never defined
 00095 tentative definition repeated
 00096 tentative definition repeated
-00097 function-like macro
+00097 variadic macro (C99)
 00098 wide character literal
 00113 float and double
 00115 adjacent string literals
 00119 float and double
 00121 function and variable in one declaration
-00122 function-like macro
 00123 float and double
 00124 function pointer
 00129 label named like a typedef
 00130 pointer to array
-00136 conditional directive
-00137 function-like macro
-00138 function-like macro
-00139 function-like macro
+00136 tentative definition repeated
+00137 adjacent string literals
 00140 float and double
-00141 function-like macro
-00142 conditional directive
-00145 conditional directive
-00152 #line directive
-00153 function-like macro
+00153 typedef of an anonymous struct
 00168 assumes a 32-bit int
 00170 function pointer
 00175 float and double
 00178 float and double
 00179 library function strncpy
-00182 conditional directive
 00187 library function fgetc
-00188 conditional directive
 00189 function pointer
 00195 float and double
-00200 function-like macro
-00201 function-like macro
-00202 function-like macro
+00200 long long (C99)
 00203 long long
 00205 typedef of an anonymous struct
-00206 #pragma directive
+00206 #pragma push_macro and pop_macro (not C89)
 00207 variable-length array (not C89)
 00209 function pointer
 00210 struct by value
-00212 conditional directive
+00212 predefined __ILP32__ and __LP64__ macros (not C89)
 00213 GNU statement expression (not C89)
 00214 name longer than 15 characters
 00217 long long

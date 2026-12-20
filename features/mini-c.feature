@@ -41,6 +41,46 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell shows "bad.c:1: cannot open <nope.h>"
     And there is no file "bad.asm"
 
+  Scenario: A quoted include needs cpp
+    Given I write the file "bad.c":
+      """
+      #include "x.h"
+      int main(void) { return 0; }
+      """
+    When I enter the shell command "mcc bad.c"
+    Then the shell shows "bad.c:1: run cpp first"
+    And there is no file "bad.asm"
+
+  Scenario: A define without cpp
+    Given I write text "#define N 1\nint main(void) { return N; }\n" to "bad.c"
+    When I enter the shell command "mcc bad.c"
+    Then the shell shows "bad.c:1: run cpp first"
+    And there is no file "bad.asm"
+
+  Scenario: A line marker sets the file and line that errors report
+    Given I write the file "bad.c":
+      """
+      #line 40 "orig.c"
+      int main(void) {
+        3 = 1;
+      }
+      """
+    When I enter the shell command "mcc bad.c"
+    Then the shell shows "orig.c:41: invalid assignment"
+
+  Scenario: NULL is zero
+    Given I write the file "null.c":
+      """
+      #include <stdio.h>
+      int main(void) {
+        printf("null %d\n", NULL == 0);
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc null.c"
+    And I enter the shell command "./null.asm"
+    Then the shell shows "null 1"
+
   Scenario: An unsupported statement leaves the old output alone
     Given I write text "int main(void) {\n  double d;\n}\n" to "loop.c"
     And I write text "old" to "loop.asm"
@@ -56,7 +96,7 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: No argument prints the usage
     When I enter the shell command "mcc"
-    Then the shell shows "usage: mcc [-overlay] [-segsize bytes] file.c"
+    Then the shell shows "usage: mcc [-overlay] [-segsize bytes] file.c|file.i"
 
   Scenario: Arithmetic and bitwise operators
     Given the root has the file "ops.c" from "examples/mcc/ops.c"
@@ -209,17 +249,11 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: Octal literals, escapes, and C89 literal types
     Given the root has the file "macros.c" from "examples/mcc/macros.c"
-    When I enter the shell command "mcc macros.c"
+    When I enter the shell command "cpp macros.c > macros.i"
+    And I enter the shell command "mcc macros.i"
     And I enter the shell command "./macros.asm"
     Then the shell shows "octal 511 13 A A"
     And the shell shows "literals 4 2 2 40000"
-
-  Scenario: Object-like macros nest, end at undef, and never expand themselves
-    Given the root has the file "macros.c" from "examples/mcc/macros.c"
-    When I enter the shell command "mcc macros.c"
-    And I enter the shell command "./macros.asm"
-    Then the shell shows "macros 257 256 a /* not */ b"
-    And the shell shows "undef 7 self 3"
 
   Scenario: main receives argc and argv
     Given the root has the file "args.c" from "examples/mcc/args.c"
@@ -268,9 +302,10 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: mcc compiles its own source
     Given the root has the compiler source under "stage"
-    When I enter the shell command "mcc stage/bin/mcc.c"
+    When I enter the shell command "cpp stage/bin/mcc.c > stage/mcc.i"
+    And I enter the shell command "mcc stage/mcc.i"
     Then the shell does not show ".c:"
-    And there is a file "stage/bin/mcc.asm"
+    And there is a file "stage/mcc.asm"
 
   Scenario: Generated code uses fused helpers
     Given the root has the file "ops.c" from "examples/mcc/ops.c"
@@ -304,8 +339,9 @@ Feature: The mini-C compiler (ADR 0086)
     And the root has the compiler source under "stage"
     When I enter the shell command "mcc hello.c"
     And I enter the shell command "mv hello.asm hello.cc65.asm"
-    And I enter the shell command "mcc -overlay stage/bin/mcc.c"
-    And I enter the shell command "./stage/bin/mcc.asm hello.c"
+    And I enter the shell command "cpp stage/bin/mcc.c > stage/mcc.i"
+    And I enter the shell command "mcc -overlay stage/mcc.i"
+    And I enter the shell command "./stage/mcc.asm hello.c"
     Then the file "hello.asm" is the same as "hello.cc65.asm"
 
   Scenario: A program without stdio may write the first global
@@ -342,6 +378,3 @@ Feature: The mini-C compiler (ADR 0086)
       | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |
       | struct s { int a; };\nint main(void) {\n  struct s v;\n  return v.zz;\n}\n | bad.c:4: no such member: zz |
       | int main(void) {\n  x: ;\n  x: ;\n}\n                    | bad.c:3: duplicate label: x                  |
-      | #define SQ(x) ((x) * (x))\nint main(void) { return 0; }\n | bad.c:1: unsupported: function-like macro   |
-      | #define A 1\n#define A 2\nint main(void) { return 0; }\n   | bad.c:2: redefined: A                        |
-      | #ifdef A\n#endif\nint main(void) { return 0; }\n          | bad.c:1: unsupported: #ifdef                |

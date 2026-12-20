@@ -96,3 +96,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0090](0090-mini-c-self-hosting-groundwork.md) | Mini-C self-hosting groundwork | Accepted |
 | [0091](0091-mini-c-overlays.md) | Mini-C code overlays and fused helpers | Accepted |
 | [0092](0092-c-testsuite.md) | Test mini-C against c-testsuite | Accepted |
+| [0093](0093-mini-c-preprocessor.md) | A separate preprocessor for mini-C | Accepted |

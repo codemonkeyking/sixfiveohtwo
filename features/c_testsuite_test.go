@@ -14,7 +14,7 @@ import (
 
 // c-testsuite (github.com/c-testsuite/c-testsuite) is fetched by
 // `make c-testsuite-fetch` and is not committed (ADR 0092). Each C89 test is
-// compiled with mcc, run in the OS shell, and its output compared with the
+// preprocessed with cpp, compiled with mcc, run in the OS shell, and its output compared with the
 // test's .expected file. c-testsuite.skip lists the tests that do not pass
 // yet, with a reason; a test that passes and is listed fails the run, so the
 // list stays true.
@@ -126,11 +126,17 @@ func runCTest(name, dir string) (string, error) {
 	if err := os.WriteFile(filepath.Join(w.fileDir, "t.c"), src, 0o644); err != nil {
 		return "", err
 	}
-	if err := w.shellCommand("mcc t.c"); err != nil {
+	if err := w.shellCommand("cpp t.c > t.i"); err != nil {
+		return "", err
+	}
+	if msg := programOutput(w.out.String()[w.mark:], "cpp t.c > t.i"); msg != "" {
+		return "cpp: " + firstLine(msg), nil
+	}
+	if err := w.shellCommand("mcc t.i"); err != nil {
 		return "", err
 	}
 	if _, err := os.Stat(filepath.Join(w.fileDir, "t.asm")); err != nil {
-		return "mcc: " + firstLine(programOutput(w.out.String()[w.mark:], "mcc t.c")), nil
+		return "mcc: " + firstLine(programOutput(w.out.String()[w.mark:], "mcc t.i")), nil
 	}
 	if err := w.shellCommand("./t.asm"); err != nil {
 		return "", err

@@ -1,6 +1,6 @@
 /* stdio.h for mcc (ADR 0086, 0090): console output and file streams, in stdio.asm. */
 
-#define NULL 0
+/* NULL is 0, known to the lexer (ADR 0093). */
 
 struct mcfile;
 typedef struct mcfile FILE;
