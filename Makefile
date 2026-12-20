@@ -71,7 +71,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check functional-rom functional
+.PHONY: help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots mandel check functional-rom functional c-testsuite-fetch c-testsuite
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -210,7 +210,7 @@ fmt: ## Write gofmt across the module
 
 bdd: clib ## Run Gherkin features with Godog
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Godog features$(C_RESET)\n'
-	@$(GO) test ./features
+	@$(GO) test ./features -run TestFeatures
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Godog passed\n'
 
 FUNCTIONAL_ROM     := internal/cpu/testdata/6502_functional_test.bin
@@ -223,6 +223,19 @@ functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not co
 
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
 	@FUNCTIONAL_TEST_REQUIRED=1 $(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
+
+C_TESTSUITE_SHA := 5c7275656d751de0e68b2d340a95b5681858ed07
+C_TESTSUITE_DIR := features/testdata/c-testsuite
+C_TESTSUITE_URL := https://github.com/c-testsuite/c-testsuite/archive/$(C_TESTSUITE_SHA).tar.gz
+
+c-testsuite-fetch: ## Fetch the c-testsuite C tests at a pinned commit (ISC and LGPL tests, not committed)
+	@rm -rf $(C_TESTSUITE_DIR)
+	@mkdir -p $(C_TESTSUITE_DIR)
+	@curl -fsSL $(C_TESTSUITE_URL) | tar xz -C $(C_TESTSUITE_DIR) --strip-components=1
+	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched c-testsuite $(C_TESTSUITE_SHA) into $(C_TESTSUITE_DIR)\n'
+
+c-testsuite: clib c-testsuite-fetch ## Compile the c-testsuite C89 tests with mcc and compare their output (ADR 0092)
+	@C_TESTSUITE_REQUIRED=1 $(GO) test ./features -run TestCTestSuite -v -timeout 30m
 
 run: clib ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 -root examples$(C_RESET)\n'

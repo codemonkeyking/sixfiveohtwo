@@ -90,13 +90,15 @@ static void finish(void)
             streams = 1;
         }
     }
+    if (!streams) {
+        /* before MCEND, or the first global would overwrite the RTS (ADR 0092) */
+        fputs("MCFCLOSEALL:\n  RTS\n", outf);
+    }
     fprintf(outf, "MCEND:\n");
     if (streams) {
         /* four 256-byte stream buffers, then four 16-byte records (ADR 0090) */
         fprintf(outf, "MCFBUF = MCEND+%u\nMCFTAB = MCEND+%u\n", (unsigned)bssoff, (unsigned)bssoff + 1024);
         bssoff += 1088;
-    } else {
-        fprintf(outf, "MCFCLOSEALL:\n  RTS\n");
     }
     fprintf(outf, "MCBSS = $%04X\nMCOVSEGS = %u\n", (unsigned)bssoff, (unsigned)nseg);
     if (overlay) {

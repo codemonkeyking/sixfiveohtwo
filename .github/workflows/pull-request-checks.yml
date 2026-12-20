@@ -87,6 +87,8 @@ jobs:
       # Klaus Dormann's functional test (GPLv3, fetched, not committed). The
       # target fails, rather than skips, when the binary is missing.
       - run: make functional
+      # c-testsuite (ISC and LGPL tests, fetched at a pinned commit, not committed).
+      - run: make c-testsuite
 
   go-lint:
     needs: changes

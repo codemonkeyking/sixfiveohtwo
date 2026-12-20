@@ -308,6 +308,13 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./stage/bin/mcc.asm hello.c"
     Then the file "hello.asm" is the same as "hello.cc65.asm"
 
+  Scenario: A program without stdio may write the first global
+    Given I write text "int g;\nint main(void) {\n  g = 1;\n  return g - 1;\n}\n" to "noio.c"
+    When I enter the shell command "mcc noio.c"
+    And I enter the shell command "./noio.asm"
+    Then the shell does not show "stopped"
+    And the file "noio.asm" contains "MCFCLOSEALL:\n  RTS\nMCEND:"
+
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"
     When I enter the shell command "mcc bad.c"

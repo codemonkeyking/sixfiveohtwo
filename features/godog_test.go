@@ -29,6 +29,7 @@ type world struct {
 	fs      *osfs.FS
 	mark    int
 	cc65    string
+	hooks   monitor.RunHooks
 }
 
 // leaveWorkspace returns to the starting directory and removes the workspace.
@@ -425,7 +426,7 @@ func (w *world) mountRoot() error {
 		fsys.IncludeDir = inc
 	}
 	w.fs = fsys
-	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine))
+	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine), monitor.WithRunHooks(w.hooks))
 	w.host.Keys("")
 	return nil
 }

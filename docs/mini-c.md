@@ -82,6 +82,10 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 `mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). Compiled plainly the result is too big for the 47,104 bytes a program can use, so it is compiled with `-overlay`.
 
+## Conformance tests
+
+`make c-testsuite` fetches [c-testsuite](https://github.com/c-testsuite/c-testsuite) (not committed) and compiles its 174 C89 tests with `mcc`, runs them and compares their output. 101 pass; the other 73 are listed with a reason in `features/c-testsuite.skip`, which is the list of what C89 still needs ([ADR 0092](adr/0092-c-testsuite.md)).
+
 ## Overlays
 
 `mcc -overlay file.c` puts each function into one of up to four segments of about 20 KB. The segments are kept in aux banks 2 and 3 and run from a window at `$7800`–`$C7FF`; a call into another segment goes through `MCFAR`, which loads the callee's segment and then the caller's again on return. `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCKB`, `MCLVW`, `MCJZ` and others) that take their operand from the bytes after the call, which makes the output about 30% smaller. The self-compiled `mcc` runs this way and produces the same assembly as the cc65-built one ([ADR 0091](adr/0091-mini-c-overlays.md)).

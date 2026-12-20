@@ -26,6 +26,12 @@ cc65 V2.19 (Makefile, lib/go65, include/go65.h)
   into tools/cc65 and is not committed. If a release bundles cc65 or a
   go65.lib that embeds the cc65 runtime, include cc65's license text with it.
 
+c-testsuite (features/c_testsuite_test.go, ADR 0092)
+  https://github.com/c-testsuite/c-testsuite at commit 5c72756. The runner is
+  MIT licensed; each test has its own license in its .otags file, ISC for the
+  tests from scc and LGPL for those from tinycc. It is downloaded by
+  `make c-testsuite-fetch` and is not part of this repository.
+
 Orbital start positions (examples/orbits.asm)
   Heliocentric ecliptic longitudes of Earth, Mars, Jupiter, Saturn, Uranus and
   Neptune on 1977-08-20 from NASA/JPL Horizons, https://ssd.jpl.nasa.gov/horizons/
