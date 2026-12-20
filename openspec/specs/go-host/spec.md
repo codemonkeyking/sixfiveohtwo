@@ -55,7 +55,7 @@ Keyboard bytes MUST fill `$27` with bit 7 set at `$FD0C`. Monitor commands MUST 
 When `go65` is given one or more paths, it MUST assemble each file in order into the same 64KiB map. A path it cannot read or assemble MUST be reported as an error and MUST leave the processor unchanged for that failed assemble.
 
 #### Scenario: Load hello.asm
-- **WHEN** `go65` is given `examples/hello.asm`
+- **WHEN** `go65` is given `examples/hello-world.asm`
 - **THEN** that source is assembled into memory at its origin
 
 #### Scenario: Bad source
@@ -67,7 +67,7 @@ When `go65` is given one or more paths, it MUST assemble each file in order into
 After successful loads, `go65` MUST execute from the first file origin, or from `$0800` when no origin was set. When that run stops with RTS or an unknown opcode, it MUST exit without starting the resident monitor. A pause at RDKEY MUST NOT count as completion.
 
 #### Scenario: hello.asm then exit
-- **WHEN** `go65` is given `examples/hello.asm`
+- **WHEN** `go65` is given `examples/hello-world.asm`
 - **THEN** it executes the loaded program
 - **AND** when that run completes it does not start the resident monitor
 

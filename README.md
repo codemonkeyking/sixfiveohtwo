@@ -11,13 +11,13 @@ Needs [mise](https://mise.jdx.dev/) for Go 1.27.5 (`mise.toml`).
 ```sh
 mise exec -- go run ./cmd/go65
 mise exec -- go run ./cmd/go65 -h
-mise exec -- go run ./cmd/go65 examples/hello.asm
-mise exec -- go run ./cmd/go65 -hz 1000 examples/hello.asm
+mise exec -- go run ./cmd/go65 examples/hello-world.asm
+mise exec -- go run ./cmd/go65 -hz 1000 examples/hello-world.asm
 mise exec -- go run ./cmd/go65 examples/ttt.asm
 mise exec -- go run ./cmd/go65 examples/wheel.asm
 mise exec -- go run ./cmd/go65 examples/life.asm
 mise exec -- go run ./cmd/go65 -root examples
-mise exec -- go run ./cmd/go65 -headless -screenshot hello.png examples/hello.asm
+mise exec -- go run ./cmd/go65 -headless -screenshot hello.png examples/hello-world.asm
 mise exec -- go run ./cmd/go65 -headless -cycles 2000000 -screenshot life.png examples/life.asm
 ```
 
@@ -139,7 +139,7 @@ flowchart LR
 | `examples/lorem.asm` | Lorem Ipsum at `$0800`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
-| `examples/hello.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |
+| `examples/hello-world.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |
 | `examples/wheel.asm` | Solid slot 0, SETPAL violet-to-red spectrum until a key (`make wheel`) |
 | `examples/life.asm` | Conway Life on a 50×23 board (exit banner on row 0), Gosper glider gun of `O`, fg health, 26-column rules panel, until a key (`make life`) |
 | `examples/dots.asm` | GRAPH/BCLS/HPLOT 8 bpp dots on hires page 1, then RDKEY (`make dots`) |

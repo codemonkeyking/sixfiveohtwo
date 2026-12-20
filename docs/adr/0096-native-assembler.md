@@ -24,7 +24,7 @@ After ADR 0094 `mcc` and `cpp` could be built inside the machine, but every `.as
 ## Consequences
 
 - C source to runnable binary needs no host tool except the first cc65 build of `mcc`, `cpp` and `asm`. The features compare the image of every example and every mini-C sample with the host assembler byte for byte, and run a `cpp` built this way against the cc65 build.
-- `examples/Makefile` builds `hello` through `cpp`, `mcc` and `asm`. Its `hello.asm` step still overwrites the hand-written `examples/hello.asm`, as it did before. The examples read `include/` through `/include` ([ADR 0097](0097-system-includes-under-slash-include.md)).
+- `examples/Makefile` builds `hello` through `cpp`, `mcc` and `asm`. The hand-written hello example is `hello-world.asm`, so the `hello.asm` step writes only compiler output. The examples read `include/` through `/include` ([ADR 0097](0097-system-includes-under-slash-include.md)).
 - The host assembler stays: the shell assembles `/bin/name.asm` with it, the monitor and the tests use it, and it is the reference `asm` is tested against.
 - `asm` is the third large mini-C program, so it also exercises `mcc`: the self-built `asm` assembles `hello.asm` to the same image.
 - Assembling takes the simulator many cycles per line; a source of mcc's own size is slow, and a later change could add a bytecode cache or a one-pass mode.

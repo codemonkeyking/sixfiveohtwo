@@ -253,9 +253,9 @@ rscroll: ## Run examples/rscroll.asm
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/rscroll.asm$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 examples/rscroll.asm
 
-hello: ## Run examples/hello.asm
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/hello.asm$(C_RESET)\n'
-	@$(GO) run ./cmd/go65 examples/hello.asm
+hello: ## Run examples/hello-world.asm
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/hello-world.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/hello-world.asm
 
 wheel: ## Run examples/wheel.asm (palette spectrum until a key)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/wheel.asm$(C_RESET)\n'
