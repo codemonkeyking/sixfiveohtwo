@@ -20,8 +20,9 @@ answer: -8 x%
 - Locals, declared in any block (`int a = 1, *b = &a;`) or in a `for` header, visible to the end of the block. Globals, `static` and `extern`, initializers (`{1, 2}`, `"text"`, `&g`), and arrays up to two dimensions and more.
 - Statements: expression, declaration, `if`/`else` (`else if` chains; an `else` goes with the nearest `if`), `while`, `do`/`while`, `for` (any clause may be empty), `switch` with `case` constants and `default` (fall-through as in C), `break`, `continue`, `return`, `goto` with labels, block, and the empty statement.
 - Expressions, loosest first: comma, assignment (`=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`), `a ? b : c`, `||`, `&&`, `|`, `^`, `&`, `==` `!=`, `<` `<=` `>` `>=`, `<<` `>>`, `+` `-`, `*` `/` `%`, unary `-` `+` `!` `~` `*` `&` `++` `--` `sizeof`, postfix `[i]` `++` `--`, calls, names, and number, character and string literals. Values are 16-bit signed unless the type is `unsigned` or `long`.
+- `#define NAME text` and `#undef NAME` (object-like only; the text may name other macros, never itself). A function-like macro, a conflicting redefinition and `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif` are errors.
 - `#include <name.h>` reads `/lib/mcc/name.h` and makes the output include `/lib/mcc/name.asm` once. `#include "name.h"` reads it from the source's directory. Includes nest two deep. `/* */` comments work; `//` does not.
-- Anything else (`float`, `double`, `long long`, a struct passed by value, a preprocessor directive) stops with `unsupported: name`.
+- Anything else (`float`, `double`, `long long`, a struct passed by value, a function-like macro) stops with `unsupported: name`.
 
 ## Operator rules
 
@@ -50,7 +51,13 @@ answer: -8 x%
 
 ## stdio
 
-`#include <stdio.h>` gives `putchar(c)`, `puts(s)` and `printf(fmt, ...)` with `%d`, `%u`, `%x`, `%s`, `%c` and `%%`, and `%ld`, `%lu` and `%lx` for a `long`. A `\n` prints as a new line. Output goes through COUT, so redirection works.
+`#include <stdio.h>` gives `putchar(c)`, `puts(s)` and `printf(fmt, ...)` with `%d`, `%u`, `%x`, `%X`, `%s`, `%c` and `%%`, and `%ld`, `%lu`, `%lx` and `%lX` for a `long`, each with an optional `0` flag and field width (`%02X`, `%4d`). A `\n` prints as a new line. Console output goes through COUT, so redirection works.
+
+It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
+
+`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives `mm_stash` and `mm_fetch` for aux banks 1–3. `main(int argc, char* argv[])` gets the command word and up to 8 arguments.
+
+`examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 
 ## How the output works
 
@@ -65,8 +72,12 @@ The output starts with `.include "/lib/mcc/crt.asm"`, which loads at `$0800`, se
 
 `MCHI`, the high word of a `long`, is an ordinary variable in `crt.asm`, not zero page.
 
-The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments (a `long` is four), and JSRs `F_name`. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 3 as they are read and written after the code as `S_<n>` labels. Bank 3 is also hires page 2, so a picture left there is overwritten.
+The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments (a `long` is four), and JSRs `F_name`. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 3 as they are read and written after the code as `S_<n>` labels. Macro text and the compiler's name tables sit in aux bank 2. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
 
 ## Limits
 
-15 characters per name, 32 variables in view, 40 functions and 40 globals per program, 48 types, 8 nested loops, 4 nested switches with 32 case labels at once, and 64 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or preprocessor beyond `#include`. A native assembler comes in a later change; the one-pass design leaves room to split the compiler into passes that hand work over through temporary files.
+15 characters per name, 32 variables in view, 256 functions and 256 globals per program, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 128 macros of up to 119 characters, 8 nested loops, 4 nested switches with 32 case labels at once, and 64 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or preprocessor beyond `#include`. A native assembler comes in a later change; the one-pass design leaves room to split the compiler into passes that hand work over through temporary files.
+
+## Compiling itself
+
+`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). The result is about 84,800 bytes, 1.8 times the 47,104 bytes a program can use, so it cannot run yet. Making it fit is the next change ([ADR 0090](adr/0090-mini-c-self-hosting-groundwork.md)).

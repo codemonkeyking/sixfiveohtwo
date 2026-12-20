@@ -207,6 +207,71 @@ Feature: The mini-C compiler (ADR 0086)
     And the shell shows "left at 4"
     And the shell shows "four"
 
+  Scenario: Octal literals, escapes, and C89 literal types
+    Given the root has the file "macros.c" from "examples/mcc/macros.c"
+    When I enter the shell command "mcc macros.c"
+    And I enter the shell command "./macros.asm"
+    Then the shell shows "octal 511 13 A A"
+    And the shell shows "literals 4 2 2 40000"
+
+  Scenario: Object-like macros nest, end at undef, and never expand themselves
+    Given the root has the file "macros.c" from "examples/mcc/macros.c"
+    When I enter the shell command "mcc macros.c"
+    And I enter the shell command "./macros.asm"
+    Then the shell shows "macros 257 256 a /* not */ b"
+    And the shell shows "undef 7 self 3"
+
+  Scenario: main receives argc and argv
+    Given the root has the file "args.c" from "examples/mcc/args.c"
+    When I enter the shell command "mcc args.c"
+    And I enter the shell command "./args.asm one two"
+    Then the shell shows "argc 3"
+    And the shell shows "./args.asm"
+    And the shell shows "one"
+    And the shell shows "two"
+
+  Scenario: string.h functions and field widths
+    Given the root has the file "library.c" from "examples/mcc/library.c"
+    When I enter the shell command "mcc library.c"
+    And I enter the shell command "./library.asm"
+    Then the shell shows "widths 0A 000A 300   -5|   ab|z|  A|ff|FF"
+    And the shell shows "abcd 4 1 2 1"
+    And the shell shows "none 1 1"
+    And the shell shows "mem xyzx"
+    And the shell shows "sprintf id-00FF 7"
+
+  Scenario: Files can be written, read back, renamed, and removed
+    Given the root has the file "library.c" from "examples/mcc/library.c"
+    When I enter the shell command "mcc library.c"
+    And I enter the shell command "./library.asm"
+    Then the shell shows "read 9 [n=42"
+    And the shell shows "two!]"
+    And the shell shows "renamed 1"
+    And the shell shows "removed 0"
+    And the shell shows "missing 1"
+    And there is no file "out.txt"
+    And there is no file "new.txt"
+
+  Scenario: The memory manager and exit
+    Given the root has the file "library.c" from "examples/mcc/library.c"
+    When I enter the shell command "mcc library.c"
+    And I enter the shell command "./library.asm"
+    Then the shell shows "bank bank"
+    And the shell shows "before exit"
+    And the shell does not show "after exit"
+
+  Scenario: A program may have 150 functions
+    Given the root has the file "many.c" from "examples/mcc/many.c"
+    When I enter the shell command "mcc many.c"
+    And I enter the shell command "./many.asm"
+    Then the shell shows "sum 11175"
+
+  Scenario: mcc compiles its own source
+    Given the root has the compiler source under "stage"
+    When I enter the shell command "mcc stage/bin/mcc.c"
+    Then the shell does not show ".c:"
+    And there is a file "stage/bin/mcc.asm"
+
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"
     When I enter the shell command "mcc bad.c"
@@ -234,3 +299,6 @@ Feature: The mini-C compiler (ADR 0086)
       | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |
       | struct s { int a; };\nint main(void) {\n  struct s v;\n  return v.zz;\n}\n | bad.c:4: no such member: zz |
       | int main(void) {\n  x: ;\n  x: ;\n}\n                    | bad.c:3: duplicate label: x                  |
+      | #define SQ(x) ((x) * (x))\nint main(void) { return 0; }\n | bad.c:1: unsupported: function-like macro   |
+      | #define A 1\n#define A 2\nint main(void) { return 0; }\n   | bad.c:2: redefined: A                        |
+      | #ifdef A\n#endif\nint main(void) { return 0; }\n          | bad.c:1: unsupported: #ifdef                |

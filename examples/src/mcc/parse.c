@@ -496,7 +496,7 @@ static void primary(void)
             g = findglobal(name);
         }
         if (g >= 0) {
-            g_gaddr(gname[g]);
+            g_gaddr(GNAME(g));
             lvk = 2;
             etype = gtype[g];
         } else if (v >= 0) {
@@ -1003,10 +1003,10 @@ static void ginit(unsigned char t)
         if (tok != T_ID || (g = findglobal(tokname)) < 0) {
             fail("not a constant");
         }
-        eaddr(0, 0, gname[g]);
+        eaddr(0, 0, GNAME(g));
         next();
     } else if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && isarr(gtype[g])) {
-        eaddr(0, 0, gname[g]);
+        eaddr(0, 0, GNAME(g));
         next();
     } else {
         v = cexpr();
@@ -1486,7 +1486,7 @@ static void function(unsigned char rtype, const char* name)
     }
     for (i = 0; i < nlabs; ++i) {
         if (!ldef[i]) {
-            fail2("undefined label: ", lname[i]);
+            fail2("undefined label: ", LNAME(i));
         }
     }
     next();
@@ -1547,7 +1547,7 @@ static void program(void)
     }
     for (i = 0; i < nglobs; ++i) {
         if (!gdefined[i]) {
-            fail2("undefined: ", gname[i]);
+            fail2("undefined: ", GNAME(i));
         }
     }
 }

@@ -3,16 +3,15 @@
  * 0088, 0089). A name is visible from its declaration to the end of its
  * block; a local's slot is never reused. */
 
-#define MAXFUNCS  40
+#define MAXFUNCS  256
 #define MAXVARS   32
-#define MAXGLOBS  40
-#define MAXENUMS  32
-#define MAXTYPEDEFS 16
+#define MAXGLOBS  256
+#define MAXENUMS  64
+#define MAXTYPEDEFS 32
 #define MAXLABELS 16
 #define MAXPARAMS 8
 
 struct func {
-    char name[MAXNAME];
     unsigned char nparams;
     unsigned char variadic;
     unsigned char defined;
@@ -25,7 +24,6 @@ static struct func funcs[MAXFUNCS];
 static unsigned newlabel(void);
 static unsigned char nfuncs;
 
-static char vname[MAXVARS][MAXNAME];
 static unsigned char vparam[MAXVARS]; /* 1 for a parameter */
 static unsigned vpos[MAXVARS];        /* a local's offset, or the bytes of parameters up to and including a parameter */
 static unsigned char vtype[MAXVARS];
@@ -37,7 +35,6 @@ static unsigned curlocals;            /* bytes of locals */
 static unsigned char scopestart;      /* the first variable of the innermost block */
 static char curfunc[MAXNAME];
 
-static char gname[MAXGLOBS][2 * MAXNAME];
 static unsigned char gtype[MAXGLOBS];
 static unsigned char gdefined[MAXGLOBS];
 static unsigned goff[MAXGLOBS];       /* 1 + the offset after MCEND of a zeroed global, else 0 */
@@ -45,15 +42,12 @@ static unsigned char nglobs;
 static unsigned long datasize;        /* bytes of globals, to refuse a program that cannot fit */
 static unsigned long bssoff;          /* bytes of zeroed globals, which follow the program */
 
-static char ename[MAXENUMS][MAXNAME];
 static long evalue[MAXENUMS];
 static unsigned char nenums;
 
-static char tdname[MAXTYPEDEFS][MAXNAME];
 static unsigned char tdtype[MAXTYPEDEFS];
 static unsigned char ntypedefs;
 
-static char lname[MAXLABELS][MAXNAME];
 static unsigned llab[MAXLABELS];
 static unsigned char ldef[MAXLABELS];
 static unsigned char nlabs;
@@ -62,7 +56,7 @@ static int findfunc(const char* name)
 {
     unsigned char i;
     for (i = 0; i < nfuncs; ++i) {
-        if (strcmp(funcs[i].name, name) == 0) {
+        if (strcmp(FNAME(i), name) == 0) {
             return i;
         }
     }
@@ -81,7 +75,7 @@ static int declfunc(const char* name, unsigned char variadic, unsigned char defi
             fail("too many functions");
         }
         i = nfuncs++;
-        strcpy(funcs[i].name, name);
+        SETFNAME(i, name);
         funcs[i].nparams = curparams;
         funcs[i].variadic = variadic;
         funcs[i].defined = 0;
@@ -120,7 +114,7 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
 
     if (name[0] != 0) {
         for (i = scopestart; i < nvars; ++i) {
-            if (strcmp(vname[i], name) == 0) {
+            if (strcmp(VNAME(i), name) == 0) {
                 fail2("duplicate name: ", name);
             }
         }
@@ -131,7 +125,7 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
     if (tkind[type] == KIND_VOID || (isagg(type) && !tdone[type])) {
         fail("a variable cannot have that type");
     }
-    strcpy(vname[nvars], name);
+    SETVNAME(nvars, name);
     vparam[nvars] = isparam;
     vtype[nvars] = type;
     vglob[nvars] = 0;
@@ -162,14 +156,14 @@ static void addalias(const char* name, unsigned char g)
     unsigned char i;
 
     for (i = scopestart; i < nvars; ++i) {
-        if (strcmp(vname[i], name) == 0) {
+        if (strcmp(VNAME(i), name) == 0) {
             fail2("duplicate name: ", name);
         }
     }
     if (nvars == MAXVARS) {
         fail("too many variables");
     }
-    strcpy(vname[nvars], name);
+    SETVNAME(nvars, name);
     vparam[nvars] = 0;
     vtype[nvars] = gtype[g];
     vglob[nvars] = (unsigned char)(g + 1);
@@ -184,7 +178,7 @@ static int findvar(const char* name)
         return -1;
     }
     for (i = nvars; i > 0; --i) {
-        if (strcmp(vname[i - 1], name) == 0) {
+        if (strcmp(VNAME(i - 1), name) == 0) {
             return i - 1;
         }
     }
@@ -208,7 +202,7 @@ static int findglobal(const char* name)
 {
     unsigned char i;
     for (i = 0; i < nglobs; ++i) {
-        if (strcmp(gname[i], name) == 0) {
+        if (strcmp(GNAME(i), name) == 0) {
             return i;
         }
     }
@@ -225,7 +219,7 @@ static unsigned char addglobal(const char* name, unsigned char type, unsigned ch
             fail("too many globals");
         }
         i = nglobs++;
-        strcpy(gname[i], name);
+        SETGNAME(i, name);
         gdefined[i] = 0;
     }
     gtype[i] = type;
@@ -243,14 +237,14 @@ static void addenum(const char* name, long value)
     unsigned char i;
 
     for (i = 0; i < nenums; ++i) {
-        if (strcmp(ename[i], name) == 0) {
+        if (strcmp(ENAME(i), name) == 0) {
             fail2("redefined: ", name);
         }
     }
     if (nenums == MAXENUMS) {
         fail("too many enum constants");
     }
-    strcpy(ename[nenums], name);
+    SETENAME(nenums, name);
     evalue[nenums++] = value;
 }
 
@@ -258,7 +252,7 @@ static int findenum(const char* name)
 {
     unsigned char i;
     for (i = 0; i < nenums; ++i) {
-        if (strcmp(ename[i], name) == 0) {
+        if (strcmp(ENAME(i), name) == 0) {
             return i;
         }
     }
@@ -270,14 +264,14 @@ static void addtypedef(const char* name, unsigned char type)
     unsigned char i;
 
     for (i = 0; i < ntypedefs; ++i) {
-        if (strcmp(tdname[i], name) == 0) {
+        if (strcmp(TDNAME(i), name) == 0) {
             fail2("redefined: ", name);
         }
     }
     if (ntypedefs == MAXTYPEDEFS) {
         fail("too many typedefs");
     }
-    strcpy(tdname[ntypedefs], name);
+    SETTDNAME(ntypedefs, name);
     tdtype[ntypedefs++] = type;
 }
 
@@ -285,7 +279,7 @@ static int findtypedef(const char* name)
 {
     unsigned char i;
     for (i = 0; i < ntypedefs; ++i) {
-        if (strcmp(tdname[i], name) == 0) {
+        if (strcmp(TDNAME(i), name) == 0) {
             return i;
         }
     }
@@ -299,14 +293,14 @@ static unsigned char findlabel(const char* name)
     unsigned char i;
 
     for (i = 0; i < nlabs; ++i) {
-        if (strcmp(lname[i], name) == 0) {
+        if (strcmp(LNAME(i), name) == 0) {
             return i;
         }
     }
     if (nlabs == MAXLABELS) {
         fail("too many labels");
     }
-    strcpy(lname[nlabs], name);
+    SETLNAME(nlabs, name);
     llab[nlabs] = newlabel();
     ldef[nlabs] = 0;
     return nlabs++;

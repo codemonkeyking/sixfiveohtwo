@@ -1,0 +1,10 @@
+/* string.h for mcc (ADR 0090): the string and memory functions, in string.asm. */
+
+int strlen(char* s);
+char* strcpy(char* dst, char* src);
+char* strcat(char* dst, char* src);
+int strcmp(char* a, char* b);
+char* strchr(char* s, int c);
+char* strstr(char* hay, char* needle);
+void* memcpy(void* dst, void* src, unsigned n);
+void* memset(void* p, int c, unsigned n);

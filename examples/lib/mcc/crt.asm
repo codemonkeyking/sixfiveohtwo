@@ -24,9 +24,31 @@ MCT4    = $CC
 MCT5    = $CD
 MCT6    = $CE
 MCOUT   = $FDED ; kernal COUT
+; The library routines (string.asm, stdio.asm, ...) keep their own pointers in
+; $D0-$D7, which cc65 programs also own but the OS never uses (ADR 0090).
+MCZA    = $D0
+MCZB    = $D2
+MCZC    = $D4
+MCZD    = $D6
+MCPATH  = $A0 ; OS: path pointer, file handle, open mode, byte count, error
+MCFDNO  = $A2
+MCOMODE = $A3
+MCCOUNT = $A4
+MCCOUNH = $A5
+MCARGP  = $AE ; OS: the command line after the command word
+MCLINE  = $0600 ; OS: the typed line
+MCIOBUF = $0400
+MCSYSOP = $DA00
+MCSYSRD = $DA03
+MCSYSWR = $DA06
+MCSYSCL = $DA09
+MCSYSRM = $DA2A
+MCSYSRN = $DA2D
 
 * = $0800
 MCSTART:
+  TSX
+  STX MCSAVSP
   LDA #$00
   STA MCSP
   STA MCFP
@@ -60,8 +82,111 @@ MCZERO2:
   DEC MCT1
   JMP MCZERO
 MCZDONE:
+  JSR MCARGS
+  LDA #$04
   JSR F_main
+  LDA #$04
+  JSR MCDROP
+  JSR MCFCLOSEALL
   RTS
+
+; MCSAVSP is the hardware stack pointer at entry, so exit can return to the
+; shell from anywhere.
+MCSAVSP:
+  .byte $00
+
+; MCARGS builds argc and argv from the typed line, as cc65 programs get them,
+; and pushes argc, then argv, on the soft stack. argv[0] is a copy of the
+; command word, then the words of the rest of the line, at most 8, split in
+; place on spaces; the array ends with a null pointer.
+MCARGS:
+  LDX #$00
+MCARG1:
+  LDA MCLINE,X
+  BEQ MCARG2
+  CMP #$20
+  BEQ MCARG2
+  CPX #$1F
+  BCS MCARG2
+  STA MCARGN,X
+  INX
+  BNE MCARG1
+MCARG2:
+  LDA #$00
+  STA MCARGN,X
+  LDA #<MCARGN
+  STA MCARGV
+  LDA #>MCARGN
+  STA MCARGV+1
+  LDA MCARGP
+  STA MCT0
+  LDA MCARGP+1
+  STA MCT0+1
+  LDX #$01
+MCARG3:
+  LDY #$00
+  LDA (MCT0),Y
+  BEQ MCARG6
+  CMP #$20
+  BNE MCARG4
+  INC MCT0
+  BNE MCARG3
+  INC MCT0+1
+  JMP MCARG3
+MCARG4:
+  CPX #$09
+  BCS MCARG6
+  TXA
+  ASL A
+  TAY
+  LDA MCT0
+  STA MCARGV,Y
+  LDA MCT0+1
+  STA MCARGV+1,Y
+  INX
+MCARG5:
+  LDY #$00
+  LDA (MCT0),Y
+  BEQ MCARG3
+  CMP #$20
+  BEQ MCARG7
+  INC MCT0
+  BNE MCARG5
+  INC MCT0+1
+  JMP MCARG5
+MCARG7:
+  LDA #$00
+  STA (MCT0),Y
+  INC MCT0
+  BNE MCARG3
+  INC MCT0+1
+  JMP MCARG3
+MCARG6:
+  TXA
+  ASL A
+  TAY
+  LDA #$00
+  STA MCARGV,Y
+  STA MCARGV+1,Y
+  STX MCAC
+  LDA #$00
+  STA MCACH
+  JSR MCPUSH
+  LDA #<MCARGV
+  STA MCAC
+  LDA #>MCARGV
+  STA MCACH
+  JMP MCPUSH
+
+MCARGN:
+  .byte $00, $00, $00, $00, $00, $00, $00, $00
+  .byte $00, $00, $00, $00, $00, $00, $00, $00
+  .byte $00, $00, $00, $00, $00, $00, $00, $00
+  .byte $00, $00, $00, $00, $00, $00, $00, $00
+MCARGV:
+  .byte $00, $00, $00, $00, $00, $00, $00, $00
+  .byte $00, $00, $00, $00, $00, $00, $00, $00
+  .byte $00, $00, $00, $00
 
 ; MCPUSH pushes MCAC on the soft stack.
 MCPUSH:
