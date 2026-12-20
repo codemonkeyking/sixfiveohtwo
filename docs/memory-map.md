@@ -30,8 +30,8 @@ $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
 
 ```
 bank 1  text   $0400–$0B7F glyphs · $0B80–$12FF colors · $1300–$16FF palette · $1700+ sprites (future) · $F800–$FAFF hires font
-bank 2  hires page 1   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is off, blended over page 2 by palette alpha)
-bank 3  hires page 2   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is on, blended over page 1; vi's text buffer; mcc's string literals, ADR 0086)
+bank 2  hires page 1   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is off, blended over page 2 by palette alpha; mcc's string literals, macro text and name tables, and overlay segment 3 at `$8000`, ADR 0091)
+bank 3  hires page 2   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is on, blended over page 1; vi's text buffer; mcc overlay segments 0–2, ADR 0091)
 ```
 
 The CPU reaches a bank two ways:

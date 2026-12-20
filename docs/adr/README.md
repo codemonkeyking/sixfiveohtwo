@@ -94,3 +94,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0088](0088-mini-c-loops-switch-and-pointers.md) | Mini-C assignment operators, pointers, loops, and switch | Accepted |
 | [0089](0089-mini-c-types-and-data.md) | Mini-C types, arrays, structs, and globals | Accepted |
 | [0090](0090-mini-c-self-hosting-groundwork.md) | Mini-C self-hosting groundwork | Accepted |
+| [0091](0091-mini-c-overlays.md) | Mini-C code overlays and fused helpers | Accepted |

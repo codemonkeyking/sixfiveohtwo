@@ -1,6 +1,7 @@
 package features_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -601,6 +602,57 @@ func (w *world) fileText(name, text string) error {
 	return nil
 }
 
+// fileHas checks that a file in the root contains text.
+func (w *world) fileHas(name, text string) error {
+	got, err := os.ReadFile(filepath.Join(w.fileDir, name))
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(got), unescapeKeys(text)) {
+		return fmt.Errorf("%s does not contain %q", name, text)
+	}
+	return nil
+}
+
+// fileLacks checks that a file in the root does not contain text.
+func (w *world) fileLacks(name, text string) error {
+	got, err := os.ReadFile(filepath.Join(w.fileDir, name))
+	if err != nil {
+		return err
+	}
+	if strings.Contains(string(got), unescapeKeys(text)) {
+		return fmt.Errorf("%s contains %q", name, text)
+	}
+	return nil
+}
+
+// filesEqual checks that two files in the root have the same bytes.
+func (w *world) filesEqual(a, b string) error {
+	x, err := os.ReadFile(filepath.Join(w.fileDir, a))
+	if err != nil {
+		return err
+	}
+	y, err := os.ReadFile(filepath.Join(w.fileDir, b))
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(x, y) {
+		return fmt.Errorf("%s (%d bytes) differs from %s (%d bytes)", a, len(x), b, len(y))
+	}
+	return nil
+}
+
+// writeBigFunction writes a C file whose one function has n statements.
+func (w *world) writeBigFunction(n int, name string) error {
+	var b strings.Builder
+	b.WriteString("int main(void)\n{\n    int x;\n    x = 0;\n")
+	for i := 0; i < n; i++ {
+		b.WriteString("    x = x + 1;\n")
+	}
+	b.WriteString("    return x;\n}\n")
+	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(b.String()), 0o644)
+}
+
 func (w *world) noFile(name string) error {
 	if _, err := os.Stat(filepath.Join(w.fileDir, name)); !os.IsNotExist(err) {
 		return fmt.Errorf("%s exists (%v)", name, err)
@@ -662,6 +714,10 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the root has the mini-C compiler$`, w.miniC)
 	ctx.Step(`^the root has the compiler source under "([^"]*)"$`, w.miniCSource)
 	ctx.Step(`^there is a file "([^"]*)"$`, w.fileExists)
+	ctx.Step(`^the file "([^"]*)" contains "([^"]*)"$`, w.fileHas)
+	ctx.Step(`^the file "([^"]*)" does not contain "([^"]*)"$`, w.fileLacks)
+	ctx.Step(`^the file "([^"]*)" is the same as "([^"]*)"$`, w.filesEqual)
+	ctx.Step(`^I write a C function of (\d+) statements to "([^"]*)"$`, w.writeBigFunction)
 	ctx.Step(`^the file "([^"]*)" writes no zero page below \$C0$`, w.noLowZeroPage)
 	ctx.Step(`^the directory "([^"]*)" exists$`, w.dirExists)
 }

@@ -83,7 +83,21 @@ func (h *Host) wirePort() {
 	if h.port != nil && h.fs != nil {
 		h.port.SetStdIO(h.fs)
 		h.fs.Screen = h.screenWrite
+		h.fs.PutBank = h.putBank
 	}
+}
+
+// putBank writes bytes into aux bank n at an offset, for overlay segments.
+func (h *Host) putBank(n, offset int, b []byte) bool {
+	if h.bank == nil || offset+len(b) > 1<<16 {
+		return false
+	}
+	bank := h.bank(n)
+	if bank == nil {
+		return false
+	}
+	copy(bank[offset:], b)
+	return true
 }
 
 // screenWrite draws one character on the screen for /dev/stdout and

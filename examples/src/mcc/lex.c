@@ -57,7 +57,7 @@
 
 #define IBLOCK   128
 #define MAXDEPTH 2
-#define MAXLIBS  8
+#define MAXLIBS  6
 #define LIBDIR   "/lib/mcc/"
 
 struct infile {
@@ -76,16 +76,16 @@ static unsigned char bol = 1;
 static unsigned char sawend;
 static char srcdir[MAXPATH];
 
-#define MAXMACROS 128
+#define MAXMACROS 112
 #define MACBANK   2
 #define MACTEXT   120 /* the longest macro text */
-#define MAXMEXP   8   /* macros expanding inside one another */
-#define MACBUF    32
+#define MAXMEXP   6   /* macros expanding inside one another */
+#define MACBUF    16
 
 static unsigned doff[MAXMACROS];      /* the text's offset in bank 2 */
 static unsigned char dlen[MAXMACROS];
 static unsigned char ndefs;
-static unsigned dtop;                 /* bank 2 bytes in use */
+static unsigned dtop = MACORG;        /* the next free bank 2 offset for macro text */
 
 static unsigned char xmac[MAXMEXP];   /* the macro each level expands */
 static unsigned xoff[MAXMEXP];        /* the next text byte in bank 2 */
@@ -271,12 +271,15 @@ static int macroname(char* name)
 /* define reads the rest of a #define line: the text, with comments made
  * spaces and the spaces around it dropped. */
 static unsigned char mtext[MACTEXT]; /* a macro's text while it is read */
-static unsigned char mold[MACTEXT];  /* ... and the text of one being redefined */
 
 static void define(void)
 {
     char name[MAXNAME];
+    unsigned char chunk[16];
     unsigned char n = 0;
+    unsigned char len;
+    unsigned char j;
+    unsigned k;
     int c;
     int q;
     int m;
@@ -345,13 +348,18 @@ static void define(void)
     bol = 1;
     m = findmacro(name);
     if (m >= 0) {
-        if (dlen[m] != n || (n > 0 && mm_fetch(mold, MACBANK, doff[m], n) != 0)) {
+        if (dlen[m] != n) {
             fail2("redefined: ", name);
         }
-        while (n > 0) {
-            --n;
-            if (mold[n] != mtext[n]) {
-                fail2("redefined: ", name);
+        for (k = 0; k < n; k += 16) {
+            len = n - k < 16 ? n - k : 16;
+            if (mm_fetch(chunk, MACBANK, doff[m] + k, len) != 0) {
+                fail("cannot use aux bank 2");
+            }
+            for (j = 0; j < len; ++j) {
+                if (chunk[j] != mtext[k + j]) {
+                    fail2("redefined: ", name);
+                }
             }
         }
         return;

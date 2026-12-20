@@ -1,10 +1,11 @@
-/* bank.c: the string literal pool, kept in aux bank 3 (ADR 0086).
+/* bank.c: the string literal pool, kept in aux bank 2 (ADR 0086, 0091).
  *
- * String literals go to bank 3 through the memory manager as the lexer reads
+ * String literals go to bank 2 through the memory manager as the lexer reads
  * them, so they take no main memory, and come back at the end to be written
- * after the code. Each string is its bytes and a NUL. At most 64 KiB. */
+ * after the code. Each string is its bytes and a NUL. At most 8 KiB. */
 
-#define POOLBANK 3
+#define POOLBANK 2
+#define POOLMAX  0x2000 /* the pool is bank 2 below $2000; the macro text and the name tables follow it */
 #define POOLCHUNK 128
 
 static unsigned char poolbuf[POOLCHUNK];
@@ -16,7 +17,7 @@ static void pool_flush(void)
 {
     if (poolfill != 0) {
         if (mm_stash(poolbuf, POOLBANK, poolbase, poolfill) != 0) {
-            fail("cannot use aux bank 3");
+            fail("cannot use aux bank 2");
         }
         poolbase += poolfill;
         poolfill = 0;
@@ -25,8 +26,8 @@ static void pool_flush(void)
 
 static void pool_put(unsigned char c)
 {
-    if (poollen >= 0xFFFFUL) {
-        fail("string literals do not fit in bank 3");
+    if (poollen >= POOLMAX) {
+        fail("string literals do not fit in 8 KiB");
     }
     if (poolfill == POOLCHUNK) {
         pool_flush();
@@ -40,6 +41,6 @@ static void pool_read(unsigned char* buf, unsigned off, unsigned len)
 {
     pool_flush();
     if (mm_fetch(buf, POOLBANK, off, len) != 0) {
-        fail("cannot use aux bank 3");
+        fail("cannot use aux bank 2");
     }
 }

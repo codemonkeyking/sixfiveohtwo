@@ -640,15 +640,84 @@ func AssembleRooted(c *cpu.CPU, source, dir, root string, allow func(abs string)
 	return assembleExpanded(c, source, dir, root, allow)
 }
 
+// Overlay segments (ADR 0091). A program that is too big for main memory puts
+// some of its code after `.overlay n`: the lines are assembled as if they sat
+// at OverlayBase, but their bytes come back as segment n instead of going to
+// memory, and the OS keeps them in aux memory until the program runs them.
+const (
+	// OverlayBase is the address of the window every segment runs from.
+	OverlayBase = 0x7800
+	// OverlaySize is the size of the window and so of the longest segment.
+	OverlaySize = 0x5000
+)
+
+// Segment is the code of one overlay, as it sits at OverlayBase.
+type Segment struct {
+	N     int
+	Bytes []byte
+}
+
+var overlayLine = regexp.MustCompile(`(?i)^\.overlay(?:\s+(\d+))?$`)
+
+// overlayState tracks which section the lines belong to: main memory (seg < 0)
+// or a segment, whose position survives a visit to another section.
+type overlayState struct {
+	seg    int
+	mainPC uint16
+	segPC  map[int]uint16
+}
+
+func newOverlayState() *overlayState {
+	return &overlayState{seg: -1, segPC: map[int]uint16{}}
+}
+
+// step handles a section line and returns the new pc, or ok false when the
+// line is not one. An origin line leaves a segment for main memory.
+func (o *overlayState) step(line string, pc uint16) (uint16, bool) {
+	if m := overlayLine.FindStringSubmatch(line); m != nil {
+		if o.seg >= 0 {
+			o.segPC[o.seg] = pc
+			pc = o.mainPC
+			o.seg = -1
+		}
+		if m[1] == "" {
+			return pc, true
+		}
+		n, _ := strconv.Atoi(m[1])
+		o.mainPC = pc
+		o.seg = n
+		if at, seen := o.segPC[n]; seen {
+			return at, true
+		}
+		return OverlayBase, true
+	}
+	if o.seg >= 0 && parseOrg(line) != "" {
+		o.segPC[o.seg] = pc
+		o.seg = -1
+	}
+	return pc, false
+}
+
 func assembleExpanded(c *cpu.CPU, source, dir, root string, allow func(abs string) bool) (uint16, error) {
+	origin, _, err := assembleOverlays(c, source, dir, root, allow, false)
+	return origin, err
+}
+
+// AssembleOverlays is AssembleRooted for a source that may hold overlay
+// segments: it returns them with the origin instead of refusing them.
+func AssembleOverlays(c *cpu.CPU, source, dir, root string, allow func(abs string) bool) (uint16, []Segment, error) {
+	return assembleOverlays(c, source, dir, root, allow, true)
+}
+
+func assembleOverlays(c *cpu.CPU, source, dir, root string, allow func(abs string) bool, segmentsOK bool) (uint16, []Segment, error) {
 	snapshot := c.Memory
 	expanded, err := expandIncludes(source, dir, root, nil, allow)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	lines, err := expandMacros(normalizeLines(expanded))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	labels := map[string]int{}
 	pc := uint16(0)
@@ -657,11 +726,16 @@ func assembleExpanded(c *cpu.CPU, source, dir, root string, allow func(abs strin
 	firstOrg := uint16(0x0800)
 	sawOrg := false
 	var goAddr *uint16
+	ov := newOverlayState()
 	for _, line := range lines {
+		if next, isSection := ov.step(line, pc); isSection {
+			pc = next
+			continue
+		}
 		if equ := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`).FindStringSubmatch(line); equ != nil && parseOrg(line) == "" && !regexp.MustCompile(`^[A-Za-z]{3}$`).MatchString(equ[1]) {
 			value, err := mustParseValue(equ[2], labels)
 			if err != nil {
-				return 0, fail("invalid constant: " + line)
+				return 0, nil, fail("invalid constant: " + line)
 			}
 			labels[equ[1]] = value
 			continue
@@ -671,17 +745,24 @@ func assembleExpanded(c *cpu.CPU, source, dir, root string, allow func(abs strin
 		}
 		step, err := emitBytes(line, labels, pc, false)
 		if err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 		pc = step.pc
 	}
 	pc = 0
 	type write struct {
 		addr  uint16
+		seg   int
 		bytes []byte
 	}
 	var writes []write
+	segs := map[int][]byte{}
+	ov = newOverlayState()
 	for _, line := range lines {
+		if next, isSection := ov.step(line, pc); isSection {
+			pc = next
+			continue
+		}
 		if orgExpr := parseOrg(line); orgExpr != "" {
 			if origin, err, ok := parseValue(orgExpr, labels); err == nil && ok {
 				lastOrg = uint16(origin)
@@ -694,10 +775,24 @@ func assembleExpanded(c *cpu.CPU, source, dir, root string, allow func(abs strin
 		step, err := emitBytes(line, labels, pc, true)
 		if err != nil {
 			c.Memory = snapshot
-			return 0, err
+			return 0, nil, err
 		}
 		if len(step.bytes) > 0 {
-			writes = append(writes, write{addr: pc, bytes: step.bytes})
+			if ov.seg >= 0 {
+				at := int(pc) - OverlayBase
+				if at < 0 || at+len(step.bytes) > OverlaySize {
+					c.Memory = snapshot
+					return 0, nil, fail(fmt.Sprintf("overlay %d exceeds the window", ov.seg))
+				}
+				buf := segs[ov.seg]
+				for len(buf) < at+len(step.bytes) {
+					buf = append(buf, 0)
+				}
+				copy(buf[at:], step.bytes)
+				segs[ov.seg] = buf
+			} else {
+				writes = append(writes, write{addr: pc, seg: -1, bytes: step.bytes})
+			}
 		}
 		if step.goOrigin {
 			addr := lastOrg
@@ -706,6 +801,14 @@ func assembleExpanded(c *cpu.CPU, source, dir, root string, allow func(abs strin
 			goAddr = step.goAddr
 		}
 		pc = step.pc
+	}
+	if len(segs) > 0 && !segmentsOK {
+		return 0, nil, fail("overlay segments need the OS loader")
+	}
+	for _, w := range writes {
+		if len(segs) > 0 && int(w.addr) < OverlayBase+OverlaySize && int(w.addr)+len(w.bytes) > OverlayBase {
+			return 0, nil, fail(fmt.Sprintf("the program passes the overlay window at $%04X", OverlayBase))
+		}
 	}
 	for _, w := range writes {
 		for i, b := range w.bytes {
@@ -716,5 +819,11 @@ func assembleExpanded(c *cpu.CPU, source, dir, root string, allow func(abs strin
 	if goAddr != nil {
 		cpu.CallFromMemory(c, *goAddr, cpu.RunOptions{})
 	}
-	return firstOrg, nil
+	var out []Segment
+	for n := 0; n < 256; n++ {
+		if b, ok := segs[n]; ok {
+			out = append(out, Segment{N: n, Bytes: b})
+		}
+	}
+	return firstOrg, out, nil
 }
