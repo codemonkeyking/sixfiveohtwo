@@ -37,6 +37,12 @@ const (
 	ReqStageDone = 28
 	// ReqRename moves PATHPTR to the path in IOBUF (SYSRENAME, ADR 0085).
 	ReqRename = 29
+	// ReqStat describes PATHPTR: size, directory flag, and the modification
+	// time in seconds as four bytes at IOBUF (SYSSTAT, ADR 0095).
+	ReqStat = 30
+	// ReqQueue appends the line at PATHPTR to the commands the shell runs
+	// when the program returns (SYSQUEUE, ADR 0095).
+	ReqQueue = 31
 
 	// Shell is the OS shell's cold entry (rom/shell.asm).
 	Shell = 0xda1e
@@ -54,6 +60,7 @@ const (
 	osDFlag  = 0xa7
 	osSize   = 0xa8
 	osEntry  = 0xab
+	osExit   = 0xad
 	osIOBuf  = 0x0400
 	osCwdBuf = 0x0500
 	closeAll = 0xff
@@ -214,6 +221,10 @@ func (h *Host) serviceOS(req byte) {
 		c.Memory[osErrno] = byte(h.serviceLine())
 		return
 	}
+	if req == ReqQueue {
+		c.Memory[osErrno] = byte(h.serviceQueue())
+		return
+	}
 	if req == ReqStageDone {
 		c.Memory[osErrno] = byte(h.serviceStageDone())
 		return
@@ -275,6 +286,15 @@ func (h *Host) serviceOS(req byte) {
 		e = osfs.ENOENT
 		if dst, ok := terminated(c, osIOBuf); ok {
 			e = h.fs.Rename(path, dst)
+		}
+	case ReqStat:
+		var entry osfs.Entry
+		entry, e = h.fs.Stat(path)
+		if e == osfs.OK {
+			putEntry(c, entry)
+			for i := 0; i < 4; i++ {
+				c.Memory[osIOBuf+uint16(i)] = byte(entry.Mtime >> (8 * i))
+			}
 		}
 	case ReqGetcwd:
 		putString(c, osCwdBuf, h.fs.Cwd())

@@ -58,6 +58,8 @@ type Entry struct {
 	Name string
 	Dir  bool
 	Size int64
+	// Mtime is the modification time in Unix seconds, 0 for /dev.
+	Mtime int64
 }
 
 type handle struct {

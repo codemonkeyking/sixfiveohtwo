@@ -4,8 +4,12 @@
 ; shell from anywhere: it puts back the hardware stack pointer that MCSTART
 ; saved and RTSes, as main's own return would.
 
-; void exit(int status): the status is ignored, as the shell ignores it.
+; void exit(int status): the low byte goes to EXITST ($AD); nonzero stops the
+; lines the shell has queued (ADR 0095).
 F_exit:
+  LDY #$00
+  LDA (MCSP),Y
+  STA $AD
   JSR MCFCLOSEALL
   LDX MCSAVSP
   TXS

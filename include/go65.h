@@ -82,6 +82,12 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define MMFILL   (*(volatile unsigned char*)0xD088)
 #define MMDST    (*(volatile unsigned*)0xD089)
 #define MMDBANK  (*(volatile unsigned char*)0xD08B)
+/* go65_stat writes the file's modification time to buf as 4 bytes, least
+ * significant first, in seconds. It returns 0, or -1 when there is no such file. */
+int go65_stat(const char* path, unsigned char* buf);
+/* go65_queue adds a command line (79 characters at most) for the shell to run
+ * when this program returns. It returns 0, or -1 when the queue is full. */
+int go65_queue(const char* line);
 unsigned char __fastcall__ mm_stash(const void* main, unsigned char bank, unsigned off, unsigned len);
 unsigned char __fastcall__ mm_fetch(void* main, unsigned char bank, unsigned off, unsigned len);
 unsigned char __fastcall__ mm_fill(unsigned char bank, unsigned off, unsigned len, unsigned char value);
@@ -108,6 +114,9 @@ unsigned char __fastcall__ go65_sys(unsigned entry);
 #define SYSSCREEN 0xDA1Bu
 #define SYSREMOVE 0xDA2Au
 #define SYSRENAME 0xDA2Du
+#define SYSSTAT   0xDA30u
+#define SYSQUEUE  0xDA33u
+#define OS_EXITST  (*(unsigned char*)0xAD)
 #define OS_PATHPTR (*(const char**)0xA0)
 #define OS_FD      (*(unsigned char*)0xA2)
 #define OS_OMODE   (*(unsigned char*)0xA3)

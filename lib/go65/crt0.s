@@ -26,8 +26,10 @@
         jsr     initlib
         jsr     callmain
 
-; exit(status): status in A/X is not passed on; the shell has no exit codes.
+; exit(status): the low byte goes to EXITST ($AD); nonzero stops the lines the
+; shell has queued (ADR 0095). main returns its status in A, so a return acts as exit.
 _exit:
+        sta     $AD
         jsr     donelib
         ldx     spsave
         txs

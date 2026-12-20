@@ -365,7 +365,8 @@ func (w *world) writeNumbered(n int, name string) error {
 
 // writeDoc writes a doc string to a file in the root, for text with quotes.
 func (w *world) writeDoc(name string, doc *godog.DocString) error {
-	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(doc.Content+"\n"), 0o644)
+	// A feature file cannot hold a tab in a doc string reliably, so <TAB> stands for one.
+	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(strings.ReplaceAll(doc.Content, "<TAB>", "\t")+"\n"), 0o644)
 }
 
 // fileHasDoc checks that a file in the root contains a doc string as it is.
@@ -493,6 +494,21 @@ func (w *world) rootFile(name, from string) error {
 		return err
 	}
 	return os.WriteFile(dst, body, 0o644)
+}
+
+// fileAge sets a root file's modification time to n seconds ago, so make
+// sees an order that whole-second times would otherwise hide (ADR 0095).
+func (w *world) fileAge(name string, n int) error {
+	at := time.Now().Add(-time.Duration(n) * time.Second)
+	return os.Chtimes(filepath.Join(w.fileDir, filepath.FromSlash(name)), at, at)
+}
+
+// makeProgram puts make, cpp and mcc and the mini-C library in the root.
+func (w *world) makeProgram() error {
+	if err := w.miniC(); err != nil {
+		return err
+	}
+	return w.rootFile("bin/make.c", "examples/bin/make.c")
 }
 
 // miniC copies the mini-C compiler, its sources, and its library into the
@@ -732,6 +748,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the root has the file "([^"]*)" from "([^"]*)"$`, w.rootFile)
 	ctx.Step(`^the C toolchain is "([^"]*)"$`, w.toolchain)
 	ctx.Step(`^the root has the mini-C compiler$`, w.miniC)
+	ctx.Step(`^the root has make and the mini-C compiler$`, w.makeProgram)
+	ctx.Step(`^the file "([^"]*)" is (\d+) seconds old$`, w.fileAge)
 	ctx.Step(`^the root has the compiler source under "([^"]*)"$`, w.miniCSource)
 	ctx.Step(`^there is a file "([^"]*)"$`, w.fileExists)
 	ctx.Step(`^the file "([^"]*)" contains "([^"]*)"$`, w.fileHas)

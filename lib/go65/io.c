@@ -22,6 +22,8 @@ void go65_closeall_link(void);
 #define SYSCLOSE  0xDA09u
 #define SYSREMOVE 0xDA2Au
 #define SYSRENAME 0xDA2Du
+#define SYSSTAT   0xDA30u
+#define SYSQUEUE  0xDA33u
 
 #define PATHPTR (*(const char**)0xA0)
 #define FD      (*(unsigned char*)0xA2)
@@ -277,4 +279,22 @@ unsigned char __fastcall__ _sysrename(const char* oldname, const char* newname)
     strcpy(IOBUF, newname);
     PATHPTR = oldname;
     return go65_sys(SYSRENAME);
+}
+
+/* go65_stat: SYSSTAT leaves the time at IOBUF (ADR 0095). */
+int go65_stat(const char* path, unsigned char* buf)
+{
+    PATHPTR = path;
+    if (go65_sys(SYSSTAT) != 0) {
+        return -1;
+    }
+    memcpy(buf, IOBUF, 4);
+    return 0;
+}
+
+/* go65_queue: the shell runs the line when this program returns. */
+int go65_queue(const char* line)
+{
+    PATHPTR = line;
+    return go65_sys(SYSQUEUE) == 0 ? 0 : -1;
 }
