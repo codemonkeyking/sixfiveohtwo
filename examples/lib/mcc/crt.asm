@@ -3,11 +3,11 @@
 ; The first include in every program mcc writes. It loads at $0800, sets the
 ; soft stack, calls F_main, and returns to the shell with RTS.
 ;
-; Calling convention. The soft stack grows down from $D000 and holds 16-bit
-; words. The caller pushes the arguments left to right, loads A with their
-; count, and JSRs F_name; the first argument ends up highest and the last
-; one at MCSP. The caller then drops 2 * count bytes. The callee leaves its
-; result in MCAC. A user function runs MCENTER with its locals size and
+; Calling convention. The soft stack grows down from $D000 and holds words and longs. The caller pushes the arguments left to right, loads A with their
+; bytes in all, and JSRs F_name; the first argument ends up highest and the
+; last one at MCSP. A long is 4 bytes, everything else 2.
+; The caller then drops them. The callee leaves its result in MCAC (and MCHI
+; for a long). A user function runs MCENTER with its locals size and
 ; leaves with MCLEAVE, so its frame from MCFP upward is: locals, saved MCFP,
 ; arguments. Zero page $C0-$CF belongs to this runtime, as for cc65 programs
 ; (ADR 0071).
@@ -33,6 +33,33 @@ MCSTART:
   STA MCFP+1
   LDA #$D0
   STA MCSP+1
+; Zero the globals that follow the program: MCBSS bytes from MCEND.
+  LDA #<MCEND
+  STA MCT0
+  LDA #>MCEND
+  STA MCT0+1
+  LDA #<MCBSS
+  STA MCT1
+  LDA #>MCBSS
+  STA MCT1+1
+MCZERO:
+  LDA MCT1
+  ORA MCT1+1
+  BEQ MCZDONE
+  LDY #$00
+  TYA
+  STA (MCT0),Y
+  INC MCT0
+  BNE MCZERO1
+  INC MCT0+1
+MCZERO1:
+  LDA MCT1
+  BNE MCZERO2
+  DEC MCT1+1
+MCZERO2:
+  DEC MCT1
+  JMP MCZERO
+MCZDONE:
   JSR F_main
   RTS
 
@@ -601,3 +628,756 @@ MCSHR0:
   STA MCAC
   STA MCACH
   RTS
+
+; ---- Unsigned 16-bit, copy and exchange (ADR 0089) ----
+
+MCUDIV:
+  JSR MCPOPL
+  LDA MCAC
+  ORA MCACH
+  BEQ MCUDV0
+  JSR MCDM3
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  RTS
+MCUDV0:
+  JMP MCFALSE
+
+MCUMOD:
+  JSR MCPOPL
+  LDA MCAC
+  ORA MCACH
+  BEQ MCUDV0
+  JSR MCDM3
+  LDA MCT1
+  STA MCAC
+  LDA MCT1+1
+  STA MCACH
+  RTS
+
+; MCUSHR is the logical right shift; 16 or more gives 0.
+MCUSHR:
+  JSR MCPOPL
+  LDA MCACH
+  BNE MCUSH0
+  LDA MCAC
+  CMP #$10
+  BCS MCUSH0
+  TAX
+  BEQ MCUSH2
+MCUSH1:
+  LSR MCT0+1
+  ROR MCT0
+  DEX
+  BNE MCUSH1
+MCUSH2:
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  RTS
+MCUSH0:
+  JMP MCFALSE
+
+; MCXCH exchanges MCAC with the word on top of the soft stack.
+MCXCH:
+  LDY #$00
+  LDA (MCSP),Y
+  TAX
+  LDA MCAC
+  STA (MCSP),Y
+  STX MCAC
+  INY
+  LDA (MCSP),Y
+  TAX
+  LDA MCACH
+  STA (MCSP),Y
+  STX MCACH
+  RTS
+
+; MCCOPY copies MCT1 bytes from the address in MCAC to the address pushed.
+MCCOPY:
+  JSR MCPOPL
+  LDA MCAC
+  STA MCT2
+  LDA MCACH
+  STA MCT2+1
+MCCOP1:
+  LDA MCT1
+  ORA MCT1+1
+  BEQ MCCOP4
+  LDY #$00
+  LDA (MCT2),Y
+  STA (MCT0),Y
+  INC MCT0
+  BNE MCCOP2
+  INC MCT0+1
+MCCOP2:
+  INC MCT2
+  BNE MCCOP3
+  INC MCT2+1
+MCCOP3:
+  LDA MCT1
+  BNE MCCOP5
+  DEC MCT1+1
+MCCOP5:
+  DEC MCT1
+  JMP MCCOP1
+MCCOP4:
+  RTS
+
+; MCSEXT sign-extends the low byte of MCAC to 16 bits.
+MCSEXT:
+  LDX #$00
+  LDA MCAC
+  BPL MCSEX1
+  LDX #$FF
+MCSEX1:
+  STX MCACH
+  RTS
+
+; ---- long, 32-bit (ADR 0089). The high word of a long is MCHI, a value
+; in MCAC:MCHI. A long on the soft stack is 4 bytes, low word first. The
+; left operand of an operator is popped into MCLA; MCLB and MCLC are scratch.
+
+MCHI:
+  .byte $00, $00
+MCLA:
+  .byte $00, $00, $00, $00
+MCLB:
+  .byte $00, $00, $00, $00
+MCLC:
+  .byte $00, $00, $00, $00
+
+MCPUSHL:
+  SEC
+  LDA MCSP
+  SBC #$04
+  STA MCSP
+  BCS MCPUSL1
+  DEC MCSP+1
+MCPUSL1:
+  LDY #$00
+  LDA MCAC
+  STA (MCSP),Y
+  INY
+  LDA MCACH
+  STA (MCSP),Y
+  INY
+  LDA MCHI
+  STA (MCSP),Y
+  INY
+  LDA MCHI+1
+  STA (MCSP),Y
+  RTS
+
+MCLPOP:
+  LDY #$00
+  LDA (MCSP),Y
+  STA MCLA
+  INY
+  LDA (MCSP),Y
+  STA MCLA+1
+  INY
+  LDA (MCSP),Y
+  STA MCLA+2
+  INY
+  LDA (MCSP),Y
+  STA MCLA+3
+  LDA #$04
+  JMP MCDROP
+
+; MCLWU and MCLWS widen the 16-bit word on top of the stack to a long, zero or
+; sign extended.
+MCLWU:
+  LDX #$00
+  BEQ MCLW
+MCLWS:
+  LDY #$01
+  LDA (MCSP),Y
+  LDX #$00
+  ASL A
+  BCC MCLW
+  LDX #$FF
+MCLW:
+  SEC
+  LDA MCSP
+  SBC #$02
+  STA MCSP
+  BCS MCLW1
+  DEC MCSP+1
+MCLW1:
+  LDY #$02
+  LDA (MCSP),Y
+  LDY #$00
+  STA (MCSP),Y
+  LDY #$03
+  LDA (MCSP),Y
+  LDY #$01
+  STA (MCSP),Y
+  TXA
+  LDY #$02
+  STA (MCSP),Y
+  INY
+  STA (MCSP),Y
+  RTS
+
+; MCWS and MCWU widen MCAC to a long in MCAC:MCHI.
+MCWS:
+  LDX #$00
+  LDA MCACH
+  BPL MCWS1
+  LDX #$FF
+MCWS1:
+  STX MCHI
+  STX MCHI+1
+  RTS
+MCWU:
+  LDA #$00
+  STA MCHI
+  STA MCHI+1
+  RTS
+
+; MCLDL and MCSTL load and store a long through an address.
+MCLDL:
+  LDA MCAC
+  STA MCT0
+  LDA MCACH
+  STA MCT0+1
+  LDY #$03
+  LDA (MCT0),Y
+  STA MCHI+1
+  DEY
+  LDA (MCT0),Y
+  STA MCHI
+  DEY
+  LDA (MCT0),Y
+  STA MCACH
+  DEY
+  LDA (MCT0),Y
+  STA MCAC
+  RTS
+
+MCSTL:
+  JSR MCPOPL
+  LDY #$00
+  LDA MCAC
+  STA (MCT0),Y
+  INY
+  LDA MCACH
+  STA (MCT0),Y
+  INY
+  LDA MCHI
+  STA (MCT0),Y
+  INY
+  LDA MCHI+1
+  STA (MCT0),Y
+  RTS
+
+MCLRES:
+  LDA MCLA
+  STA MCAC
+  LDA MCLA+1
+  STA MCACH
+  LDA MCLA+2
+  STA MCHI
+  LDA MCLA+3
+  STA MCHI+1
+  RTS
+
+MCLZERO:
+  LDA #$00
+  STA MCAC
+  STA MCACH
+  STA MCHI
+  STA MCHI+1
+  RTS
+
+MCLADD:
+  JSR MCLPOP
+  CLC
+  LDA MCLA
+  ADC MCAC
+  STA MCAC
+  LDA MCLA+1
+  ADC MCACH
+  STA MCACH
+  LDA MCLA+2
+  ADC MCHI
+  STA MCHI
+  LDA MCLA+3
+  ADC MCHI+1
+  STA MCHI+1
+  RTS
+
+MCLSUB:
+  JSR MCLPOP
+  SEC
+  LDA MCLA
+  SBC MCAC
+  STA MCAC
+  LDA MCLA+1
+  SBC MCACH
+  STA MCACH
+  LDA MCLA+2
+  SBC MCHI
+  STA MCHI
+  LDA MCLA+3
+  SBC MCHI+1
+  STA MCHI+1
+  RTS
+
+MCLAND:
+  JSR MCLPOP
+  LDA MCLA
+  AND MCAC
+  STA MCAC
+  LDA MCLA+1
+  AND MCACH
+  STA MCACH
+  LDA MCLA+2
+  AND MCHI
+  STA MCHI
+  LDA MCLA+3
+  AND MCHI+1
+  STA MCHI+1
+  RTS
+
+MCLOR:
+  JSR MCLPOP
+  LDA MCLA
+  ORA MCAC
+  STA MCAC
+  LDA MCLA+1
+  ORA MCACH
+  STA MCACH
+  LDA MCLA+2
+  ORA MCHI
+  STA MCHI
+  LDA MCLA+3
+  ORA MCHI+1
+  STA MCHI+1
+  RTS
+
+MCLXOR:
+  JSR MCLPOP
+  LDA MCLA
+  EOR MCAC
+  STA MCAC
+  LDA MCLA+1
+  EOR MCACH
+  STA MCACH
+  LDA MCLA+2
+  EOR MCHI
+  STA MCHI
+  LDA MCLA+3
+  EOR MCHI+1
+  STA MCHI+1
+  RTS
+
+MCLNEG:
+  SEC
+  LDA #$00
+  SBC MCAC
+  STA MCAC
+  LDA #$00
+  SBC MCACH
+  STA MCACH
+  LDA #$00
+  SBC MCHI
+  STA MCHI
+  LDA #$00
+  SBC MCHI+1
+  STA MCHI+1
+  RTS
+
+MCLCOM:
+  LDA MCAC
+  EOR #$FF
+  STA MCAC
+  LDA MCACH
+  EOR #$FF
+  STA MCACH
+  LDA MCHI
+  EOR #$FF
+  STA MCHI
+  LDA MCHI+1
+  EOR #$FF
+  STA MCHI+1
+  RTS
+
+; MCLBOOL makes a long 0 or 1.
+MCLBOOL:
+  LDA MCAC
+  ORA MCACH
+  ORA MCHI
+  ORA MCHI+1
+  BEQ MCLBO1
+  JMP MCTRUE
+MCLBO1:
+  JMP MCFALSE
+
+MCLEQ:
+  JSR MCLPOP
+  LDA MCLA
+  CMP MCAC
+  BNE MCLEQ0
+  LDA MCLA+1
+  CMP MCACH
+  BNE MCLEQ0
+  LDA MCLA+2
+  CMP MCHI
+  BNE MCLEQ0
+  LDA MCLA+3
+  CMP MCHI+1
+  BNE MCLEQ0
+  JMP MCTRUE
+MCLEQ0:
+  JMP MCFALSE
+
+MCLNE:
+  JSR MCLEQ
+  JMP MCLNOT
+
+; Signed compares: left - right, then the sign with the overflow undone.
+MCLLT:
+  JSR MCLPOP
+  SEC
+  LDA MCLA
+  SBC MCAC
+  LDA MCLA+1
+  SBC MCACH
+  LDA MCLA+2
+  SBC MCHI
+  LDA MCLA+3
+  SBC MCHI+1
+  BVC MCLLT1
+  EOR #$80
+MCLLT1:
+  BMI MCLLT2
+  JMP MCFALSE
+MCLLT2:
+  JMP MCTRUE
+
+MCLGT:
+  JSR MCLPOP
+  SEC
+  LDA MCAC
+  SBC MCLA
+  LDA MCACH
+  SBC MCLA+1
+  LDA MCHI
+  SBC MCLA+2
+  LDA MCHI+1
+  SBC MCLA+3
+  BVC MCLGT1
+  EOR #$80
+MCLGT1:
+  BMI MCLGT2
+  JMP MCFALSE
+MCLGT2:
+  JMP MCTRUE
+
+MCLLE:
+  JSR MCLGT
+  JMP MCLNOT
+
+MCLGE:
+  JSR MCLLT
+  JMP MCLNOT
+
+; Unsigned compares: a borrow means less.
+MCLULT:
+  JSR MCLPOP
+  SEC
+  LDA MCLA
+  SBC MCAC
+  LDA MCLA+1
+  SBC MCACH
+  LDA MCLA+2
+  SBC MCHI
+  LDA MCLA+3
+  SBC MCHI+1
+  BCC MCLULT1
+  JMP MCFALSE
+MCLULT1:
+  JMP MCTRUE
+
+MCLUGT:
+  JSR MCLPOP
+  SEC
+  LDA MCAC
+  SBC MCLA
+  LDA MCACH
+  SBC MCLA+1
+  LDA MCHI
+  SBC MCLA+2
+  LDA MCHI+1
+  SBC MCLA+3
+  BCC MCLUGT1
+  JMP MCFALSE
+MCLUGT1:
+  JMP MCTRUE
+
+MCLULE:
+  JSR MCLUGT
+  JMP MCLNOT
+
+MCLUGE:
+  JSR MCLULT
+  JMP MCLNOT
+
+; MCLMUL is left * right, the low 32 bits.
+MCLMUL:
+  JSR MCLPOP
+  LDA #$00
+  STA MCLC
+  STA MCLC+1
+  STA MCLC+2
+  STA MCLC+3
+  LDX #$20
+MCLMU1:
+  LSR MCHI+1
+  ROR MCHI
+  ROR MCACH
+  ROR MCAC
+  BCC MCLMU2
+  CLC
+  LDA MCLC
+  ADC MCLA
+  STA MCLC
+  LDA MCLC+1
+  ADC MCLA+1
+  STA MCLC+1
+  LDA MCLC+2
+  ADC MCLA+2
+  STA MCLC+2
+  LDA MCLC+3
+  ADC MCLA+3
+  STA MCLC+3
+MCLMU2:
+  ASL MCLA
+  ROL MCLA+1
+  ROL MCLA+2
+  ROL MCLA+3
+  DEX
+  BNE MCLMU1
+  LDA MCLC
+  STA MCAC
+  LDA MCLC+1
+  STA MCACH
+  LDA MCLC+2
+  STA MCHI
+  LDA MCLC+3
+  STA MCHI+1
+  RTS
+
+; MCLUDV divides MCLA by MCAC:MCHI, unsigned: the quotient is left in MCLA
+; and the remainder in MCLC. Carry is set, and nothing done, for a zero divisor.
+MCLUDV:
+  LDA MCAC
+  ORA MCACH
+  ORA MCHI
+  ORA MCHI+1
+  BNE MCLUD1
+  SEC
+  RTS
+MCLUD1:
+  LDA #$00
+  STA MCLC
+  STA MCLC+1
+  STA MCLC+2
+  STA MCLC+3
+  LDX #$20
+MCLUD2:
+  ASL MCLA
+  ROL MCLA+1
+  ROL MCLA+2
+  ROL MCLA+3
+  ROL MCLC
+  ROL MCLC+1
+  ROL MCLC+2
+  ROL MCLC+3
+  SEC
+  LDA MCLC
+  SBC MCAC
+  STA MCLB
+  LDA MCLC+1
+  SBC MCACH
+  STA MCLB+1
+  LDA MCLC+2
+  SBC MCHI
+  STA MCLB+2
+  LDA MCLC+3
+  SBC MCHI+1
+  BCC MCLUD3
+  STA MCLC+3
+  LDA MCLB
+  STA MCLC
+  LDA MCLB+1
+  STA MCLC+1
+  LDA MCLB+2
+  STA MCLC+2
+  INC MCLA
+MCLUD3:
+  DEX
+  BNE MCLUD2
+  CLC
+  RTS
+
+; MCLDV is MCLUDV on the magnitudes: MCT3 bit 7 is the quotient's sign and MCT4
+; bit 7 the remainder's.
+MCLDV:
+  LDA MCLA+3
+  AND #$80
+  STA MCT4
+  LDA MCHI+1
+  AND #$80
+  EOR MCT4
+  STA MCT3
+  LDA MCLA+3
+  BPL MCLDV1
+  SEC
+  LDA #$00
+  SBC MCLA
+  STA MCLA
+  LDA #$00
+  SBC MCLA+1
+  STA MCLA+1
+  LDA #$00
+  SBC MCLA+2
+  STA MCLA+2
+  LDA #$00
+  SBC MCLA+3
+  STA MCLA+3
+MCLDV1:
+  LDA MCHI+1
+  BPL MCLDV2
+  JSR MCLNEG
+MCLDV2:
+  JMP MCLUDV
+
+MCLDIV:
+  JSR MCLPOP
+  JSR MCLDV
+  BCS MCLDV0
+  JSR MCLRES
+  LDA MCT3
+  BPL MCLDV3
+  JMP MCLNEG
+MCLDV3:
+  RTS
+MCLDV0:
+  JMP MCLZERO
+
+MCLMOD:
+  JSR MCLPOP
+  JSR MCLDV
+  BCS MCLDV0
+  JSR MCLRESC
+  LDA MCT4
+  BPL MCLDV3
+  JMP MCLNEG
+
+MCLUDIV:
+  JSR MCLPOP
+  JSR MCLUDV
+  BCS MCLDV0
+  JMP MCLRES
+
+MCLUMOD:
+  JSR MCLPOP
+  JSR MCLUDV
+  BCS MCLDV0
+
+; MCLRESC moves the remainder in MCLC to MCAC:MCHI.
+MCLRESC:
+  LDA MCLC
+  STA MCAC
+  LDA MCLC+1
+  STA MCACH
+  LDA MCLC+2
+  STA MCHI
+  LDA MCLC+3
+  STA MCHI+1
+  RTS
+
+; The shifts take the count from MCAC; 32 or more gives 0 (or -1 for >> of a
+; negative number).
+MCLSHL:
+  JSR MCLPOP
+  LDA MCACH
+  ORA MCHI
+  ORA MCHI+1
+  BNE MCLSL0
+  LDA MCAC
+  CMP #$20
+  BCS MCLSL0
+  TAX
+  BEQ MCLSL2
+MCLSL1:
+  ASL MCLA
+  ROL MCLA+1
+  ROL MCLA+2
+  ROL MCLA+3
+  DEX
+  BNE MCLSL1
+MCLSL2:
+  JMP MCLRES
+MCLSL0:
+  JMP MCLZERO
+
+MCLSHR:
+  JSR MCLPOP
+  LDA MCACH
+  ORA MCHI
+  ORA MCHI+1
+  BNE MCLSR0
+  LDA MCAC
+  CMP #$20
+  BCS MCLSR0
+  TAX
+  BEQ MCLSR2
+MCLSR1:
+  LDA MCLA+3
+  CMP #$80
+  ROR MCLA+3
+  ROR MCLA+2
+  ROR MCLA+1
+  ROR MCLA
+  DEX
+  BNE MCLSR1
+MCLSR2:
+  JMP MCLRES
+MCLSR0:
+  LDA MCLA+3
+  BPL MCLSL0
+  LDA #$FF
+  STA MCAC
+  STA MCACH
+  STA MCHI
+  STA MCHI+1
+  RTS
+
+MCLUSHR:
+  JSR MCLPOP
+  LDA MCACH
+  ORA MCHI
+  ORA MCHI+1
+  BNE MCLSL0
+  LDA MCAC
+  CMP #$20
+  BCS MCLSL0
+  TAX
+  BEQ MCLUS2
+MCLUS1:
+  LSR MCLA+3
+  ROR MCLA+2
+  ROR MCLA+1
+  ROR MCLA
+  DEX
+  BNE MCLUS1
+MCLUS2:
+  JMP MCLRES

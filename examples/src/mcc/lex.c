@@ -39,8 +39,20 @@
 #define T_CASE   293
 #define T_DEFAULT 294
 #define T_SIZEOF 295
+#define T_UNSIGNED 296
+#define T_SIGNED 297
+#define T_SHORT  298
+#define T_LONG   299
+#define T_STRUCT 300
+#define T_UNION  301
+#define T_ENUM   302
+#define T_TYPEDEF 303
+#define T_STATIC 304
+#define T_EXTERN 305
+#define T_QUAL   306 /* const, volatile, register, auto: accepted and ignored */
+#define T_GOTO   307
+#define T_ARROW  308
 
-#define MAXNAME  16
 #define IBLOCK   128
 #define MAXDEPTH 2
 #define MAXLIBS  8
@@ -68,23 +80,29 @@ static unsigned nstr;
 
 static int tok;
 static unsigned tokval;
+static unsigned long tokl;       /* a number's whole value */
+static unsigned char toktype;    /* a number's type: a TY_ handle (types.c) */
+static unsigned tokoff;          /* a string's offset in the pool, and its length with the NUL */
+static unsigned toklen;
 static char tokname[MAXNAME];
 static unsigned errline = 1;
 
 static const char* const unsup[] = {
-    "struct", "union", "enum", "typedef", "static", "extern",
-    "const", "unsigned", "signed", "long", "short", "goto",
-    "volatile", "register", "auto", 0
+    "float", "double", 0
 };
 
 static const char* const kwname[] = {
     "int", "char", "void", "return", "if", "else", "while", "do", "for",
-    "break", "continue", "switch", "case", "default", "sizeof", 0
+    "break", "continue", "switch", "case", "default", "sizeof", "unsigned",
+    "signed", "short", "long", "struct", "union", "enum", "typedef", "static",
+    "extern", "const", "volatile", "register", "auto", "goto", 0
 };
 
 static const int kwtok[] = {
     T_INT, T_CHAR, T_VOID, T_RETURN, T_IF, T_ELSE, T_WHILE, T_DO, T_FOR,
-    T_BREAK, T_CONTINUE, T_SWITCH, T_CASE, T_DEFAULT, T_SIZEOF
+    T_BREAK, T_CONTINUE, T_SWITCH, T_CASE, T_DEFAULT, T_SIZEOF, T_UNSIGNED,
+    T_SIGNED, T_SHORT, T_LONG, T_STRUCT, T_UNION, T_ENUM, T_TYPEDEF, T_STATIC,
+    T_EXTERN, T_QUAL, T_QUAL, T_QUAL, T_QUAL, T_GOTO
 };
 
 /* The compound assignment operators, in the order of T_PLUSEQ. */
@@ -276,40 +294,57 @@ static void ident(int c)
     }
 }
 
+/* number reads a decimal or 0x number and its u and l suffixes. A value that
+ * fits int is int, one that fits 16 bits is unsigned, else long (ADR 0089). */
 static void number(int c)
 {
-    unsigned v = 0;
+    unsigned long v = 0;
+    unsigned char hex = 0;
     int d;
+    unsigned char u = 0;
+    unsigned char l = 0;
 
     tok = T_NUM;
     if (c == '0') {
         d = getch();
         if (d == 'x' || d == 'X') {
-            for (;;) {
-                c = getch();
-                if (c >= '0' && c <= '9') {
-                    d = c - '0';
-                } else if (c >= 'a' && c <= 'f') {
-                    d = c - 'a' + 10;
-                } else if (c >= 'A' && c <= 'F') {
-                    d = c - 'A' + 10;
-                } else {
-                    break;
-                }
-                v = (v << 4) | (unsigned)d;
-            }
-            ungetch(c);
-            tokval = v;
-            return;
+            hex = 1;
+            c = getch();
+        } else {
+            ungetch(d);
         }
-        ungetch(d);
     }
-    while (c >= '0' && c <= '9') {
-        v = v * 10 + (unsigned)(c - '0');
+    for (;;) {
+        if (c >= '0' && c <= '9') {
+            d = c - '0';
+        } else if (hex && c >= 'a' && c <= 'f') {
+            d = c - 'a' + 10;
+        } else if (hex && c >= 'A' && c <= 'F') {
+            d = c - 'A' + 10;
+        } else {
+            break;
+        }
+        v = hex ? (v << 4) | (unsigned long)d : v * 10 + (unsigned long)d;
+        c = getch();
+    }
+    while (c == 'u' || c == 'U' || c == 'l' || c == 'L') {
+        if (c == 'u' || c == 'U') {
+            u = 1;
+        } else {
+            l = 1;
+        }
         c = getch();
     }
     ungetch(c);
-    tokval = v;
+    tokl = v;
+    tokval = (unsigned)v;
+    if (l || v > 0xFFFFUL) {
+        toktype = (unsigned char)(u || v > 0x7FFFFFFFUL ? TY_ULONG : TY_LONG);
+    } else if (u || v > 0x7FFFUL) {
+        toktype = TY_UINT;
+    } else {
+        toktype = TY_INT;
+    }
 }
 
 static void string(void)
@@ -318,6 +353,7 @@ static void string(void)
 
     tok = T_STR;
     tokval = nstr++;
+    tokoff = (unsigned)poollen;
     for (;;) {
         c = getch();
         if (c == '"') {
@@ -332,6 +368,7 @@ static void string(void)
         pool_put((unsigned char)c);
     }
     pool_put(0);
+    toklen = (unsigned)poollen - tokoff;
 }
 
 /* next reads the next token into tok, tokval and tokname. */
@@ -393,14 +430,22 @@ static void next(void)
             d = escape();
         }
         tokval = (unsigned)d;
+        tokl = (unsigned long)d;
+        toktype = TY_INT;
         if (getch() != '\'') {
             fail("bad character literal");
         }
     } else if (c == '.') {
-        if (getch() != '.' || getch() != '.') {
-            fail("unexpected '.'");
+        d = getch();
+        if (d == '.') {
+            if (getch() != '.') {
+                fail("unexpected '..'");
+            }
+            tok = T_ELL;
+        } else {
+            ungetch(d);
+            tok = '.';
         }
-        tok = T_ELL;
     } else {
         tok = c;
         d = getch();
@@ -420,6 +465,8 @@ static void next(void)
             }
         } else if (d == c && (c == '+' || c == '-')) {
             tok = c == '+' ? T_INC : T_DEC;
+        } else if (c == '-' && d == '>') {
+            tok = T_ARROW;
         } else {
             ungetch(d);
         }

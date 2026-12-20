@@ -42,10 +42,10 @@ Feature: The mini-C compiler (ADR 0086)
     And there is no file "bad.asm"
 
   Scenario: An unsupported statement leaves the old output alone
-    Given I write text "int main(void) {\n  goto done;\n}\n" to "loop.c"
+    Given I write text "int main(void) {\n  double d;\n}\n" to "loop.c"
     And I write text "old" to "loop.asm"
     When I enter the shell command "mcc loop.c"
-    Then the shell shows "loop.c:2: unsupported: goto"
+    Then the shell shows "loop.c:2: unsupported: double"
     And the file "loop.asm" holds text "old"
     And there is no file "loop.asm.tmp"
 
@@ -152,6 +152,61 @@ Feature: The mini-C compiler (ADR 0086)
     And the shell shows "sign 1 2 0"
     And the shell shows "total 404"
 
+  Scenario: Unsigned arithmetic and the wider integer types
+    Given the root has the file "types.c" from "examples/mcc/types.c"
+    When I enter the shell command "mcc types.c"
+    And I enter the shell command "./types.asm"
+    Then the shell shows "unsigned 40000 5714 5000"
+    And the shell shows "compare 1 1"
+    And the shell shows "long 100000 300007 493e7"
+    And the shell shows "div 300 7"
+    And the shell shows "neg -100000 1"
+    And the shell shows "char 200 -56"
+    And the shell shows "short -5 -10"
+
+  Scenario: Casts, enum, typedef, and sizeof of the wider types
+    Given the root has the file "types.c" from "examples/mcc/types.c"
+    When I enter the shell command "mcc types.c"
+    And I enter the shell command "./types.asm"
+    Then the shell shows "cast 4464 65"
+    And the shell shows "enum 0 5 6"
+    And the shell shows "sizeof 4 2 1 4"
+    And the shell shows "mix 4"
+
+  Scenario: Globals, arrays, and initializers
+    Given the root has the file "data.c" from "examples/mcc/data.c"
+    When I enter the shell command "mcc data.c"
+    And I enter the shell command "./data.asm"
+    Then the shell shows "globals 7 0 mcc"
+    And the shell shows "primes 28 11"
+    And the shell shows "grid 6 2"
+    And the shell shows "words alpha gamma 7"
+    And the shell shows "local 20 30 0 ok"
+
+  Scenario: A static local persists and sizeof sees whole arrays
+    Given the root has the file "data.c" from "examples/mcc/data.c"
+    When I enter the shell command "mcc data.c"
+    And I enter the shell command "./data.asm"
+    Then the shell shows "static 103 3"
+    And the shell shows "after 15 sizeof 10 12"
+
+  Scenario: Struct and union members, pointers, and assignment
+    Given the root has the file "structs.c" from "examples/mcc/structs.c"
+    When I enter the shell command "mcc structs.c"
+    And I enter the shell command "./structs.asm"
+    Then the shell shows "points 13 24 9 4"
+    And the shell shows "origin 1 2"
+    And the shell shows "rect 20 r 9"
+    And the shell shows "union 52 18 2"
+
+  Scenario: goto, labels, and computed case labels
+    Given the root has the file "goto.c" from "examples/mcc/goto.c"
+    When I enter the shell command "mcc goto.c"
+    And I enter the shell command "./goto.asm"
+    Then the shell shows "looped 3"
+    And the shell shows "left at 4"
+    And the shell shows "four"
+
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"
     When I enter the shell command "mcc bad.c"
@@ -169,3 +224,13 @@ Feature: The mini-C compiler (ADR 0086)
       | int main(void) {\n  switch (1) { default: default: }\n}\n | bad.c:2: duplicate default                   |
       | int main(void) {\n  case 1: ;\n}\n                        | bad.c:2: case outside a switch               |
       | int main(void) {\n  int x;\n  int x;\n}\n                 | bad.c:3: duplicate name: x                   |
+      | int main(void) {\n  long long x;\n}\n                 | bad.c:2: unsupported: long long            |
+      | int main(void) {\n  double d;\n}\n                    | bad.c:2: unsupported: double                 |
+      | struct s { int a; };\nint f(struct s v) { return 1; }\n  | bad.c:2: unsupported: struct by value        |
+      | int main(void) {\n  goto nowhere;\n}\n                  | bad.c:3: undefined label: nowhere            |
+      | extern int ghost;\nint main(void) {\n  return 0;\n}\n   | bad.c:5: undefined: ghost                    |
+      | int main(void) {\n  int n;\n  switch (1) { case n: ; }\n}\n | bad.c:3: not a constant                 |
+      | int main(void) {\n  int big[200];\n}\n                  | bad.c:2: too many variables for one function |
+      | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |
+      | struct s { int a; };\nint main(void) {\n  struct s v;\n  return v.zz;\n}\n | bad.c:4: no such member: zz |
+      | int main(void) {\n  x: ;\n  x: ;\n}\n                    | bad.c:3: duplicate label: x                  |
