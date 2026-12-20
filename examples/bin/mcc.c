@@ -15,6 +15,7 @@
 #include <go65.h>
 
 #define MAXPATH 72
+#define MAXNAME 16
 
 static FILE* outf;
 static char outpath[MAXPATH];
@@ -24,9 +25,11 @@ static void fail2(const char* msg, const char* arg);
 static void fail(const char* msg);
 
 #include "../src/mcc/bank.c"
+#include "../src/mcc/types.c"
 #include "../src/mcc/lex.c"
 #include "../src/mcc/sym.c"
 #include "../src/mcc/gen.c"
+#include "../src/mcc/const.c"
 #include "../src/mcc/parse.c"
 
 static void fail2(const char* msg, const char* arg)
@@ -69,6 +72,12 @@ static void finish(void)
             if (buf[0] == 0) {
                 break;
             }
+        }
+    }
+    fprintf(outf, "MCEND:\nMCBSS = $%04X\n", (unsigned)bssoff);
+    for (s = 0; s < nglobs; ++s) {
+        if (goff[s]) {
+            fprintf(outf, "GV_%s = MCEND+%u\n", gname[s], goff[s] - 1);
         }
     }
 }

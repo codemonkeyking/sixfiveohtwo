@@ -481,7 +481,8 @@ func (w *world) rootFile(name, from string) error {
 func (w *world) miniC() error {
 	for _, f := range []string{
 		"bin/mcc.c",
-		"src/mcc/bank.c", "src/mcc/lex.c", "src/mcc/sym.c", "src/mcc/gen.c", "src/mcc/parse.c",
+		"src/mcc/bank.c", "src/mcc/types.c", "src/mcc/lex.c", "src/mcc/sym.c", "src/mcc/gen.c", "src/mcc/const.c",
+		"src/mcc/parse.c",
 		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
 	} {
 		if err := w.rootFile(f, "examples/"+f); err != nil {
