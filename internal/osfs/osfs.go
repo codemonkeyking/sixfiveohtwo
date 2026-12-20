@@ -92,6 +92,24 @@ type FS struct {
 	// Screen draws one character on the screen for /dev/stdout and
 	// /dev/stderr (ADR 0077). Nil drops it.
 	Screen func(b byte)
+	// PutBank writes bytes at an offset of aux bank n for the overlay
+	// segments of a program (ADR 0091), and reports false when it cannot.
+	// Nil refuses programs that have overlays.
+	PutBank func(bank, offset int, b []byte) bool
+}
+
+// OverlaySlot is where overlay segment n is kept in aux memory: three 20 KB
+// slots in bank 3 from $0000, then one in bank 2 at $8000 (the compiler's own
+// tables use bank 2 below $8000). The runtime in examples/lib/mcc/crt.asm uses
+// the same table.
+func OverlaySlot(n int) (bank, offset int, ok bool) {
+	switch {
+	case n >= 0 && n < 3:
+		return 3, n * 0x5000, true
+	case n == 3:
+		return 2, 0x8000, true
+	}
+	return 0, 0, false
 }
 
 // Open mounts the host directory dir as /.
@@ -474,7 +492,7 @@ func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
 	}
 	saved := c.Memory
 	dir := filepath.Join(f.hostDir, filepath.FromSlash(path.Dir(abs)))
-	origin, err := assemble.AssembleRooted(c, string(body), dir, f.hostDir, f.includeAllowed)
+	origin, segs, err := assemble.AssembleOverlays(c, string(body), dir, f.hostDir, f.includeAllowed)
 	if err != nil {
 		c.Memory = saved
 		return 0, ENOEXEC, err.Error()
@@ -489,7 +507,34 @@ func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
 			return 0, ENOEXEC, fmt.Sprintf("writes OS memory at $%04X", addr)
 		}
 	}
+	if msg := f.putSegments(segs); msg != "" {
+		c.Memory = saved
+		return 0, ENOEXEC, msg
+	}
 	return origin, OK, ""
+}
+
+// putSegments keeps the overlay segments of a program in aux memory. It checks
+// every slot before it writes any, and returns an error text, or "".
+func (f *FS) putSegments(segs []assemble.Segment) string {
+	if len(segs) == 0 {
+		return ""
+	}
+	if f.PutBank == nil {
+		return "no overlay store"
+	}
+	for _, seg := range segs {
+		if _, _, ok := OverlaySlot(seg.N); !ok {
+			return fmt.Sprintf("overlay %d has no slot in the store", seg.N)
+		}
+	}
+	for _, seg := range segs {
+		bank, offset, _ := OverlaySlot(seg.N)
+		if !f.PutBank(bank, offset, seg.Bytes) {
+			return fmt.Sprintf("cannot write overlay %d to aux bank %d", seg.N, bank)
+		}
+	}
+	return ""
 }
 
 // includeAllowed reports whether the host file at abs, after symlinks, lies

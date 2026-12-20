@@ -6,16 +6,18 @@
  * use at once, as in strcmp(VNAME(i), name). */
 
 #define NMBANK   2
-#define NM_VARS  0x4000 /* 32 locals and parameters */
-#define NM_TAGS  0x4200 /* 64 struct and union tags */
-#define NM_MEMS  0x4600 /* 96 members */
-#define NM_ENUMS 0x4C00 /* 64 enum constants */
-#define NM_TDEFS 0x5000 /* 32 typedef names */
-#define NM_LABS  0x5200 /* 16 goto labels */
-#define NM_MACS  0x5300 /* 128 macros */
-#define NM_FUNCS 0x5B00 /* 256 functions, to 0x6B00 */
-#define NM_GLOBS 0x6B00 /* 256 globals, 32 bytes each, to 0x8B00 */
-#define NM_TEXT  0x4000 /* macro text sits below the tables */
+#define NM_VARS  0x3000 /* 32 locals and parameters */
+#define NM_TAGS  0x3200 /* 64 struct and union tags */
+#define NM_MEMS  0x3600 /* 96 members */
+#define NM_ENUMS 0x3C00 /* 64 enum constants */
+#define NM_TDEFS 0x4000 /* 32 typedef names */
+#define NM_LABS  0x4200 /* 16 goto labels */
+#define NM_MACS  0x4300 /* 112 macros */
+#define NM_FUNCS 0x4B00 /* 256 functions */
+#define NM_PTYS  0x7300 /* 192 functions, 8 parameter types each, to 0x7900 */
+#define NM_GLOBS 0x5B00 /* 192 globals, 32 bytes each, to 0x7300: bank 2 from $8000 holds an overlay (ADR 0091) */
+#define MACORG   0x2000 /* the macro text, 4 KB, follows the string pool (bank.c) */
+#define NM_TEXT  0x3000 /* ... and ends where the tables begin */
 
 static char nmbuf[4][2 * MAXNAME];
 static unsigned char nmnext;

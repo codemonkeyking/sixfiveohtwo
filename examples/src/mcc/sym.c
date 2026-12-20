@@ -3,9 +3,9 @@
  * 0088, 0089). A name is visible from its declaration to the end of its
  * block; a local's slot is never reused. */
 
-#define MAXFUNCS  256
+#define MAXFUNCS  192
 #define MAXVARS   32
-#define MAXGLOBS  256
+#define MAXGLOBS  192
 #define MAXENUMS  64
 #define MAXTYPEDEFS 32
 #define MAXLABELS 16
@@ -16,7 +16,7 @@ struct func {
     unsigned char variadic;
     unsigned char defined;
     unsigned char rtype;
-    unsigned char ptypes[MAXPARAMS];
+    unsigned char seg; /* the overlay segment a defined function is in (ADR 0091) */
 };
 
 static unsigned char pty[MAXPARAMS]; /* the parameter types of the function being declared */
@@ -68,7 +68,6 @@ static int findfunc(const char* name)
 static int declfunc(const char* name, unsigned char variadic, unsigned char defining, unsigned char rtype)
 {
     int i = findfunc(name);
-    unsigned char p;
 
     if (i < 0) {
         if (nfuncs == MAXFUNCS) {
@@ -80,8 +79,8 @@ static int declfunc(const char* name, unsigned char variadic, unsigned char defi
         funcs[i].variadic = variadic;
         funcs[i].defined = 0;
         funcs[i].rtype = rtype;
-        for (p = 0; p < curparams; ++p) {
-            funcs[i].ptypes[p] = pty[p];
+        if (mm_stash(pty, NMBANK, NM_PTYS + i * MAXPARAMS, MAXPARAMS) != 0) {
+            fail("cannot use aux bank 2");
         }
     } else if (funcs[i].nparams != curparams || funcs[i].variadic != variadic) {
         fail2("conflicting declaration of ", name);

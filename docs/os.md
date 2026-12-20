@@ -96,6 +96,7 @@ Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7
 | `$0600`–`$06FF` | Copy of the typed line; `ARGPTR` points into it |
 | `$0700`–`$07FF` | Reserved for the OS (vi keeps its path here) |
 | `$0800`–`$CFFF` | `/bin` programs (load at `$0800`) |
+| `$7800`–`$C7FF` | The overlay window of a program with `.overlay` segments; the loader keeps the segments in aux banks 2 and 3 ([ADR 0091](adr/0091-mini-c-overlays.md)) |
 | `$DA00`–`$EFFF` | Shell ROM |
 
 ## vi

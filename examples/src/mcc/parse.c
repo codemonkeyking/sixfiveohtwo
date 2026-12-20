@@ -36,7 +36,7 @@ static unsigned swdef[MAXSW];
 static unsigned char swhasdef[MAXSW];
 static unsigned char nsw;
 
-#define IBUFSZ 250
+#define IBUFSZ 160
 static unsigned char ibuf[IBUFSZ]; /* a local aggregate's initial bytes */
 static unsigned ilen;
 static unsigned char ibufmode;     /* initializer bytes go to ibuf, not the output */
@@ -403,12 +403,16 @@ static void store(unsigned char k, unsigned char v, unsigned char t)
 static void call(const char* name)
 {
     int f = findfunc(name);
+    unsigned char fpt[MAXPARAMS]; /* the parameter types of the callee; local, because an argument may call too */
     unsigned char n = 0;
     unsigned char pt;
     unsigned bytes = 0;
 
     if (f < 0) {
         fail2("call to undeclared function ", name);
+    }
+    if (mm_fetch(fpt, NMBANK, NM_PTYS + f * MAXPARAMS, MAXPARAMS) != 0) {
+        fail("cannot use aux bank 2");
     }
     next();
     if (tok != ')') {
@@ -417,7 +421,7 @@ static void call(const char* name)
             if (isagg(etype)) {
                 fail("unsupported: struct by value");
             }
-            pt = n < funcs[f].nparams ? funcs[f].ptypes[n] : promote(etype);
+            pt = n < funcs[f].nparams ? fpt[n] : promote(etype);
             convert(etype, pt);
             g_push(pt);
             bytes += pushsize(pt);
@@ -1033,6 +1037,7 @@ static void globaldef(const char* name, unsigned char t, unsigned char extrn)
 
     if (tok == '=') {
         next();
+        g_datastart();
         fprintf(outf, "GV_%s:\n", name);
         if (dunsized) {
             n = initarray(t, 0);
@@ -1040,6 +1045,7 @@ static void globaldef(const char* name, unsigned char t, unsigned char extrn)
         } else {
             ginit(t);
         }
+        g_dataend();
         addglobal(name, t, 1);
         datasize += tbytes[t];
     } else {
@@ -1477,6 +1483,7 @@ static void function(unsigned char rtype, const char* name)
     next();
     strcpy(curfunc, name);
     currtype = rtype;
+    g_funcstart(name);
     g_prologue(name);
     while (tok != '}') {
         if (tok == T_EOF) {

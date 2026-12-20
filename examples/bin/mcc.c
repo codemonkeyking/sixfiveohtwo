@@ -61,8 +61,16 @@ static void finish(void)
         errline = 1;
         fail("no main function");
     }
+    if (overlay) {
+        fputs(".overlay\n", outf); /* the rest is resident */
+    }
     for (i = 0; i < nlibs; ++i) {
         fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, libs[i]);
+    }
+    if (overlay) {
+        fputs("MCCALLMAIN:\n  JSR MCFAR\n  .byte <F_main, >F_main, FSEG_main\n  RTS\n", outf);
+    } else {
+        fputs("MCCALLMAIN:\n  JMP F_main\n", outf);
     }
     off = 0;
     for (s = 0; s < nstr; ++s) {
@@ -90,7 +98,14 @@ static void finish(void)
     } else {
         fprintf(outf, "MCFCLOSEALL:\n  RTS\n");
     }
-    fprintf(outf, "MCBSS = $%04X\n", (unsigned)bssoff);
+    fprintf(outf, "MCBSS = $%04X\nMCOVSEGS = %u\n", (unsigned)bssoff, (unsigned)nseg);
+    if (overlay) {
+        for (i = 0; i < nfuncs; ++i) {
+            if (!funcs[i].defined) {
+                fprintf(outf, "FSEG_%s = $FF\n", FNAME(i));
+            }
+        }
+    }
     for (s = 0; s < nglobs; ++s) {
         if (goff[s]) {
             fprintf(outf, "GV_%s = MCEND+%u\n", GNAME(s), goff[s] - 1);
@@ -104,11 +119,27 @@ int main(int argc, char* argv[])
     unsigned char i;
     unsigned char slash;
 
-    if (argc != 2) {
-        puts("usage: mcc file.c");
+    src = 0;
+    for (i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "-overlay") == 0) {
+            overlay = 1;
+        } else if (strcmp(argv[i], "-segsize") == 0 && i + 1 < argc) {
+            ++i;
+            segcap = 0;
+            for (slash = 0; argv[i][slash] >= '0' && argv[i][slash] <= '9'; ++slash) {
+                segcap = segcap * 10 + argv[i][slash] - '0';
+            }
+        } else if (src == 0 && argv[i][0] != '-') {
+            src = argv[i];
+        } else {
+            src = 0;
+            break;
+        }
+    }
+    if (src == 0) {
+        puts("usage: mcc [-overlay] [-segsize bytes] file.c");
         return 1;
     }
-    src = argv[1];
     if (strlen(src) > MAXPATH - 8 || strlen(src) < 3 || strcmp(src + strlen(src) - 2, ".c") != 0) {
         puts("mcc: the source must be a .c file");
         return 1;

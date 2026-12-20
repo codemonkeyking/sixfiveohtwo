@@ -44,6 +44,13 @@ MCSYSWR = $DA06
 MCSYSCL = $DA09
 MCSYSRM = $DA2A
 MCSYSRN = $DA2D
+MCOVBASE = $7800
+MCOVSIZE = $5000
+MCMMMAIN = $D080
+MCMMOFF = $D082
+MCMMBANK = $D084
+MCMMLEN = $D085
+MCMMCMD = $D087
 
 * = $0800
 MCSTART:
@@ -64,6 +71,29 @@ MCSTART:
   STA MCT1
   LDA #>MCBSS
   STA MCT1+1
+; An overlay program must end below the window MCOVBASE (ADR 0091).
+  LDA #MCOVSEGS
+  BEQ MCOVOK
+  CLC
+  LDA MCT0
+  ADC MCT1
+  LDA MCT0+1
+  ADC MCT1+1
+  CMP #>MCOVBASE
+  BCC MCOVOK
+  LDX #$00
+MCOVMSG:
+  LDA MCOVTXT,X
+  BEQ MCOVEND
+  JSR MCPUTC
+  INX
+  BNE MCOVMSG
+MCOVEND:
+  RTS
+MCOVTXT:
+  .byte $6D, $63, $63, $3A, $20, $64, $61, $74, $61, $20, $72, $65, $61, $63, $68, $65, $73, $20, $74, $68, $65
+  .byte $20, $6F, $76, $65, $72, $6C, $61, $79, $20, $77, $69, $6E, $64, $6F, $77, $0A, $00
+MCOVOK:
 MCZERO:
   LDA MCT1
   ORA MCT1+1
@@ -84,7 +114,7 @@ MCZERO2:
 MCZDONE:
   JSR MCARGS
   LDA #$04
-  JSR F_main
+  JSR MCCALLMAIN
   LDA #$04
   JSR MCDROP
   JSR MCFCLOSEALL
@@ -484,6 +514,164 @@ MCHALF:
 MCLOW:
   LDA #$00
   STA MCACH
+  RTS
+
+; ---- Fused helpers (ADR 0091). mcc writes one of these instead of the four
+; instructions that load MCAC, the push, or the test and jump. An inline word
+; follows the JSR, so the helper takes it from the return address, and returns
+; past it. MCZA and MCZB, the library's pointers, are free here.
+
+; MCIW leaves the word after the caller's caller's JSR in MCT0 and moves that
+; return address past it. It is called with JSR from a helper.
+MCIW:
+  PLA
+  STA MCZB
+  PLA
+  STA MCZB+1
+  PLA
+  STA MCZA
+  PLA
+  STA MCZA+1
+  LDY #$01
+  LDA (MCZA),Y
+  STA MCT0
+  INY
+  LDA (MCZA),Y
+  STA MCT0+1
+  CLC
+  LDA MCZA
+  ADC #$02
+  TAX
+  LDA MCZA+1
+  ADC #$00
+  PHA
+  TXA
+  PHA
+  LDA MCZB+1
+  PHA
+  LDA MCZB
+  PHA
+  RTS
+
+; MCPZ, MCPO, MCPB push 0, 1, or the byte in A; MCPK pushes the inline word.
+; Each leaves the pushed value in MCAC, as MCPUSH does.
+MCPZ:
+  LDA #$00
+  BEQ MCPB
+MCPO:
+  LDA #$01
+MCPB:
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  JMP MCPUSH
+MCPK:
+  JSR MCIW
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  JMP MCPUSH
+
+; MCKB sets MCAC to the byte in A; the MCxxB forms apply an operator to it.
+MCKB:
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  RTS
+MCEQB:
+  JSR MCKB
+  JMP MCEQ
+MCNEB:
+  JSR MCKB
+  JMP MCNE
+MCLTB:
+  JSR MCKB
+  JMP MCLT
+MCGTB:
+  JSR MCKB
+  JMP MCGT
+MCLEB:
+  JSR MCKB
+  JMP MCLE
+MCGEB:
+  JSR MCKB
+  JMP MCGE
+MCADDB:
+  JSR MCKB
+  JMP MCADD
+MCSUBB:
+  JSR MCKB
+  JMP MCSUB
+MCMULB:
+  JSR MCKB
+  JMP MCMUL
+MCANDB:
+  JSR MCKB
+  JMP MCAND
+MCORB:
+  JSR MCKB
+  JMP MCOR
+
+; MCLDWG and MCLDBG load the word or byte at the inline address.
+MCLDWG:
+  JSR MCIW
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  JMP MCLDW
+MCLDBG:
+  JSR MCIW
+  LDA MCT0
+  STA MCAC
+  LDA MCT0+1
+  STA MCACH
+  JMP MCLDB
+
+; MCLVW and MCLVB load a local word or byte at frame offset Y; MCSVW and MCSVB
+; store MCAC there.
+MCLVW:
+  LDA (MCFP),Y
+  STA MCAC
+  INY
+  LDA (MCFP),Y
+  STA MCACH
+  RTS
+MCLVB:
+  LDA (MCFP),Y
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  RTS
+MCSVW:
+  LDA MCAC
+  STA (MCFP),Y
+  INY
+  LDA MCACH
+  STA (MCFP),Y
+  RTS
+MCSVB:
+  LDA MCAC
+  STA (MCFP),Y
+  RTS
+
+; MCJZ jumps to the inline address when MCAC is zero, MCJNZ when it is not.
+MCJZ:
+  JSR MCIW
+  LDA MCAC
+  ORA MCACH
+  BNE MCJNO
+MCJGO:
+  PLA
+  PLA
+  JMP (MCT0)
+MCJNZ:
+  JSR MCIW
+  LDA MCAC
+  ORA MCACH
+  BNE MCJGO
+MCJNO:
   RTS
 
 ; MCADDS sets MCAC to the pushed int, doubled, plus MCAC: n + p for int *p.
@@ -1431,11 +1619,11 @@ MCLRESC:
 
 ; The shifts take the count from MCAC; 32 or more gives 0 (or -1 for >> of a
 ; negative number).
+; The shift count is the 16 bits in MCAC and MCACH; MCHI is not looked at, since it
+; holds whatever the last long left there when the count is an int (ADR 0091).
 MCLSHL:
   JSR MCLPOP
   LDA MCACH
-  ORA MCHI
-  ORA MCHI+1
   BNE MCLSL0
   LDA MCAC
   CMP #$20
@@ -1457,8 +1645,6 @@ MCLSL0:
 MCLSHR:
   JSR MCLPOP
   LDA MCACH
-  ORA MCHI
-  ORA MCHI+1
   BNE MCLSR0
   LDA MCAC
   CMP #$20
@@ -1489,8 +1675,6 @@ MCLSR0:
 MCLUSHR:
   JSR MCLPOP
   LDA MCACH
-  ORA MCHI
-  ORA MCHI+1
   BNE MCLSL0
   LDA MCAC
   CMP #$20
@@ -1506,3 +1690,90 @@ MCLUS1:
   BNE MCLUS1
 MCLUS2:
   JMP MCLRES
+
+; ---- Overlays (ADR 0091). With mcc -overlay, a function lives in a segment kept in
+; aux memory and runs from the window at MCOVBASE. A call written
+;   JSR MCFAR
+;   .byte <F_name, >F_name, FSEG_name
+; loads the segment of the callee when it is not the one in the window, calls
+; it, and loads the caller's segment back before returning. FSEG_name is $FF
+; for a function that is not in a segment (the library). A is passed through.
+MCOVCUR:
+  .byte $FF
+MCFARA:
+  .byte $00
+MCFSEG:
+  .byte $00
+; The slot of segment n: its bank, and the high byte of its offset (ADR 0091).
+MCOVBK:
+  .byte $03, $03, $03, $02
+MCOVOH:
+  .byte $00, $50, $A0, $80
+
+MCFAR:
+  STA MCFARA
+  PLA
+  STA MCZB
+  PLA
+  STA MCZB+1
+  LDY #$01
+  LDA (MCZB),Y
+  STA MCZA
+  INY
+  LDA (MCZB),Y
+  STA MCZA+1
+  INY
+  LDA (MCZB),Y
+  STA MCFSEG
+  CLC
+  LDA MCZB
+  ADC #$03
+  TAX
+  LDA MCZB+1
+  ADC #$00
+  PHA
+  TXA
+  PHA
+  LDA MCOVCUR
+  PHA
+  LDA MCFSEG
+  CMP #$FF
+  BEQ MCFAR1
+  CMP MCOVCUR
+  BEQ MCFAR1
+  JSR MCOVLOAD
+MCFAR1:
+  LDA MCFARA
+  JSR MCFGO
+  PLA
+  CMP #$FF
+  BEQ MCFAR2
+  CMP MCOVCUR
+  BEQ MCFAR2
+  JSR MCOVLOAD
+MCFAR2:
+  RTS
+MCFGO:
+  JMP (MCZA)
+
+; MCOVLOAD copies segment A into the window.
+MCOVLOAD:
+  STA MCOVCUR
+  TAX
+  LDA #<MCOVBASE
+  STA MCMMMAIN
+  LDA #>MCOVBASE
+  STA MCMMMAIN+1
+  LDA #$00
+  STA MCMMOFF
+  LDA MCOVOH,X
+  STA MCMMOFF+1
+  LDA MCOVBK,X
+  STA MCMMBANK
+  LDA #<MCOVSIZE
+  STA MCMMLEN
+  LDA #>MCOVSIZE
+  STA MCMMLEN+1
+  LDA #$01
+  STA MCMMCMD
+  RTS

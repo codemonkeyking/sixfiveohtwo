@@ -56,7 +56,7 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: No argument prints the usage
     When I enter the shell command "mcc"
-    Then the shell shows "usage: mcc file.c"
+    Then the shell shows "usage: mcc [-overlay] [-segsize bytes] file.c"
 
   Scenario: Arithmetic and bitwise operators
     Given the root has the file "ops.c" from "examples/mcc/ops.c"
@@ -271,6 +271,42 @@ Feature: The mini-C compiler (ADR 0086)
     When I enter the shell command "mcc stage/bin/mcc.c"
     Then the shell does not show ".c:"
     And there is a file "stage/bin/mcc.asm"
+
+  Scenario: Generated code uses fused helpers
+    Given the root has the file "ops.c" from "examples/mcc/ops.c"
+    When I enter the shell command "mcc ops.c"
+    And I enter the shell command "./ops.asm"
+    Then the shell shows "14 20"
+    And the shell shows "30000 0 0"
+    And the file "ops.asm" contains "JSR MCJZ"
+    And the file "ops.asm" does not contain "ORA MCACH"
+
+  Scenario: Calls across overlay segments
+    Given the root has the file "many.c" from "examples/mcc/many.c"
+    When I enter the shell command "mcc -overlay -segsize 2000 many.c"
+    And I enter the shell command "./many.asm"
+    Then the shell shows "sum 11175"
+    And the file "many.asm" contains ".overlay 1"
+
+  Scenario: A function larger than the overlay window
+    Given I write a C function of 4000 statements to "big.c"
+    When I enter the shell command "mcc -overlay big.c"
+    Then the shell shows "function too large for an overlay: main"
+    And there is no file "big.asm"
+
+  Scenario: A failed load leaves the overlays alone
+    Given I write text "  .overlay 0\n  NOP\n  * = $F000\n  NOP\n" to "fw.asm"
+    When I enter the shell command "./fw.asm"
+    Then the shell shows "writes firmware"
+
+  Scenario: The self-compiled compiler compiles hello
+    Given the root has the file "hello.c" from "examples/mcc/hello.c"
+    And the root has the compiler source under "stage"
+    When I enter the shell command "mcc hello.c"
+    And I enter the shell command "mv hello.asm hello.cc65.asm"
+    And I enter the shell command "mcc -overlay stage/bin/mcc.c"
+    And I enter the shell command "./stage/bin/mcc.asm hello.c"
+    Then the file "hello.asm" is the same as "hello.cc65.asm"
 
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"
