@@ -30,6 +30,8 @@ answer: -8 x%
 
 Limits: 256 macros of up to 150 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
+`cpp` is itself in the mini-C subset, so `mcc` can build it ([ADR 0094](adr/0094-compile-cpp-with-mcc.md)): `cpp bin/cpp.c > bin/cpp.i`, then `mcc bin/cpp.i`. The shell then runs `/bin/cpp.asm` instead of building `cpp.c` with cc65, and writes the same text.
+
 ## The subset
 
 - Functions with parameters, and prototypes. `main` is required and returns when the program ends.
@@ -72,7 +74,7 @@ Limits: 256 macros of up to 150 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives `mm_stash` and `mm_fetch` for aux banks 1–3. `main(int argc, char* argv[])` gets the command word and up to 8 arguments.
+`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives `mm_stash` and `mm_fetch` for aux banks 1–3. `main(int argc, char* argv[])` gets the command word and up to 8 arguments.
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 

@@ -68,6 +68,21 @@ Feature: The mini-C compiler (ADR 0086)
     When I enter the shell command "mcc bad.c"
     Then the shell shows "orig.c:41: invalid assignment"
 
+  Scenario: memcmp compares unsigned bytes
+    Given I write the file "cmp.c":
+      """
+      #include <stdio.h>
+      #include <string.h>
+      int main(void) {
+        printf("%d %d %d %d %d\n", memcmp("abc", "abd", 3) < 0, memcmp("abc", "abd", 2), memcmp("\xff", "a", 1) > 0,
+          memcmp("a", "b", 0), memcmp("ba", "ab", 2) - 1);
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc cmp.c"
+    And I enter the shell command "./cmp.asm"
+    Then the shell shows "1 0 1 0 0"
+
   Scenario: NULL is zero
     Given I write the file "null.c":
       """

@@ -232,6 +232,49 @@ MCMC2:
   STA MCACH
   RTS
 
+; int memcmp(void* a, void* b, unsigned n): the difference of the first pair of
+; bytes that differ, compared as unsigned (-255 to 255), or 0 if all n match.
+F_memcmp:
+  JSR MCSG0
+  JSR MCSG1
+  JSR MCSG2
+MCCM1:
+  LDA MCZA
+  ORA MCZA+1
+  BEQ MCCM5
+  LDY #$00
+  LDA (MCZC),Y
+  CMP (MCZB),Y
+  BNE MCCM6
+  INC MCZB
+  BNE MCCM2
+  INC MCZB+1
+MCCM2:
+  INC MCZC
+  BNE MCCM3
+  INC MCZC+1
+MCCM3:
+  LDA MCZA
+  BNE MCCM4
+  DEC MCZA+1
+MCCM4:
+  DEC MCZA
+  JMP MCCM1
+MCCM5:
+  LDA #$00
+  STA MCAC
+  STA MCACH
+  RTS
+MCCM6:
+  LDA (MCZC),Y
+  SEC
+  SBC (MCZB),Y
+  STA MCAC
+  LDA #$00
+  SBC #$00
+  STA MCACH
+  RTS
+
 ; void* memset(void* p, int c, unsigned n): returns p.
 F_memset:
   JSR MCSG0

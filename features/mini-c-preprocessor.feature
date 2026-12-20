@@ -119,3 +119,21 @@ Feature: The mini-C preprocessor (ADR 0093)
     Given I write text "#include <stdio.h>\nint main(void) { return 0; }\n" to "t.c"
     When I enter the shell command "cpp t.c > t.i"
     Then the file "t.i" contains "#include <stdio.h>"
+
+  Scenario: mcc compiles cpp
+    When I enter the shell command "cpp bin/cpp.c > bin/cpp.i"
+    And I enter the shell command "mcc bin/cpp.i"
+    Then the shell does not show ".c:"
+    And there is a file "bin/cpp.asm"
+
+  Scenario: The cpp that mcc built writes the same text as the cc65 build
+    Given the root has the file "macros.c" from "examples/mcc/macros.c"
+    And the root has the compiler source under "stage"
+    When I enter the shell command "cpp macros.c > a.i"
+    And I enter the shell command "cpp stage/bin/mcc.c > stage/a.i"
+    And I enter the shell command "cpp bin/cpp.c > bin/cpp.i"
+    And I enter the shell command "mcc bin/cpp.i"
+    And I enter the shell command "./bin/cpp.asm macros.c > b.i"
+    And I enter the shell command "./bin/cpp.asm stage/bin/mcc.c > stage/b.i"
+    Then the file "b.i" is the same as "a.i"
+    And the file "stage/b.i" is the same as "stage/a.i"
