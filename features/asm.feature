@@ -1,0 +1,238 @@
+Feature: The 6502 assembler (ADR 0096)
+
+  asm assembles a .asm file into a load image, so a program can go from source
+  to a runnable binary inside the machine.
+
+  Background:
+    Given a reset processor
+    And a file workspace
+    And the root has the assembler
+
+  Scenario: Assemble hello
+    Given I write the file "hello.asm":
+      """
+      * = $0800
+      LDA #$42
+      RTS
+      """
+    When I enter the shell command "asm hello.asm"
+    Then the shell prompt is "/$ "
+    And the file "hello" holds the bytes "00 08 A9 42 60"
+    And there is no file "hello.tmp"
+
+  Scenario: The image of a mini-C program matches the host assembler and runs
+    Given the root has the mini-C compiler
+    And the root has the file "hello.c" from "examples/mcc/hello.c"
+    When I enter the shell command "mcc hello.c"
+    And I enter the shell command "asm hello.asm"
+    Then the image "hello" matches the host assembler on "hello.asm"
+    When I enter the shell command "./hello"
+    Then the shell shows "Hello, World!"
+
+  Scenario: Every addressing mode, forward labels and low and high bytes
+    Given I write the file "modes.asm":
+      """
+      * = $0900
+      ZPAD = $20
+      start:
+        LDA #<table
+        LDX #>table
+        LDA ZPAD
+        LDA ZPAD,X
+        LDX ZPAD,Y
+        STA $1234
+        STA $1234,X
+        STA $1234,Y
+        LDA (ZPAD,X)
+        LDA (ZPAD),Y
+        JMP (vector)
+        JSR later
+        ASL A
+        ROL ZPAD
+        BNE done
+        INX
+      done:
+        BEQ start
+        RTS
+      later:
+        RTS
+      vector:
+        UNUSED = 1
+      table:
+        .byte $01, 2, <later, >later, <later+1
+        .text "Hi;there"
+      """
+    When I enter the shell command "asm modes.asm"
+    Then the shell prompt is "/$ "
+    And the image "modes" matches the host assembler on "modes.asm"
+
+  Scenario: Macros and includes, relative and from the root
+    Given I write the file "lib/defs.asm":
+      """
+      .macro load2 first, second
+        LDA #first
+        LDX #second
+      .endmacro
+      SCREEN = $0400
+      """
+    And I write the file "lib/more.asm":
+      """
+      .include "defs.asm"
+      """
+    And I write the file "prog.asm":
+      """
+      * = $0800
+      .include "/lib/more.asm"
+        load2 1, 2
+        STA SCREEN
+        RTS
+      """
+    When I enter the shell command "asm prog.asm"
+    Then the shell prompt is "/$ "
+    And the file "prog" holds the bytes "00 08 A9 01 A2 02 8D 00 04 60"
+    And the image "prog" matches the host assembler on "prog.asm"
+
+  Scenario: Zero fill, a later origin and a name with no origin
+    Given I write the file "gap.asm":
+      """
+      * = $0900
+      RTS
+      * = $0904
+      .byte 7
+      """
+    And I write the file "plain.asm":
+      """
+      RTS
+      """
+    When I enter the shell command "asm gap.asm"
+    And I enter the shell command "asm plain.asm"
+    Then the file "gap" holds the bytes "00 09 60 00 00 00 07"
+    And the file "plain" holds the bytes "00 08 60"
+
+  Scenario: Wrong extension and no argument
+    When I enter the shell command "asm hello.c"
+    Then the shell shows "usage: asm file.asm"
+    When I enter the shell command "asm"
+    Then the shell shows "usage: asm file.asm"
+    And there is no file "hello"
+
+  Scenario: An undefined label is reported and leaves the old image alone
+    Given I write the file "bad.asm":
+      """
+      * = $0800
+      NOP
+      JMP nowhere
+      """
+    And I write the file "bad" with the bytes "00 08 EA"
+    When I enter the shell command "asm bad.asm"
+    Then the shell shows "bad.asm:3: undefined label: nowhere"
+    And the file "bad" holds the bytes "00 08 EA"
+    And there is no file "bad.tmp"
+
+  Scenario Outline: Errors name the line
+    Given I write text "<source>" to "bad.asm"
+    When I enter the shell command "asm bad.asm"
+    Then the shell shows "bad.asm:<line>: <message>"
+    And there is no file "bad"
+    And there is no file "bad.tmp"
+
+    Examples:
+      | source                              | line | message                             |
+      | NOP\nZZZ\n                          | 2    | unknown mnemonic: ZZZ               |
+      | BNE far\n.org $0900\nfar: NOP\n     | 1    | branch out of range: far            |
+      | LDA #$1FF\n                         | 1    | value does not fit a byte: $1FF     |
+      | NOP\n.overlay 0\n                   | 2    | unsupported: .overlay               |
+      | GO\n                                | 1    | unsupported: GO                     |
+      | X = later\nlater:\n                 | 1    | invalid constant: X                 |
+      | .macro m\nNOP\n                     | 2    | missing .endmacro                   |
+      | RTS\n.org $0800\nNOP\n              | 3    | origin moves backwards              |
+
+  Scenario: A missing include and an include cycle are reported
+    Given I write the file "gone.asm":
+      """
+      NOP
+      .include "nothere.asm"
+      """
+    And I write the file "loop.asm":
+      """
+      NOP
+      .include "loop.asm"
+      """
+    When I enter the shell command "asm gone.asm"
+    Then the shell shows "gone.asm:2: cannot include: nothere.asm"
+    When I enter the shell command "asm loop.asm"
+    Then the shell shows "loop.asm:2: include cycle: loop.asm"
+
+  Scenario Outline: The image of each example matches the host assembler
+    Given the root has the system includes
+    And the root has the file "<path>" from "<path>"
+    When I enter the shell command "asm <path>"
+    Then the shell prompt is "/$ "
+    And the image "<image>" matches the host assembler on "<path>"
+
+    Examples:
+      | path | image |
+      | examples/bin/date.asm | examples/bin/date |
+      | examples/bin/echo.asm | examples/bin/echo |
+      | examples/bin/vi.asm | examples/bin/vi |
+      | examples/dots.asm | examples/dots |
+      | examples/hello.asm | examples/hello |
+      | examples/life.asm | examples/life |
+      | examples/lorem.asm | examples/lorem |
+      | examples/mandel.asm | examples/mandel |
+      | examples/orbits.asm | examples/orbits |
+      | examples/rscroll.asm | examples/rscroll |
+      | examples/scroll.asm | examples/scroll |
+      | examples/ttt.asm | examples/ttt |
+      | examples/wheel.asm | examples/wheel |
+
+  Scenario Outline: The image of each mini-C sample matches the host assembler
+    Given the root has the mini-C compiler
+    And the root has the file "<name>.c" from "examples/mcc/<name>.c"
+    When I enter the shell command "mcc <name>.c"
+    And I enter the shell command "asm <name>.asm"
+    Then the shell prompt is "/$ "
+    And the image "<name>" matches the host assembler on "<name>.asm"
+
+    Examples:
+      | name    |
+      | args    |
+      | branch  |
+      | calc    |
+      | data    |
+      | goto    |
+      | library |
+      | loops   |
+      | many    |
+      | ops     |
+      | pointers |
+      | structs |
+      | switch  |
+      | types   |
+
+  Scenario: asm built by mcc assembles like the cc65 build
+    Given the root has the mini-C compiler
+    And the root has the file "hello.c" from "examples/mcc/hello.c"
+    When I enter the shell command "cpp bin/asm.c > bin/asm.i"
+    And I enter the shell command "mcc bin/asm.i"
+    And I enter the shell command "asm bin/asm.asm"
+    Then the shell prompt is "/$ "
+    And there is a file "bin/asm"
+    When I enter the shell command "mcc hello.c"
+    And I enter the shell command "asm hello.asm"
+    Then the shell prompt is "/$ "
+    And the image "hello" matches the host assembler on "hello.asm"
+    When I enter the shell command "./hello"
+    Then the shell shows "Hello, World!"
+
+  Scenario: cpp assembled by asm runs in place of the cc65 build
+    Given the root has the mini-C compiler
+    And the root has the file "macros.c" from "examples/mcc/macros.c"
+    When I enter the shell command "cpp macros.c > cc65.i"
+    And I enter the shell command "cpp bin/cpp.c > bin/cpp.i"
+    And I enter the shell command "mcc bin/cpp.i"
+    And I enter the shell command "asm bin/cpp.asm"
+    Then the shell prompt is "/$ "
+    And there is a file "bin/cpp"
+    When I enter the shell command "cpp macros.c > native.i"
+    Then the file "native.i" is the same as "cc65.i"

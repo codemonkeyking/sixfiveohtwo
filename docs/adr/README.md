@@ -99,3 +99,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0093](0093-mini-c-preprocessor.md) | A separate preprocessor for mini-C | Accepted |
 | [0094](0094-compile-cpp-with-mcc.md) | mcc compiles cpp | Accepted |
 | [0095](0095-make-and-the-shell-queue.md) | make, a shell command queue, and exit status | Accepted |
+| [0096](0096-native-assembler.md) | asm, an assembler in mini-C | Accepted |

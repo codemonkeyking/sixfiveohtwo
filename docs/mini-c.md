@@ -95,7 +95,7 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Limits
 
-15 characters per name, 32 variables in view, 250 functions and 250 globals per program, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. A native assembler comes in a later change.
+15 characters per name, 32 variables in view, 250 functions and 250 globals per program, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
 
 ## Compiling itself
 
@@ -108,3 +108,9 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 ## Overlays
 
 `mcc -overlay file.c` puts each function into one of up to four segments of about 20 KB. The segments are kept in aux banks 2 and 3 and run from a window at `$7800`–`$C7FF`; a call into another segment goes through `MCFAR`, which loads the callee's segment and then the caller's again on return. `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCKB`, `MCLVW`, `MCJZ` and others) that take their operand from the bytes after the call, which makes the output about 30% smaller. The self-compiled `mcc` runs this way and produces the same assembly as the cc65-built one ([ADR 0091](adr/0091-mini-c-overlays.md)).
+
+## The assembler
+
+`asm file.asm` assembles a source into the load image `file` (the origin as two bytes, then the bytes), written through `file.tmp` and a rename so a failed run leaves the old image alone. It takes the host assembler's syntax: every mnemonic and mode, labels, `name = value`, `* =` and `.org`, `.byte`, `.text`, `<`, `>` and `+offset`, `.macro`, and `.include` (relative to the including file, or from the root when the path starts with `/`). Errors print as `file:line: message`. `.overlay` and `GO` are refused with `unsupported:`, and a value that does not fit a byte, or a write below an address already written, is an error where the host would quietly truncate or overwrite. A gap after `.org` is filled with zeros.
+
+`/bin/name` is run before `/bin/name.asm`, so `asm bin/cpp.asm` makes `cpp` run from the image. A natively assembled `cpp` writes the same output as the cc65 build, and `asm` itself compiles with `mcc` (25,841 bytes, no overlays) ([ADR 0096](adr/0096-native-assembler.md)).

@@ -1,0 +1,67 @@
+# native-assembler Specification
+
+## Purpose
+
+`asm` is a mini-C program that assembles 6502 source into a load image inside the machine, so a program can go from C to a runnable binary without any host tool.
+
+## Requirements
+
+### Requirement: as writes a load image beside the source
+`asm path.asm`, run from the shell, MUST assemble `path.asm` and write the result to the same path with `.asm` removed, replacing any file there. The file MUST begin with the program's origin as two little-endian bytes (ADR 0066), followed by the assembled bytes from the origin to the highest byte written. `asm` MUST print nothing on success. With no argument, or a path that does not end in `.asm`, it MUST print a usage line and write nothing.
+
+#### Scenario: Assemble hello
+- **GIVEN** a root holding `hello.asm` that starts `* = $0800` and ends in `RTS`
+- **WHEN** the operator enters `asm hello.asm`
+- **THEN** the file `hello` exists, its first two bytes are `00 08`, and the shell runs it with `./hello`
+
+#### Scenario: Wrong extension
+- **WHEN** the operator enters `asm hello.c`
+- **THEN** `asm` prints a usage line and writes no file
+
+### Requirement: The image matches the host assembler
+For any source without `.overlay` or `GO`, the image `asm` writes MUST hold the same origin and bytes as the host assembler produces for the same source and includes, with no output byte differing.
+
+#### Scenario: Program written by mcc
+- **GIVEN** the `.asm` that `mcc` wrote for each sample in `examples/`
+- **WHEN** `asm` assembles it
+- **THEN** the image equals the host assembler's bytes from origin to last byte
+
+#### Scenario: Library with macros and includes
+- **GIVEN** a source that includes `/lib/mcc/crt.asm` and uses its macros
+- **WHEN** `asm` assembles it
+- **THEN** the image equals the host assembler's
+
+### Requirement: Accepted syntax
+`asm` MUST accept every mnemonic and addressing mode the host assembler encodes, labels (with or without a following instruction), `name = value`, `* = value` and `.org value`, `.byte` lists, `.text "string"`, values written as decimal, `$hex`, a label or name, `<value`, `>value` and `value+offset`, `.macro` definitions with parameters, and `.include "path"`. A forward reference to a label MUST resolve. A zero-page operand MUST use the zero-page encoding exactly where the host assembler does.
+
+#### Scenario: Forward branch and low/high bytes
+- **GIVEN** `BNE done`, `LDA #<table`, `LDA #>table`, `done:` and `table:` defined after use
+- **WHEN** `asm` assembles the file
+- **THEN** the branch offset and the two immediates are the values the host assembler writes
+
+#### Scenario: Root-absolute include
+- **GIVEN** a source with `.include "/lib/mcc/stdio.asm"`
+- **WHEN** `asm` assembles it
+- **THEN** the file is read from `/lib/mcc/stdio.asm` and its lines are assembled in place
+
+### Requirement: Errors name the line and write nothing
+On the first error `asm` MUST print `file:line: message` (the included file's own name and line when the error is in an include), remove its temporary file, and leave any existing output unchanged. Messages MUST cover an unknown mnemonic, an undefined label, a branch out of range, an unreadable or cyclic include, and a value that does not fit its operand.
+
+#### Scenario: Undefined label
+- **GIVEN** `bad.asm` whose third line is `JMP nowhere`
+- **WHEN** the operator enters `asm bad.asm`
+- **THEN** `asm` prints `bad.asm:3: undefined label: nowhere`
+- **AND** the file `bad` is not created or changed
+
+#### Scenario: Overlay refused
+- **GIVEN** a source with `.overlay 0`
+- **WHEN** `asm` assembles it
+- **THEN** `asm` prints `file:line: unsupported: .overlay` and writes nothing
+
+### Requirement: Native build replaces the host assembler for a command
+After `asm bin/name.asm` writes `bin/name`, entering `name` at the shell MUST run that image instead of assembling `bin/name.asm`.
+
+#### Scenario: cpp without the host assembler
+- **GIVEN** `bin/cpp.asm` written by `mcc`
+- **WHEN** the operator enters `asm bin/cpp.asm` and then `cpp bin/cpp.c`
+- **THEN** the second command runs the image from `bin/cpp`
