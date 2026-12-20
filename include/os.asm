@@ -20,6 +20,8 @@ SHWARM   = $DA24 ; prompt again (the monitor's X returns here)
 SYSLOAD  = $DA27 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; error text in IOBUF
 SYSREMOVE = $DA2A ; remove the file PATHPTR (EISDIR for a directory)
 SYSRENAME = $DA2D ; move PATHPTR to the NUL-terminated path in IOBUF (into it when a directory)
+SYSSTAT  = $DA30 ; describe PATHPTR: SIZE, DFLAG, and its modification time in seconds as 4 bytes at IOBUF
+SYSQUEUE = $DA33 ; queue the NUL-terminated line at PATHPTR for the shell to run when the program returns
 
 PATHPTR  = $A0 ; path pointer lo (hi at $A1)
 PATHPTRH = $A1
@@ -32,6 +34,7 @@ DFLAG    = $A7 ; $80 when the entry is a directory
 SIZE     = $A8 ; file size, 3 bytes little-endian ($A8-$AA)
 ENTRY    = $AB ; EXEC entry address lo (hi at $AC)
 ENTRYH   = $AC
+EXITST   = $AD ; exit status: nonzero stops the shell's queued lines
 ARGPTR   = $AE ; argument text after the command word, NUL-terminated (hi at $AF)
 ARGPTRH  = $AF
 

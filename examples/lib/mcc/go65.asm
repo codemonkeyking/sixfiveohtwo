@@ -49,3 +49,53 @@ F_mm_stash:
 F_mm_fetch:
   LDX #$01
   BNE MCMM
+
+; ---- file times and the shell's command queue (ADR 0095)
+MCSYSST = $DA30
+MCSYSQU = $DA33
+
+; int go65_stat(char* path, char* buf): the last argument (buf) is at MCSP, path at
+; MCSP+2. The OS leaves the time at MCIOBUF; this copies its four bytes.
+F_go65_stat:
+  LDY #$00
+  LDA (MCSP),Y
+  STA MCZA
+  INY
+  LDA (MCSP),Y
+  STA MCZA+1
+  LDY #$02
+  LDA (MCSP),Y
+  STA MCPATH
+  INY
+  LDA (MCSP),Y
+  STA MCPATH+1
+  JSR MCSYSST
+  BCS MCGSBAD
+  LDY #$03
+MCGSST1:
+  LDA MCIOBUF,Y
+  STA (MCZA),Y
+  DEY
+  BPL MCGSST1
+  JMP MCGSOK
+
+; int go65_queue(char* line)
+F_go65_queue:
+  LDY #$00
+  LDA (MCSP),Y
+  STA MCPATH
+  INY
+  LDA (MCSP),Y
+  STA MCPATH+1
+  JSR MCSYSQU
+  BCS MCGSBAD
+MCGSOK:
+  LDA #$00
+  STA MCAC
+  STA MCACH
+  RTS
+MCGSBAD:
+  LDA #$FF
+  STA MCAC
+  STA MCACH
+  RTS

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
@@ -219,5 +220,29 @@ func TestCloseAllDropsUnreadPipes(t *testing.T) {
 	f.TempDir = filepath.Join(f.TempDir, "missing")
 	if e := f.PipeOut(); e != osfs.EIO {
 		t.Fatalf("bad temp dir: %v", e)
+	}
+}
+
+func TestStat(t *testing.T) {
+	f, dir := mount(t, map[string]string{"a.txt": "hello", "bin/": ""})
+	at := time.Unix(1_700_000_000, 0)
+	if err := os.Chtimes(filepath.Join(dir, "a.txt"), at, at); err != nil {
+		t.Fatal(err)
+	}
+	e, errno := f.Stat("a.txt")
+	if errno != osfs.OK || e.Dir || e.Size != 5 || e.Mtime != at.Unix() {
+		t.Fatalf("a.txt: %+v %v", e, errno)
+	}
+	if e, errno = f.Stat("bin"); errno != osfs.OK || !e.Dir {
+		t.Fatalf("bin: %+v %v", e, errno)
+	}
+	if _, errno = f.Stat("missing"); errno != osfs.ENOENT {
+		t.Fatalf("missing: %v", errno)
+	}
+	if e, errno = f.Stat("/dev"); errno != osfs.OK || !e.Dir || e.Mtime != 0 {
+		t.Fatalf("/dev: %+v %v", e, errno)
+	}
+	if e, errno = f.Stat("/dev/stdout"); errno != osfs.OK || e.Dir || e.Mtime != 0 {
+		t.Fatalf("/dev/stdout: %+v %v", e, errno)
 	}
 }

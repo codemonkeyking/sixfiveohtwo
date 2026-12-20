@@ -66,6 +66,7 @@ LINE     = $0200
 IOBUF    = $0400
 CWDBUF   = $0500
 ARGBUF   = $0600
+EXITST   = $AD ; exit status: a program or the shell sets it nonzero on failure (ADR 0095)
 ENOENT   = 2
 EACCES   = 13
 EEXIST   = 17
@@ -90,6 +91,8 @@ EMFILE   = 24
   JMP sys_load
   JMP sys_remove
   JMP sys_rename
+  JMP sys_stat
+  JMP sys_queue
 
 sys_open:
   LDA #13
@@ -126,6 +129,12 @@ sys_remove:
   BNE syscall
 sys_rename:
   LDA #29
+  BNE syscall
+sys_stat:
+  LDA #30
+  BNE syscall
+sys_queue:
+  LDA #31
   BNE syscall
 sys_line:
   LDA #27
@@ -164,6 +173,11 @@ pr_next:
   BEQ pr_idle
   STA SHLEN
   JSR tidy        ; between stages: no prompt and no new row
+  LDA DFLAG
+  BEQ pr_go
+  JSR echoq       ; a queued line: show it, then run it as if typed
+  JMP pr_line
+pr_go:
   JMP pr_cmd
 pr_idle:
   JSR settle
@@ -178,6 +192,7 @@ pr_row:
   JSR out
   JSR getline
   BCS prompt
+pr_line:
   LDY SHLEN
   LDA #0
   STA LINE,Y
@@ -224,12 +239,16 @@ d_bin:
   BNE d_err
   LDA IOBUF     ; a path's error has text; a /bin miss has none
   BNE d_err
+  LDA #1
+  STA EXITST
   JSR name0
   LDA #<m_cnf
   LDX #>m_cnf
   JSR puts
   JMP prompt
 d_err:
+  LDA #1
+  STA EXITST
   JSR name0
   LDA #<IOBUF
   LDX #>IOBUF
@@ -245,6 +264,8 @@ d_run:
   LDA WORDS+1
 d_noarg:
   STA ARGPTR
+  LDA #0
+  STA EXITST
   JSR d_call
   JMP prompt
 d_call:
@@ -261,6 +282,17 @@ abort:
   JSR puts
   JSR crout
   JMP pr_row
+
+; Print the queued line the host left in LINE on its own row.
+echoq:
+  LDA CURCOL
+  BEQ eq_go
+  JSR crout
+eq_go:
+  LDA #<LINE
+  LDX #>LINE
+  JSR puts
+  JMP crout
 
 ; Close every handle, leave full screen, and start a fresh text row in
 ; the shell color.
@@ -298,6 +330,8 @@ td_set:
 
 ; Print the host's message in IOBUF and a new line.
 perr:
+  LDA #1
+  STA EXITST
   LDA #<IOBUF
   LDX #>IOBUF
   JSR puts
@@ -315,6 +349,8 @@ name0:
 ; Print "<word 0>: <PATHPTR>: <message for A>", then a new line.
 fail:
   PHA
+  LDA #1
+  STA EXITST
   JSR name0
   LDA PATHPTR
   LDX PATHPTR+1

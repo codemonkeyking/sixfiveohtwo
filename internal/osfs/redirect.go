@@ -47,6 +47,20 @@ func (f *FS) Remove(p string) Errno {
 	return errno(f.root.Remove(rel(abs)))
 }
 
+// Stat describes the file or directory p, with its modification time in
+// seconds (ADR 0095). Everything under /dev reports time 0.
+func (f *FS) Stat(p string) (Entry, Errno) {
+	abs := f.Resolve(p)
+	if abs == devDir || isDevPath(abs) {
+		return Entry{Name: path.Base(abs), Dir: abs == devDir}, OK
+	}
+	info, e := f.stat(abs)
+	if e != OK {
+		return Entry{}, e
+	}
+	return Entry{Name: info.Name(), Dir: info.IsDir(), Size: info.Size(), Mtime: info.ModTime().Unix()}, OK
+}
+
 // Rename moves src to dst inside the root (ADR 0085). When dst is a
 // directory, src moves into it and keeps its name. A file at dst is
 // replaced unless src is a directory. /dev, the root itself, and a

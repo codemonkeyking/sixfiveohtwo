@@ -178,6 +178,7 @@ type Host struct {
 	scratch *[65536]byte
 	port    Port
 	pipe    *pipeline
+	queue   []string // lines a program queued for the shell (ADR 0095)
 }
 
 func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
@@ -318,7 +319,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case ReqBank:
 			h.serviceBank(line)
 		default:
-			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqRename {
+			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqQueue {
 				h.serviceOS(req)
 			} else {
 				h.CPU.Memory[osErrno] = byte(osfs.ENOSYS)

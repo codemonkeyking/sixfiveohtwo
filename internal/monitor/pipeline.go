@@ -155,17 +155,23 @@ func (h *Host) startStage() osfs.Errno {
 // serviceStageDone handles request 28: end the stage, then set up the
 // next one or leave COUNT 0.
 func (h *Host) serviceStageDone() osfs.Errno {
-	setCount(h.CPU, 0)
+	c := h.CPU
+	setCount(c, 0)
+	c.Memory[osDFlag] = 0
 	h.endProgram()
+	if status := c.Memory[osExit]; status != 0 {
+		h.queue = nil
+		c.Memory[osExit] = 0
+	}
 	if h.pipe == nil {
-		return osfs.OK
+		return h.nextQueued()
 	}
 	h.fs.StageDone()
 	h.clearHold()
 	h.pipe.at++
 	if h.pipe.at >= len(h.pipe.stages) {
 		h.pipe = nil
-		return osfs.OK
+		return h.nextQueued()
 	}
 	return h.startStage()
 }
