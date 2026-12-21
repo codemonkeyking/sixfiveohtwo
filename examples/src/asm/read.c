@@ -7,6 +7,7 @@
  *
  * Host behaviors kept on purpose (internal/assemble/assemble.go):
  *  - a ; inside "quotes" does not start a comment;
+ *  - a character literal 'c' becomes its $hex code before anything else;
  *  - a macro must be defined before its first use and its body is not
  *    searched for further macro calls;
  *  - parameters are replaced as whole [A-Za-z0-9_] words. */
@@ -118,16 +119,45 @@ static int getch(void)
     return srcbuf[d * BUFN + p];
 }
 
+static int pend[2];
+static unsigned char npend;
+
+/* nextc returns the next source character, first any pushed back by rawline. */
+static int nextc(void)
+{
+    if (npend > 0) {
+        --npend;
+        return pend[npend];
+    }
+    return getch();
+}
+
+/* putc1 appends c to line at n, dying when the line is too long. */
+static unsigned putc1(unsigned n, int c)
+{
+    if (n >= MAXLINE - 1) {
+        errline = (unsigned)(srcln[depth - 1] + 1);
+        errd = (unsigned char)(depth - 1);
+        die("line too long", "");
+    }
+    line[n] = (char)c;
+    return n + 1;
+}
+
 /* rawline reads one line of the current source into line, without its
- * comment. It returns 0 at the end of the source. */
+ * comment. A character literal 'c' outside quotes becomes its $hex code, as
+ * in the host. It returns 0 at the end of the source. */
 static int rawline(void)
 {
     int c;
+    int c1;
+    int c2;
     unsigned char inq;
     unsigned char skip;
     unsigned n;
 
-    c = getch();
+    npend = 0;
+    c = nextc();
     if (c < 0) {
         return 0;
     }
@@ -141,17 +171,24 @@ static int rawline(void)
             }
             if (c == ';' && !inq) {
                 skip = 1;
-            } else {
-                if (n >= MAXLINE - 1) {
-                    errline = (unsigned)(srcln[depth - 1] + 1);
-                    errd = (unsigned char)(depth - 1);
-                    die("line too long", "");
+            } else if (c == 39 && !inq) {
+                c1 = nextc();
+                c2 = nextc();
+                if (c2 == 39 && c1 >= 32 && c1 <= 126) {
+                    n = putc1(n, '$');
+                    n = putc1(n, "0123456789ABCDEF"[c1 >> 4]);
+                    n = putc1(n, "0123456789ABCDEF"[c1 & 15]);
+                } else {
+                    n = putc1(n, c);
+                    pend[0] = c2;
+                    pend[1] = c1;
+                    npend = 2;
                 }
-                line[n] = (char)c;
-                ++n;
+            } else {
+                n = putc1(n, c);
             }
         }
-        c = getch();
+        c = nextc();
     }
     line[n] = 0;
     srcln[depth - 1] = (unsigned)(srcln[depth - 1] + 1);

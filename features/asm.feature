@@ -66,6 +66,21 @@ Feature: The 6502 assembler (ADR 0096)
     Then the shell prompt is "/$ "
     And the image "modes" matches the host assembler on "modes.asm"
 
+  Scenario: Character literals give the same image as the host assembler
+    Given I write the file "chars.asm":
+      """
+      * = $0900
+        LDA #'H'
+        CMP #';' ; a comment
+        LDX #'"'
+        LDY #' '
+        .byte 'a', ',', ''', 'z'
+        .text "it's;"
+      """
+    When I enter the shell command "asm chars.asm"
+    Then the shell prompt is "/$ "
+    And the image "chars" matches the host assembler on "chars.asm"
+
   Scenario: Macros and includes, relative and from the root
     Given I write the file "lib/defs.asm":
       """
@@ -146,6 +161,8 @@ Feature: The 6502 assembler (ADR 0096)
       | X = later\nlater:\n                 | 1    | invalid constant: X                 |
       | .macro m\nNOP\n                     | 2    | missing .endmacro                   |
       | RTS\n.org $0800\nNOP\n              | 3    | origin moves backwards              |
+      | LDA #'HI'\n                        | 1    | undefined label: 'HI'               |
+      | LDA #''\n                          | 1    | undefined label: ''                 |
 
   Scenario: A missing include and an include cycle are reported
     Given I write the file "gone.asm":
