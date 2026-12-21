@@ -6,6 +6,8 @@ Date: 2026-12-21
 
 Accepted
 
+The I/O-page slot addresses and the ROM start were revised for the planned memory map in [ADR 0104](0104-hardware-design-follows-the-memory-map.md). The rest stands.
+
 ## Context
 
 Prebuilt ROM images and new I/O-page devices (timer, sound, joystick, serial) would freeze the map in [memory-map.md](../memory-map.md). Nothing had checked that the map, the `BANKSEL` window and the memory manager could be built from real chips.
