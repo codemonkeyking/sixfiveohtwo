@@ -1290,6 +1290,8 @@ ik_up:
   BNE ik_ch
   JMP up
 ik_ch:
+  CMP #$09
+  BEQ ik_tab
   CMP #$20
   BCC ik_out
   CMP #$7F
@@ -1306,6 +1308,26 @@ ik_put:
   LDA EDKEY
   JMP insa
 ik_out:
+  RTS
+
+; Tab: spaces up to the next multiple-of-4 column (1 to 4); not in replace mode.
+ik_tab:
+  LDA MODE
+  CMP #2
+  BEQ ik_out
+  JSR colcalc
+  LDA COLN
+  AND #3
+  EOR #3
+  CLC
+  ADC #1
+  STA TMPB
+ik_tl:
+  LDA #CHSP
+  JSR insa
+  BCS ik_out
+  DEC TMPB
+  BNE ik_tl
   RTS
 
 ; ---- command line ----

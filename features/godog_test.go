@@ -353,7 +353,7 @@ func (w *world) workspace() error {
 }
 
 func unescapeKeys(text string) string {
-	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f", `^F`, "\x06", `^B`, "\x02", `^D`, "\x04").Replace(text)
+	return strings.NewReplacer(`\e`, "\x1b", `\r`, "\r", `\n`, "\n", `\b`, "\x7f", `\t`, "\t", `^F`, "\x06", `^B`, "\x02", `^D`, "\x04").Replace(text)
 }
 
 func (w *world) writeNumbered(n int, name string) error {

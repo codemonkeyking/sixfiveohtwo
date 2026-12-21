@@ -106,6 +106,9 @@ func Open() (*Screen, error) {
 			s.Enqueue(b)
 		}
 	})
+	if d, ok := w.Canvas().(desktop.Canvas); ok {
+		d.SetOnKeyDown(s.tabDown)
+	}
 	for name, b := range CtrlKeys {
 		w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: name, Modifier: fyne.KeyModifierControl}, func(fyne.Shortcut) {
 			s.Enqueue(b)
@@ -120,6 +123,15 @@ func Open() (*Screen, error) {
 	})
 	s.catchInterrupt()
 	return s, nil
+}
+
+// tabDown queues Tab on key down: with nothing focused, Fyne takes Tab for
+// focus traversal and never reports it as a typed key.
+func (s *Screen) tabDown(ev *fyne.KeyEvent) {
+	if ev.Name == fyne.KeyTab {
+		b, _ := KeyByte(ev.Name)
+		s.Enqueue(b)
+	}
 }
 
 func (s *Screen) Paint(page [][]display.Cell) {
@@ -293,7 +305,7 @@ var CtrlKeys = map[fyne.KeyName]byte{fyne.KeyF: 0x06, fyne.KeyB: 0x02, fyne.KeyD
 
 // KeyByte maps a non-printing window key to the byte RDKEY sees: Enter
 // $0D, Escape $1B, Backspace and Delete $7F, the arrows Left $08, Right $15, Up $10,
-// Down $0E (ADR 0059), PageDown $06, PageUp $02, and Insert $0F (ADR 0060).
+// Down $0E (ADR 0059), PageDown $06, PageUp $02, Insert $0F (ADR 0060), and Tab $09.
 func KeyByte(name fyne.KeyName) (byte, bool) {
 	switch name {
 	case fyne.KeyReturn, fyne.KeyEnter:
@@ -316,6 +328,8 @@ func KeyByte(name fyne.KeyName) (byte, bool) {
 		return 0x02, true
 	case fyne.KeyInsert:
 		return 0x0f, true
+	case fyne.KeyTab:
+		return 0x09, true
 	}
 	return 0, false
 }
