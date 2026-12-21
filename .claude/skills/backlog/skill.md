@@ -12,7 +12,7 @@ Read `docs/backlog.md` and present its contents to the user. For each item show 
 
 ## `renumber`
 
-Read `docs/backlog.md`. Renumber the items sequentially starting from 1, keeping their order. Write the updated file back. Show the user the new numbering.
+Run `.claude/skills/backlog/renumber.sh` to renumber the items sequentially from 1. Show the script output to the user.
 
 ## A number (e.g. `/backlog 3`)
 
