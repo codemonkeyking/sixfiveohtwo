@@ -30,10 +30,10 @@ const (
 	ReqLoad = 24
 	// ReqRemove deletes one file (SYSREMOVE, ADR 0068).
 	ReqRemove = 26
-	// ReqLine checks a typed line, opens its first stage's < > and pipe
-	// files, and leaves that stage's command in LINE (ADR 0068).
+	// ReqLine opens the < > and pipe files of the stage the shell is about
+	// to run, from the flags in OMODE (ADR 0068, 0101).
 	ReqLine = 27
-	// ReqStageDone ends one stage and sets up the next, if any.
+	// ReqStageDone ends one stage; with OMODE 0 it hands back a queued line.
 	ReqStageDone = 28
 	// ReqRename moves PATHPTR to the path in IOBUF (SYSRENAME, ADR 0085).
 	ReqRename = 29
@@ -195,7 +195,7 @@ func (h *Host) serviceOS(req byte) {
 		return
 	}
 	if req == ReqLine {
-		c.Memory[osErrno] = byte(h.serviceLine())
+		c.Memory[osErrno] = byte(h.serviceRedirect())
 		return
 	}
 	if req == ReqQueue {
@@ -215,7 +215,6 @@ func (h *Host) serviceOS(req byte) {
 	switch req {
 	case ReqClose:
 		h.endProgram()
-		h.pipe = nil
 		h.fs.CloseAll()
 		h.clearHold()
 	case ReqLoad:
@@ -249,7 +248,7 @@ func (h *Host) serviceOS(req byte) {
 			}
 		} else {
 			putString(c, osIOBuf, msg)
-			h.dropPipe()
+			h.dropRedirects()
 		}
 	}
 	c.Memory[osErrno] = byte(e)

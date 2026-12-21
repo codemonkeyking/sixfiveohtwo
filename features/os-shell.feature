@@ -195,3 +195,31 @@ Feature: OS shell on a mounted root
     When I enter the shell command "nope | more"
     Then the shell shows "nope: command not found"
     And the shell shows "nope: command not found\n/$ "
+
+  Scenario: A program cannot break the stage list
+    Given the root has the sample program "echo"
+    And I write text "* = $0800\n  LDX #0\n  LDA #$FF\nsmash:\n  STA $0200,X\n  STA $0300,X\n  INX\n  BNE smash\n  LDX #10\nzero:\n  STA $50,X\n  DEX\n  BPL zero\n  RTS\n" to "bin/thrash.asm"
+    And a mounted root
+    When I enter the shell command "thrash | echo ok | echo done > out.txt"
+    Then the file "out.txt" holds text "done\n"
+
+  Scenario: Redirect and pipe errors name the operator
+    Given a mounted root
+    When I enter the shell command "ls > a > b"
+    Then the shell shows "too many redirects"
+    When I enter the shell command "ls | ls < a"
+    Then the shell shows "misplaced redirect"
+    When I enter the shell command "ls > a | ls"
+    Then the shell shows "misplaced redirect"
+    When I enter the shell command "ls <"
+    Then the shell shows "missing file after <"
+    When I enter the shell command "| ls"
+    Then the shell shows "missing command near |"
+    When I enter the shell command "> a"
+    Then the shell shows "missing command"
+
+  Scenario: Redirect words need spaces around them
+    Given I write text "xyz" to "a"
+    And a mounted root
+    When I enter the shell command "cat a>b"
+    Then the shell shows "a>b: No such file or directory"
