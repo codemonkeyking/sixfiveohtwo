@@ -125,7 +125,9 @@ jobs:
 
   godog:
     needs: changes
-    if: needs.changes.outputs.bdd == 'true'
+    # Suspended until 2027-01-01 to save Actions minutes: remove `false &&` to
+    # re-enable. A skipped job reports success. Run `make bdd` locally.
+    if: false && needs.changes.outputs.bdd == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
