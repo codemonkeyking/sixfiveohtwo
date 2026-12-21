@@ -8,12 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/load"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
+	"github.com/codemonkeyking/sixfiveohtwo/rom"
 )
 
 func TestNewLoadsMonitorAndPalette(t *testing.T) {
@@ -1678,5 +1680,32 @@ func TestSdivQuotientOverflowSetsCarry(t *testing.T) {
 	jsrKernal(t, m, 0xffb9, 200000)
 	if !m.CPU.C {
 		t.Fatalf("carry clear, bytes %v", m.CPU.Memory[4:8])
+	}
+}
+
+func TestNewMatchesFreshAssembly(t *testing.T) {
+	want := cpu.New()
+	for _, source := range []func() (string, error){rom.Kernal, rom.Monitor, rom.Shell, rom.MonExt} {
+		text, err := source()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := assemble.Assemble(want, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.CPU.Memory[0xf000]++
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for a := 0xd100; a <= 0xffff; a++ {
+		if got := m.CPU.Memory[a]; got != want.Memory[a] {
+			t.Fatalf("$%04X=$%02X want $%02X", a, got, want.Memory[a])
+		}
 	}
 }

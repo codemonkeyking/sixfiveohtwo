@@ -3,7 +3,9 @@ package features_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -829,12 +831,39 @@ func (w *world) noFile(name string) error {
 	return nil
 }
 
+// claim reports whether this process is the one to run scenario id. make bdd
+// runs several copies of the suite that share dir, and each scenario goes to
+// the first copy to create its file. An empty dir runs everything.
+func claim(dir, id string) bool {
+	if dir == "" {
+		return true
+	}
+	f, err := os.OpenFile(filepath.Join(dir, id), os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return false
+	}
+	// Run on any other error: running twice is safe, running nowhere is not.
+	if err == nil {
+		_ = f.Close()
+	}
+	return true
+}
+
 func InitializeScenario(ctx *godog.ScenarioContext) {
 	w := &world{}
+	var started time.Time
 	ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
+		if !claim(os.Getenv("GODOG_CLAIMS"), sc.Id) {
+			started = time.Time{}
+			return ctx, godog.ErrSkip
+		}
+		started = time.Now()
 		return ctx, w.reset()
 	})
 	ctx.After(func(ctx context.Context, sc *godog.Scenario, err error) (context.Context, error) {
+		if os.Getenv("GODOG_TIMING") != "" && !started.IsZero() {
+			fmt.Fprintf(os.Stderr, "scenario-time\t%.3f\t%s\t%s\n", time.Since(started).Seconds(), sc.Uri, sc.Name)
+		}
 		w.leaveWorkspace()
 		return ctx, nil
 	})
