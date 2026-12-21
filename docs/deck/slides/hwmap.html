@@ -1,0 +1,11 @@
+<section id="hwmap" class="dark">
+<p class="eyebrow">HARDWARE · ADDRESS DECODING · ADR 0103</p>
+<h2>The map decodes in a few gates</h2>
+<div class="row" style="gap:28px;align-items:stretch">
+<div class="card grow rise" style="--i:0"><p class="addr">$0000–$CFFF</p><h3>RAM</h3><p class="body">One 64K×8 SRAM. It switches off while the window is on.</p></div>
+<div class="card grow rise" style="--i:1"><p class="addr">$D000–$D0FF</p><h3>I/O page</h3><p class="body">One decoded page, sixteen 16-byte slots. Soft switches sit in a 74HC259, BANKSEL in a 74HC273.</p></div>
+<div class="card grow rise" style="--i:2"><p class="addr">$D100–$FFFF</p><h3>ROM</h3><p class="body">One 16KiB part with no write line, so stores to ROM are ignored for free.</p></div>
+</div>
+<p class="lede" style="margin-top:44px">Two GALs do the decode and banking. A 6502 and a few latches make the CPU board; an FPGA runs the memory manager and video.</p>
+<aside>Source: docs/hardware.md. The CPU stays NMOS to match the simulator's decimal mode.</aside>
+</section>

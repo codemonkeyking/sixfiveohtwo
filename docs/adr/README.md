@@ -106,3 +106,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0100](0100-native-exec-build.md) | cc and run: building sources inside the machine | Accepted |
 | [0101](0101-shell-parses-pipelines.md) | The shell parses pipelines and redirects in 6502 code | Accepted |
 | [0102](0102-faster-local-gates.md) | Faster test and Godog gates | Accepted |
+| [0103](0103-hardware-design.md) | A paper hardware design settles the memory map | Accepted |
