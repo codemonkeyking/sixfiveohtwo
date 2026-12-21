@@ -596,9 +596,11 @@ bit_ok:
   CLC
   RTS
 
+* = $FD79
 ; COUT $FDED: CR ($0D) goes to column 0 of the next row, scrolling on the
 ; bottom row; BS ($08) moves back one cell, to column 79 of the row above
-; at column 0. Both keep A. Any other byte goes to CHROUT as a glyph.
+; at column 0; TAB ($09) writes spaces up to the next multiple-of-4 column
+; (1 to 4). All keep A. Any other byte goes to CHROUT as a glyph.
 cout:
   BIT STDSTAT
   BPL cout_scrn
@@ -609,7 +611,19 @@ cout_scrn:
   BEQ cout_cr
   CMP #$08
   BEQ cout_bs
+  CMP #$09
+  BEQ cout_tab
   JMP chrout
+cout_tab:
+  PHA
+cout_tl:
+  LDA #$20
+  JSR chrout
+  LDA $24
+  AND #3
+  BNE cout_tl
+  PLA
+  RTS
 cout_cr:
   PHA
   LDA #0
