@@ -83,7 +83,7 @@ func newSession(t *testing.T) *editSession {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(m))
 	h.Keys("")
 	return &editSession{t: t, m: m, h: h, out: &out}
 }

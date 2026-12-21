@@ -8,10 +8,9 @@ import (
 	"testing"
 )
 
-// rmProgram removes gone.txt through request 26 and keeps ERRNO at $0300.
+// rmProgram removes gone.txt through SYSREMOVE and keeps ERRNO at $0300.
 const rmProgram = `
-OSREQ  = $93
-YIELD  = $F7F0
+SYSREMOVE = $DA2A
 PATHLO = $A0
 PATHHI = $A1
 * = $0800
@@ -19,9 +18,7 @@ PATHHI = $A1
   STA PATHLO
   LDA #>gone
   STA PATHHI
-  LDA #26
-  STA OSREQ
-  JSR YIELD
+  JSR SYSREMOVE
   LDA $A6
   STA $0300
   RTS

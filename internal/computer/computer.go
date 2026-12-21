@@ -40,6 +40,8 @@ type Computer struct {
 	hold    bool
 	now     func() time.Time
 	rtc     [RTCLast - RTCSnap + 1]byte
+	fdev    FileDev
+	freg    [FileLast - FileBase + 1]byte
 }
 
 var (

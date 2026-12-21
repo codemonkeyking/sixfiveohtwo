@@ -295,7 +295,7 @@ func TestShellRunsLifeByPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(m))
 	h.Keys("")
 	h.Type("./life.asm")
 	if strings.Contains(out.String(), "life.asm:") || strings.HasSuffix(out.String(), "/$ ") {
@@ -322,7 +322,7 @@ func TestShellExamplesRoot(t *testing.T) {
 	}
 	var out bytes.Buffer
 	var titles []string
-	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell),
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(m),
 		monitor.WithTitle(func(name string) { titles = append(titles, name) }))
 	h.Keys("")
 	h.Type("echo one  two")

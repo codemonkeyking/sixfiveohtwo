@@ -232,7 +232,8 @@ func TestWindowProgramKeyWaitHasNoCursor(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = fsys.Close() })
 	line := "./k.asm\r"
-	shots := cursorShots(t, newComputer(t), line+"q", monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	mach := newComputer(t)
+	shots := cursorShots(t, mach, line+"q", monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(mach))
 	if len(shots) <= len(line) {
 		t.Fatalf("paints %d", len(shots))
 	}

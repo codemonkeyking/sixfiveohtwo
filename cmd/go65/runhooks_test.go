@@ -95,7 +95,7 @@ func TestShellProgramBreaksFromWindowInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = fsys.Close() })
-	host := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithRunHooks(h))
+	host := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(m), monitor.WithRunHooks(h))
 	host.Keys("")
 	go func() {
 		for !h.running.Load() {

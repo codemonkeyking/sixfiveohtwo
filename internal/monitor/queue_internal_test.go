@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
@@ -83,32 +84,24 @@ func TestQueueNeedsAMountedRoot(t *testing.T) {
 	}
 }
 
-func TestStatRequestReturnsTimeInIOBuf(t *testing.T) {
+func TestStatPortReturnsTimeInBuffer(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.c"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fsys, err := osfs.Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = fsys.Close() })
-	c := cpu.New()
-	h := Attach(c, io.Discard, WithFS(fsys))
-	c.Memory[osPath], c.Memory[osPath+1] = 0x00, 0x03
+	c := portHost(t, dir).CPU
 	info, err := os.Stat(filepath.Join(dir, "a.c"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	putPath(c, 0x0300, "a.c")
-	h.serviceOS(ReqStat)
+	e := fileCmd(c, computer.FStat, 0x0300, osIOBuf)
 	got := int64(c.Memory[osIOBuf]) | int64(c.Memory[osIOBuf+1])<<8 | int64(c.Memory[osIOBuf+2])<<16 | int64(c.Memory[osIOBuf+3])<<24
-	if c.Memory[osErrno] != 0 || got != info.ModTime().Unix()&0xffffffff || c.Memory[osSize] != 1 {
-		t.Fatalf("errno %d time %d want %d", c.Memory[osErrno], got, info.ModTime().Unix())
+	if e != 0 || got != info.ModTime().Unix()&0xffffffff || cpu.Load(c, computer.FileSize) != 1 {
+		t.Fatalf("errno %d time %d want %d", e, got, info.ModTime().Unix())
 	}
 	putPath(c, 0x0300, "nope")
-	h.serviceOS(ReqStat)
-	if c.Memory[osErrno] != byte(osfs.ENOENT) {
-		t.Fatalf("missing: errno %d", c.Memory[osErrno])
+	if e := fileCmd(c, computer.FStat, 0x0300, osIOBuf); e != byte(osfs.ENOENT) {
+		t.Fatalf("missing: errno %d", e)
 	}
 }
