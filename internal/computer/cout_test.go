@@ -22,7 +22,7 @@ func cout(t *testing.T, col, row byte, bytes ...byte) *computer.Computer {
 	for _, b := range bytes {
 		c.A = b
 		cpu.CallFromMemory(c, coutJSR, cpu.RunOptions{Limit: 200000})
-		if (b == 0x0d || b == 0x08) && c.A != b {
+		if (b == 0x0d || b == 0x08 || b == 0x09) && c.A != b {
 			t.Fatalf("A %02X after COUT %02X", c.A, b)
 		}
 	}
@@ -87,4 +87,41 @@ func TestCHROUTStillWritesControlGlyphs(t *testing.T) {
 	if glyphAt(m, 0, 0) != 0x0d {
 		t.Fatalf("glyph %02X", glyphAt(m, 0, 0))
 	}
+}
+
+func TestCOUTTabPadsToNextMultipleOfFour(t *testing.T) {
+	for _, tc := range []struct{ col, spaces byte }{{0, 4}, {1, 3}, {2, 2}, {3, 1}, {4, 4}} {
+		m := cout(t, tc.col, 0, 0x09)
+		for i := byte(0); i < tc.spaces; i++ {
+			if g := glyphAt(m, 0, int(tc.col+i)); g != 0x20 {
+				t.Fatalf("col %d: cell %d is %02X", tc.col, tc.col+i, g)
+			}
+		}
+		wantCursor(t, m.CPU, tc.col+tc.spaces, 0)
+	}
+}
+
+func TestCOUTTabAtLastColumnWraps(t *testing.T) {
+	m := cout(t, 79, 0, 0x09)
+	wantCursor(t, m.CPU, 0, 1)
+}
+
+func TestCOUTTabKeepsA(t *testing.T) {
+	m := cout(t, 0, 0, 0x09)
+	if m.CPU.A != 0x09 {
+		t.Fatalf("A %02X", m.CPU.A)
+	}
+}
+
+func TestCHROUTWritesTabAsGlyph(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CPU.A = 0x09
+	cpu.CallFromMemory(m.CPU, 0xffd2, cpu.RunOptions{Limit: 200000})
+	if glyphAt(m, 0, 0) != 0x09 {
+		t.Fatalf("glyph %02X", glyphAt(m, 0, 0))
+	}
+	wantCursor(t, m.CPU, 1, 0)
 }

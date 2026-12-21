@@ -46,6 +46,13 @@ Feature: OS shell on a mounted root
     Then the file "n.txt" holds text "hello\n"
     And the shell prompt is "/$ "
 
+  Scenario: Tab in the line editor types spaces up to the next multiple of 4
+    Given a mounted root
+    When I enter the shell command "cat > n.txt"
+    And I press "\thi\ra\tb\r^D"
+    Then the file "n.txt" holds text "    hi\na   b\n"
+    And the shell prompt is "/$ "
+
   Scenario: cat copies one file to another
     Given I write text "xyz" to "a"
     And a mounted root

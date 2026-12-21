@@ -1211,6 +1211,8 @@ gl_nd:
   BEQ gl_bs
   CMP #$7F
   BEQ gl_bs
+  CMP #$09
+  BEQ gl_tab
   CMP #$20
   BCC gl_rd
   LDY SHLEN
@@ -1235,6 +1237,29 @@ gl_cr:
   JSR crout
   CLC
   RTS
+; Tab: spaces up to the next multiple-of-4 column of the line (1 to 4),
+; ignored when they would not fit.
+gl_tab:
+  LDA SHLEN
+  AND #3
+  EOR #3
+  CLC
+  ADC #1
+  CLC
+  ADC SHLEN
+  BCS gl_rd
+  CMP #255
+  BCS gl_rd
+gl_tl:
+  LDY SHLEN
+  LDA #$20
+  STA LINE,Y
+  INC SHLEN
+  JSR out
+  LDA SHLEN
+  AND #3
+  BNE gl_tl
+  JMP gl_rd
 
 ; NUL-terminate LINE, copy it to ARGBUF, then split it in place into up to
 ; eight NUL-terminated words.
