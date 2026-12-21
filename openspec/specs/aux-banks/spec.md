@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Three 64KiB aux banks beside main memory: bank 1 for text glyphs, colors, the palette and future sprites, and banks 2 and 3 for two hires pages, reached through the BANKSEL window and kept out of the way of programs that load at $0800.
+Three 64KiB aux banks beside main memory: bank 1 for text glyphs, colors, the palette, the hires font and the OS shell's stage list, and banks 2 and 3 for two hires pages, reached through the BANKSEL window and kept out of the way of programs that load at $0800.
 
 ## Requirements
 
 ### Requirement: Three aux banks hold video memory
-A created computer MUST have three 64KiB aux banks besides main memory. Bank 1, the text bank, MUST hold the glyphs at `$0400`–`$0B7F`, the colors at `$0B80`–`$12FF`, and the palette at `$1300`–`$16FF`; the rest of bank 1 MUST be reserved for sprites. Bank 2 MUST hold hires page 1 and bank 3 MUST hold hires page 2, each a 320×200 picture at offsets 0–63999.
+A created computer MUST have three 64KiB aux banks besides main memory. Bank 1, the text bank, MUST hold the glyphs at `$0400`–`$0B7F`, the colors at `$0B80`–`$12FF`, and the palette at `$1300`–`$16FF`; no other part of bank 1 is reserved for unimplemented features, and `$FC00`–`$FFFF` MUST belong to the OS shell. Bank 2 MUST hold hires page 1 and bank 3 MUST hold hires page 2, each a 320×200 picture at offsets 0–63999.
 
 #### Scenario: The default palette is in the text bank
 - **WHEN** a computer is created

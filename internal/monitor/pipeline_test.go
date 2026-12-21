@@ -1,34 +1,66 @@
 package monitor
 
 import (
-	"reflect"
+	"io"
 	"testing"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
 
-func TestParseLine(t *testing.T) {
-	cases := []struct {
-		line string
-		want []stage
-		msg  string
-	}{
-		{"ls  -l", nil, ""},
-		{"echo hi > out.txt", []stage{{words: []string{"echo", "hi"}, out: "out.txt"}}, ""},
-		{"cat < a > b", []stage{{words: []string{"cat"}, in: "a", out: "b"}}, ""},
-		{"cat < a | more", []stage{{words: []string{"cat"}, in: "a"}, {words: []string{"more"}}}, ""},
-		{"ls |", nil, "missing command near |"},
-		{"| more", nil, "missing command near |"},
-		{"ls | | more", nil, "missing command near |"},
-		{"> x", nil, "missing command"},
-		{"cat >", nil, "missing file after >"},
-		{"cat < | more", nil, "missing file after <"},
-		{"cat > a > b", nil, "too many redirects"},
-		{"ls > a | more", nil, "misplaced redirect"},
-		{"ls | more < a", nil, "misplaced redirect"},
+func TestRedirectWithoutRootIsRefused(t *testing.T) {
+	c := cpu.New()
+	h := Attach(c, io.Discard)
+	c.Memory[osMode] = stageOut
+	if e := h.serviceRedirect(); e != osfs.EINVAL {
+		t.Fatalf("errno %d", e)
 	}
-	for _, tc := range cases {
-		got, msg := parseLine(tc.line)
-		if msg != tc.msg || !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%q: %+v %q", tc.line, got, msg)
-		}
+	if got := cString(c, osIOBuf); got != "redirection needs a mounted root" {
+		t.Fatalf("message %q", got)
+	}
+}
+
+func TestRedirectOpensAndReportsFiles(t *testing.T) {
+	h, c := queueHost(t)
+	putPath(c, 0x0300, "out.txt")
+	c.Memory[osCount], c.Memory[osCount+1] = 0x00, 0x03
+	c.Memory[osMode] = stageOut
+	if e := h.serviceRedirect(); e != osfs.OK {
+		t.Fatalf("errno %d", e)
+	}
+	putPath(c, 0x0300, "nope.txt")
+	c.Memory[osMode] = stageIn
+	if e := h.serviceRedirect(); e != osfs.ENOENT {
+		t.Fatalf("errno %d", e)
+	}
+	if got := cString(c, osIOBuf); got != "nope.txt: No such file or directory" {
+		t.Fatalf("message %q", got)
+	}
+}
+
+func TestStageDoneInAPipelineKeepsTheQueue(t *testing.T) {
+	h, c := queueHost(t)
+	h.queue = []string{"echo later"}
+	c.Memory[osMode] = stagePipeOut
+	if e := h.serviceRedirect(); e != osfs.OK {
+		t.Fatalf("errno %d", e)
+	}
+	c.Memory[osMode] = 1
+	h.serviceOS(ReqStageDone)
+	if wordAt(c, osCount) != 0 || len(h.queue) != 1 {
+		t.Fatalf("count %d queue %v", wordAt(c, osCount), h.queue)
+	}
+}
+
+func TestExecFailureDropsRedirects(t *testing.T) {
+	h, c := queueHost(t)
+	putPath(c, 0x0300, "out.txt")
+	c.Memory[osCount], c.Memory[osCount+1] = 0x00, 0x03
+	c.Memory[osMode] = stageOut
+	h.serviceRedirect()
+	putPath(c, 0x0300, "nope")
+	h.serviceOS(ReqExec)
+	if c.Memory[osErrno] == 0 {
+		t.Fatal("exec of a missing command succeeded")
 	}
 }

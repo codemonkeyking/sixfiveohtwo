@@ -3,7 +3,7 @@
 <h2>Video moved out of main memory; programs get $0800–$CFFF</h2>
 <div class="row" style="gap:28px;align-items:stretch">
 <div class="card grow rise" style="--i:0"><p class="addr">BANK 0 · MAIN</p><h3>Programs</h3><p class="body">OS buffers sit at $0400–$07FF. Programs start at $0800: about 50KiB instead of 12KiB.</p></div>
-<div class="card grow rise" style="--i:1"><p class="addr">BANK 1 · TEXT</p><h3>Glyphs, colors, palette</h3><p class="body">The old offsets, $0400 / $0B80 / $1300, now in their own bank. $1700 up is kept for sprites.</p></div>
+<div class="card grow rise" style="--i:1"><p class="addr">BANK 1 · TEXT</p><h3>Glyphs, colors, palette</h3><p class="body">The old offsets, $0400 / $0B80 / $1300, now in their own bank. The OS shell keeps its pipeline stage list at $FC00 up.</p></div>
 <div class="card grow rise" style="--i:2"><p class="addr">BANK 2 · HIRES 1</p><h3>320×200 picture</h3><p class="body">A full 8 bpp page.</p></div>
 <div class="card grow rise" style="--i:3"><p class="addr">BANK 3 · HIRES 2</p><h3>Second picture</h3><p class="body">Draw one page while PAGE2 shows the other. vi keeps its text here.</p></div>
 </div>

@@ -177,7 +177,6 @@ type Host struct {
 	bank    func(n int) *[65536]byte
 	scratch *[65536]byte
 	port    Port
-	pipe    *pipeline
 	queue   []string // lines a program queued for the shell (ADR 0095)
 }
 

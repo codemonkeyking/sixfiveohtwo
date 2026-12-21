@@ -75,6 +75,25 @@ FILECNT  = $D0C8
 FILEDIR  = $D0CA
 FILESIZ  = $D0CB
 ARGBUF   = $0600
+MMMAIN   = $D080 ; memory manager (ADR 0067): the stage list lives in bank 1
+MMOFF    = $D082
+MMBANK   = $D084
+MMLEN    = $D085
+MMCMD    = $D087
+MMSTASH  = $00
+MMFETCH  = $01
+PLRDX    = $50 ; pipeline parser scratch ($50-$5A); a program may overwrite it
+PLWRX    = $51
+PLNUM    = $52
+PLWDC    = $53
+PLOPR    = $54
+PLPTH    = $55
+PLCUR    = $56
+PLLEN    = $57 ; memory-manager length ($57/$58)
+PLMMC    = $59
+PLSIZ    = $5A
+PLTAB    = $0300 ; stage table page, rebuilt from bank 1 $FC00 for every stage
+PLENT    = $0310 ; 16 entries of cmd, in, out offsets; paths follow from $0340
 EXITST   = $AD ; exit status: a program or the shell sets it nonzero on failure (ADR 0095)
 ENOENT   = 2
 EACCES   = 13
@@ -117,7 +136,8 @@ sys_close:
   LDA FD
   CMP #$FF
   BNE closeone
-  LDA #16 ; close-all also ends the program and its pipe, so the host does it
+  JSR plkill      ; close-all also ends the pipeline
+  LDA #16
   BNE syscall
 closeone:
   LDA #4
@@ -136,7 +156,14 @@ sys_getcwd:
   BNE filecall
 sys_exec:
   LDA #21
-  BNE syscall
+  JSR syscall
+  BCC sx_ok
+  PHA
+  JSR plkill      ; a command that cannot start ends the pipeline
+  PLA
+  SEC
+sx_ok:
+  RTS
 sys_load:
   LDA #24
   BNE syscall
@@ -152,7 +179,7 @@ sys_stat:
 sys_queue:
   LDA #31
   BNE syscall
-sys_line:
+sys_redir:
   LDA #27
   BNE syscall
 sys_stage:
@@ -248,7 +275,30 @@ shell:
 prompt:
   LDX #$FF
   TXS
-  JSR sys_stage   ; end this stage; COUNT = the next stage's length
+  JSR plhead      ; header of the stage list in bank 1
+  LDA PLTAB
+  BEQ pr_plain
+  LDA #1
+  STA OMODE
+  JSR sys_stage   ; end this stage, closing its redirects
+  JSR plhead
+  INC PLTAB+1
+  LDA PLTAB+1
+  CMP PLTAB+2
+  BCS pr_pdone
+  JSR plput       ; remember the new stage number
+  LDA PLTAB+1
+  STA PLCUR
+  JSR plstart     ; LINE = its command, COUNT = its length
+  BCC pr_next
+  JSR perr
+  JMP prompt
+pr_pdone:
+  JSR plkill
+pr_plain:
+  LDA #0
+  STA OMODE
+  JSR sys_stage   ; end the program; COUNT = the next queued line's length
   BCC pr_next
   JSR perr
   JMP prompt
@@ -275,12 +325,13 @@ pr_row:
   LDA #$20
   JSR out
   JSR getline
-  BCS prompt
+  BCC pr_line
+  JMP prompt
 pr_line:
   LDY SHLEN
   LDA #0
   STA LINE,Y
-  JSR sys_line    ; check < > |, open the first stage, LINE = its command
+  JSR sys_line    ; split at < > |, open the first stage, LINE = its command
   BCC pr_ok
   JSR perr
   JMP prompt
@@ -290,7 +341,9 @@ pr_ok:
 pr_cmd:
   JSR tokenize
   LDA WORDN
-  BEQ prompt
+  BNE pr_have
+  JMP prompt
+pr_have:
   LDX #0
   JSR wordptr
   LDX #0
@@ -1376,4 +1429,503 @@ m_mfile:
   .byte 0
 m_io:
   .text "I/O error"
+  .byte 0
+
+; ---------------------------------------------------------------------------
+; Pipelines and redirects, parsed here (ADR 0101). A line with a bare | < or >
+; word is split in place into one command string per stage; the < and > paths
+; go to the table page. Both are stashed in bank 1 at $FC00 (table) and $FD00
+; (commands) because a program in an earlier stage can overwrite main RAM.
+;
+; Table page ($0300): +0 active, +1 current stage, +2 stage count, then 16
+; three-byte entries from $0310 (command offset in the stashed line, < path
+; offset, > path offset; 0 means none) and the NUL-terminated paths from $0340.
+; ---------------------------------------------------------------------------
+
+; Split LINE (NUL-terminated, SHLEN long). No operator: COUNT = SHLEN and the
+; line is left alone. Otherwise start stage 0. Carry set: message in IOBUF.
+sys_line:
+  LDY #0
+sl_next:
+  LDA LINE,Y
+  BEQ sl_none
+  CMP #$20
+  BNE sl_word
+  INY
+  BNE sl_next
+sl_word:
+  JSR opkind
+  BNE sl_parse
+sl_skip:
+  INY
+  LDA LINE,Y
+  BEQ sl_none
+  CMP #$20
+  BNE sl_skip
+  BEQ sl_next
+sl_none:
+  LDA SHLEN
+  STA COUNT
+  LDA #0
+  STA COUNT+1
+  CLC
+  RTS
+
+; A = the operator char when the word at LINE,Y is a bare | < or >, else 0.
+opkind:
+  LDA LINE,Y
+  CMP #$7C
+  BEQ ok_chk
+  CMP #$3C
+  BEQ ok_chk
+  CMP #$3E
+  BNE ok_no
+ok_chk:
+  LDX LINE+1,Y
+  BEQ ok_yes
+  CPX #$20
+  BNE ok_no
+ok_yes:
+  LDA LINE,Y
+  RTS
+ok_no:
+  LDA #0
+  RTS
+
+; X = offset of stage PLNUM's entry (PLNUM * 3).
+entx:
+  LDA PLNUM
+  ASL A
+  CLC
+  ADC PLNUM
+  TAX
+  RTS
+
+; Copy the NUL-terminated message at A/X to IOBUF and set carry. Y = its end.
+plerr:
+  STA PRLO
+  STX PRHI
+  LDY #0
+pe_c:
+  LDA (PRLO),Y
+  STA IOBUF,Y
+  BEQ pe_d
+  INY
+  BNE pe_c
+pe_d:
+  SEC
+  RTS
+
+; The same, followed by the operator PLOPR.
+plerrop:
+  JSR plerr
+  LDA PLOPR
+  STA IOBUF,Y
+  LDA #0
+  STA IOBUF+1,Y
+  SEC
+  RTS
+
+sl_parse:
+  LDA #0
+  STA PLRDX
+  STA PLWRX
+  STA PLNUM
+  STA PLWDC
+  STA PLOPR
+  LDX #$3F
+sp_clr:
+  STA PLTAB,X
+  DEX
+  BPL sp_clr
+  LDA #$40
+  STA PLPTH
+sp_loop:
+  LDY PLRDX
+sp_ws:
+  LDA LINE,Y
+  BNE sp_nz
+  JMP sp_end
+sp_nz:
+  CMP #$20
+  BNE sp_w
+  INY
+  BNE sp_ws
+sp_w:
+  STY PLRDX
+  JSR opkind
+  BEQ sp_text
+  CMP #$7C
+  BEQ sp_pipe
+  LDX PLOPR
+  BEQ spj1
+  JMP sp_mf
+spj1:
+  STA PLOPR
+  INC PLRDX
+  JMP sp_loop
+sp_mf:
+  LDA #<m_mfa
+  LDX #>m_mfa
+  JMP plerrop
+sp_pipe:
+  LDA PLOPR
+  BEQ spj2
+  JMP sp_mf
+spj2:
+  LDA PLWDC
+  BNE sp_pok
+sp_mcn:
+  LDA #<m_mcn
+  LDX #>m_mcn
+  JMP plerr
+sp_pok:
+  LDY PLWRX
+  LDA #0
+  STA LINE,Y
+  INY
+  STY PLWRX
+  INC PLNUM
+  LDA PLNUM
+  CMP #16
+  BCC sp_pnew
+  LDA #<m_two
+  LDX #>m_two
+  JMP plerr
+sp_pnew:
+  JSR entx
+  LDA PLWRX
+  STA PLENT,X
+  LDA #0
+  STA PLWDC
+  INC PLRDX
+  JMP sp_loop
+sp_text:
+  LDA PLOPR
+  BNE sp_path
+  LDY PLWRX
+  LDA PLWDC
+  BEQ sp_c1
+  LDA #$20
+  STA LINE,Y
+  INY
+sp_c1:
+  LDX PLRDX
+sp_cc:
+  LDA LINE,X
+  BEQ sp_cd
+  CMP #$20
+  BEQ sp_cd
+  STA LINE,Y
+  INX
+  INY
+  BNE sp_cc
+sp_cd:
+  STX PLRDX
+  STY PLWRX
+  INC PLWDC
+  JMP sp_loop
+sp_path:
+  JSR entx
+  LDA PLOPR
+  CMP #$3C
+  BEQ sp_pin
+  LDA PLENT+2,X
+  JMP sp_pchk
+sp_pin:
+  LDA PLENT+1,X
+sp_pchk:
+  BEQ sp_pset
+  LDA #<m_tmr
+  LDX #>m_tmr
+  JMP plerr
+sp_pset:
+  LDA PLPTH
+  CMP #$FE
+  BCC sp_pfit
+  LDA #<m_lng
+  LDX #>m_lng
+  JMP plerr
+sp_pfit:
+  LDY PLOPR
+  CPY #$3C
+  BEQ sp_sin
+  STA PLENT+2,X
+  BNE sp_pcp
+sp_sin:
+  STA PLENT+1,X
+sp_pcp:
+  LDY PLPTH
+  LDX PLRDX
+sp_pc:
+  LDA LINE,X
+  BEQ sp_pd
+  CMP #$20
+  BEQ sp_pd
+  CPY #$FE
+  BCS sp_pl
+  STA PLTAB,Y
+  INX
+  INY
+  BNE sp_pc
+sp_pl:
+  LDA #<m_lng
+  LDX #>m_lng
+  JMP plerr
+sp_pd:
+  LDA #0
+  STA PLTAB,Y
+  INY
+  STY PLPTH
+  STX PLRDX
+  STA PLOPR
+  JMP sp_loop
+sp_end:
+  LDA PLOPR
+  BEQ spj3
+  JMP sp_mf
+spj3:
+  LDA PLWDC
+  BNE sp_fin
+  LDA PLNUM
+  BEQ spj4
+  JMP sp_mcn
+spj4:
+  LDA #<m_mc
+  LDX #>m_mc
+  JMP plerr
+sp_fin:
+  LDY PLWRX
+  LDA #0
+  STA LINE,Y
+  LDA PLNUM
+  CLC
+  ADC #1
+  STA PLTAB+2
+  LDX #0
+  LDY #0
+sp_chk:
+  LDA PLENT+1,X
+  BEQ sp_c2
+  CPY #0
+  BNE sp_bad
+sp_c2:
+  LDA PLENT+2,X
+  BEQ sp_c3
+  CPY PLNUM
+  BNE sp_bad
+sp_c3:
+  INX
+  INX
+  INX
+  INY
+  CPY PLNUM
+  BCC sp_chk
+  BEQ sp_chk
+  LDA #1
+  STA PLTAB
+  LDA #0
+  STA PLTAB+1
+  JSR plsave
+  LDA #0
+  STA PLCUR
+  JMP plstart
+sp_bad:
+  LDA #<m_mis
+  LDX #>m_mis
+  JMP plerr
+
+; Run the memory manager: A = command, MMMAIN set, X/Y = bank 1 offset lo/hi,
+; PLLEN = length (256 is $0100).
+mmrun:
+  STA PLMMC
+  STX MMOFF
+  STY MMOFF+1
+  LDA #1
+  STA MMBANK
+  LDA PLLEN
+  STA MMLEN
+  LDA PLLEN+1
+  STA MMLEN+1
+  LDA PLMMC
+  STA MMCMD
+  RTS
+
+; Point the manager at main page A and set the length to X bytes (0 is 256).
+mmset:
+  STA MMMAIN+1
+  LDA #0
+  STA MMMAIN
+  STX PLLEN
+  LDA #0
+  CPX #0
+  BNE ms_ok
+  LDA #1
+ms_ok:
+  STA PLLEN+1
+  RTS
+
+; Stash the table page and LINE.
+plsave:
+  LDA #>PLTAB
+  LDX #0
+  JSR mmset
+  LDA #MMSTASH
+  LDX #0
+  LDY #$FC
+  JSR mmrun
+  LDA #>LINE
+  LDX #0
+  JSR mmset
+  LDA #MMSTASH
+  LDX #0
+  LDY #$FD
+  JMP mmrun
+
+; Fetch the whole table page, or only its three header bytes.
+plfetch:
+  LDX #0
+  BEQ pf_go
+plhead:
+  LDX #3
+pf_go:
+  LDA #>PLTAB
+  JSR mmset
+  LDA #MMFETCH
+  LDX #0
+  LDY #$FC
+  JMP mmrun
+
+; Stash the three header bytes.
+plput:
+  LDX #3
+  LDA #>PLTAB
+  JSR mmset
+  LDA #MMSTASH
+  LDX #0
+  LDY #$FC
+  JMP mmrun
+
+; Mark the pipeline finished: stash one zero byte at bank 1 $FC00.
+plkill:
+  LDA #<zerob
+  STA MMMAIN
+  LDA #>zerob
+  STA MMMAIN+1
+  LDA #1
+  STA PLLEN
+  LDA #0
+  STA PLLEN+1
+  LDA #MMSTASH
+  LDX #0
+  LDY #$FC
+  JMP mmrun
+
+; Start stage PLCUR: fetch the table and its command into LINE, open the
+; stage's redirects and pipe ends, and leave COUNT = the command's length.
+; Carry set: message in IOBUF, and the pipeline is over.
+plstart:
+  JSR plfetch
+  LDA PLCUR
+  ASL A
+  CLC
+  ADC PLCUR
+  TAX
+  LDA #>LINE
+  LDY #255
+  STY PLLEN
+  LDY #0
+  STY PLLEN+1
+  STY MMMAIN
+  STA MMMAIN+1
+  LDA PLENT,X
+  TAX
+  LDY #$FD
+  LDA #MMFETCH
+  JSR mmrun       ; X = command offset
+  LDY #0
+ps_len:
+  LDA LINE,Y
+  BEQ ps_got
+  INY
+  BNE ps_len
+ps_got:
+  STY PLSIZ
+  LDA #0
+  STA OMODE
+  LDA PLCUR
+  BEQ ps_nopi
+  LDA #1
+  STA OMODE
+ps_nopi:
+  LDA PLCUR
+  ASL A
+  CLC
+  ADC PLCUR
+  TAX
+  LDA PLENT+1,X
+  BEQ ps_noin
+  STA PATHPTR
+  LDA #>PLTAB
+  STA PATHPTR+1
+  LDA OMODE
+  ORA #4
+  STA OMODE
+ps_noin:
+  LDA PLENT+2,X
+  BEQ ps_noout
+  STA COUNT
+  LDA #>PLTAB
+  STA COUNT+1
+  LDA OMODE
+  ORA #8
+  STA OMODE
+ps_noout:
+  LDA PLCUR
+  CLC
+  ADC #1
+  CMP PLTAB+2
+  BCS ps_last
+  LDA OMODE
+  ORA #2
+  STA OMODE
+ps_last:
+  LDA OMODE
+  BEQ ps_ok
+  JSR sys_redir
+  BCC ps_ok
+  JSR plkill
+  SEC
+  RTS
+ps_ok:
+  LDA PLSIZ
+  STA COUNT
+  LDA #0
+  STA COUNT+1
+  STA DFLAG
+  CLC
+  RTS
+
+zerob:
+  .byte 0
+m_mfa:
+  .text "missing file after "
+  .byte 0
+m_mcn:
+  .text "missing command near |"
+  .byte 0
+m_mc:
+  .text "missing command"
+  .byte 0
+m_tmr:
+  .text "too many redirects"
+  .byte 0
+m_mis:
+  .text "misplaced redirect"
+  .byte 0
+m_two:
+  .text "too many commands"
+  .byte 0
+m_lng:
+  .text "redirect paths too long"
   .byte 0

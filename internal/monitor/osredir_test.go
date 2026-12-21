@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// rmProgram removes gone.txt through SYSREMOVE and keeps ERRNO at $0300.
+// rmProgram removes gone.txt through SYSREMOVE and keeps ERRNO at $0380 (the shell owns $0300-$033F).
 const rmProgram = `
 SYSREMOVE = $DA2A
 PATHLO = $A0
@@ -20,7 +20,7 @@ PATHHI = $A1
   STA PATHHI
   JSR SYSREMOVE
   LDA $A6
-  STA $0300
+  STA $0380
   RTS
 gone:
   .text "gone.txt"
@@ -33,8 +33,8 @@ func TestShellRemoveRequest(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(s.dir, "gone.txt")); !os.IsNotExist(err) {
 		t.Fatalf("gone.txt not removed: %v", err)
 	}
-	if s.m.CPU.Memory[0x300] != 0 {
-		t.Fatalf("errno %d", s.m.CPU.Memory[0x300])
+	if s.m.CPU.Memory[0x380] != 0 {
+		t.Fatalf("errno %d", s.m.CPU.Memory[0x380])
 	}
 }
 
@@ -172,7 +172,7 @@ func TestShellRedirectAndPipe(t *testing.T) {
 	s.want("ls", "ls\na\nb\nbin/\nc\nlist.txt\nlong.txt\n/$ ")
 }
 
-// unknownProgram makes request 99 and keeps ERRNO at $0300.
+// unknownProgram makes request 99 and keeps ERRNO at $0380 (the shell owns $0300-$033F).
 const unknownProgram = `
 OSREQ  = $93
 YIELD  = $F7F0
@@ -183,14 +183,14 @@ YIELD  = $F7F0
   STA OSREQ
   JSR YIELD
   LDA $A6
-  STA $0300
+  STA $0380
   RTS
 `
 
 func TestShellUnknownRequestIsENOSYS(t *testing.T) {
 	s := newOS(t, map[string]string{"bin/unk.asm": unknownProgram})
 	s.want("unk", "unk\n/$ ")
-	if got := s.m.CPU.Memory[0x300]; got != 38 {
+	if got := s.m.CPU.Memory[0x380]; got != 38 {
 		t.Fatalf("errno %d, want 38 (ENOSYS)", got)
 	}
 }
