@@ -65,6 +65,15 @@ STDHOLD  = $01
 LINE     = $0200
 IOBUF    = $0400
 CWDBUF   = $0500
+FILECMD  = $D0C0 ; file device (ADR 0099)
+FILEERR  = $D0C1
+FILEHND  = $D0C2
+FILEMOD  = $D0C3
+FILEPTH  = $D0C4
+FILEBUF  = $D0C6
+FILECNT  = $D0C8
+FILEDIR  = $D0CA
+FILESIZ  = $D0CB
 ARGBUF   = $0600
 EXITST   = $AD ; exit status: a program or the shell sets it nonzero on failure (ADR 0095)
 ENOENT   = 2
@@ -95,29 +104,35 @@ EMFILE   = 24
   JMP sys_queue
 
 sys_open:
-  LDA #13
-  BNE syscall
+  LDA #1
+  BNE filecall
 sys_read:
-  LDA #14
-  BNE syscall
+  LDA #2
+  BNE filecall
 sys_write:
-  LDA #15
-  BNE syscall
+  LDA #3
+  BNE filecall
 sys_close:
-  LDA #16
+  LDA FD
+  CMP #$FF
+  BNE closeone
+  LDA #16 ; close-all also ends the program and its pipe, so the host does it
   BNE syscall
+closeone:
+  LDA #4
+  BNE filecall
 sys_rdir:
-  LDA #17
-  BNE syscall
+  LDA #6
+  BNE filecall
 sys_chdir:
-  LDA #18
-  BNE syscall
+  LDA #7
+  BNE filecall
 sys_mkdir:
-  LDA #19
-  BNE syscall
+  LDA #8
+  BNE filecall
 sys_getcwd:
-  LDA #20
-  BNE syscall
+  LDA #9
+  BNE filecall
 sys_exec:
   LDA #21
   BNE syscall
@@ -125,14 +140,14 @@ sys_load:
   LDA #24
   BNE syscall
 sys_remove:
-  LDA #26
-  BNE syscall
+  LDA #10
+  BNE filecall
 sys_rename:
-  LDA #29
-  BNE syscall
+  LDA #11
+  BNE filecall
 sys_stat:
-  LDA #30
-  BNE syscall
+  LDA #12
+  BNE filecall
 sys_queue:
   LDA #31
   BNE syscall
@@ -148,6 +163,74 @@ sys_screen:
 syscall:
   STA OSREQ
   JSR YIELD
+  LDA ERRNO
+  CMP #1
+  RTS
+
+; File calls run on the file device (ADR 0099): A = command. The zero-page
+; arguments go to the port, the result comes back, and DFLAG and SIZE are set
+; only by a successful open, stat, or readdir that returned a name.
+filecall:
+  TAX
+  LDA PATHPTR
+  STA FILEPTH
+  LDA PATHPTR+1
+  STA FILEPTH+1
+  LDA FD
+  STA FILEHND
+  LDA OMODE
+  STA FILEMOD
+  LDA COUNT
+  STA FILECNT
+  LDA COUNT+1
+  STA FILECNT+1
+  LDA #0
+  STA FILEBUF
+  LDA #>IOBUF
+  CPX #9
+  BNE fcbuf
+  LDA #>CWDBUF
+fcbuf:
+  STA FILEBUF+1
+  CPX #2
+  BNE fcrun
+  LDA #0
+  STA FILECNT
+  LDA #1
+  STA FILECNT+1
+fcrun:
+  STX FILECMD
+  LDA FILEHND
+  STA FD
+  LDA FILECNT
+  STA COUNT
+  LDA FILECNT+1
+  STA COUNT+1
+  LDA FILEERR
+  STA ERRNO
+  BNE fcdone
+  CPX #6
+  BNE fcinfo
+  LDA COUNT
+  ORA COUNT+1
+  BEQ fcdone
+fcinfo:
+  CPX #1
+  BEQ fccopy
+  CPX #6
+  BEQ fccopy
+  CPX #12
+  BNE fcdone
+fccopy:
+  LDA FILEDIR
+  STA DFLAG
+  LDA FILESIZ
+  STA SIZE
+  LDA FILESIZ+1
+  STA SIZE+1
+  LDA FILESIZ+2
+  STA SIZE+2
+fcdone:
   LDA ERRNO
   CMP #1
   RTS

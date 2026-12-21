@@ -70,6 +70,7 @@ const (
 // provides it.
 type Port interface {
 	SetStdIO(s computer.StdIO)
+	SetFileDev(d computer.FileDev)
 	ClearHold()
 	SetHold(on bool)
 	StdStatus() byte
@@ -89,6 +90,7 @@ func WithPort(p Port) Option {
 func (h *Host) wirePort() {
 	if h.port != nil && h.fs != nil {
 		h.port.SetStdIO(h.fs)
+		h.port.SetFileDev(fileDev{h.fs})
 		h.fs.Screen = h.screenWrite
 		h.fs.PutBank = h.putBank
 	}
@@ -168,17 +170,6 @@ func cString(c *cpu.CPU, addr uint16) string {
 	return string(b)
 }
 
-// terminated reads the C string at addr when a NUL ends it within 256
-// bytes.
-func terminated(c *cpu.CPU, addr uint16) (string, bool) {
-	for i := range 256 {
-		if c.Memory[addr+uint16(i)] == 0 {
-			return string(c.Memory[addr : addr+uint16(i)]), true
-		}
-	}
-	return "", false
-}
-
 // putString writes s and a NUL at addr, cut to 255 bytes.
 func putString(c *cpu.CPU, addr uint16, s string) {
 	if len(s) > 255 {
@@ -188,20 +179,6 @@ func putString(c *cpu.CPU, addr uint16, s string) {
 		c.Memory[addr+uint16(i)] = s[i]
 	}
 	c.Memory[addr+uint16(len(s))] = 0
-}
-
-func putEntry(c *cpu.CPU, e osfs.Entry) {
-	c.Memory[osDFlag] = 0
-	if e.Dir {
-		c.Memory[osDFlag] = 0x80
-	}
-	size := e.Size
-	if size > 0xffffff {
-		size = 0xffffff
-	}
-	c.Memory[osSize] = byte(size)
-	c.Memory[osSize+1] = byte(size >> 8)
-	c.Memory[osSize+2] = byte(size >> 16)
 }
 
 func setCount(c *cpu.CPU, n int) {
@@ -234,70 +211,13 @@ func (h *Host) serviceOS(req byte) {
 		return
 	}
 	path := cString(c, wordAt(c, osPath))
-	fd := int(c.Memory[osFD])
 	var e osfs.Errno
 	switch req {
-	case ReqOpenFile:
-		var h2 int
-		var entry osfs.Entry
-		h2, entry, e = h.fs.OpenFile(path, int(c.Memory[osMode]))
-		if e == osfs.OK {
-			c.Memory[osFD] = byte(h2)
-			putEntry(c, entry)
-		}
-	case ReqRead:
-		buf := make([]byte, osfs.BlockSize)
-		var n int
-		n, e = h.fs.Read(fd, buf)
-		copy(c.Memory[osIOBuf:], buf[:n])
-		setCount(c, n)
-	case ReqWriteFD:
-		n := int(wordAt(c, osCount))
-		if n > osfs.BlockSize {
-			n = osfs.BlockSize
-		}
-		e = h.fs.Write(fd, c.Memory[osIOBuf:osIOBuf+n])
 	case ReqClose:
-		if fd == closeAll {
-			h.endProgram()
-			h.pipe = nil
-			h.fs.CloseAll()
-			h.clearHold()
-		} else {
-			e = h.fs.CloseHandle(fd)
-		}
-	case ReqReadDir:
-		var entry osfs.Entry
-		var ok bool
-		entry, ok, e = h.fs.ReadDir(fd)
-		setCount(c, 0)
-		if e == osfs.OK && ok {
-			putString(c, osIOBuf, entry.Name)
-			setCount(c, len(entry.Name))
-			putEntry(c, entry)
-		}
-	case ReqChdir:
-		e = h.fs.Chdir(path)
-	case ReqMkdir:
-		e = h.fs.Mkdir(path)
-	case ReqRemove:
-		e = h.fs.Remove(path)
-	case ReqRename:
-		e = osfs.ENOENT
-		if dst, ok := terminated(c, osIOBuf); ok {
-			e = h.fs.Rename(path, dst)
-		}
-	case ReqStat:
-		var entry osfs.Entry
-		entry, e = h.fs.Stat(path)
-		if e == osfs.OK {
-			putEntry(c, entry)
-			for i := 0; i < 4; i++ {
-				c.Memory[osIOBuf+uint16(i)] = byte(entry.Mtime >> (8 * i))
-			}
-		}
-	case ReqGetcwd:
-		putString(c, osCwdBuf, h.fs.Cwd())
+		h.endProgram()
+		h.pipe = nil
+		h.fs.CloseAll()
+		h.clearHold()
 	case ReqLoad:
 		var entry uint16
 		var msg string
