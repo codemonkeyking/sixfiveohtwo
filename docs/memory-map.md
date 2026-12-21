@@ -2,7 +2,7 @@
 
 The processor owns one 64KiB main array plus three 64KiB aux banks ([ADR 0067](adr/0067-aux-video-banks.md)). Addresses are 16-bit and wrap. Bank 1 is the text bank: glyphs at offset `$0400`–`$0B7F` (80×24), per-cell color indices at `$0B80`–`$12FF`, and 256 RGBA palette entries at `$1300`–`$16FF`, with the 8×8 hires font at `$F800`–`$FAFF` ([ADR 0073](adr/0073-hires-font.md)) and `$FC00`–`$FFFF` owned by the OS shell (its pipeline stage list, [ADR 0101](adr/0101-shell-parses-pipelines.md)). Banks 2 and 3 are hires pages 1 and 2 (320×200, 8bpp at `y×320+x`). Main `$0400`–`$07FF` is OS RAM and programs load at `$0800`. The I/O page `$D000`–`$D0FF` holds the soft switches, `BANKSEL`, and the memory manager, and `$D100`–`$FFFF` is ROM: processor stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF` ([ADR 0064](adr/0064-rom-above-d000.md)). `go65 -root dir` boots the OS shell in ROM at `$DA00` ([ADR 0065](adr/0065-lightweight-os.md)).
 
-How the map could be built from real chips: [hardware.md](hardware.md) ([ADR 0103](adr/0103-hardware-design.md)).
+How the map could be built from real chips: [hardware.md](hardware.md) ([ADR 0103](adr/0103-hardware-design.md), [ADR 0104](adr/0104-hardware-design-follows-the-memory-map.md)). Update it whenever this map changes.
 
 ## Main memory
 
