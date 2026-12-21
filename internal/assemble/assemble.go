@@ -104,16 +104,27 @@ func fail(message string) error {
 	return fmt.Errorf("%s", message)
 }
 
+// stripComment removes a ; comment and folds each character literal 'c'
+// (one printable ASCII character) outside a "string" into its $hex code, so a
+// quoted ;, " , space or comma cannot disturb the later splitting.
 func stripComment(line string) string {
+	var b strings.Builder
 	inQuote := false
-	for i, ch := range line {
-		if ch == '"' {
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		switch {
+		case ch == '"':
 			inQuote = !inQuote
-		} else if ch == ';' && !inQuote {
-			return line[:i]
+		case ch == ';' && !inQuote:
+			return b.String()
+		case ch == '\'' && !inQuote && i+2 < len(line) && line[i+2] == '\'' && line[i+1] >= 0x20 && line[i+1] <= 0x7e:
+			fmt.Fprintf(&b, "$%02X", line[i+1])
+			i += 2
+			continue
 		}
+		b.WriteByte(ch)
 	}
-	return line
+	return b.String()
 }
 
 func parseNumber(text string) (int, bool) {

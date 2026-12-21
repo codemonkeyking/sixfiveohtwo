@@ -305,3 +305,30 @@ func TestAssembleRootedResolvesSlashPathsFromTheRoot(t *testing.T) {
 		t.Fatalf("missing: %v", err)
 	}
 }
+
+func TestCharacterLiterals(t *testing.T) {
+	c := cpu.New()
+	src := "* = $0800\nLDA #'H'\nCMP #';' ; note\nLDX #'\"'\nLDY #' '\n.byte 'a',',','''\n.text \"it's;\"\n"
+	if _, err := assemble.Assemble(c, src); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{0xa9, 0x48, 0xc9, 0x3b, 0xa2, 0x22, 0xa0, 0x20, 'a', ',', '\'', 'i', 't', '\'', 's', ';'}
+	for i, b := range want {
+		if c.Memory[0x0800+i] != b {
+			t.Fatalf("byte %d = %02X, want %02X", i, c.Memory[0x0800+i], b)
+		}
+	}
+}
+
+func TestMalformedCharacterLiteralLeavesMemory(t *testing.T) {
+	for _, lit := range []string{"'HI'", "''", "'é'"} {
+		c := cpu.New()
+		_, err := assemble.Assemble(c, "* = $0800\nLDA #"+lit+"\n")
+		if err == nil || !strings.Contains(err.Error(), lit) {
+			t.Fatalf("%s: err = %v", lit, err)
+		}
+		if c.Memory[0x0800] != 0 {
+			t.Fatalf("%s: memory changed", lit)
+		}
+	}
+}
