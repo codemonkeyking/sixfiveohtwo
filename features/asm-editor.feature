@@ -79,6 +79,25 @@ Feature: vi, the /bin editor run from the OS shell
     When I press "42\e:w\r"
     Then the file "t.asm" holds text "LDA #42\n"
 
+  Scenario: Tab inserts spaces up to the next stop of four
+    Given I write text "\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "i\tX\tY\tZ"
+    And I press "ab\t\e:w\r"
+    Then the file "t.asm" holds text "    X   Y   Zab \n"
+
+  Scenario: Tab on a stop moves a full stop
+    Given I write text "\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "iABCD\tE\e:w\r"
+    Then the file "t.asm" holds text "ABCD    E\n"
+
+  Scenario: Tab in replace mode changes nothing
+    Given I write text "ABC\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "R\t\e:w\r"
+    Then the file "t.asm" holds text "ABC\n"
+
   Scenario: Replace one character
     Given I write text "LDX #1\n" to "t.asm"
     When I edit "t.asm"
