@@ -2,7 +2,7 @@
 <p class="eyebrow">HARDWARE · FINDINGS · ADR 0103</p>
 <h2>No range has to move</h2>
 <div class="row" style="gap:28px;align-items:stretch">
-<div class="card grow rise" style="--i:0"><p class="tag">SETTLED</p><p class="body" style="margin-top:20px">I/O at $D000, ROM from $D100 and the window all decode cheaply. Prebuilt ROM images can freeze the layout.</p></div>
+<div class="card grow rise" style="--i:0"><p class="tag">SETTLED</p><p class="body" style="margin-top:20px">I/O at $D000, ROM from $D100 and the window all decode cheaply. A queued revision (I/O page low, ROM from $D000) should land before ROM images freeze the layout.</p></div>
 <div class="card grow rise" style="--i:1"><p class="tag">SLOTS</p><p class="body" style="margin-top:20px">Timer at $D090, sound at $D0D0, joystick and mouse at $D0E0, serial at $D0F0: whole 16-byte slots.</p></div>
 <div class="card grow rise" style="--i:2"><p class="tag hot">WATCH</p><p class="body" style="margin-top:20px">The palette in bank 1 needs a shadow in the FPGA. Any DMA that writes it must update the shadow.</p></div>
 </div>
