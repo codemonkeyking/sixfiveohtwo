@@ -1,6 +1,7 @@
 package computer
 
 import (
+	"sync"
 	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
@@ -52,36 +53,31 @@ var (
 	assembleMem   = assemble.Assemble
 )
 
-func New() (*Computer, error) {
+// romImage is memory after the four ROM sources are assembled, built once
+// because every New would otherwise assemble them again.
+var romImage = sync.OnceValues(assembleROM)
+
+func assembleROM() (*[65536]byte, error) {
 	c := cpu.New()
-	kernal, err := kernalSource()
+	for _, source := range []func() (string, error){kernalSource, monitorSource, shellSource, monExtSource} {
+		text, err := source()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := assembleMem(c, text); err != nil {
+			return nil, err
+		}
+	}
+	return &c.Memory, nil
+}
+
+func New() (*Computer, error) {
+	image, err := romImage()
 	if err != nil {
 		return nil, err
 	}
-	monitor, err := monitorSource()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := assembleMem(c, kernal); err != nil {
-		return nil, err
-	}
-	if _, err := assembleMem(c, monitor); err != nil {
-		return nil, err
-	}
-	shell, err := shellSource()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := assembleMem(c, shell); err != nil {
-		return nil, err
-	}
-	monExt, err := monExtSource()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := assembleMem(c, monExt); err != nil {
-		return nil, err
-	}
+	c := cpu.New()
+	c.Memory = *image
 	m := &Computer{CPU: c, Video: video.New(), banksel: BankSelReset}
 	text.InitPalette(m.Text())
 	text.InitFont(m.Text())

@@ -121,11 +121,16 @@ clib: cc65 ## Build the go65 C runtime into tools/cc65/go65 (go65.lib, go65.cfg,
 	cp include/go65.h "$$out/include/go65.h"; \
 	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  go65 C runtime in tools/cc65/go65\n'
 
+# The packages test in parallel, each with its own coverage profile and floor.
+# Coverage counts with mode "set": "atomic" made internal/computer 8x slower.
 test: clib ## Run unit tests with 90% statement coverage
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Go tests (≥$(COVER_FLOOR)%% statements)$(C_RESET)\n'
-	@fail=0; \
-	tmpdir="$${TMPDIR:-/tmp}"; \
-	tmpdir="$${tmpdir%/}"; \
+	@tmpdir="$${TMPDIR:-/tmp}"; \
+	work="$$(mktemp -d "$${tmpdir%/}/go65-test.XXXXXX")" || exit 1; \
+	pids=""; \
+	trap 'rm -rf "$$work"' EXIT; \
+	trap 'kill $$pids 2>/dev/null; exit 130' INT TERM; \
+	set --; \
 	for spec in \
 		"./internal/cpu ./internal/cpu/..." \
 		"./internal/computer ./internal/computer" \
@@ -140,20 +145,25 @@ test: clib ## Run unit tests with 90% statement coverage
 		"./internal/video ./internal/video" \
 		"./internal/monitor ./internal/monitor" \
 		"./cmd/go65 ./cmd/go65"; do \
-		set -- $$spec; \
-		pkg=$$1; coverpkg=$$2; \
+		pkg="$${spec%% *}"; coverpkg="$${spec#* }"; \
 		safe=$$(printf '%s' "$$pkg" | tr '/.' '__'); \
-		profile="$$tmpdir/go65-cover-$$safe.out"; \
+		$(GO) test "$$pkg" -coverpkg="$$coverpkg" -covermode=set -coverprofile="$$work/$$safe.out" >"$$work/$$safe.log" 2>&1 & \
+		pids="$$pids $$!"; \
+		set -- "$$@" "$$!:$$pkg:$$safe"; \
+	done; \
+	fail=0; \
+	for job in "$$@"; do \
+		IFS=: read -r pid pkg safe <<<"$$job"; \
 		printf '$(C_DIM)    %s$(C_RESET)\n' "$$pkg"; \
-		if $(GO) test "$$pkg" -coverpkg="$$coverpkg" -covermode=atomic -coverprofile="$$profile"; then \
-			if out=$$(printf '%s\n' "$$COVER_PY" | python3 - "$$profile" "$(COVER_FLOOR)"); then \
-				printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  %s %s\n' "$$pkg" "$$out"; \
-			else \
-				printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  %s %s\n' "$$pkg" "$$out"; \
-				fail=1; \
-			fi; \
-		else \
+		if wait "$$pid"; then status=0; else status=1; fi; \
+		cat "$$work/$$safe.log"; \
+		if [ "$$status" -ne 0 ]; then \
 			printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  %s tests failed\n' "$$pkg"; \
+			fail=1; \
+		elif out=$$(printf '%s\n' "$$COVER_PY" | python3 - "$$work/$$safe.out" "$(COVER_FLOOR)"); then \
+			printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  %s %s\n' "$$pkg" "$$out"; \
+		else \
+			printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  %s %s\n' "$$pkg" "$$out"; \
 			fail=1; \
 		fi; \
 	done; \
@@ -208,10 +218,33 @@ fmt: ## Write gofmt across the module
 	@$(GOFMT) -w .
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  formatted\n'
 
-bdd: clib ## Run Gherkin features with Godog
-	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Godog features$(C_RESET)\n'
-	@$(GO) test ./features -run TestFeatures
-	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Godog passed\n'
+# Scenarios change directory, so they run in parallel as processes: each of
+# BDD_JOBS copies of the suite claims the next scenario no other copy has.
+BDD_JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
+
+bdd: clib ## Run Gherkin features with Godog, BDD_JOBS processes at once
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Godog features ($(BDD_JOBS) processes)$(C_RESET)\n'
+	@tmpdir="$${TMPDIR:-/tmp}"; \
+	work="$$(mktemp -d "$${tmpdir%/}/go65-bdd.XXXXXX")" || exit 1; \
+	pids=""; \
+	trap 'rm -rf "$$work"' EXIT; \
+	trap 'kill $$pids 2>/dev/null; exit 130' INT TERM; \
+	$(GO) test -c -o "$$work/features.test" ./features || exit 1; \
+	mkdir "$$work/claims"; \
+	for job in $$(seq 1 $(BDD_JOBS)); do \
+		(cd features && GODOG_CLAIMS="$$work/claims" exec "$$work/features.test" -test.run='^TestFeatures$$' -test.timeout=10m >"$$work/$$job.log" 2>&1) & \
+		pids="$$pids $$!"; \
+	done; \
+	fail=0; job=0; \
+	for pid in $$pids; do \
+		job=$$((job + 1)); \
+		if ! wait "$$pid"; then cat "$$work/$$job.log"; fail=1; fi; \
+	done; \
+	if [ "$$fail" -ne 0 ]; then \
+		printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  Godog failed\n'; \
+		exit 1; \
+	fi; \
+	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Godog passed (%s scenarios)\n' "$$(ls "$$work/claims" | wc -l | tr -d ' ')"
 
 FUNCTIONAL_ROM     := internal/cpu/testdata/6502_functional_test.bin
 FUNCTIONAL_ROM_URL := https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/6502_functional_test.bin
