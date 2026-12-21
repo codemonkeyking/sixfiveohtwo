@@ -75,6 +75,31 @@ var rel = map[string]byte{
 	"BVC": 0x50, "BVS": 0x70,
 }
 
+// Patterns compile once: the assembler runs them on every source line.
+var (
+	decimalText      = regexp.MustCompile(`^[0-9]+$`)
+	spaceRun         = regexp.MustCompile(`\s+`)
+	indirectYOperand = regexp.MustCompile(`(?i)^\((.+)\),Y$`)
+	indirectXOperand = regexp.MustCompile(`(?i)^\((.+),X\)$`)
+	indirectOperand  = regexp.MustCompile(`^\((.+)\)$`)
+	indexedXOperand  = regexp.MustCompile(`(?i)^(.+),X$`)
+	indexedYOperand  = regexp.MustCompile(`(?i)^(.+),Y$`)
+	nonWordRun       = regexp.MustCompile(`([^A-Za-z0-9_]+)`)
+	wordOrNonWordRun = regexp.MustCompile(`([^A-Za-z0-9_]+)|([A-Za-z0-9_]+)`)
+	macroHeader      = regexp.MustCompile(`(?i)^\.macro\s+(\w+)(.*)$`)
+	macroInvoke      = regexp.MustCompile(`^(\w+)(?:\s+(.*))?$`)
+	goLine           = regexp.MustCompile(`(?i)^GO(?:\s+(.+))?$`)
+	starOrigin       = regexp.MustCompile(`^\*\s*=\s*(.+)$`)
+	orgLine          = regexp.MustCompile(`(?i)^\.org\s+(.+)$`)
+	equateLine       = regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`)
+	mnemonicName     = regexp.MustCompile(`^[A-Za-z]{3}$`)
+	byteLine         = regexp.MustCompile(`(?i)^\.byte\s+(.+)$`)
+	textLine         = regexp.MustCompile(`(?i)^\.text\s+(.+)$`)
+	labeledLine      = regexp.MustCompile(`^(\w+):\s*(.*)$`)
+	instructionLine  = regexp.MustCompile(`^([A-Za-z]{3})(?:\s+(.*))?$`)
+	labelPrefix      = regexp.MustCompile(`^(\w+):`)
+)
+
 func fail(message string) error {
 	return fmt.Errorf("%s", message)
 }
@@ -99,7 +124,7 @@ func parseNumber(text string) (int, bool) {
 		}
 		return int(v), true
 	}
-	if regexp.MustCompile(`^[0-9]+$`).MatchString(text) {
+	if decimalText.MatchString(text) {
 		v, err := strconv.Atoi(text)
 		if err != nil {
 			return 0, false
@@ -175,26 +200,26 @@ func classifyOperand(operand string) classified {
 	if operand == "" {
 		return classified{mode: "implied"}
 	}
-	t := regexp.MustCompile(`\s+`).ReplaceAllString(operand, "")
+	t := spaceRun.ReplaceAllString(operand, "")
 	if t == "A" {
 		return classified{mode: "acc"}
 	}
 	if strings.HasPrefix(t, "#") {
 		return classified{expr: t[1:], mode: "imm"}
 	}
-	if m := regexp.MustCompile(`(?i)^\((.+)\),Y$`).FindStringSubmatch(t); m != nil {
+	if m := indirectYOperand.FindStringSubmatch(t); m != nil {
 		return classified{expr: m[1], mode: "indy"}
 	}
-	if m := regexp.MustCompile(`(?i)^\((.+),X\)$`).FindStringSubmatch(t); m != nil {
+	if m := indirectXOperand.FindStringSubmatch(t); m != nil {
 		return classified{expr: m[1], mode: "indx"}
 	}
-	if m := regexp.MustCompile(`^\((.+)\)$`).FindStringSubmatch(t); m != nil {
+	if m := indirectOperand.FindStringSubmatch(t); m != nil {
 		return classified{expr: m[1], mode: "ind"}
 	}
-	if m := regexp.MustCompile(`(?i)^(.+),X$`).FindStringSubmatch(t); m != nil {
+	if m := indexedXOperand.FindStringSubmatch(t); m != nil {
 		return classified{expr: m[1], mode: "x"}
 	}
-	if m := regexp.MustCompile(`(?i)^(.+),Y$`).FindStringSubmatch(t); m != nil {
+	if m := indexedYOperand.FindStringSubmatch(t); m != nil {
 		return classified{expr: m[1], mode: "y"}
 	}
 	return classified{expr: t, mode: "addr"}
@@ -364,9 +389,9 @@ func splitArgs(text string) []string {
 }
 
 func substitute(line string, names, values []string) string {
-	tokens := regexp.MustCompile(`([^A-Za-z0-9_]+)`).Split(line, -1)
+	tokens := nonWordRun.Split(line, -1)
 	// JS split keeps separators via capturing group. Recreate with FindAll.
-	parts := regexp.MustCompile(`([^A-Za-z0-9_]+)|([A-Za-z0-9_]+)`).FindAllString(line, -1)
+	parts := wordOrNonWordRun.FindAllString(line, -1)
 	if len(parts) == 0 {
 		parts = tokens
 	}
@@ -399,7 +424,7 @@ func expandMacros(lines []string) ([]string, error) {
 	var out []string
 	for i := 0; i < len(lines); i++ {
 		trimmed := strings.TrimSpace(lines[i])
-		macroHdr := regexp.MustCompile(`(?i)^\.macro\s+(\w+)(.*)$`).FindStringSubmatch(trimmed)
+		macroHdr := macroHeader.FindStringSubmatch(trimmed)
 		if macroHdr != nil {
 			name := macroHdr[1]
 			params := splitArgs(strings.TrimSpace(macroHdr[2]))
@@ -415,7 +440,7 @@ func expandMacros(lines []string) ([]string, error) {
 			macros[name] = macro{body: body, params: params}
 			continue
 		}
-		invoke := regexp.MustCompile(`^(\w+)(?:\s+(.*))?$`).FindStringSubmatch(trimmed)
+		invoke := macroInvoke.FindStringSubmatch(trimmed)
 		if invoke != nil {
 			if m, ok := macros[invoke[1]]; ok {
 				values := splitArgs(invoke[2])
@@ -443,7 +468,7 @@ func normalizeLines(source string) []string {
 }
 
 func parseGo(line string) (expr string, ok bool) {
-	if m := regexp.MustCompile(`(?i)^GO(?:\s+(.+))?$`).FindStringSubmatch(line); m != nil {
+	if m := goLine.FindStringSubmatch(line); m != nil {
 		if len(m) > 1 {
 			return strings.TrimSpace(m[1]), true
 		}
@@ -504,10 +529,10 @@ func expandIncludes(source, dir, root string, stack []string, allow func(abs str
 }
 
 func parseOrg(line string) string {
-	if m := regexp.MustCompile(`^\*\s*=\s*(.+)$`).FindStringSubmatch(line); m != nil {
+	if m := starOrigin.FindStringSubmatch(line); m != nil {
 		return m[1]
 	}
-	if m := regexp.MustCompile(`(?i)^\.org\s+(.+)$`).FindStringSubmatch(line); m != nil {
+	if m := orgLine.FindStringSubmatch(line); m != nil {
 		return m[1]
 	}
 	return ""
@@ -545,10 +570,10 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 		}
 		return emit{pc: uint16(addr)}, nil
 	}
-	if equ := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`).FindStringSubmatch(line); equ != nil && !regexp.MustCompile(`^[A-Za-z]{3}$`).MatchString(equ[1]) {
+	if equ := equateLine.FindStringSubmatch(line); equ != nil && !mnemonicName.MatchString(equ[1]) {
 		return emit{pc: pc}, nil
 	}
-	if byt := regexp.MustCompile(`(?i)^\.byte\s+(.+)$`).FindStringSubmatch(line); byt != nil {
+	if byt := byteLine.FindStringSubmatch(line); byt != nil {
 		parts := splitArgs(byt[1])
 		if !resolve {
 			return emit{pc: pc + uint16(len(parts))}, nil
@@ -563,7 +588,7 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 		}
 		return emit{bytes: bytes, pc: pc + uint16(len(bytes))}, nil
 	}
-	if textDir := regexp.MustCompile(`(?i)^\.text\s+(.+)$`).FindStringSubmatch(line); textDir != nil {
+	if textDir := textLine.FindStringSubmatch(line); textDir != nil {
 		chars, err := decodeQuoted(textDir[1])
 		if err != nil {
 			return emit{}, err
@@ -575,13 +600,13 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 		return emit{bytes: bytes, pc: pc + uint16(len(bytes))}, nil
 	}
 	rest := line
-	if labeled := regexp.MustCompile(`^(\w+):\s*(.*)$`).FindStringSubmatch(rest); labeled != nil {
+	if labeled := labeledLine.FindStringSubmatch(rest); labeled != nil {
 		rest = strings.TrimSpace(labeled[2])
 		if rest == "" {
 			return emit{pc: pc}, nil
 		}
 	}
-	inst := regexp.MustCompile(`^([A-Za-z]{3})(?:\s+(.*))?$`).FindStringSubmatch(rest)
+	inst := instructionLine.FindStringSubmatch(rest)
 	if inst == nil {
 		return emit{}, fail("unknown mnemonic: " + line)
 	}
@@ -732,7 +757,7 @@ func assembleOverlays(c *cpu.CPU, source, dir, root string, allow func(abs strin
 			pc = next
 			continue
 		}
-		if equ := regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`).FindStringSubmatch(line); equ != nil && parseOrg(line) == "" && !regexp.MustCompile(`^[A-Za-z]{3}$`).MatchString(equ[1]) {
+		if equ := equateLine.FindStringSubmatch(line); equ != nil && parseOrg(line) == "" && !mnemonicName.MatchString(equ[1]) {
 			value, err := mustParseValue(equ[2], labels)
 			if err != nil {
 				return 0, nil, fail("invalid constant: " + line)
@@ -740,7 +765,7 @@ func assembleOverlays(c *cpu.CPU, source, dir, root string, allow func(abs strin
 			labels[equ[1]] = value
 			continue
 		}
-		if labeled := regexp.MustCompile(`^(\w+):`).FindStringSubmatch(line); labeled != nil {
+		if labeled := labelPrefix.FindStringSubmatch(line); labeled != nil {
 			labels[labeled[1]] = int(pc)
 		}
 		step, err := emitBytes(line, labels, pc, false)
