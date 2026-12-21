@@ -38,6 +38,9 @@ const (
 	EMFILE  Errno = 24
 	EFBIG   Errno = 27
 	ENOSYS  Errno = 38
+	// EBUILD tells the shell that a source file must be built by run (ADR
+	// 0100). It is not a Linux error.
+	EBUILD Errno = 200
 )
 
 // Open modes.
@@ -98,6 +101,10 @@ type FS struct {
 	// segments of a program (ADR 0091), and reports false when it cannot.
 	// Nil refuses programs that have overlays.
 	PutBank func(bank, offset int, b []byte) bool
+	// NativeBuild makes Exec hand a .asm or .c file back with EBUILD, so the
+	// shell builds it with run, cc and asm instead of the host (ADR 0100).
+	// It applies only while the tools are installed in /bin.
+	NativeBuild bool
 }
 
 // OverlaySlot is where overlay segment n is kept in aux memory: three 20 KB
@@ -433,6 +440,9 @@ func (f *FS) Exec(c *cpu.CPU, name string) (uint16, Errno, string) {
 	if name == "" {
 		return 0, ENOENT, ""
 	}
+	if src, ok := f.nativeSource(name); ok {
+		return 0, EBUILD, src
+	}
 	if strings.Contains(name, "/") {
 		return f.execPath(c, name)
 	}
@@ -443,6 +453,59 @@ func (f *FS) Exec(c *cpu.CPU, name string) (uint16, Errno, string) {
 		}
 	}
 	return 0, ENOENT, ""
+}
+
+// nativeSource reports the root path of the source file name resolves to when
+// native build mode is on and the tools that build it are in /bin.
+func (f *FS) nativeSource(name string) (string, bool) {
+	if !f.NativeBuild {
+		return "", false
+	}
+	var abs string
+	if strings.Contains(name, "/") {
+		abs = f.Resolve(name)
+		if info, e := f.stat(abs); e != OK || !info.Mode().IsRegular() {
+			return "", false
+		}
+	} else {
+		bin := "/bin/" + name
+		for _, p := range []string{bin, bin + ".asm", bin + ".c"} {
+			if info, e := f.stat(p); e == OK && info.Mode().IsRegular() {
+				abs = p
+				break
+			}
+		}
+	}
+	tools := []string{"run", "cc", "asm"}
+	switch path.Ext(abs) {
+	case ".asm":
+	case ".c":
+		tools = append(tools, "cpp", "mcc")
+	default:
+		return "", false
+	}
+	for _, t := range tools {
+		if !f.loadable("/bin/" + t) {
+			return "", false
+		}
+	}
+	return abs, true
+}
+
+// loadable reports whether the file at abs is a load image that Exec would
+// accept: an address and at least one byte, none below ProgramBase or in
+// firmware. A tool built too large for memory does not count as installed.
+func (f *FS) loadable(abs string) bool {
+	body, err := f.root.ReadFile(rel(abs))
+	if err != nil || len(body) < 3 {
+		return false
+	}
+	load := uint16(body[0]) | uint16(body[1])<<8
+	if load < ProgramBase {
+		return false
+	}
+	_, bad := computer.FirstFirmware(load, len(body)-2)
+	return !bad
 }
 
 // Load loads the file at path p without looking in /bin: a .asm file is

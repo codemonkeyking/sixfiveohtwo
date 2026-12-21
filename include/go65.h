@@ -133,6 +133,7 @@ unsigned char __fastcall__ go65_sys(unsigned entry);
 #define OS_ENOTDIR 20
 #define OS_EISDIR  21
 #define OS_EMFILE  24
+#define OS_EBUILD  200
 #define OS_EFBIG   27
 #define OS_ENOSYS  38
 

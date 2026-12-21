@@ -111,9 +111,9 @@ Feature: The 6502 assembler (ADR 0096)
 
   Scenario: Wrong extension and no argument
     When I enter the shell command "asm hello.c"
-    Then the shell shows "usage: asm file.asm"
+    Then the shell shows "usage: asm [-o out] file.asm"
     When I enter the shell command "asm"
-    Then the shell shows "usage: asm file.asm"
+    Then the shell shows "usage: asm [-o out] file.asm"
     And there is no file "hello"
 
   Scenario: An undefined label is reported and leaves the old image alone
@@ -245,3 +245,15 @@ Feature: The 6502 assembler (ADR 0096)
     Then the shell prompt is "/$ "
     And there is a file "life"
     And there is a file "bin/date"
+
+  Scenario: -o writes the image elsewhere
+    Given I write the file "hello.asm":
+      """
+      * = $0800
+      RTS
+      """
+    When I enter the shell command "asm -o out.img hello.asm"
+    Then the file "out.img" holds the bytes "00 08 60"
+    And there is no file "hello"
+    When I enter the shell command "asm -o"
+    Then the shell shows "usage: asm [-o out] file.asm"

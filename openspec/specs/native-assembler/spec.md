@@ -65,3 +65,10 @@ After `asm bin/name.asm` writes `bin/name`, entering `name` at the shell MUST ru
 - **GIVEN** `bin/cpp.asm` written by `mcc`
 - **WHEN** the operator enters `asm bin/cpp.asm` and then `cpp bin/cpp.c`
 - **THEN** the second command runs the image from `bin/cpp`
+
+### Requirement: asm writes to -o when given
+`asm -o out path.asm` MUST write the load image to `out` instead of the path with `.asm` removed, through `out.tmp` and a rename on success as before. Without `-o` the output path MUST be unchanged. A `-o` without a path, or any other extra argument, MUST print `usage: asm [-o out] file.asm` and write nothing.
+
+#### Scenario: Write the image elsewhere
+- **WHEN** the operator enters `asm -o hello.img hello.asm`
+- **THEN** `hello.img` holds the image and no file `hello` is written

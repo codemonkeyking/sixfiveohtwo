@@ -1,0 +1,136 @@
+Feature: Native build (ADR 0100)
+
+  With native build on, the shell runs a .asm or .c file by building it with
+  run, cc and asm inside the machine, and cc is the compiler driver.
+
+  Background:
+    Given a reset processor
+    And a file workspace
+
+  Scenario: An assembly program runs through run and cc
+    Given I write the file "bin/hello.asm":
+      """
+      * = $0800
+        LDA #$48
+        JSR $FFD2
+        RTS
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "hello"
+    Then the shell shows "H"
+    And the shell shows "run /bin/hello.asm\nasm -o /bin/hello.img /bin/hello.asm\n/bin/hello.img"
+    And the file "bin/hello.img" holds the bytes "00 08 A9 48 20 D2 FF 60"
+    And there is no file "bin/hello"
+
+  Scenario: An up-to-date image is not rebuilt and a stale one is
+    Given I write the file "hello.asm":
+      """
+      * = $0800
+        LDA #$41
+        JSR $FFD2
+        RTS
+      """
+    And I write the file "hello.img" with the bytes "00 08 A9 42 20 D2 FF 60"
+    And the file "hello.asm" is 100 seconds old
+    And the file "hello.img" is 10 seconds old
+    And native build is on with the toolchain installed
+    When I enter the shell command "./hello.asm"
+    Then the shell shows "B"
+    When the file "hello.img" is 200 seconds old
+    And I enter the shell command "./hello.asm"
+    Then the shell shows "A"
+
+  Scenario: A C program is preprocessed, compiled, assembled and run
+    Given the root has the file "hello.c" from "examples/mcc/hello.c"
+    And native build is on with the toolchain installed
+    When I enter the shell command "./hello.c"
+    Then the shell shows "Hello, World!"
+    And there is a file ".hello.i"
+    And there is a file ".hello.asm"
+    And there is a file "hello.img"
+    And there is no file "hello.asm"
+
+  Scenario: A failing stage stops the line
+    Given I write the file "bad.c":
+      """
+      int main(void) { return +; }
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "./bad.c"
+    Then there is no file "bad.img"
+    And the shell prompt is "/$ "
+
+  Scenario: Arguments reach a built program
+    Given the root has the file "bin/echo.asm" from "examples/bin/echo.asm"
+    And native build is on with the toolchain installed
+    When I enter the shell command "echo one two"
+    Then the shell shows "one two"
+
+  Scenario: Without the tools native build falls back to the host
+    Given I write the file "hello.asm":
+      """
+      * = $0800
+        LDA #$48
+        JSR $FFD2
+        RTS
+      """
+    And native build is on
+    When I enter the shell command "./hello.asm"
+    Then the shell shows "H"
+    And there is no file "hello.img"
+
+  Scenario: cc stops after the stage it is asked to
+    Given I write the file "hi.c":
+      """
+      int main(void) { return 0; }
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -E hi.c"
+    Then the file "hi.i" contains "main"
+    And there is no file "hi.asm"
+    When I enter the shell command "cc -S hi.c"
+    Then there is a file "hi.asm"
+    And there is no file "a.out"
+
+  Scenario: cc names the image and reports bad usage
+    Given I write the file "hello.asm":
+      """
+      * = $0800
+        RTS
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -o out.img hello.asm"
+    Then the file "out.img" holds the bytes "00 08 60"
+    When I enter the shell command "cc hello.asm"
+    Then the file "a.out" holds the bytes "00 08 60"
+    When I enter the shell command "cc -E hello.asm"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-o out] file.c|file.asm"
+
+  Scenario: A full build leaves a hand-written .asm beside the source alone
+    Given I write the file "hi.asm":
+      """
+      * = $0800
+        RTS
+      """
+    And I write the file "hi.c":
+      """
+      int main(void) { return 0; }
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -o hi.img hi.c"
+    Then the file "hi.asm" contains "RTS"
+    And there is a file ".hi.asm"
+
+  Scenario: A tool image too large to load does not turn native build on
+    Given I write the file "bin/hello.asm":
+      """
+      * = $0800
+        LDA #$48
+        JSR $FFD2
+        RTS
+      """
+    And native build is on with the toolchain installed
+    And I write the file "bin/run" with the bytes "00 D0 EA"
+    When I enter the shell command "hello"
+    Then the shell shows "H"
+    And there is no file "bin/hello.img"

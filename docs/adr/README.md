@@ -103,3 +103,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0097](0097-system-includes-under-slash-include.md) | System includes read as /include inside the machine | Accepted |
 | [0098](0098-clear-restores-the-text-palette.md) | clear restores all 16 text palette slots | Accepted |
 | [0099](0099-file-device.md) | A file device on the I/O page | Accepted |
+| [0100](0100-native-exec-build.md) | cc and run: building sources inside the machine | Accepted |
