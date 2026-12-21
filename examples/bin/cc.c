@@ -1,0 +1,66 @@
+/* cc.c: the compiler driver (ADR 0100).
+ *
+ * Runs from the OS shell as `cc [-E] [-S] [-u] [-o out] file.c|file.asm`.
+ * It turns a source file into a load image (ADR 0066) with the tools that
+ * already run in the machine: cpp (file.c to file.i), mcc (file.i to
+ * file.asm) and asm (file.asm to out, a.out by default). -E stops after cpp
+ * and -S after mcc; the result goes to -o, or stays at file.i or file.asm.
+ * -u skips a stage whose output is not older than its input, and every stage
+ * after a stage that runs. There is no object format, so there is no -c.
+ *
+ * A program cannot run another program and wait for it, so cc queues the
+ * stages with go65_queue and returns, as make does (ADR 0095); the shell runs
+ * them in order and stops at the first one that fails. The intermediate
+ * files file.i and file.asm are kept beside the source. */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <go65.h>
+
+#include "../src/cc/stages.c"
+
+static void usage(void)
+{
+    puts("usage: cc [-E] [-S] [-u] [-o out] file.c|file.asm");
+    exit(1);
+}
+
+int main(int argc, char* argv[])
+{
+    char* src;
+    char* out;
+    unsigned char i;
+    unsigned char update;
+    char stop;
+
+    who = "cc";
+    src = NULL;
+    out = NULL;
+    update = 0;
+    stop = 0;
+    for (i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "-E") == 0 && stop == 0) {
+            stop = 'E';
+        } else if (strcmp(argv[i], "-S") == 0 && stop == 0) {
+            stop = 'S';
+        } else if (strcmp(argv[i], "-u") == 0) {
+            update = 1;
+        } else if (strcmp(argv[i], "-o") == 0 && out == NULL && i + 1 < argc) {
+            ++i;
+            out = argv[i];
+        } else if (src == NULL && argv[i][0] != '-') {
+            src = argv[i];
+        } else {
+            usage();
+        }
+    }
+    if (src == NULL || suffix(src) == 0 || (suffix(src) == 4 && stop != 0)) {
+        usage();
+    }
+    if (out == NULL && stop == 0) {
+        out = "a.out";
+    }
+    plan(src, out, stop, update);
+    return 0;
+}

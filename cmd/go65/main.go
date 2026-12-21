@@ -158,6 +158,8 @@ type launch struct {
 	headless   bool
 	screenshot string
 	cycles     uint64
+	// build is "host", "native", or "" for the default (ADR 0100).
+	build string
 }
 
 func parseArgs(args []string, out io.Writer) (launch, bool, error) {
@@ -168,9 +170,10 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	cc65Flag := fs.String("cc65", "", "cc65 toolchain for .c programs (default $GO65_CC65, then "+defaultCC65+")")
 	headlessFlag := fs.Bool("headless", false, "run without a window (or set GO65_NO_WINDOW)")
 	screenshotFlag := fs.String("screenshot", "", "write the screen to this PNG file when the run ends")
+	buildFlag := fs.String("build", "", "build .asm and .c programs with the host (host) or inside the machine (native); default host with -headless, else native")
 	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run after about this many CPU cycles")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-cycles n] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
@@ -180,8 +183,11 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 		}
 		return launch{}, false, err
 	}
+	if b := *buildFlag; b != "" && b != "host" && b != "native" {
+		return launch{}, false, fmt.Errorf("-build must be host or native, got %q", b)
+	}
 	l := launch{
-		files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag),
+		build: *buildFlag, files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag),
 		headless: *headlessFlag, screenshot: *screenshotFlag,
 	}
 	cyclesSet := false
@@ -257,6 +263,7 @@ func startMounted(in io.Reader, out io.Writer, tty bool, l launch) error {
 	if err != nil {
 		return fmt.Errorf("-root: %w", err)
 	}
+	fsys.NativeBuild = l.nativeBuild()
 	fsys.Compile = cachedCompile(cc.Toolchain{Dir: l.cc65, Root: abs}, cacheDir())
 	if abs, err := filepath.Abs(includeDir()); err == nil {
 		fsys.IncludeDir = abs
@@ -274,6 +281,15 @@ func start(in io.Reader, out io.Writer, tty bool) error {
 }
 
 // noWindow reports whether no window may be opened (ADR 0084).
+// nativeBuild reports whether the shell builds sources inside the machine:
+// -build native, or by default whenever a window is open.
+func (l launch) nativeBuild() bool {
+	if l.build != "" {
+		return l.build == "native"
+	}
+	return !l.noWindow()
+}
+
 func (l launch) noWindow() bool {
 	return l.headless || getenv("GO65_NO_WINDOW") != ""
 }

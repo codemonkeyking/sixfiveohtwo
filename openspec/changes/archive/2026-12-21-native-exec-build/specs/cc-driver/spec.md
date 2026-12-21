@@ -1,0 +1,41 @@
+# Spec Delta
+
+## Purpose
+`cc` is the compiler driver of the machine: it runs the preprocessor, compiler and assembler on one source file so a C or assembly source becomes a load image without a host tool.
+
+## ADDED Requirements
+
+### Requirement: cc runs the stages the input needs
+`cc file.c` MUST queue `cpp`, then `mcc`, then `asm`, so the shell runs them in order after `cc` returns, and the result MUST be a load image (ADR 0066) at the `-o` path, or `a.out` in the current directory. `cc file.asm` MUST queue `asm` only. A full build MUST keep its intermediate files beside the source as `.name.i` and `.name.asm`, so it never overwrites a `name.asm` written by hand; `-E` and `-S` MUST leave `name.i` and `name.asm`. The files MUST be left in place. Any other extension MUST print a usage line, exit nonzero and write nothing.
+
+#### Scenario: Compile a C file
+- **GIVEN** a root holding `hi.c` and the `cpp`, `mcc` and `asm` images in `/bin`
+- **WHEN** the operator enters `cc -o hi.img hi.c`
+- **THEN** `.hi.i`, `.hi.asm` and `hi.img` exist and `./hi.img` runs the program
+
+#### Scenario: Default output name
+- **WHEN** the operator enters `cc hi.c`
+- **THEN** the image is `a.out`
+
+### Requirement: -E and -S stop early
+`-E` MUST stop after preprocessing and `-S` after compiling to assembly. The result MUST go to the `-o` path, or to `name.i` or `name.asm` beside the source. `-E` and `-S` with an `.asm` input MUST be a usage error.
+
+#### Scenario: Compile to assembly only
+- **WHEN** the operator enters `cc -S hi.c`
+- **THEN** `hi.asm` exists and no image is written
+
+### Requirement: -u skips stages that are up to date
+With `-u`, a stage MUST be skipped when its output exists and is not older than its input. Without `-u` every stage MUST run. A change to an included file MUST NOT make a stage stale.
+
+#### Scenario: Nothing changed
+- **GIVEN** `hi.img` is newer than `hi.c`, `hi.i` and `hi.asm`
+- **WHEN** the operator enters `cc -u -o hi.img hi.c`
+- **THEN** no stage runs
+
+### Requirement: A failed stage stops the line
+A queued stage that fails MUST leave its output unchanged and set a nonzero exit status, so the lines queued after it do not run. A usage error MUST make `cc` itself exit nonzero. `.overlay` and `GO` in the source MUST report `unsupported: name` from `asm`.
+
+#### Scenario: Compile error
+- **GIVEN** `bad.c` has a syntax error
+- **WHEN** the operator enters `cc bad.c`
+- **THEN** the compiler's error is shown and the exit status is nonzero

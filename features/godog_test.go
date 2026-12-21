@@ -560,6 +560,47 @@ func (w *world) assembler() error {
 	return nil
 }
 
+// nativeBuild installs run, cc, asm, cpp and mcc as images in /bin, built once
+// with the host compiler, and turns native build mode on (ADR 0100).
+func (w *world) nativeBuild() error {
+	if err := w.mountRoot(); err != nil {
+		return err
+	}
+	for _, f := range []string{
+		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
+		"lib/mcc/string.asm", "lib/mcc/string.h", "lib/mcc/stdlib.asm", "lib/mcc/stdlib.h",
+		"lib/mcc/go65.asm", "lib/mcc/go65.h",
+	} {
+		if err := w.rootFile(f, "examples/"+f); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"run", "cc", "asm", "cpp", "mcc"} {
+		src := filepath.Join(w.prevDir, "..", "examples", "bin", name+".c")
+		image, err := w.fs.Compile(src)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		dst := filepath.Join(w.fileDir, "bin", name)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, image, 0o644); err != nil {
+			return err
+		}
+	}
+	return w.nativeOn()
+}
+
+// nativeOn turns native build mode on without installing the tools.
+func (w *world) nativeOn() error {
+	if err := w.mountRoot(); err != nil {
+		return err
+	}
+	w.fs.NativeBuild = true
+	return nil
+}
+
 // systemIncludes copies include/*.asm into the root, where the examples find
 // them as ../include/ (ADR 0096).
 func (w *world) systemIncludes() error {
@@ -844,6 +885,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the root has the mini-C compiler$`, w.miniC)
 	ctx.Step(`^the root has make and the mini-C compiler$`, w.makeProgram)
 	ctx.Step(`^the root has the assembler$`, w.assembler)
+	ctx.Step(`^native build is on with the toolchain installed$`, w.nativeBuild)
+	ctx.Step(`^native build is on$`, w.nativeOn)
 	ctx.Step(`^the root has the system includes$`, w.systemIncludes)
 	ctx.Step(`^I write the file "([^"]*)" with the bytes "([^"]*)"$`, w.writeBytes)
 	ctx.Step(`^the file "([^"]*)" holds the bytes "([^"]*)"$`, w.imageIs)

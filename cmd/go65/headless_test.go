@@ -233,3 +233,28 @@ func TestHeadlessSessionsDrawVisibleText(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildFlag(t *testing.T) {
+	var out bytes.Buffer
+	for _, c := range []struct {
+		args   []string
+		native bool
+	}{
+		{[]string{"-build", "native", "-headless"}, true},
+		{[]string{"-build", "host"}, false},
+		{[]string{"-headless"}, false},
+		{[]string{"-root", "d"}, true},
+	} {
+		l, _, err := parseArgs(c.args, &out)
+		if err != nil {
+			t.Fatalf("%v: %v", c.args, err)
+		}
+		t.Setenv("GO65_NO_WINDOW", "")
+		if got := l.nativeBuild(); got != c.native {
+			t.Fatalf("%v: native %v want %v", c.args, got, c.native)
+		}
+	}
+	if _, _, err := parseArgs([]string{"-build", "gcc"}, &out); err == nil || !strings.Contains(err.Error(), "-build") {
+		t.Fatalf("bad value: %v", err)
+	}
+}

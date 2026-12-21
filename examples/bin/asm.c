@@ -1,8 +1,8 @@
 /* asm.c: the 6502 assembler (ADR 0096).
  *
- * Runs from the OS shell as `asm prog.asm` and writes the load image (ADR 0066)
- * to `prog`, the path without .asm: the origin as two bytes, least significant
- * first, then the bytes from the origin on. It writes prog.tmp and renames it
+ * Runs from the OS shell as `asm [-o out] prog.asm` and writes the load image
+ * (ADR 0066) to `out`, or to `prog`, the path without .asm: the origin as two
+ * bytes, least significant first, then the bytes from the origin on. It writes prog.tmp and renames it
  * over prog only when the whole assembly succeeds, so a failed run leaves the
  * old image as it was. `prog` then runs as a command when it is in /bin.
  *
@@ -73,20 +73,37 @@ static void runpass(const char* src)
 int main(int argc, char* argv[])
 {
     char* src;
+    char* out;
     unsigned n;
 
-    if (argc != 2) {
-        puts("usage: asm file.asm");
+    out = NULL;
+    src = NULL;
+    for (n = 1; n < (unsigned)argc; ++n) {
+        if (strcmp(argv[n], "-o") == 0 && out == NULL && n + 1 < (unsigned)argc) {
+            ++n;
+            out = argv[n];
+        } else if (src == NULL) {
+            src = argv[n];
+        } else {
+            src = NULL;
+            break;
+        }
+    }
+    if (src == NULL) {
+        puts("usage: asm [-o out] file.asm");
         return 1;
     }
-    src = argv[1];
     n = strlen(src);
-    if (n > MAXPATH - 8 || n < 5 || strcmp(src + n - 4, ".asm") != 0) {
-        puts("usage: asm file.asm");
+    if (n > MAXPATH - 8 || n < 5 || strcmp(src + n - 4, ".asm") != 0 || (out != NULL && strlen(out) > MAXPATH)) {
+        puts("usage: asm [-o out] file.asm");
         return 1;
     }
-    memcpy(outpath, src, n - 4);
-    outpath[n - 4] = 0;
+    if (out != NULL) {
+        strcpy(outpath, out);
+    } else {
+        memcpy(outpath, src, n - 4);
+        outpath[n - 4] = 0;
+    }
     strcpy(tmppath, outpath);
     strcat(tmppath, ".tmp");
 

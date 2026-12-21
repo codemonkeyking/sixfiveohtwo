@@ -82,6 +82,7 @@ EEXIST   = 17
 ENOTDIR  = 20
 EISDIR   = 21
 EMFILE   = 24
+EBUILD   = 200 ; a .asm or .c file the machine builds with run (ADR 0100)
 
 * = $DA00
   JMP sys_open
@@ -318,6 +319,8 @@ d_bin:
   JSR setpath
   JSR sys_exec
   BCC d_run
+  CMP #EBUILD
+  BEQ d_build
   CMP #ENOENT
   BNE d_err
   LDA IOBUF     ; a path's error has text; a /bin miss has none
@@ -353,6 +356,57 @@ d_noarg:
   JMP prompt
 d_call:
   JMP (ENTRY)
+
+; A source file: the host left its path in IOBUF. Queue "run <path> <args>"
+; (built in CWDBUF) and let the queue build it, then run the image.
+d_build:
+  LDX #0
+  LDY #0
+db_run:
+  LDA m_run,X
+  BEQ db_path
+  STA CWDBUF,Y
+  INX
+  INY
+  BNE db_run
+db_path:
+  LDX #0
+db_cp:
+  LDA IOBUF,X
+  BEQ db_sp
+  STA CWDBUF,Y
+  INX
+  INY
+  BNE db_cp
+db_sp:
+  LDA #0
+  LDX WORDN
+  CPX #2
+  BCC db_end
+  LDA #$20
+  STA CWDBUF,Y
+  INY
+  LDX WORDS+1
+db_args:
+  LDA ARGBUF,X
+  STA CWDBUF,Y
+  BEQ db_q
+  INX
+  INY
+  BNE db_args
+db_end:
+  STA CWDBUF,Y
+db_q:
+  LDA #<CWDBUF
+  STA PATHPTR
+  LDA #>CWDBUF
+  STA PATHPTR+1
+  JSR sys_queue
+  BCC db_done
+  LDA #1
+  STA EXITST
+db_done:
+  JMP prompt
 
 ; The host stops a program here (Ctrl+C, an unknown opcode): it leaves the
 ; reason in IOBUF. Print it on a fresh text row, then prompt.
@@ -1283,6 +1337,9 @@ s_dot:
   .byte 0
 m_sep:
   .text ": "
+  .byte 0
+m_run:
+  .text "run "
   .byte 0
 m_cnf:
   .text "command not found"
