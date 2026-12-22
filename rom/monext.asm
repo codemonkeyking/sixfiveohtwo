@@ -16,7 +16,18 @@ KSCROLL = $FFEA
 RDKEY = $FD0C
 YIELD  = $F7F0
 MONREQ = $93
-REQBNK = 25 ; host serves an n/ bank line (ADR 0067)
+MMMAIN = $0880
+MMOFF  = $0882
+MMBANK = $0884
+MMLEN  = $0885
+MMCMD  = $0887
+BANKN    = $94 ; bank 0-3
+BADR    = $95 ; current offset, also the bank 0 pointer
+BREM    = $97 ; end offset, then bytes left minus one
+BLAST    = $99 ; bytes in this row minus one
+TVLO   = $9A
+TVHI   = $9B
+BKROW  = $40 ; row buffer $40-$47
 SLASH  = $2F
 CURPTR = $90
 CURSAV = $92
@@ -154,9 +165,9 @@ coldclr:
 
 ; C=0 and the screen cleared when the line from $3C is CLS with optional
 ; trailing spaces; C=1 and nothing changed otherwise.
-; A digit then "/" starts a bank line (1/400.44F): drop this call's return
-; and yield request 25 from the monitor's dispatch, so the monitor spends no
-; bytes on it.
+; A digit then "/" starts a bank line (1/400.44F): drop this call's return,
+; serve the line here, and return to the monitor's caller, so the monitor
+; spends no bytes on it (ADR 0107).
 clscmd:
   LDY LINPS
   LDA buffer,Y
@@ -172,9 +183,7 @@ clscmd:
   BNE cc_word
   PLA
   PLA
-  LDA #REQBNK
-  STA MONREQ
-  JMP YIELD
+  JMP bankent
 cc_word:
   LDY LINPS
   LDX #0
@@ -1088,3 +1097,288 @@ opmode:
   .byte $92,$02,$33,$03,$20,$00,$66,$06,$AC,$00,$44,$05,$80,$00,$77,$08
   .byte $92,$00,$33,$03,$20,$00,$66,$06,$AC,$00,$40,$04,$80,$00,$70,$07
   .byte $92,$00,$33,$03,$20,$00,$66,$06,$AC,$00,$40,$04,$80,$00,$70,$07
+
+; Bank lines live in free ROM after the shell (ADR 0107): the $D000-$D8FF
+; window is full. The jump from clscmd is the only entry.
+* = $E800
+; ------------------------------------------------------------- bank lines
+
+bankent:
+  JSR bankln
+  BCC bk_ok
+  LDX #s_inv
+  JSR pstr
+  LDY #0
+bk_ln:
+  CPY LINLN
+  BEQ bk_cr
+  LDA buffer,Y
+  JSR mout
+  INY
+  BNE bk_ln
+bk_cr:
+  JMP mcr
+bk_ok:
+  RTS
+
+; n/start.end, n/addr, or n/addr: bytes from the digit at LINPS. C=0 when
+; served, C=1 for a malformed line (nothing written). Bank 0 is main memory;
+; banks 1-3 go through the memory manager, eight bytes a row.
+bankln:
+  LDY LINPS
+  LDA buffer,Y
+  SEC
+  SBC #$30
+  CMP #4
+  BCS bk_bad
+  STA BANKN
+  INY
+  INY
+  STY IX
+  JSR bkhex
+  BCS bk_bad
+  LDA TVLO
+  STA BADR
+  STA BREM
+  LDA TVHI
+  STA BADR+1
+  STA BREM+1
+  JSR bknext
+  BEQ bk_dump
+  CMP #$2E
+  BEQ bk_rng
+  CMP #$3A
+  BEQ bk_dep
+bk_bad:
+  SEC
+  RTS
+bk_rng:
+  INC IX
+  JSR bkhex
+  BCS bk_bad
+  LDA TVLO
+  STA BREM
+  LDA TVHI
+  STA BREM+1
+  JSR bknext
+  BNE bk_bad
+bk_dump:
+  SEC
+  LDA BREM
+  SBC BADR
+  STA BREM
+  LDA BREM+1
+  SBC BADR+1
+  STA BREM+1
+bd_row:
+  LDA BREM+1
+  BNE bd_full
+  LDA BREM
+  CMP #7
+  BCC bd_part
+bd_full:
+  LDA #7
+bd_part:
+  STA BLAST
+  JSR bkfetch
+  JSR bkprint
+  LDA BREM+1
+  BNE bd_more
+  LDA BREM
+  CMP BLAST
+  BEQ bd_end
+bd_more:
+  CLC
+  LDA BREM
+  SBC BLAST
+  STA BREM
+  LDA BREM+1
+  SBC #0
+  STA BREM+1
+  SEC
+  LDA BADR
+  ADC BLAST
+  STA BADR
+  BCC bd_row
+  INC BADR+1
+  JMP bd_row
+bd_end:
+  CLC
+  RTS
+
+; Deposit: a first pass checks every byte, a second writes.
+bk_dep:
+  INC IX
+  LDA IX
+  STA IXPRV
+  LDA #0
+  STA WPASS
+dp_pass:
+  LDA IXPRV
+  STA IX
+  LDA #0
+  STA NBYT
+dp_lp:
+  JSR bknext
+  BEQ dp_end
+  JSR bkhex
+  BCS dp_bad
+  LDA NDIG
+  CMP #3
+  BCS dp_bad
+  LDA WPASS
+  BEQ dp_cnt
+  LDA TVLO
+  JSR bkput
+dp_cnt:
+  INC NBYT
+  BNE dp_lp
+dp_end:
+  LDA NBYT
+  BEQ dp_bad
+  LDA WPASS
+  BNE dp_done
+  INC WPASS
+  BNE dp_pass
+dp_done:
+  CLC
+  RTS
+dp_bad:
+  JMP bk_bad
+
+; Spaces skipped; A=0 (Z=1) at the end of the line, else the next character.
+bknext:
+  LDY IX
+bn_sp:
+  CPY LINLN
+  BEQ bn_end
+  LDA buffer,Y
+  CMP #$20
+  BNE bn_out
+  INY
+  BNE bn_sp
+bn_end:
+  LDA #0
+bn_out:
+  STY IX
+  RTS
+
+; A hex number of 1-4 digits into TVLO/TVHI after spaces; C=1 if none.
+; NDIG counts the digits, so a caller can limit it.
+bkhex:
+  JSR bknext
+  LDA #0
+  STA TVLO
+  STA TVHI
+  STA NDIG
+bh_lp:
+  CPY LINLN
+  BEQ bh_end
+  LDA buffer,Y
+  JSR hexv
+  BCS bh_end
+  LDX #4
+bh_sh:
+  ASL TVLO
+  ROL TVHI
+  DEX
+  BNE bh_sh
+  ORA TVLO
+  STA TVLO
+  INC NDIG
+  INY
+  BNE bh_lp
+bh_end:
+  STY IX
+  LDA NDIG
+  BEQ bh_no
+  CMP #5
+  RTS
+bh_no:
+  SEC
+  RTS
+
+; The row at BADR, BLAST+1 bytes, into BKROW.
+bkfetch:
+  LDX BANKN
+  BNE bf_mm
+  LDY #0
+bf_lp:
+  LDA (BADR),Y
+  STA BKROW,Y
+  CPY BLAST
+  BEQ bf_out
+  INY
+  BNE bf_lp
+bf_out:
+  RTS
+bf_mm:
+  LDX BLAST
+  INX
+  LDA #BKROW
+  JSR bkregs
+  LDA #1
+  STA MMCMD
+  RTS
+
+; Point the memory manager at BKROW (A) and BADR in bank BANKN for X bytes.
+bkregs:
+  STA MMMAIN
+  LDA #0
+  STA MMMAIN+1
+  STA MMLEN+1
+  STX MMLEN
+  LDA BADR
+  STA MMOFF
+  LDA BADR+1
+  STA MMOFF+1
+  LDA BANKN
+  STA MMBANK
+  RTS
+
+; Store A at BADR in bank BANKN and step BADR (16-bit wrap).
+bkput:
+  LDX BANKN
+  BNE bp_mm
+  LDY #0
+  STA (BADR),Y
+  JMP bp_inc
+bp_mm:
+  STA BKROW
+  LDX #1
+  LDA #BKROW
+  JSR bkregs
+  LDA #0
+  STA MMCMD
+bp_inc:
+  INC BADR
+  BNE bp_out
+  INC BADR+1
+bp_out:
+  RTS
+
+; "n/AAAA: xx xx" and a return.
+bkprint:
+  LDA BANKN
+  ORA #$30
+  JSR mout
+  LDA #SLASH
+  JSR mout
+  LDA BADR+1
+  JSR mhex
+  LDA BADR
+  JSR mhex
+  LDA #$3A
+  JSR mout
+  LDX #0
+bpr_lp:
+  JSR msp
+  LDA BKROW,X
+  JSR mhex
+  CPX BLAST
+  BEQ bpr_cr
+  INX
+  BNE bpr_lp
+bpr_cr:
+  JMP mcr
+

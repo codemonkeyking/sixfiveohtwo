@@ -58,7 +58,7 @@ func TestBankDeposits(t *testing.T) {
 	}
 }
 
-func TestBankLinesNeedBanks(t *testing.T) {
+func TestBankLinesNeedNoHostBanks(t *testing.T) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestBankLinesNeedBanks(t *testing.T) {
 	var out strings.Builder
 	h := monitor.Attach(m.CPU, &out)
 	h.Type("1/0\r")
-	if !strings.Contains(out.String(), "invalid command: 1/0") {
+	if !strings.Contains(out.String(), "1/0000:") || strings.Contains(out.String(), "invalid") {
 		t.Fatalf("%q", out.String())
 	}
 	out.Reset()

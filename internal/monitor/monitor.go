@@ -2,9 +2,7 @@ package monitor
 
 import (
 	"bufio"
-	"fmt"
 	"io"
-	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
@@ -25,10 +23,6 @@ const (
 	// so a listing of any length never reaches HostLimit.
 	MonSlice = 1 << 20
 )
-
-func hexByte(value byte) string {
-	return fmt.Sprintf("%02X", value)
-}
 
 func snapshot(c *cpu.CPU) cpu.CPU {
 	copyCPU := *c
@@ -58,15 +52,6 @@ func writeShadow(c *cpu.CPU, shadow cpu.CPU) {
 	c.Memory[0x34] = byte(shadow.Cycles)
 	c.Memory[0x35] = byte(shadow.Cycles >> 8)
 	c.Memory[0x36] = byte(shadow.Cycles >> 16)
-}
-
-func commandFromBuffer(c *cpu.CPU) string {
-	length := int(c.Memory[0x3b])
-	var b strings.Builder
-	for i := 0; i < length; i++ {
-		b.WriteByte(c.Memory[0x0200+i])
-	}
-	return b.String()
 }
 
 func writeCout(out io.Writer, value byte) {
@@ -126,13 +111,6 @@ func applyGoStop(c *cpu.CPU, ctx goCtx, result cpu.Result) (cpu.CPU, cpu.Result)
 	c.Memory[0x2e] = result.Opcode
 	writeShadow(c, shadow)
 	return shadow, result
-}
-
-func printChars(c *cpu.CPU, text string, options computer.HostedOptions) {
-	for i := 0; i < len(text); i++ {
-		c.A = text[i] & 0x7f
-		computer.CallFromMemory(c, COUT, options)
-	}
 }
 
 // ClearPage runs the monitor extension's COLDCLR: PACKCOL = $70, the page
@@ -290,7 +268,6 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			return
 		}
 		req := h.CPU.Memory[computer.ReqByte]
-		line := commandFromBuffer(h.CPU)
 		switch req {
 		case 4:
 			if h.fs != nil {
@@ -314,8 +291,6 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case ReqScreenOff:
 			h.setFull(false)
 			h.CPU.Memory[computer.ReqByte] = 0
-		case ReqBank:
-			h.serviceBank(line)
 		default:
 			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqStat {
 				h.serviceOS(req)
