@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
@@ -34,7 +35,7 @@ var carols = []carol{
 		C5:4 C5:4 C5:6 C5:2  C5:4 B4:4 B4:4 B4:2 B4:2  B4:4 A4:4 A4:4 B4:4  A4:8 D5:8
 		B4:4 B4:4 B4:8  B4:4 B4:4 B4:8  B4:4 D5:4 G4:6 A4:2  B4:16
 		C5:4 C5:4 C5:6 C5:2  C5:4 B4:4 B4:4 B4:2 B4:2  D5:4 D5:4 C5:4 A4:4  G4:16`},
-	{"O Christmas Tree", 8, `
+	{"O Tannenbaum", 8, `
 		C4:2 F4:3 F4:1 F4:6 G4:2  A4:3 A4:1 A4:6 A4:2  G4:2 A4:2 A#4:4 E4:4  G4:4 F4:4 R:2
 		C4:2 F4:3 F4:1 F4:6 G4:2  A4:3 A4:1 A4:6 A4:2  G4:2 A4:2 A#4:4 E4:4  G4:4 F4:4 R:2
 		C5:2 C5:3 A4:1 D5:6 C5:2  C5:3 A#4:1 A#4:6 A#4:2  A#4:3 G4:1 C5:6 A#4:2  A#4:3 A4:1 A4:4 R:2
@@ -58,6 +59,48 @@ var carols = []carol{
 		A4:8 A4:4  C5:6 B4:2 A4:4  G4:6 A4:2 G4:4  E4:12
 		D5:8 D5:4  F5:6 D5:2 B4:4  C5:12  E5:12
 		C5:4 G4:4 E4:4  G4:6 F4:2 D4:4  C4:12`},
+	{"O Come, All Ye Faithful", 7, `
+		G4:4  G4:8 D4:4 G4:4  A4:8 D4:8  B4:4 A4:4 B4:4 C5:4  B4:8 A4:4 G4:4
+		G4:8 F#4:4 E4:4  F#4:4 G4:4 A4:4 B4:4  F#4:8 E4:6 D4:2  D4:12 R:4
+		D5:8 C5:4 B4:4  C5:8 B4:8  A4:4 B4:4 G4:4 A4:4  F#4:6 E4:2 D4:4 G4:4
+		G4:4 F#4:4 G4:4 A4:4  G4:8 D4:4 B4:4  B4:4 A4:4 B4:4 C5:4  B4:8 A4:4 B4:4
+		C5:4 B4:4 A4:4 G4:4  F#4:8 G4:4 C5:4  B4:8 A4:6 G4:2  G4:12`},
+	{"Joy to the World", 9, `
+		D5:4 C#5:3 B4:1  A4:6 G4:2  F#4:4 E4:4  D4:6 A4:2  B4:6 B4:2  C#5:6 C#5:2  D5:6 D5:2
+		D5:2 C#5:2 B4:2 A4:2  A4:3 G4:1 F#4:2 D5:2  D5:2 C#5:2 B4:2 A4:2  A4:3 G4:1 F#4:2 F#4:2
+		F#4:2 F#4:2 F#4:2 F#4:1 G4:1  A4:6 G4:1 F#4:1  E4:2 E4:2 E4:2 E4:1 F#4:1  G4:6 F#4:1 E4:1
+		D4:2 D5:4 B4:2  A4:3 G4:1 F#4:2 G4:2  F#4:4 E4:4  D4:8`},
+	{"Hark! The Herald Angels Sing", 6, `
+		D4:4 G4:4 G4:6 F#4:2  G4:4 B4:4 B4:4 A4:4  D5:4 D5:4 D5:6 C5:2  B4:4 A4:4 B4:8
+		D4:4 G4:4 G4:6 F#4:2  G4:4 B4:4 B4:4 A4:4  D5:4 A4:4 A4:6 F#4:2  F#4:4 E4:4 D4:8
+		D5:4 D5:4 D5:4 G4:4  C5:4 B4:4 B4:4 A4:4  D5:4 D5:4 D5:4 G4:4  C5:4 B4:4 B4:4 A4:4
+		E5:4 E5:4 E5:4 D5:4  C5:4 B4:4 C5:8  A4:4 B4:2 C5:2 D5:6 G4:2  G4:4 A4:4 B4:8
+		E5:6 E5:2 E5:4 D5:4  C5:4 B4:4 C5:8  A4:4 B4:2 C5:2 D5:6 G4:2  G4:4 A4:4 G4:8`},
+	{"The First Noel", 8, `
+		F#4:2 E4:2  D4:6 E4:2 F#4:2 G4:2  A4:8 B4:2 C#5:2  D5:4 C#5:4 B4:4  A4:8 B4:2 C#5:2
+		D5:4 C#5:4 B4:4  A4:4 B4:4 C#5:4  D5:4 A4:4 G4:4  F#4:8
+		F#4:2 E4:2  D4:6 E4:2 F#4:2 G4:2  A4:8 B4:2 C#5:2  D5:4 C#5:4 B4:4  A4:8 B4:2 C#5:2
+		D5:4 C#5:4 B4:4  A4:4 B4:4 C#5:4  D5:4 A4:4 G4:4  F#4:8
+		F#4:2 E4:2  D4:6 E4:2 F#4:2 G4:2  A4:8 D5:2 C#5:2  B4:8 B4:4  A4:12
+		D5:4 C#5:4 B4:4  A4:4 B4:4 C#5:4  D5:4 A4:4 G4:4  F#4:12`},
+	{"God Rest Ye Merry, Gentlemen", 6, `
+		E4:4  E4:4 B4:4 B4:4 A4:4  G4:4 F#4:4 E4:4 D4:4  E4:4 F#4:4 G4:4 A4:4  B4:12
+		E4:4  E4:4 B4:4 B4:4 A4:4  G4:4 F#4:4 E4:4 D4:4  E4:4 F#4:4 G4:4 A4:4  B4:12
+		B4:4  C5:4 A4:4 B4:4 C5:4  D5:4 E5:4 B4:4 A4:4  G4:4 E4:4 F#4:4 G4:4  A4:8
+		G4:4 A4:4  B4:8 C5:4 B4:4  B4:4 A4:4 G4:4 F#4:4  E4:8 G4:2 F#4:2 E4:4  A4:8
+		G4:4 A4:4  B4:4 C5:4 D5:4 E5:4  B4:4 A4:4 G4:4 F#4:4  E4:12`},
+	{"Good King Wenceslas", 6, `
+		G4:4 G4:4 G4:4 A4:4  G4:4 G4:4 D4:8  E4:4 D4:4 E4:4 F#4:4  G4:8 G4:8
+		G4:4 G4:4 G4:4 A4:4  G4:4 G4:4 D4:8  E4:4 D4:4 E4:4 F#4:4  G4:8 G4:8
+		D5:4 C5:4 B4:4 A4:4  B4:4 A4:4 G4:8  E4:4 D4:4 E4:4 F#4:4  G4:8 G4:8
+		D4:4 D4:4 E4:4 F#4:4  G4:4 G4:4 A4:8  D5:4 C5:4 B4:4 A4:4  G4:8 C5:8  G4:16`},
+	{"Angels We Have Heard on High", 6, `
+		A4:4 A4:4 A4:4 C5:4  C5:6 A#4:2 A4:8  A4:4 G4:4 A4:4 C5:4  A4:6 G4:2 F4:8
+		A4:4 A4:4 A4:4 C5:4  C5:6 A#4:2 A4:8  A4:4 G4:4 A4:4 C5:4  A4:6 G4:2 F4:8
+		C5:8 D5:2 C5:2 A#4:2 A4:2  A#4:8 C5:2 A#4:2 A4:2 G4:2  A4:8 A#4:2 A4:2 G4:2 F4:2
+		G4:6 C4:2 C4:8  F4:4 G4:4 A4:4 A#4:4  A4:8 G4:8
+		C5:8 D5:2 C5:2 A#4:2 A4:2  A#4:8 C5:2 A#4:2 A4:2 G4:2  A4:8 A#4:2 A4:2 G4:2 F4:2
+		G4:6 C4:2 C4:8  F4:4 G4:4 A4:4 A#4:4  A4:8 G4:8  F4:16`},
 }
 
 type written struct {
@@ -122,7 +165,13 @@ type show struct {
 
 var hosted = computer.HostedOptions{Halts: true}
 
-func startShow(t *testing.T, name string) *show {
+// evening is when the shows run unless a test says otherwise. The songs'
+// order comes from the time.
+var evening = time.Date(2026, 12, 24, 18, 30, 0, 0, time.UTC)
+
+func startShow(t *testing.T, name string) *show { return startShowAt(t, name, evening) }
+
+func startShowAt(t *testing.T, name string, at time.Time) *show {
 	t.Helper()
 	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", name))
 	if err != nil {
@@ -136,6 +185,7 @@ func startShow(t *testing.T, name string) *show {
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.SetNow(func() time.Time { return at })
 	s := &show{Computer: m}
 	m.SetSound(&s.ear)
 	copy(m.CPU.Memory[0x0A00:], image[2:])
@@ -235,35 +285,87 @@ func checkHarmony(t *testing.T, c carol, melody, harmony []heardNote, length uin
 	return used
 }
 
-func TestCarolsPlaysFiveSongsInHarmony(t *testing.T) {
-	s := startShow(t, "carols.c")
-	seen := []string{}
-	for s.frame(t) {
-		text := string(s.Text()[0x0400:0x0b80])
-		if n := len(seen); n < len(carols) && strings.Contains(text, carols[n].title) {
-			seen = append(seen, carols[n].title)
-			if n+1 < len(carols) && strings.Contains(text, carols[n+1].title) {
-				t.Fatalf("%s shown early", carols[n+1].title)
-			}
-		}
-	}
-	if len(seen) != len(carols) {
-		t.Fatalf("titles %q", seen)
-	}
-	if s.ear.on[0] || s.ear.on[1] || cpu.Load(s.CPU, computer.TMRCtl) != 0 {
-		t.Fatal("sound or timer left on")
-	}
-	melody, harmony := s.ear.voices[0], s.ear.voices[1]
+// nextCarol finds the carol whose melody starts the notes.
+func nextCarol(t *testing.T, heard []heardNote) carol {
+	t.Helper()
 	for _, c := range carols {
-		if len(melody) == 0 {
-			t.Fatalf("%s is missing", c.title)
+		i, same := 0, true
+		for _, w := range c.score(t) {
+			if w.hz == 0 {
+				continue
+			}
+			if i == len(heard) || math.Abs(hz/float64(heard[i].period)/w.hz-1) > 0.01 {
+				same = false
+				break
+			}
+			i++
 		}
+		if same {
+			return c
+		}
+	}
+	t.Fatalf("no carol starts with %v", heard[:min(8, len(heard))])
+	return carol{}
+}
+
+// round checks one song after another until every carol has played once, and
+// returns their titles and the notes that follow.
+func round(t *testing.T, melody, harmony []heardNote) (order []string, m, h []heardNote) {
+	t.Helper()
+	for range carols {
+		c := nextCarol(t, melody)
+		if slices.Contains(order, c.title) {
+			t.Fatalf("%s again after %q", c.title, order)
+		}
+		order = append(order, c.title)
 		used, length := checkMelody(t, c, melody)
 		played := checkHarmony(t, c, melody[:used], harmony, length)
 		melody, harmony = melody[used:], harmony[played:]
 	}
+	return order, melody, harmony
+}
+
+func TestCarolsPlaysEverySongOnceInHarmony(t *testing.T) {
+	if len(carols) != 12 {
+		t.Fatalf("%d carols", len(carols))
+	}
+	s := startShow(t, "carols.c")
+	var shown []string
+	for s.frame(t) {
+		text := string(s.Text()[0x0400:0x0b80])
+		for _, c := range carols {
+			if strings.Contains(text, c.title) && !slices.Contains(shown, c.title) {
+				shown = append(shown, c.title)
+			}
+		}
+	}
+	if s.ear.on[0] || s.ear.on[1] || cpu.Load(s.CPU, computer.TMRCtl) != 0 {
+		t.Fatal("sound or timer left on")
+	}
+	order, melody, harmony := round(t, s.ear.voices[0], s.ear.voices[1])
+	if !slices.Equal(shown, order) {
+		t.Fatalf("showed %q, played %q", shown, order)
+	}
 	if len(melody) != 0 || len(harmony) != 0 {
 		t.Fatalf("%d and %d notes too many", len(melody), len(harmony))
+	}
+}
+
+// The order follows the clock, so runs a second apart differ.
+func TestCarolsShufflesByTheTime(t *testing.T) {
+	first := map[string]bool{}
+	orders := map[string]bool{}
+	for i := range 12 {
+		s := startShowAt(t, "carols.c", evening.Add(time.Duration(i)*time.Second))
+		for s.frame(t) {
+			continue
+		}
+		order, _, _ := round(t, s.ear.voices[0], s.ear.voices[1])
+		first[order[0]] = true
+		orders[strings.Join(order, ";")] = true
+	}
+	if len(orders) != 12 || len(first) < 4 {
+		t.Fatalf("%d orders with %d opening songs in 12 runs", len(orders), len(first))
 	}
 }
 
@@ -305,6 +407,10 @@ const (
 	slotTrunk  = 20
 	slotStar   = 21
 	slotGift   = 22 // and the next two
+	slotIron   = 28
+	slotRed    = 29
+	slotSmoke  = 30
+	slotWood   = 31
 	slotLight  = 32 // and the next three
 	giftColors = 3
 	lights     = 4
@@ -380,7 +486,7 @@ func TestXmasDrawsTheTreeBeforeItsFirstFrame(t *testing.T) {
 	_, edgeBottom, _ := s.rows(t, slotEdge)
 	for g := range giftColors {
 		if top, _, _ := s.rows(t, byte(slotGift+g)); top <= max(treeBottom, edgeBottom) {
-			t.Fatalf("present %d starts at row %d, the tree ends at %d", g, top, max(treeBottom, edgeBottom))
+			t.Fatalf("gift %d starts at row %d, the tree ends at %d", g, top, max(treeBottom, edgeBottom))
 		}
 	}
 	if n := s.blobs(); n < 12 {
@@ -402,6 +508,118 @@ func TestXmasDrawsTheTreeBeforeItsFirstFrame(t *testing.T) {
 	}
 	if tiers < 3 {
 		t.Fatalf("%d tiers", tiers)
+	}
+}
+
+// readLine reads a centered line of the hires font back from the page.
+func (s *show) readLine(top, length int) string {
+	page, bank := s.Bank(computer.Hires1), s.Text()
+	sky := page[0]
+	left := (320 - 8*length) / 2
+	var out strings.Builder
+	for i := range length {
+		found := byte('?')
+		for c := byte(' '); c < 0x7f; c++ {
+			same := true
+			for y := range 8 {
+				var bits byte
+				for x := range 8 {
+					bits <<= 1
+					if page[(top+y)*320+left+8*i+x] != sky {
+						bits |= 1
+					}
+				}
+				same = same && bits == bank[0xf800+8*(int(c)-32)+y]
+			}
+			if same {
+				found = c
+				break
+			}
+		}
+		out.WriteByte(found)
+	}
+	return out.String()
+}
+
+// runs returns the first and last column of each stretch of slot in row y
+// that is at least wide columns.
+func (s *show) runs(y int, slot byte, wide int) (out [][2]int) {
+	page := s.Bank(computer.Hires1)
+	for x := 0; x < 320; x++ {
+		from := x
+		for x < 320 && page[y*320+x] == slot {
+			x++
+		}
+		if x-from >= wide {
+			out = append(out, [2]int{from, x - 1})
+		}
+	}
+	return out
+}
+
+// The train runs left to right: locomotive, tender, three flatcars, caboose.
+func TestXmasTrainCarriesTheGifts(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.ready(t)
+	page := s.Bank(computer.Hires1)
+	_, treeBottom, _ := s.rows(t, slotEdge)
+	deck, _, _ := s.rows(t, slotWood)
+	if deck <= treeBottom {
+		t.Fatalf("decks at row %d, tree ends at %d", deck, treeBottom)
+	}
+	cars := s.runs(deck, slotWood, 30)
+	if len(cars) != 3 {
+		t.Fatalf("%d flatcars: %v", len(cars), cars)
+	}
+	// Every gift stands on a car, and every car has one.
+	loaded := [3]bool{}
+	for i, v := range page[:320*200] {
+		if v < slotGift || v >= slotGift+giftColors {
+			continue
+		}
+		on := slices.IndexFunc(cars, func(c [2]int) bool { return i%320 >= c[0] && i%320 <= c[1] })
+		if on < 0 || i/320 >= deck {
+			t.Fatalf("gift at column %d, row %d is not on a car", i%320, i/320)
+		}
+		loaded[on] = true
+	}
+	if loaded != [3]bool{true, true, true} {
+		t.Fatalf("loaded cars %v", loaded)
+	}
+	red := func(from, to int) (n int) {
+		for y := treeBottom + 1; y < 200; y++ {
+			for x := from; x < to; x++ {
+				if page[y*320+x] == slotRed {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	if red(0, cars[0][0]) < 100 || red(cars[2][1]+1, 320) < 300 || red(cars[0][0], cars[2][1]) != 0 {
+		t.Fatal("no red cab at the front or no red caboose at the back")
+	}
+	_, smokeBottom, smokeMiddle := s.rows(t, slotSmoke)
+	ironTop, _, _ := s.rows(t, slotIron)
+	if smokeBottom >= ironTop || smokeMiddle >= cars[0][0] {
+		t.Fatalf("smoke ends at row %d, column %d", smokeBottom, smokeMiddle)
+	}
+}
+
+func TestXmasGreetsAboveTheStar(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.ready(t)
+	star, _, _ := s.rows(t, slotStar)
+	for _, line := range []struct {
+		top  int
+		text string
+	}{{2, "Merry Christmas and Happy New Year,"}, {12, "Great Northern JJ"}} {
+		if got := s.readLine(line.top, len(line.text)); got != line.text {
+			t.Errorf("row %d reads %q, want %q", line.top, got, line.text)
+		}
+		if line.top+8 > star {
+			t.Errorf("row %d runs into the star at row %d", line.top, star)
+		}
 	}
 }
 
@@ -449,7 +667,7 @@ func TestXmasLightsBlinkWithoutDrawing(t *testing.T) {
 	}
 }
 
-func TestXmasLoopsTheCarolsInTime(t *testing.T) {
+func TestXmasShufflesEachRoundInTime(t *testing.T) {
 	s := startShow(t, "xmas.c")
 	s.ready(t)
 	total := 0
@@ -461,7 +679,7 @@ func TestXmasLoopsTheCarolsInTime(t *testing.T) {
 		}
 	}
 	last := s.CPU.Cycles
-	for len(s.ear.voices[0]) < total+4 {
+	for len(s.ear.voices[0]) < 2*total+1 {
 		if !s.frame(t) {
 			t.Fatal("ended")
 		}
@@ -471,27 +689,47 @@ func TestXmasLoopsTheCarolsInTime(t *testing.T) {
 		}
 		last = s.CPU.Cycles
 	}
-	melody := s.ear.voices[0]
-	for _, c := range carols {
-		used, _ := checkMelody(t, c, melody)
-		melody = melody[used:]
-	}
-	for i := range 3 {
-		if melody[i].period != s.ear.voices[0][i].period {
-			t.Fatalf("second round starts with %v", melody[:3])
-		}
+	one, melody, harmony := round(t, s.ear.voices[0], s.ear.voices[1])
+	two, _, _ := round(t, melody, harmony)
+	if slices.Equal(one, two) || one[len(one)-1] == two[0] {
+		t.Fatalf("rounds %q and %q", one, two)
 	}
 
+	// At the same time of day carols plays the same songs the same way.
 	c := startShow(t, "carols.c")
-	for len(c.ear.voices[0]) < 50 && c.frame(t) {
+	for c.frame(t) {
 		continue
 	}
 	for v := range 2 {
-		for i := range min(40, len(c.ear.voices[v])-1) {
-			a, b := c.ear.voices[v][i], s.ear.voices[v][i]
-			if a.period != b.period || !near(a.end-a.start, b.end-b.start) {
+		for i, a := range c.ear.voices[v] {
+			if b := s.ear.voices[v][i]; a.period != b.period || !near(a.end-a.start, b.end-b.start) {
 				t.Fatalf("voice %d note %d: %v in carols, %v in xmas", v+1, i, a, b)
 			}
+		}
+	}
+}
+
+// A round never opens with the song that closed the one before.
+func TestXmasNeverRepeatsASongAcrossRounds(t *testing.T) {
+	for i := range 24 {
+		s := startShowAt(t, "xmas.c", evening.Add(time.Duration(i)*time.Minute))
+		s.ready(t)
+		var order []string
+		var from int
+		for len(order) < len(carols)+1 {
+			if !s.frame(t) {
+				t.Fatal("ended")
+			}
+			// Half a second of silence is the pause between songs.
+			v := s.ear.voices[0]
+			if s.ear.on[0] || len(v) == from || s.CPU.Cycles-v[len(v)-1].end < 35*jiffy {
+				continue
+			}
+			order = append(order, nextCarol(t, v[from:]).title)
+			from = len(v)
+		}
+		if order[len(carols)-1] == order[len(carols)] {
+			t.Fatalf("%q twice in a row", order[len(carols)])
 		}
 	}
 }
