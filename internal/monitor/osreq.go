@@ -88,6 +88,7 @@ func (h *Host) wirePort() {
 		h.port.SetStdIO(h.fs)
 		h.port.SetFileDev(fileDev{h.fs})
 		h.fs.Screen = h.screenWrite
+		h.fs.Random = h.randomByte
 		h.fs.PutBank = h.putBank
 		h.fs.NativeLoad = true
 	}
@@ -120,6 +121,19 @@ func (h *Host) screenWrite(b byte) {
 	h.port.SetHold(was)
 	c.A, c.X, c.Y, c.S, c.PC = a, x, y, sp, pc
 	c.C, c.Z, c.I, c.D, c.V, c.N = fc, fz, fi, fd, fv, fn
+}
+
+// randomByte returns the next byte of the kernal RND for /dev/random, and
+// then restores the registers, PC and flags.
+func (h *Host) randomByte() byte {
+	c := h.CPU
+	a, x, y, sp, pc := c.A, c.X, c.Y, c.S, c.PC
+	fc, fz, fi, fd, fv, fn := c.C, c.Z, c.I, c.D, c.V, c.N
+	computer.CallFromMemory(c, RND, h.hosted())
+	b := c.A
+	c.A, c.X, c.Y, c.S, c.PC = a, x, y, sp, pc
+	c.C, c.Z, c.I, c.D, c.V, c.N = fc, fz, fi, fd, fv, fn
+	return b
 }
 
 func (h *Host) clearHold() {
