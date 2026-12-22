@@ -16,10 +16,17 @@ type CPU struct {
 	// push PC+2 and the status with B set, set I, and jump through $FFFE.
 	// Off (the default), BRK is a one-byte stop (ADR 0009).
 	HardwareBRK bool
-	Memory      [MemorySize]byte
-	OnStore     func(addr uint16, value byte)
-	MapLoad     func(addr uint16) (byte, bool)
-	MapStore    func(addr uint16, value byte) bool
+	// IRQ reports whether a device holds the IRQ line. Nil means no device
+	// can interrupt. RunFromMemory samples it before each instruction
+	// (ADR 0113).
+	IRQ func() bool
+	// Halted is set by a device store that stopped the processor for a
+	// while; RunFromMemory clears it (see RunOptions.Halts).
+	Halted   bool
+	Memory   [MemorySize]byte
+	OnStore  func(addr uint16, value byte)
+	MapLoad  func(addr uint16) (byte, bool)
+	MapStore func(addr uint16, value byte) bool
 }
 
 // Load reads addr, using MapLoad when it handles the address.

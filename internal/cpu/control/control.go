@@ -9,12 +9,7 @@ func init() {
 			c.PC++
 			return
 		}
-		ret := c.PC + 2
-		opcode.Push(c, byte(ret>>8))
-		opcode.Push(c, byte(ret))
-		opcode.Push(c, opcode.PackStatus(c))
-		c.I = true
-		c.PC = uint16(opcode.Load(c, 0xfffe)) | uint16(opcode.Load(c, 0xffff))<<8
+		opcode.Interrupt(c, c.PC+2, opcode.PackStatus(c))
 	}, Missing: "incomplete BRK", Mnemonic: "BRK", Mode: "imp"})
 	r(0x08, opcode.Row{Bytes: 1, Cycles: 3, Execute: func(c *opcode.CPU, _ uint16) {
 		opcode.Push(c, opcode.PackStatus(c))

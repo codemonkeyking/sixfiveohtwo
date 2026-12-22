@@ -32,6 +32,7 @@ type world struct {
 	prevDir string
 	fs      *osfs.FS
 	mark    int
+	since   uint64 // cycle total when the last shell command was entered
 	cc65    string
 	hooks   monitor.RunHooks
 }
@@ -415,6 +416,32 @@ func (w *world) sample(name string) error {
 	return os.WriteFile(filepath.Join(w.fileDir, "bin", name+".asm"), []byte(text), 0o644)
 }
 
+// example copies examples/name.asm into the root, pointing its include at the
+// repository's include directory.
+func (w *world) example(name string) error {
+	src, err := os.ReadFile(filepath.Join(w.prevDir, "..", "examples", name+".asm"))
+	if err != nil {
+		return err
+	}
+	inc, err := filepath.Abs(filepath.Join(w.prevDir, "..", "include"))
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(w.fileDir, inc)
+	if err != nil {
+		return err
+	}
+	text := strings.ReplaceAll(string(src), "\"../include/", "\""+filepath.ToSlash(rel)+"/")
+	return os.WriteFile(filepath.Join(w.fileDir, name+".asm"), []byte(text), 0o644)
+}
+
+func (w *world) cyclesPassed(n int) error {
+	if got := w.machine.CPU.Cycles - w.since; got < uint64(n) {
+		return fmt.Errorf("%d cycles passed, want at least %d", got, n)
+	}
+	return nil
+}
+
 // hostTime fixes the host clock the real-time clock reads.
 func (w *world) hostTime(text string) error {
 	t, err := time.ParseInLocation("2006-01-02 15:04:05", text, time.UTC)
@@ -454,7 +481,7 @@ func (w *world) mountRoot() error {
 		fsys.IncludeDir = inc
 	}
 	w.fs = fsys
-	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine), monitor.WithRunHooks(w.hooks))
+	w.host = monitor.Attach(w.proc(), w.out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine), monitor.WithRunHooks(w.hooks), monitor.WithTimerReset(w.machine.ResetTimer))
 	w.host.Keys("")
 	return nil
 }
@@ -474,6 +501,7 @@ func (w *world) shellCommand(line string) error {
 		return err
 	}
 	w.mark = len(w.out.String())
+	w.since = w.machine.CPU.Cycles
 	w.host.Type(line)
 	return nil
 }
@@ -918,6 +946,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the file "([^"]*)" holds text "([^"]*)"$`, w.fileText)
 	ctx.Step(`^there is no file "([^"]*)"$`, w.noFile)
 	ctx.Step(`^the host time is "([^"]*)"$`, w.hostTime)
+	ctx.Step(`^the root has the example program "([^"]*)"$`, w.example)
+	ctx.Step(`^at least (\d+) cycles pass$`, w.cyclesPassed)
 	ctx.Step(`^a mounted root$`, w.mountRoot)
 	ctx.Step(`^the root has the sample program "([^"]*)"$`, w.sample)
 	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)

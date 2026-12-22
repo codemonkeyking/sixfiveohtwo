@@ -115,9 +115,10 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 			continue
 		}
 		inMain := addr >= 0xd000 && addr < 0xd900
-		inBank := addr >= 0xe800 && addr < 0xee00 // bank lines, ADR 0107
-		if !inMain && !inBank {
-			t.Fatalf("monitor extension outside $D000-$D8FF and $E800-$EDFF at $%04X", addr)
+		inBank := addr >= 0xe800 && addr < 0xee00                  // bank lines, ADR 0107
+		inIRQ := addr >= 0xefa0 && addr < 0xefaf || addr >= 0xfffe // ADR 0113
+		if !inMain && !inBank && !inIRQ {
+			t.Fatalf("monitor extension outside $D000-$D8FF, $E800-$EDFF and its IRQ handler at $%04X", addr)
 		}
 		if k[addr] || m[addr] || e[addr] {
 			t.Fatalf("monitor extension overlaps another image at $%04X", addr)

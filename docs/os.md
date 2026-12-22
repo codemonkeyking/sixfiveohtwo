@@ -17,6 +17,7 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 | `more [file]` | Print the file, or standard input, pausing with `--More--` after 23 rows: Space shows a page, Return one row, `q` quits. No pauses when output is redirected | `more: file: No such file or directory` |
 | `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it | `mon: path: No such file or directory`, loader errors |
 | `exit` | End the session | |
+| `sleep n` | `/bin/sleep`: wait `n` seconds (0–255) on the interval timer; keys typed meanwhile wait for the shell ([ADR 0113](adr/0113-interval-timer-and-irq.md)) | `usage: sleep seconds` |
 | a path, e.g. `./hi.asm` | Run that file | `path: No such file or directory`, `Is a directory`, loader errors |
 | other | Run `/bin/<name>` | `name: command not found`, loader errors |
 

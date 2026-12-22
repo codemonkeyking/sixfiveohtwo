@@ -6,6 +6,6 @@
 <div class="card grow rise" style="--i:1"><p class="addr">$0800–$09FF</p><h3>I/O page</h3><p class="body">Thirty-two 16-byte slots on a six-input select. Soft switches sit in a 74HC259, BANKSEL in a 74HC273.</p></div>
 <div class="card grow rise" style="--i:2"><p class="addr">$D000–$FFFF</p><h3>ROM</h3><p class="body">One 16KiB part with no write line, so stores to ROM are ignored for free. ROM select is A15·A14·(A13+A12).</p></div>
 </div>
-<p class="lede" style="margin-top:44px">Two GALs do the decode and banking. A 6502 and a few latches make the CPU board; an FPGA runs the memory manager and video.</p>
+<p class="lede" style="margin-top:44px">Two GALs do the decode and banking. A 6502 and a few latches make the CPU board; an FPGA runs the memory manager, the timer and video.</p>
 <aside>Source: docs/hardware.md. This is the map the simulator builds (ADR 0105). The CPU stays NMOS to match the simulator's decimal mode.</aside>
 </section>

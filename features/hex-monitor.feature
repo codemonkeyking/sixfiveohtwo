@@ -103,7 +103,7 @@ Feature: Hex monitor
   Scenario: Deposit wraps the address space
     Given a reset processor
     When I enter the monitor command "FFFF: AA BB"
-    Then memory $FFFF is $00
+    Then memory $FFFF is $EF
     And memory $0000 is $BB
 
   Scenario: R prints processor state

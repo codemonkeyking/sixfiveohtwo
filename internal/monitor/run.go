@@ -55,6 +55,38 @@ func WithRunHooks(hooks RunHooks) Option {
 	return func(h *Host) { h.hooks = hooks }
 }
 
+// WithTimerReset lets the host stop the interval timer when a program or a
+// GO ends, so no interrupt reaches memory it left (ADR 0113).
+func WithTimerReset(reset func()) Option {
+	return func(h *Host) { h.resetTimer = reset }
+}
+
+func (h *Host) stopTimer() {
+	if h.resetTimer != nil {
+		h.resetTimer()
+	}
+}
+
+// showFrame paces the clock and repaints the screen at a BRK or a halt.
+func (h *Host) showFrame() {
+	c := h.CPU
+	if h.hooks != nil {
+		h.hooks.Sync(c.Cycles)
+	}
+	if (h.full || h.always) && h.Screen != nil {
+		h.Screen.Paint(c)
+	}
+}
+
+// halted shows a frame at a timer halt. It takes no key; only an interrupt
+// stops the program.
+func (h *Host) halted() {
+	h.showFrame()
+	if h.prog != "" && h.hooks != nil && h.hooks.Break() {
+		h.stopProgram("interrupted")
+	}
+}
+
 // pollKey takes a queued key, else asks tryKey without waiting.
 func (h *Host) pollKey() (b byte, ready bool, halt bool) {
 	if k, ok := h.takeKey(); ok {

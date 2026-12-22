@@ -60,7 +60,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is compiled with cc65 ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
 
@@ -129,6 +129,8 @@ flowchart LR
 | `include/os.asm` | Syscall, zero-page, and error-code `=` names for `/bin` programs |
 | `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
 | `examples/bin/echo.asm` | Prints its arguments (`echo one two`) |
+| `examples/bin/sleep.asm` | Waits `n` seconds on the interval timer (`sleep 2`) |
+| `examples/ticks.asm` | Counts 1 to 5 seconds with a timer interrupt |
 | `lib/go65/` | cc65 `go65` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
 | `include/go65.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
 | `internal/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |

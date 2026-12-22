@@ -349,6 +349,12 @@ Returns after A jiffies, one jiffy being 17050 cycles (1/60 s at 1,023,000 Hz), 
 | Out | A = `$00` |
 | Clobbers | nothing else (X, Y, and zero page are kept) |
 
+## Timer interrupts — `$0890`
+
+The interval timer is in the I/O page, not the kernal ([ADR 0113](adr/0113-interval-timer-and-irq.md)); `include/kernal.asm` names its registers. To sleep, set `TMRPER`, store `TMRRUN` to `TMRCTL`, then store to `TMRHALT` once per tick. For interrupts, put the handler's address in `TMRVEC`, turn on `TMRIRQ` and run `CLI`.
+
+A handler saves A, X and Y if it changes them, stores to `TMRSTAT` to acknowledge, and ends in `RTI`. It must not call the kernal, use `$00`–`$09`, or use the memory manager: it may have interrupted any of them.
+
 ## Host versus 6502
 
 | Job | Where |

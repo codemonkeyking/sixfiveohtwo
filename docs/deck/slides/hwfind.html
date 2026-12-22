@@ -3,7 +3,7 @@
 <h2>The built map is cheaper to decode</h2>
 <div class="row" style="gap:28px;align-items:stretch">
 <div class="card grow rise" style="--i:0"><p class="tag">SETTLED</p><p class="body" style="margin-top:20px">ROM select drops a term and the I/O select shrinks to six inputs. Prebuilt ROM images can now follow the built map.</p></div>
-<div class="card grow rise" style="--i:1"><p class="tag">SLOTS</p><p class="body" style="margin-top:20px">Timer at $0890, sound at $08D0, joystick and mouse at $08E0, serial at $08F0: whole 16-byte slots.</p></div>
+<div class="card grow rise" style="--i:1"><p class="tag">SLOTS</p><p class="body" style="margin-top:20px">The timer took $0890 and the IRQ pin. Sound at $08D0, joystick and mouse at $08E0, serial at $08F0 are still free: whole 16-byte slots.</p></div>
 <div class="card grow rise" style="--i:2"><p class="tag hot">WATCH</p><p class="body" style="margin-top:20px">The memory manager must not write the I/O page now that it sits in RAM. Palette writes must update the FPGA shadow.</p></div>
 </div>
 <p class="lede" style="margin-top:44px">Video is two SRAMs and a line buffer: main-memory code never stalls for the display.</p>

@@ -1350,3 +1350,21 @@ bpr_lp:
 bpr_cr:
   JMP mcr
 
+; IRQ handler (ADR 0113). $FFFE is ROM, so it jumps through the timer's
+; vector register with the registers as the processor left them (the status
+; is on the stack). With no handler (high byte 0) it acknowledges the timer
+; and returns.
+* = $EFA0
+irqent:
+  PHA
+  LDA $0899
+  BEQ irq_none
+  PLA
+  JMP ($0898)
+irq_none:
+  STA $0891
+  PLA
+  RTI
+
+* = $FFFE
+  .byte $A0,$EF
