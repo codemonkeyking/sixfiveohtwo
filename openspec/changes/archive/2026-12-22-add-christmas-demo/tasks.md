@@ -15,7 +15,7 @@ Write each task's test first and see it fail for the expected reason.
 - [x] 2.1 In `internal/cc`, build and run `carols.c` with a sound sink and check Jingle Bells: melody against note names in the test, pitch within 1%, tick-exact lengths, gaps, both parts equal in length and sounding together for at least half the song. Then add `examples/bin/carols.h` (period table, player, Jingle Bells) and `carols.c`. The test passes.
 - [x] 2.2 Extend the test to the other four songs, in order, with their titles on the text page and both voices off at the end; then add them with an origin comment each. The test passes.
 - [x] 2.3 Test that a key in the middle of a note ends `carols` within two ticks with both voices off, the timer stopped and `KEYLAT` clear; then add the key check. The test passes.
-- [ ] 2.4 Record `carols` with `-headless -root examples -wav` and ask the user to listen; adjust the songs until they approve.
+- [x] 2.4 Record `carols` with `-headless -root examples -wav` and ask the user to listen; adjust the songs until they approve.
 
 ## 3. Tree
 
