@@ -41,6 +41,10 @@ const (
 	// EBUILD tells the shell that a source file must be built by run (ADR
 	// 0100). It is not a Linux error.
 	EBUILD Errno = 200
+	// EIMAGE tells the shell that the host found an image: its path is the
+	// message, and the shell's 6502 loader reads it (ADR 0108). It is not a
+	// Linux error.
+	EIMAGE Errno = 201
 )
 
 // Open modes.
@@ -70,7 +74,8 @@ type handle struct {
 	dir     bool
 	entries []Entry
 	next    int
-	dev     string // "stdin", "stdout", "stderr", or "" for a file
+	dev     string // "stdin", "stdout", "stderr", "image", or "" for a file
+	off     int    // read offset into the staged image
 }
 
 // ProgramBase is the first address a loaded program may write. Below it
@@ -105,6 +110,12 @@ type FS struct {
 	// shell builds it with run, cc and asm instead of the host (ADR 0100).
 	// It applies only while the tools are installed in /bin.
 	NativeBuild bool
+	// NativeLoad makes Exec and Load hand back an image for the shell's 6502
+	// loader (EIMAGE) instead of writing memory themselves (ADR 0108). A
+	// binary in the root is named by its path; a source the host builds is
+	// staged and read as /dev/image.
+	NativeLoad bool
+	staged     []byte
 }
 
 // OverlaySlot is where overlay segment n is kept in aux memory: three 20 KB
@@ -339,6 +350,11 @@ func (f *FS) Read(h int, buf []byte) (int, Errno) {
 	if len(buf) > BlockSize {
 		buf = buf[:BlockSize]
 	}
+	if hd.dev == imageDev {
+		n := copy(buf, f.staged[min(hd.off, len(f.staged)):])
+		hd.off += n
+		return n, OK
+	}
 	if hd.dev != "" {
 		return f.readDev(buf), OK
 	}
@@ -532,6 +548,9 @@ func (f *FS) execPath(c *cpu.CPU, p string) (uint16, Errno, string) {
 
 // loadFile assembles, compiles, or loads the file at abs by its extension.
 func (f *FS) loadFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
+	if f.NativeLoad {
+		return f.stageFile(c, abs)
+	}
 	switch path.Ext(abs) {
 	case ".asm":
 		return f.assembleFile(c, abs)
@@ -557,32 +576,43 @@ func (f *FS) compileFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
 // assembleFile assembles the source at abs with .include resolved from its
 // host directory.
 func (f *FS) assembleFile(c *cpu.CPU, abs string) (uint16, Errno, string) {
-	body, err := f.root.ReadFile(rel(abs))
-	if err != nil {
-		return 0, errno(err), err.Error()
-	}
 	saved := c.Memory
-	dir := filepath.Join(f.hostDir, filepath.FromSlash(path.Dir(abs)))
-	origin, segs, err := assemble.AssembleOverlays(c, string(body), dir, f.hostDir, f.includeAllowed)
-	if err != nil {
-		c.Memory = saved
-		return 0, ENOEXEC, err.Error()
-	}
-	if addr, bad := computer.FirstFirmwareChange(&saved, &c.Memory); bad {
-		c.Memory = saved
-		return 0, ENOEXEC, fmt.Sprintf("writes firmware at $%04X", addr)
-	}
-	for addr := 0; addr < ProgramBase; addr++ {
-		if saved[addr] != c.Memory[addr] {
-			c.Memory = saved
-			return 0, ENOEXEC, fmt.Sprintf("writes OS memory at $%04X", addr)
-		}
+	origin, segs, e, msg := f.assembleInto(c, abs)
+	if e != OK {
+		return 0, e, msg
 	}
 	if msg := f.putSegments(segs); msg != "" {
 		c.Memory = saved
 		return 0, ENOEXEC, msg
 	}
 	return origin, OK, ""
+}
+
+// assembleInto assembles the source at abs into c and refuses a program that
+// writes firmware or OS memory. A failure leaves c unchanged.
+func (f *FS) assembleInto(c *cpu.CPU, abs string) (uint16, []assemble.Segment, Errno, string) {
+	body, err := f.root.ReadFile(rel(abs))
+	if err != nil {
+		return 0, nil, errno(err), err.Error()
+	}
+	saved := c.Memory
+	dir := filepath.Join(f.hostDir, filepath.FromSlash(path.Dir(abs)))
+	origin, segs, err := assemble.AssembleOverlays(c, string(body), dir, f.hostDir, f.includeAllowed)
+	if err != nil {
+		c.Memory = saved
+		return 0, nil, ENOEXEC, err.Error()
+	}
+	if addr, bad := computer.FirstFirmwareChange(&saved, &c.Memory); bad {
+		c.Memory = saved
+		return 0, nil, ENOEXEC, fmt.Sprintf("writes firmware at $%04X", addr)
+	}
+	for addr := 0; addr < ProgramBase; addr++ {
+		if saved[addr] != c.Memory[addr] {
+			c.Memory = saved
+			return 0, nil, ENOEXEC, fmt.Sprintf("writes OS memory at $%04X", addr)
+		}
+	}
+	return origin, segs, OK, ""
 }
 
 // putSegments keeps the overlay segments of a program in aux memory. It checks

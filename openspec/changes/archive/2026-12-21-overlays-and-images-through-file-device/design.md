@@ -12,10 +12,11 @@ Observed: `osfs.loadImage` (`osfs.go:668`) checks firmware and OS memory, then c
 
 ## Decisions
 
-- **Image format.** Magic `$FF $FF` marks an extended image; `$FFFF` is firmware, so no plain image starts with it. Records follow the spec, with lengths so the loader never scans. Alternative (sibling `.ovl` files) rejected: two files can drift.
+- **Image format.** Magic `$FF $FF` marks an extended image; `$FFFF` is firmware, so no plain image starts with it. Records follow the spec (load, length, entry), with lengths so the loader never scans; the entry field lets a program enter away from its lowest byte. Alternative (sibling `.ovl` files) rejected: two files can drift.
 - **Loader in ROM.** A routine in free ROM (placed with `TestFirmwareImagesDoNotOverlap` in mind). It reads each block into a 256-byte buffer, copies main bytes to their address by store, stashes segments with the memory manager. Alternative: new file-device commands. Rejected: the device stays a pure file port.
 - **Protection moves into the loader.** The check against `< $0A00` and ROM is done in 6502 before the first write, over header lengths, so a refused image changes nothing. Firmware writes by a stray store are dropped by hardware anyway.
-- **Overlay sources.** Exec of an overlay `.asm` stays a host build (`EBUILD` is not used); the host writes the extended image to the cache and the shell loads it. Request 24 (`ReqLoad`) and the Go `loadImage`/`putSegments`/`PutBank` are removed once nothing calls them; `-headless` and Go tests load through the same 6502 routine.
+- **Host-built images.** The file device is confined to the root and the build cache is outside it, so the cache cannot be read by the loader. The host stages what it builds as a hidden read-only `/dev/image` and returns `EIMAGE` (201) with the path; a binary in the root is returned by its own path. Alternatives: a reserved path inside the root (pollutes a possibly read-only root, against ADR 0071) and plain images only (drops the goal).
+- **Reference path.** Behind `FS.NativeLoad` the Go `loadImage`, `putSegments` and `PutBank` remain for direct callers and unit tests, as the host assembler remains the reference for `asm` (ADR 0096). The machine (`monitor`) always sets `NativeLoad`, so the Go loader is off its path. Removing it would rewrite about sixty osfs tests for no behavior change.
 - **Slots.** `OverlaySlot` becomes a table in the loader, shared with `examples/lib/mcc/crt.asm`; a test pins the two together.
 
 ## Risks / Trade-offs

@@ -111,3 +111,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0105](0105-io-page-low-and-rom-from-d000.md) | I/O page low, programs from $0A00, and ROM from $D000 | Accepted |
 | [0106](0106-shell-queue-in-bank-1.md) | The shell queue lives in text bank 1 | Accepted |
 | [0107](0107-bank-lines-in-6502.md) | Bank lines run in 6502 from free ROM | Accepted |
+| [0108](0108-image-loader-in-6502.md) | Images load through a 6502 loader and the file device | Accepted |

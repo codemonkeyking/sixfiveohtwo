@@ -14,7 +14,7 @@ An image of a two-byte little-endian load address followed by bytes MUST load it
 - **THEN** `$0A00`â€“`$0A02` hold `$A9 $01 $60` and the entry is `$0A00`
 
 ### Requirement: An extended image carries overlay segments
-An image whose first two bytes are `$FF $FF` MUST continue with the main load address (2 bytes), main length (2 bytes), the main bytes, a segment count (1 byte), and per segment its number (1 byte), length (2 bytes) and bytes. The loader MUST write the main bytes at the load address and each segment to `OverlaySlot(n)` of the overlay store through the memory manager.
+An image whose first two bytes are `$FF $FF` MUST continue with the main load address (2 bytes), main length (2 bytes), the entry address (2 bytes), the main bytes, a segment count (1 byte), and per segment its number (1 byte), length (2 bytes) and bytes. The loader MUST write the main bytes at the load address and each segment to `OverlaySlot(n)` of the overlay store through the memory manager.
 
 #### Scenario: Two segments
 - **GIVEN** an extended image with segments 0 and 3
@@ -29,8 +29,12 @@ The loader MUST refuse an image that writes below `$0A00` or into ROM (`$D000`â€
 - **THEN** the load fails with `ENOEXEC` and `overlay 4 has no slot in the store`
 - **AND** no memory or bank byte changed
 
-### Requirement: Overlay sources load through the loader
-Exec of a `.asm` source with `.overlay` sections MUST yield the same memory and bank contents as before this change. The host assembler MUST write the extended image to a cache file and the shell MUST load that file through the loader. Native `asm` MUST still refuse `.overlay`.
+### Requirement: Host-built images load through the loader
+Exec or load of a `.asm` source (with or without `.overlay` sections) or a `.c` source MUST yield the same memory and bank contents as before this change. The host MUST stage the image it builds as the read-only `/dev/image`, which the file device opens but `ls /dev` does not list, and the shell MUST load it through the loader. A binary in the root MUST be loaded from its own path. Native `asm` MUST still refuse `.overlay`.
+
+#### Scenario: Staged image is not writable
+- **WHEN** a program opens `/dev/image` for writing
+- **THEN** the open fails with `EACCES` (13)
 
 #### Scenario: An overlay program runs
 - **GIVEN** the compiled `many.c` with `-overlay`

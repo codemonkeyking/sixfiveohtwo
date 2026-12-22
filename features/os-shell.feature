@@ -230,3 +230,9 @@ Feature: OS shell on a mounted root
     And a mounted root
     When I enter the shell command "cat a>b"
     Then the shell shows "a>b: No such file or directory"
+
+  Scenario: The loader refuses a file that is not an image
+    Given I write text "x" to "tiny"
+    And a mounted root
+    When I enter the shell command "./tiny"
+    Then the shell shows "not an executable"

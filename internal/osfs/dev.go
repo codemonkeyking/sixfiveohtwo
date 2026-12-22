@@ -18,12 +18,19 @@ func isDevPath(abs string) bool {
 	return abs == devDir || strings.HasPrefix(abs, devDir+"/")
 }
 
+// imageDev is the hidden /dev/image: the image the host last staged for the
+// shell's loader (ADR 0108). It is read-only and not listed.
+const imageDev = "image"
+
 // device returns the device name for abs, or "" when abs is not a device.
 func device(abs string) string {
 	if path.Dir(abs) != devDir {
 		return ""
 	}
 	name := path.Base(abs)
+	if name == imageDev {
+		return name
+	}
 	for _, n := range devNames {
 		if n == name {
 			return n
@@ -50,6 +57,11 @@ func (f *FS) openDev(slot int, abs string, mode int) (Entry, Errno) {
 	case name == "" && mode == ModeRead:
 		return Entry{}, ENOENT
 	case name == "":
+		return Entry{}, EACCES
+	case name == imageDev && mode == ModeRead:
+		f.handles[slot] = &handle{dev: name}
+		return Entry{Name: name, Size: int64(len(f.staged))}, OK
+	case name == imageDev:
 		return Entry{}, EACCES
 	case mode == ModeRead && name != "stdin":
 		return Entry{}, EACCES
