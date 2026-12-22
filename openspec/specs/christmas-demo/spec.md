@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Two C example programs for the holidays: one plays Christmas songs in two-part harmony, the other plays them under a hires Christmas tree with blinking lights and a train that carries presents.
+Two C example programs for the holidays: one plays Christmas songs in two-part harmony, the other plays them under a hires Christmas tree with blinking lights and a moving train that carries presents.
 
 ## Requirements
 
@@ -59,14 +59,26 @@ Below the tree `xmas` MUST draw a train on a track, from left to right a steam l
 - **THEN** three flatcar decks are below the tree, each with presents on it and none elsewhere
 - **AND** the locomotive's red cab is left of the first deck and the caboose is right of the last
 
+### Requirement: The train drives round and round
+The train MUST move left at about 30 columns a second, leave the page on the left, and come back on the right, again and again until a key is pressed. Its smoke MUST rise from the chimney, stay behind as the train drives on, and fade. Driving MUST leave the rest of the scene as it was.
+
+#### Scenario: A minute of driving
+- **WHEN** `xmas` runs for a minute after its first frame
+- **THEN** the train has left the page and passed its first place again at least twice
+- **AND** outside the rows of the train, no pixel has changed except where there is smoke
+
+#### Scenario: Driving and music together
+- **WHEN** the songs, the lights, the train and the smoke all run
+- **THEN** no pass of the program takes longer than one and a half ticks
+
 ### Requirement: The lights blink
-The lights MUST be in at least three color groups that turn bright and dim at different times, each group changing at least once a second. Blinking MUST NOT change the pixels of the page.
+The lights MUST be in at least three color groups that turn bright and dim at different times, each group changing at least once a second. Blinking MUST NOT change the pixels of the tree.
 
 #### Scenario: One second of blinking
 - **WHEN** 60 frames pass after the first
 - **THEN** every light group's displayed color has changed at least once
 - **AND** at some frame one group is bright while another is dim
-- **AND** the hires page holds the same bytes as at the first frame
+- **AND** outside the rows of the train and the smoke, the page holds the same bytes as at the first frame
 
 ### Requirement: The music loops under the tree
 `xmas` MUST play all twelve songs once a round, and start another round in a new random order after the last, until a key is pressed. A round MUST NOT open with the song that closed the one before.
