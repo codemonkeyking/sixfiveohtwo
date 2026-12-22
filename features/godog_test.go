@@ -518,6 +518,18 @@ func (w *world) shellCommandKeys(line, keys string) error {
 	return nil
 }
 
+// programEnds lets the running program go on past its frames, with no key,
+// until the shell prompts again.
+func (w *world) programEnds() error {
+	for range 100_000 {
+		if strings.HasSuffix(w.out.String()[w.mark:], "$ ") {
+			return nil
+		}
+		w.host.Keys("")
+	}
+	return errors.New("the program is still running")
+}
+
 func (w *world) shellShows(text string) error {
 	got := w.out.String()[w.mark:]
 	if !strings.Contains(got, unescapeKeys(text)) {
@@ -915,6 +927,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the sound is recorded$`, w.recordSound)
 	ctx.Step(`^note (\d+) is (\d+) Hz for (\d+) ms$`, w.noteIs)
 	ctx.Step(`^(\d+) notes were played$`, w.noteCount)
+	ctx.Step(`^both voices played and are off$`, w.bothVoicesPlayed)
 	ctx.Step(`^I poke \$([0-9A-Fa-f]{2}) into memory \$([0-9A-Fa-f]{4})$`, w.poke)
 	ctx.Step(`^I execute the hex bytes "([^"]*)"$`, w.executeHex)
 	ctx.Step(`^the accumulator is \$([0-9A-Fa-f]{2})$`, w.accIs)
@@ -956,6 +969,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the root has the sample program "([^"]*)"$`, w.sample)
 	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)
 	ctx.Step(`^I enter the shell command "([^"]*)" and type "([^"]*)"$`, w.shellCommandKeys)
+	ctx.Step(`^the program runs to its end$`, w.programEnds)
 	ctx.Step(`^the shell shows "([^"]*)"$`, w.shellShows)
 	ctx.Step(`^the shell prompt is "([^"]*)"$`, w.shellPrompt)
 	ctx.Step(`^the shell does not show "([^"]*)"$`, w.shellLacks)

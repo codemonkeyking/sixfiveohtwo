@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -242,5 +244,24 @@ func TestPowerOnBeep(t *testing.T) {
 	}
 	if got := record(t, "", launch{files: []string{asmFile(t, "  RTS\n")}}); got != 0 {
 		t.Errorf("file run: %d loud samples", got)
+	}
+}
+
+// beepSum is examples/beep.asm recorded before the second voice (ADR 0115).
+const beepSum = "015f98a1e5e154b69319291d02d71484c23a9863444fe361d161d1e0bae61148"
+
+func TestOneVoiceSoundsAsBefore(t *testing.T) {
+	headlessSeams(t, false)
+	useSpeaker(t)
+	path := filepath.Join(t.TempDir(), "beep.wav")
+	if err := run([]string{"-headless", "-wav", path, filepath.Join("..", "..", "examples", "beep.asm")}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != beepSum {
+		t.Fatalf("beep.wav is %x", sum)
 	}
 }

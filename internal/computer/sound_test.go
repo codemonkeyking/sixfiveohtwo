@@ -1,6 +1,7 @@
 package computer_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -9,17 +10,26 @@ import (
 
 type tone struct {
 	cycle  uint64
+	voice  int
 	period uint16
 }
 
 type tones []tone
 
-func (s *tones) Tone(cycle uint64, period uint16) { *s = append(*s, tone{cycle, period}) }
+func (s *tones) Tone(cycle uint64, voice int, period uint16) {
+	*s = append(*s, tone{cycle, voice, period})
+}
 
 func startTone(m *computer.Computer, period int, ctl byte) {
 	cpu.Store(m.CPU, computer.SNDPer, byte(period))
 	cpu.Store(m.CPU, computer.SNDPerH, byte(period>>8))
 	cpu.Store(m.CPU, computer.SNDCtl, ctl)
+}
+
+func startTone2(m *computer.Computer, period int, ctl byte) {
+	cpu.Store(m.CPU, computer.SNDPer2, byte(period))
+	cpu.Store(m.CPU, computer.SNDPer2H, byte(period>>8))
+	cpu.Store(m.CPU, computer.SNDCtl2, ctl)
 }
 
 func TestSoundRegistersReadBack(t *testing.T) {
@@ -34,7 +44,7 @@ func TestSoundRegistersReadBack(t *testing.T) {
 	if got := cpu.Load(m.CPU, computer.SNDCtl); got != 1 {
 		t.Fatalf("ctl %02X", got)
 	}
-	for _, a := range []uint16{0x08d1, 0x08d4, 0x08df} {
+	for _, a := range []uint16{0x08d1, 0x08d5, 0x08d8, 0x08df} {
 		cpu.Store(m.CPU, a, 0xff)
 		if got := cpu.Load(m.CPU, a); got != 0 {
 			t.Fatalf("$%04X reads %02X", a, got)
@@ -58,7 +68,7 @@ func TestSoundReportsChangesAtTheirCycle(t *testing.T) {
 	startTone(m, 2, 1)
 	m.CPU.Cycles = 400
 	cpu.Store(m.CPU, computer.SNDCtl, 0xfe)
-	want := tones{{100, 2325}, {200, 0}, {300, 2}, {400, 0}}
+	want := tones{{100, 0, 2325}, {200, 0, 0}, {300, 0, 2}, {400, 0, 0}}
 	if len(got) != len(want) {
 		t.Fatalf("%v", got)
 	}
@@ -66,6 +76,48 @@ func TestSoundReportsChangesAtTheirCycle(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("change %d: %v, want %v", i, got[i], want[i])
 		}
+	}
+}
+
+func TestVoice2HasItsOwnRegistersAndLatch(t *testing.T) {
+	m := newMachine(t)
+	var got tones
+	m.SetSound(&got)
+	startTone2(m, 0x0737, 0xff)
+	for a, want := range map[uint16]byte{
+		computer.SNDPer2: 0x37, computer.SNDPer2H: 0x07, computer.SNDCtl2: 1, 0x08d5: 0,
+		computer.SNDPer: 0, computer.SNDPerH: 0, computer.SNDCtl: 0,
+	} {
+		if v := cpu.Load(m.CPU, a); v != want {
+			t.Fatalf("$%04X reads %02X, want %02X", a, v, want)
+		}
+	}
+	m.CPU.Cycles = 10
+	startTone(m, 500, 1)
+	cpu.Store(m.CPU, computer.SNDPer2, 0x38) // waits for the next SNDCTL2 store
+	m.CPU.Cycles = 20
+	cpu.Store(m.CPU, computer.SNDCtl, 0)
+	m.CPU.Cycles = 30
+	cpu.Store(m.CPU, computer.SNDCtl2, 1)
+	want := tones{{0, 1, 0x0737}, {10, 0, 500}, {20, 0, 0}, {30, 1, 0x0738}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+}
+
+func TestResetSoundStopsBothVoices(t *testing.T) {
+	m := newMachine(t)
+	var got tones
+	m.SetSound(&got)
+	startTone(m, 500, 1)
+	startTone2(m, 600, 1)
+	m.CPU.Cycles = 40
+	m.ResetSound()
+	if want := (tones{{0, 0, 500}, {0, 1, 600}, {40, 0, 0}, {40, 1, 0}}); !slices.Equal(got, want) {
+		t.Fatalf("%v, want %v", got, want)
+	}
+	if cpu.Load(m.CPU, computer.SNDCtl2) != 0 || cpu.Load(m.CPU, computer.SNDPer2) != 0 {
+		t.Fatal("voice 2 not reset")
 	}
 }
 
@@ -80,7 +132,7 @@ func TestResetSound(t *testing.T) {
 	startTone(m, 500, 1)
 	m.CPU.Cycles = 900
 	m.ResetSound()
-	if got[len(got)-1] != (tone{900, 0}) {
+	if got[len(got)-1] != (tone{900, 0, 0}) {
 		t.Fatalf("%v", got)
 	}
 	for a := uint16(computer.SNDCtl); a <= computer.SNDLast; a++ {
