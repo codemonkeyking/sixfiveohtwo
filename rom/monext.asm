@@ -1366,5 +1366,20 @@ irq_none:
   PLA
   RTI
 
+; Power-on beep (ADR 0114), the Apple //e bell: a period of 1092 cycles for
+; 6 jiffies. The host calls it when it boots the monitor or the shell.
+* = $EFB0
+pwrbeep:
+  LDA #<1092
+  STA $08D2
+  LDA #>1092
+  STA $08D3
+  LDA #1
+  STA $08D0
+  LDA #6
+  JSR $FCA8
+  STA $08D0
+  RTS
+
 * = $FFFE
   .byte $A0,$EF

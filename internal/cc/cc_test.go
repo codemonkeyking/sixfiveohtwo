@@ -194,3 +194,24 @@ func TestKHcharDrawsAndRTCReads(t *testing.T) {
 		t.Fatal("no ink in the glyph cell")
 	}
 }
+
+func TestSoundNamesBuild(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("testdata", "sound.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(m.CPU.Memory[0x0A00:], image[2:])
+	m.CPU.PC = 0x0700
+	cpu.CallFromMemory(m.CPU, 0x0A00, cpu.RunOptions{Limit: 20000000})
+	if cpu.Load(m.CPU, computer.SNDPerH) != 9 || cpu.Load(m.CPU, computer.SNDCtl) != 1 {
+		t.Fatal("registers not set")
+	}
+}

@@ -87,12 +87,14 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | `$08A0` | standard I/O | |
 | `$08B0` | real-time clock `$08B0`–`$08B7` | |
 | `$08C0` | file device | |
-| `$08D0` | free | sound |
+| `$08D0` | sound `$08D0`–`$08D3` | |
 | `$08E0` | free | joystick and mouse |
 | `$08F0` | free | serial |
 | `$0900`–`$09F0` | free | spare, 16 slots |
 
 `/dev` entries (`/dev/null`, `/dev/zero` and the rest) are paths in the file device, not registers, so they take no slot. The timer ([ADR 0113](adr/0113-interval-timer-and-irq.md)) is a down counter in the FPGA, clocked by the CPU clock, with its registers at `$0890`–`$0899`. It drives the CPU's `IRQ` pin (open drain); the ROM holds `$EFA0` at `$FFFE`, and the handler there jumps through the timer's vector register. A store to `TMRHALT` drops `RDY` until the next tick, as the memory manager does for its commands.
+
+The sound device ([ADR 0114](adr/0114-sound-device.md)) is a second divider in the FPGA: `$08D2`/`$08D3` hold the period, a write to `$08D0` loads it and gates the output, and one pin drives a speaker or amplifier through an RC filter. It keeps sounding while the CPU waits, which the simulator does not. The ROM's beep at `$EFB0` is what a reset routine would call.
 
 ## Parts
 
@@ -106,6 +108,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | Small FPGA with 3–4 block RAMs | 1 |
 | 256K×8 SRAM, 10 ns | 1 |
 | Video DAC or resistor ladder, VGA connector | 1 |
+| Speaker or amplifier with an RC filter | 1 |
 | Bridge microcontroller, SD slot, RTC, UART, PS/2 | 1 set |
 
 ## Before and after
@@ -125,7 +128,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 
 1. **The revised map is cheaper to decode.** ROM select drops its "except the I/O page" term, and the I/O select is six inputs instead of eight. The `$2000`–`$9FFF` window is unchanged and still costs a two-bit decrement, not a chip.
 2. **Freeze the ROM layout now that the map is built.** One 16KiB part holds `$D000`–`$FFFF` as a single image. Prebuilt images can follow, since the revision that moved the monitor extension and the OS shell has landed.
-3. **Planned devices fit the I/O page.** The timer took one of the four free slots in the lower half; sound, joystick and serial take the other three, and the upper half is spare.
+3. **Planned devices fit the I/O page.** The timer and sound took two of the four free slots in the lower half; joystick and serial take the other two, and the upper half is spare.
 4. **The memory manager stalls the CPU.** Keep "done before the next instruction"; do not add a busy flag. Cycle counts differ from the simulator by the stall. Its write gate must cover the I/O page as well as ROM.
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.
 6. **Palette writes need a snoop.** Any future DMA command that writes bank 1 must go through the same write path as the CPU window.

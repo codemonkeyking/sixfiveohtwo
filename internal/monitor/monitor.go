@@ -160,6 +160,8 @@ type Host struct {
 	port    Port
 	// resetTimer stops the interval timer when a program ends.
 	resetTimer func()
+	// advanceSound renders sound up to a cycle at each slice.
+	advanceSound func(cycles uint64)
 }
 
 func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
@@ -239,6 +241,9 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	for !h.closed {
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
 		if result.Stop == "slice" {
+			if h.advanceSound != nil {
+				h.advanceSound(h.CPU.Cycles)
+			}
 			if h.prog != "" && h.hooks != nil && h.hooks.Break() {
 				h.stopProgram("interrupted")
 			}

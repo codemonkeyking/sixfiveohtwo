@@ -355,6 +355,10 @@ The interval timer is in the I/O page, not the kernal ([ADR 0113](adr/0113-inter
 
 A handler saves A, X and Y if it changes them, stores to `TMRSTAT` to acknowledge, and ends in `RTI`. It must not call the kernal, use `$00`–`$09`, or use the memory manager: it may have interrupted any of them.
 
+## Sound — `$08D0`
+
+The sound device is in the I/O page ([ADR 0114](adr/0114-sound-device.md)). Store the wave period in cycles to `SNDPER` (1,023,000 / Hz at the default clock; 2325 is A4), then `SNDON` to `SNDCTL`; store 0 to `SNDCTL` to stop. Time notes with `WAIT` or the timer. `examples/beep.asm` plays three.
+
 ## Host versus 6502
 
 | Job | Where |

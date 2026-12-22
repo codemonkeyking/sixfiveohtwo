@@ -1,0 +1,184 @@
+package speaker
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fake is a device whose test pulls the queued bytes by hand.
+type fake struct {
+	src    io.Reader
+	opens  int
+	closed bool
+	err    error
+}
+
+func newFake(warn io.Writer) (*Speaker, *fake) {
+	f := &fake{}
+	s := New(warn)
+	s.open = func(src io.Reader) (io.Closer, error) {
+		f.opens++
+		f.src = src
+		return f, f.err
+	}
+	s.stall = 20 * time.Millisecond
+	return s, f
+}
+
+func (f *fake) Close() error { f.closed = true; return nil }
+
+func (f *fake) pull(n int) []byte {
+	p := make([]byte, n)
+	_, _ = f.src.Read(p)
+	return p
+}
+
+func tone(n int) []int16 {
+	s := make([]int16, n)
+	for i := range s {
+		s[i] = 0x0102
+	}
+	return s
+}
+
+func TestSilenceNeverOpensTheDevice(t *testing.T) {
+	s, f := newFake(io.Discard)
+	if err := s.WriteSamples(make([]int16, 100000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if f.opens != 0 {
+		t.Fatal("opened for silence")
+	}
+}
+
+func TestFirstToneOpensAndPlaysAfterALead(t *testing.T) {
+	s, f := newFake(io.Discard)
+	_ = s.WriteSamples(tone(2))
+	_ = s.WriteSamples(tone(1))
+	got := f.pull(2*leadSamples + 8)
+	want := append(make([]byte, 2*leadSamples), 2, 1, 2, 1, 2, 1, 0, 0)
+	if f.opens != 1 || !bytes.Equal(got, want) {
+		t.Fatalf("%d opens, tail % x", f.opens, got[2*leadSamples:])
+	}
+}
+
+func TestSilenceIsKeptOnlyBrieflyAfterATone(t *testing.T) {
+	s, f := newFake(io.Discard)
+	_ = s.WriteSamples(tone(1))
+	f.pull(2 * (leadSamples + 1))
+	done := make(chan struct{})
+	go func() {
+		for range 100 {
+			_ = s.WriteSamples(make([]int16, holdSamples))
+		}
+		close(done)
+	}()
+	pulled := 0
+	for {
+		select {
+		case <-done:
+			if pulled > 2*holdSamples {
+				t.Fatalf("%d bytes of silence", pulled)
+			}
+			return
+		default:
+			s.mu.Lock()
+			n := len(s.queue)
+			s.mu.Unlock()
+			f.pull(n)
+			pulled += n
+		}
+	}
+}
+
+func TestAFullQueueBlocksTheWriter(t *testing.T) {
+	s, f := newFake(io.Discard)
+	s.stall = time.Minute
+	done := make(chan struct{})
+	go func() {
+		_ = s.WriteSamples(tone(4 * queueSamples))
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Fatal("did not block")
+	case <-time.After(20 * time.Millisecond):
+	}
+	for {
+		select {
+		case <-done:
+			if f.opens != 1 {
+				t.Fatal("opens")
+			}
+			return
+		default:
+			s.mu.Lock()
+			n := len(s.queue)
+			s.mu.Unlock()
+			if n > 2*queueSamples {
+				t.Fatalf("queue grew to %d", n)
+			}
+			if n > 0 {
+				f.pull(n)
+			}
+		}
+	}
+}
+
+func TestCloseDrains(t *testing.T) {
+	s, f := newFake(io.Discard)
+	s.stall = time.Minute
+	_ = s.WriteSamples(tone(10))
+	done := make(chan struct{})
+	go func() {
+		_ = s.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Fatal("closed with samples queued")
+	case <-time.After(20 * time.Millisecond):
+	}
+	f.pull(2 * (leadSamples + 10))
+	<-done
+	if !f.closed {
+		t.Fatal("device left open")
+	}
+}
+
+func TestOpenFailureWarnsOnce(t *testing.T) {
+	var warn strings.Builder
+	s, f := newFake(&warn)
+	f.err = errors.New("no card")
+	for range 3 {
+		if err := s.WriteSamples(tone(10)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if f.opens != 1 || strings.Count(warn.String(), "\n") != 1 || !strings.Contains(warn.String(), "no card") {
+		t.Fatalf("%d %q", f.opens, warn.String())
+	}
+}
+
+func TestAStalledDeviceWarnsAndGoesSilent(t *testing.T) {
+	var warn strings.Builder
+	s, _ := newFake(&warn)
+	_ = s.WriteSamples(tone(4 * queueSamples))
+	_ = s.WriteSamples(tone(4 * queueSamples))
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(warn.String(), "\n") != 1 {
+		t.Fatalf("%q", warn.String())
+	}
+}
