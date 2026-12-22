@@ -6,9 +6,9 @@ Queued requests for `/openspec-propose`. None of these has been planned or built
 2. **Sprite rotation.** Rotate a sprite and provide the result as a rendered image. The rotated image has to stay inside the sprite's size. A 16x16 sprite rotated by a non-right angle spills past its square (the diagonal is about 22.6 px), so the size may need to grow to 24x24, or 576 bytes. Depends on item 1.
 3. **Double hi-res.** "a double hi-res at 640x400 mode". 640×400 at 8 bpp is 256 000 bytes, four times a 64KiB aux bank, so the mode needs a pixel depth or bank layout decision (for example 4 bpp is 128 000 bytes, still two banks), and the second hires page, the alpha blend, and HPLOT/HLINE/BCOPY need a plan for it.
 4. **Error texts in ROM.** Move the errno message table from Go into ROM. PR 7 (row 10).
-5. **More `/dev` entries.** Add `/dev/null`, `/dev/zero`, `/dev/tty`, `/dev/rtc` and `/dev/random` (backed by the kernal's `RND`). PR 8 (D2).
-6. **Timer and IRQ source.** A periodic timer with an IRQ for ticks, animation and `sleep` without polling; builds on opt-in hardware BRK (ADR 0079). PR 9 (D3).
-7. **Sound device.** A small tone or square-wave port on the I/O page. PR 10 (D4).
-8. **Joystick and mouse port.** Button and pointer input beside the keyboard. PR 11 (D5).
-9. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
-10. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
+5. **Timer and IRQ source.** A periodic timer with an IRQ for ticks, animation and `sleep` without polling; builds on opt-in hardware BRK (ADR 0079). PR 9 (D3).
+6. **Sound device.** A small tone or square-wave port on the I/O page. PR 10 (D4).
+7. **Joystick and mouse port.** Button and pointer input beside the keyboard. PR 11 (D5).
+8. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
+9. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
+10. **Keyboard read syscall.** Let a `/bin` program read the keyboard through a syscall, so `/dev/tty` can return typed keys instead of 0 bytes. ADR 0077 left this unsupported. Builds on the `/dev` entries change (`add-dev-null-zero-tty-rtc-random`).
