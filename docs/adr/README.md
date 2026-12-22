@@ -114,3 +114,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0108](0108-image-loader-in-6502.md) | Images load through a 6502 loader and the file device | Accepted |
 | [0109](0109-shared-rom-routines.md) | Shared ROM routines live in the monitor at fixed addresses | Accepted |
 | [0110](0110-shell-in-bin.md) | The shell is /bin/sh, resident at `$BB00` | Accepted |
+| [0111](0111-more-dev-entries.md) | /dev gains null, zero, tty, rtc and random | Accepted |
