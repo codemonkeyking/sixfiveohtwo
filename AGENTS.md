@@ -32,6 +32,8 @@ Apply these to the simulator, not as layers for their own sake.
 
 ## Tests
 
+Add functionality test-first (TDD). For each behavior, write the failing test before the code that makes it pass: run it and see it fail for the expected reason, write the smallest change that passes, then refactor with the tests green. The same order applies to Godog scenarios in `features/` and to bug fixes, which start with a test that reproduces the bug. In an OpenSpec change, order each task's test before its implementation.
+
 Unit tests pin branches and edge cases. Keep tests next to packages as `*_test.go`. Import `internal/cpu`, not opcode family packages. Call processor functions directly. Do not spawn the session. Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged.
 
 The pre-commit hook runs only the gates the staged files can affect ([ADR 0080](docs/adr/0080-path-aware-local-gates.md)); `GATES=all git commit` runs every gate, and CI runs only the jobs the changed files can affect ([ADR 0081](docs/adr/0081-path-aware-ci.md)).
