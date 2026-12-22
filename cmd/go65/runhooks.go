@@ -15,6 +15,7 @@ import (
 type runHooks struct {
 	clk     *clock.Clock
 	screen  *display.Device
+	audio   *audio
 	sig     chan os.Signal
 	brk     atomic.Bool
 	running atomic.Bool
@@ -29,6 +30,7 @@ func (r *runHooks) Start(cycles uint64) {
 
 func (r *runHooks) Sync(cycles uint64) {
 	r.clk.Sync(cycles)
+	r.audio.advance(cycles)
 	if r.screen != nil {
 		r.screen.Flush()
 	}

@@ -138,6 +138,7 @@ test: clib ## Run unit tests with 90% statement coverage
 		"./internal/load ./internal/load" \
 		"./internal/display ./internal/display" \
 		"./internal/clock ./internal/clock" \
+		"./internal/sound ./internal/sound" \
 		"./internal/keyboard ./internal/keyboard" \
 		"./internal/osfs ./internal/osfs" \
 		"./internal/cc ./internal/cc" \
@@ -172,7 +173,7 @@ test: clib ## Run unit tests with 90% statement coverage
 		exit 1; \
 	fi; \
 	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Go tests passed\n'
-	@$(GO) test ./rom
+	@$(GO) test ./rom ./internal/sound/speaker
 
 lint: ## Format-check, go vet, and golangci-lint
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_LINT)  Go lint$(C_RESET)\n'

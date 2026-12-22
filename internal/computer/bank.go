@@ -118,6 +118,9 @@ func (m *Computer) mapLoad(addr uint16) (byte, bool) {
 		if v, ok := m.timerLoad(addr); ok {
 			return v, true
 		}
+		if v, ok := m.soundLoad(addr); ok {
+			return v, true
+		}
 		if v, ok := m.rtcLoad(addr); ok {
 			return v, true
 		}
@@ -159,7 +162,7 @@ func (m *Computer) mapStore(addr uint16, value byte) bool {
 		return true
 	}
 	if addr >= IOBase && addr <= IOLast {
-		if !m.stdStore(addr, value) && !m.timerStore(addr, value) && !m.rtcStore(addr) && !m.fileStore(addr, value) {
+		if !m.stdStore(addr, value) && !m.timerStore(addr, value) && !m.soundStore(addr, value) && !m.rtcStore(addr) && !m.fileStore(addr, value) {
 			m.mm.store(m, addr, value)
 		}
 		return true
@@ -215,10 +218,10 @@ func IsSwitch(addr uint16) bool {
 	return false
 }
 
-// IsDevice reports whether addr is a memory-manager, timer, standard-I/O,
-// file, or clock register.
+// IsDevice reports whether addr is a memory-manager, timer, sound,
+// standard-I/O, file, or clock register.
 func IsDevice(addr uint16) bool {
-	return addr >= MMBase && addr <= MMLast || addr >= TMRCtl && addr <= TMRLast || addr == StdStat || addr == StdPut || addr >= RTCSnap && addr <= RTCLast || addr >= FileBase && addr <= FileLast
+	return addr >= MMBase && addr <= MMLast || addr >= TMRCtl && addr <= TMRLast || addr >= SNDCtl && addr <= SNDLast || addr == StdStat || addr == StdPut || addr >= RTCSnap && addr <= RTCLast || addr >= FileBase && addr <= FileLast
 }
 
 // Protected reports whether addr is in the I/O page ($0800-$09FF) or ROM

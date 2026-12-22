@@ -117,3 +117,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0111](0111-more-dev-entries.md) | /dev gains null, zero, tty, rtc and random | Accepted |
 | [0112](0112-tty-reads-the-keyboard.md) | /dev/tty reads the keyboard | Accepted |
 | [0113](0113-interval-timer-and-irq.md) | An interval timer and the maskable IRQ | Accepted |
+| [0114](0114-sound-device.md) | A square-wave sound device and a power-on beep | Accepted |

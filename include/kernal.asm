@@ -140,6 +140,13 @@ TMRVEC   = $0898 ; IRQ handler lo
 TMRVECH  = $0899
 TMRRUN   = $01   ; TMRCTL bit: count
 TMRIRQ   = $02   ; TMRCTL bit: raise an IRQ at each tick
+; Sound (ADR 0114): one square wave. SNDPER is the period of a full wave in
+; processor cycles (below 2 is silent) and takes effect at the next store to
+; SNDCTL. The tone stops when the program ends.
+SNDCTL   = $08D0 ; SNDON; a store starts or stops the tone
+SNDPER   = $08D2 ; period in cycles lo
+SNDPERH  = $08D3
+SNDON    = $01   ; SNDCTL bit: sound
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.
 TXGLYPH  = $0400 ; 80x24 glyphs

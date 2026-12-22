@@ -61,6 +61,12 @@ func WithTimerReset(reset func()) Option {
 	return func(h *Host) { h.resetTimer = reset }
 }
 
+// WithSoundAdvance is told the cycle count at each slice of a run, so sound
+// keeps coming from a program that never stops. It does not pace.
+func WithSoundAdvance(advance func(cycles uint64)) Option {
+	return func(h *Host) { h.advanceSound = advance }
+}
+
 func (h *Host) stopTimer() {
 	if h.resetTimer != nil {
 		h.resetTimer()

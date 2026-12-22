@@ -114,11 +114,11 @@ func osOptions(m *computer.Computer) []monitor.Option {
 }
 
 var startSession = func(m *computer.Computer, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
-	monitor.Start(m.CPU, in, out, append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(m.ResetTimer))...)
+	monitor.Start(m.CPU, in, out, append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(deviceReset(m)), soundAdvance(hooks))...)
 }
 
 var startWindowSession = func(m *computer.Computer, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
-	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(m.ResetTimer))
+	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(deviceReset(m)), soundAdvance(hooks))
 	if t, ok := keys.(keyboard.Tryer); ok {
 		opts = append(opts, monitor.WithTryKey(t.TryRead))
 	}
@@ -126,6 +126,28 @@ var startWindowSession = func(m *computer.Computer, keys keyboard.Source, screen
 		opts = append(opts, monitor.WithTitle(t.SetTitle))
 	}
 	monitor.StartWindow(m.CPU, keys.Read, screen, opts...)
+}
+
+// deviceReset silences the devices a program or a GO left running.
+func deviceReset(m *computer.Computer) func() {
+	return func() {
+		m.ResetTimer()
+		m.ResetSound()
+	}
+}
+
+// soundAdvance renders sound at the slices of a run with something to hear.
+func soundAdvance(hooks monitor.RunHooks) monitor.Option {
+	if r, ok := hooks.(*runHooks); ok && r.audio != nil {
+		return monitor.WithSoundAdvance(r.audio.advance)
+	}
+	return monitor.WithSoundAdvance(nil)
+}
+
+// powerOn sounds the ROM's beep, leaving the processor as it was.
+func powerOn(m *computer.Computer, snd *audio) {
+	m.Beep()
+	snd.rebase(m.CPU.Cycles)
 }
 
 // newScreen attaches a display device that paints the machine's text bank
@@ -157,6 +179,7 @@ type launch struct {
 	cc65       string
 	headless   bool
 	screenshot string
+	wav        string
 	cycles     uint64
 	// build is "host", "native", or "" for the default (ADR 0100).
 	build string
@@ -170,10 +193,11 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	cc65Flag := fs.String("cc65", "", "cc65 toolchain for .c programs (default $GO65_CC65, then "+defaultCC65+")")
 	headlessFlag := fs.Bool("headless", false, "run without a window (or set GO65_NO_WINDOW)")
 	screenshotFlag := fs.String("screenshot", "", "write the screen to this PNG file when the run ends")
+	wavFlag := fs.String("wav", "", "write the run's sound to this WAV file")
 	buildFlag := fs.String("build", "", "build .asm and .c programs with the host (host) or inside the machine (native); default host with -headless, else native")
 	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run after about this many CPU cycles")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
@@ -188,7 +212,7 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	}
 	l := launch{
 		build: *buildFlag, files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag),
-		headless: *headlessFlag, screenshot: *screenshotFlag,
+		headless: *headlessFlag, screenshot: *screenshotFlag, wav: *wavFlag,
 	}
 	cyclesSet := false
 	fs.Visit(func(f *flag.Flag) { cyclesSet = cyclesSet || f.Name == "cycles" })
@@ -342,6 +366,19 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 			return err
 		}
 	}
+	wav, err := createWAV(l.wav)
+	if err != nil {
+		return err
+	}
+	// finish ends the sound and writes the screenshot; the run's error
+	// comes first.
+	var snd *audio
+	finish := func(runErr error) error {
+		if err := snd.close(machine.CPU.Cycles); err != nil && runErr == nil {
+			runErr = err
+		}
+		return l.finish(machine, runErr)
+	}
 	var screen *display.Device
 	var win textWindow
 	if len(files) > 0 {
@@ -368,18 +405,19 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 			saved := machine.CPU.Memory
 			fileOrigin, err := load.File(machine.CPU, path)
 			if err != nil {
-				return err
+				return finish(err)
 			}
 			if addr, bad := computer.FirstFirmwareChange(&saved, &machine.CPU.Memory); bad {
 				machine.CPU.Memory = saved
-				return fmt.Errorf("%s writes firmware at $%04X", path, addr)
+				return finish(fmt.Errorf("%s writes firmware at $%04X", path, addr))
 			}
 			if i == 0 {
 				origin = fileOrigin
 			}
 		}
+		snd = listen(machine, clk.Hz, wav, win != nil)
 		hosted := func() error {
-			return runHosted(machine.CPU, in, clk, screen, origin, win, l.cycles)
+			return runHosted(machine.CPU, in, clk, screen, origin, win, l.cycles, snd)
 		}
 		if win != nil {
 			errc := make(chan error, 1)
@@ -392,32 +430,34 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 				win.Close()
 			}()
 			win.Run()
-			return l.finish(machine, <-errc)
+			return finish(<-errc)
 		}
 		err := hosted()
 		if l.noWindow() && screen == nil && machine.CPU.Memory[0x28] != video.ModeBitmap {
 			_, _ = fmt.Fprintln(out, display.FormatPlainPage(machine.Text()))
 		}
-		return l.finish(machine, err)
+		return finish(err)
 	}
 	machine.CPU.PC = 0xf000
 	if w, err := l.openWindow(); err == nil {
 		screen := newScreen(machine, out)
 		screen.Sink = w
-		hooks := &runHooks{clk: clk, screen: screen}
+		snd = listen(machine, clk.Hz, wav, true)
+		hooks := &runHooks{clk: clk, screen: screen, audio: snd}
 		if iw, ok := w.(interrupter); ok {
 			iw.SetInterrupt(hooks.Interrupt)
 		}
 		done := make(chan struct{})
 		go func() {
 			<-w.Ready()
+			powerOn(machine, snd)
 			startWindowSession(machine, w, windowScreen{device: screen}, hooks)
 			w.Close()
 			close(done)
 		}()
 		w.Run()
 		<-done
-		return l.finish(machine, nil)
+		return finish(nil)
 	}
 	// Without a window nothing blanks the page, and its colors start black
 	// on black; clear it so a screenshot can be read.
@@ -427,31 +467,39 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 	if tty && mounted == nil {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
-	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1)})
-	return l.finish(machine, nil)
+	snd = listen(machine, clk.Hz, wav, false)
+	powerOn(machine, snd)
+	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1), audio: snd})
+	return finish(nil)
 }
 
 // sliceSteps is how often a -cycles run checks its budget.
 const sliceSteps = 10000
 
-func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Device, origin uint16, keysSrc keyboard.Source, cycles uint64) error {
+func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Device, origin uint16, keysSrc keyboard.Source, cycles uint64, snd *audio) error {
 	keys := keyboard.NewDevice(c, in)
 	if keysSrc != nil {
 		keys.SetSource(keysSrc)
 	}
 	// A timer halt comes back here to be paced and shown.
 	hosted := computer.HostedOptions{Halts: true}
-	if cycles != 0 {
+	// Slices also keep a tone that no store interrupts coming.
+	if cycles != 0 || snd != nil {
 		hosted.Slice = sliceSteps
 	}
 	clk.Start(c.Cycles)
 	first := c.Cycles
 	result := computer.CallFromMemory(c, origin, hosted)
 	for {
-		clk.Sync(c.Cycles)
-		if screen != nil {
-			screen.Flush()
+		// A slice made only for sound must not start pacing a program
+		// that runs unpaced.
+		if result.Stop != "slice" || cycles != 0 {
+			clk.Sync(c.Cycles)
+			if screen != nil {
+				screen.Flush()
+			}
 		}
+		snd.advance(c.Cycles)
 		if cycles != 0 && c.Cycles-first >= cycles {
 			return nil
 		}

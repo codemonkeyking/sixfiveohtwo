@@ -44,6 +44,7 @@ type Computer struct {
 	fdev    FileDev
 	freg    [FileLast - FileBase + 1]byte
 	timer   timer
+	sound   sound
 }
 
 var (

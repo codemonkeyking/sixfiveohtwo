@@ -31,7 +31,7 @@ func TestRunHostedPacesAndFlushesOnHalt(t *testing.T) {
 	clk.Hz = 1000 // 1000-cycle ticks are far ahead of wall time
 	clk.Sleep = func(time.Duration) { sleeps++ }
 
-	if err := runHosted(m.CPU, strings.NewReader(""), clk, screen, 0x0a00, nil, 5000); err != nil {
+	if err := runHosted(m.CPU, strings.NewReader(""), clk, screen, 0x0a00, nil, 5000, nil); err != nil {
 		t.Fatal(err)
 	}
 	if sleeps < 4 || len(sink.pages) < 4 {

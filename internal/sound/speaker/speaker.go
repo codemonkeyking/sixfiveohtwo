@@ -1,0 +1,161 @@
+// Package speaker plays samples on the host's default audio output (ADR
+// 0114). The device opens at the first tone.
+package speaker
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/ebitengine/oto/v3"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
+)
+
+const (
+	queueSamples = sound.Rate / 5  // 200 ms waiting before a writer blocks
+	leadSamples  = sound.Rate / 33 // 30 ms of slack before a new sound
+	holdSamples  = sound.Rate      // 1 s of silence kept after a tone
+	deviceBuffer = sound.Rate / 20 // 50 ms inside the player
+)
+
+// Speaker is a sound.Output. Writing blocks while the queue is full, which
+// keeps a program that never waits in step with what is heard.
+type Speaker struct {
+	open    func(io.Reader) (io.Closer, error)
+	stall   time.Duration // how long the device may take no samples
+	warn    io.Writer
+	drained chan struct{}
+
+	// The fields below belong to the writer.
+	device io.Closer
+	failed bool
+	hold   int // silent samples still worth playing
+
+	mu    sync.Mutex
+	queue []byte
+}
+
+// New returns a speaker that reports a failing device once on warn.
+func New(warn io.Writer) *Speaker {
+	return &Speaker{open: openOto, stall: time.Second, warn: warn, drained: make(chan struct{}, 1)}
+}
+
+// WriteSamples queues samples. Silence opens nothing, and only the first
+// second of it after a tone is played, so a quiet program is never slowed.
+func (s *Speaker) WriteSamples(samples []int16) error {
+	if s.failed {
+		return nil
+	}
+	silent := !slices.ContainsFunc(samples, func(v int16) bool { return v != 0 })
+	if silent {
+		samples = samples[:min(len(samples), s.hold)]
+		s.hold -= len(samples)
+	} else {
+		s.hold = holdSamples
+	}
+	if len(samples) == 0 {
+		return nil
+	}
+	data, _ := binary.Append(nil, binary.LittleEndian, samples)
+	if s.device == nil {
+		device, err := s.open(s)
+		if err != nil {
+			s.fail(err)
+			return nil
+		}
+		s.device = device
+	}
+	s.mu.Lock()
+	if len(s.queue) == 0 && !silent {
+		s.queue = make([]byte, 2*leadSamples, 2*queueSamples)
+	}
+	s.mu.Unlock()
+	for len(data) > 0 {
+		s.mu.Lock()
+		n := max(0, min(len(data), 2*queueSamples-len(s.queue)))
+		s.queue = append(s.queue, data[:n]...)
+		s.mu.Unlock()
+		data = data[n:]
+		if len(data) > 0 && !s.wait() {
+			break
+		}
+	}
+	return nil
+}
+
+// Read feeds the player, padding with silence when nothing is queued.
+func (s *Speaker) Read(p []byte) (int, error) {
+	s.mu.Lock()
+	n := copy(p, s.queue)
+	s.queue = s.queue[n:]
+	s.mu.Unlock()
+	clear(p[n:])
+	select {
+	case s.drained <- struct{}{}:
+	default:
+	}
+	return len(p), nil
+}
+
+// wait blocks until the player takes samples, or gives up on a stalled one.
+func (s *Speaker) wait() bool {
+	select {
+	case <-s.drained:
+		return true
+	case <-time.After(s.stall):
+		s.fail(errors.New("the device stopped taking samples"))
+		return false
+	}
+}
+
+func (s *Speaker) fail(err error) {
+	s.failed = true
+	_, _ = fmt.Fprintf(s.warn, "go65: no sound: %v\n", err)
+}
+
+// Close plays what is queued and closes the device.
+func (s *Speaker) Close() error {
+	if s.device == nil {
+		return nil
+	}
+	for !s.failed {
+		s.mu.Lock()
+		left := len(s.queue)
+		s.mu.Unlock()
+		if left == 0 || !s.wait() {
+			break
+		}
+	}
+	return s.device.Close()
+}
+
+type otoPlayer struct{ *oto.Player }
+
+// Close lets the player's own buffer run out first.
+func (p otoPlayer) Close() error {
+	time.Sleep(150 * time.Millisecond)
+	p.Pause()
+	return p.Err()
+}
+
+func openOto(src io.Reader) (io.Closer, error) {
+	ctx, ready, err := oto.NewContext(&oto.NewContextOptions{
+		SampleRate: sound.Rate, ChannelCount: 1, Format: oto.FormatSignedInt16LE,
+	})
+	if err != nil {
+		return nil, err
+	}
+	<-ready
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	player := ctx.NewPlayer(src)
+	player.SetBufferSize(2 * deviceBuffer)
+	player.Play()
+	return otoPlayer{player}, nil
+}

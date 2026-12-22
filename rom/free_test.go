@@ -48,7 +48,7 @@ func TestFreeROMDoesNotShrink(t *testing.T) {
 		lo, hi int
 		min    int
 	}{
-		{"ROM", 0xd000, 0xffff, 4095},
+		{"ROM", 0xd000, 0xffff, 4071}, // 24 for the beep, ADR 0114
 		{"monitor extension window", 0xd000, 0xd8ff, 144},
 		{"shell window", 0xd900, 0xe7ff, 2162},
 		{"loader window", 0xe9c2, 0xedff, 1086},

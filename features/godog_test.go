@@ -35,6 +35,7 @@ type world struct {
 	since   uint64 // cycle total when the last shell command was entered
 	cc65    string
 	hooks   monitor.RunHooks
+	sound   *recorder
 }
 
 // leaveWorkspace returns to the starting directory and removes the workspace.
@@ -911,6 +912,9 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 		return ctx, nil
 	})
 	ctx.Step(`^a reset processor$`, w.reset)
+	ctx.Step(`^the sound is recorded$`, w.recordSound)
+	ctx.Step(`^note (\d+) is (\d+) Hz for (\d+) ms$`, w.noteIs)
+	ctx.Step(`^(\d+) notes were played$`, w.noteCount)
 	ctx.Step(`^I poke \$([0-9A-Fa-f]{2}) into memory \$([0-9A-Fa-f]{4})$`, w.poke)
 	ctx.Step(`^I execute the hex bytes "([^"]*)"$`, w.executeHex)
 	ctx.Step(`^the accumulator is \$([0-9A-Fa-f]{2})$`, w.accIs)
