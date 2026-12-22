@@ -1,21 +1,29 @@
 /* xmas.c: a Christmas tree with blinking lights, a train and music, from C
  * (ADR 0115).
  *
- * Run it from the OS shell as `xmas`. It draws the scene once on hires page
- * 1, then plays the songs of carols.h until a key, in a new random order each
- * time round. The lights are in four color groups, each with its own palette
- * slot, so they blink by k_setpal and nothing is drawn again. */
+ * Run it from the OS shell as `xmas`. It draws the scene on hires page 1, then
+ * plays the songs of carols.h until a key, in a new random order each time
+ * round. The lights are in four color groups, each with its own palette slot,
+ * so they blink by k_setpal and nothing is drawn again.
+ *
+ * Hires page 2 is never shown. It holds a clean copy of the scene, and in the
+ * rows of the track the whole train on plain snow. The train moves by copying
+ * those rows to page 1 a column further left, and a puff of smoke is erased by
+ * copying the scene back over it. */
 
 #include <string.h>
 #include <go65.h>
 #include "carols.h"
 
-#define BANKP1  2       /* BANKSEL: hires page 1 */
+#define MMSTASH 0       /* MMCMD: main memory to a bank */
+#define MMCOPY  4       /* MMCMD: bank to bank */
+#define BANKP1  2       /* BANKSEL: hires page 1, shown */
+#define BANKP2  3       /* hires page 2, the clean copy */
 #define WIDTH   320u
 #define ROWS    200u
 #define CX      160
-#define GROUND  156     /* first row of snow */
-#define RAIL    192     /* top row of the rail */
+#define GROUND  154     /* first row of snow */
+#define RAIL    196     /* top row of the rail */
 #define PAUSE   40      /* ticks of silence between songs, more than SONGS */
 #define STEP    20      /* ticks between changes of the lights */
 #define GROUPS  4
@@ -102,11 +110,14 @@ static const unsigned char lamp[LAMPS][3] = {
 };
 
 /* The train heads left: locomotive, tender, three flatcars and a caboose.
- * Each part is a box: left column, top row, width, height and color. Later
- * parts cover earlier ones. The boxes start at column 0 and TRAINX centers
- * them. */
-#define TRAINX  11
-#define BOXES   49
+ * Each part is a box: left column, top row less TRAINY, width, height and
+ * color. Later parts cover earlier ones. */
+#define TRAINY  4
+#define TRAINW  292     /* columns, with one of snow behind to erase the tail */
+#define BAND    158     /* first row the train covers, all snow behind it */
+#define BANDROWS 38
+#define TRAINX  11      /* its column at the start: all of it shows */
+#define BOXES   37
 static const unsigned box[BOXES][5] = {
     /* couplings, the length of the train */
     {  70, 184, 180,  2, BLACK },
@@ -132,19 +143,12 @@ static const unsigned box[BOXES][5] = {
     /* windows, platform and end rails */
     { 253, 170,   7,  6, GOLD }, { 264, 170,   8,  6, GOLD }, { 276, 170,   7,  6, GOLD },
     { 263, 158,   4,  4, GOLD }, { 269, 158,   4,  4, GOLD },
-    { 246, 183,  44,  3, BLACK }, { 246, 175,   1,  8, BLACK }, { 289, 175,   1,  8, BLACK },
-    /* ties under the rail */
-    {   0, 194,   8,  3, WOOD }, {  27, 194,   8,  3, WOOD }, {  54, 194,   8,  3, WOOD },
-    {  81, 194,   8,  3, WOOD }, { 108, 194,   8,  3, WOOD }, { 135, 194,   8,  3, WOOD },
-    { 162, 194,   8,  3, WOOD }, { 189, 194,   8,  3, WOOD }, { 216, 194,   8,  3, WOOD },
-    { 243, 194,   8,  3, WOOD }, { 270, 194,   8,  3, WOOD }, { 297, 194,   8,  3, WOOD }
+    { 246, 183,  44,  3, BLACK }, { 246, 175,   1,  8, BLACK }, { 289, 175,   1,  8, BLACK }
 };
 
-/* Disks: middle column and row, radius and color, from TRAINX as well. */
-#define DISKS   21
+/* Wheels: middle column, row less TRAINY, radius and color. */
+#define DISKS   17
 static const unsigned disk[DISKS][4] = {
-    /* smoke, drifting back */
-    {  22, 150, 3, SMOKE }, {  30, 142, 5, SMOKE }, {  43, 133, 6, SMOKE }, {  59, 125, 7, SMOKE },
     /* locomotive: a small leading wheel and three drivers with hubs */
     {  23, 188, 3, BLACK },
     {  35, 186, 5, BLACK }, {  47, 186, 5, BLACK }, {  59, 186, 5, BLACK },
@@ -160,7 +164,7 @@ static const unsigned disk[DISKS][4] = {
 };
 
 /* Presents on the flatcars: left column, top row, width, height and paper.
- * Each stands on its deck at row 182. */
+ * Each stands on its deck. */
 #define GIFTS   6
 static const unsigned gift[GIFTS][5] = {
     { 111, 163, 21, 19, GIFTRED }, { 134, 169, 15, 13, GIFTBLU },
@@ -208,7 +212,7 @@ static void draw_tree(void)
 {
     unsigned char i, y, last, half, color;
 
-    for (y = 148; y < GROUND + 5; ++y) {
+    for (y = 148; y < BAND; ++y) {
         middle(y, 8, TRUNK);
     }
     for (i = 0; i < TIERS; ++i) {
@@ -235,7 +239,7 @@ static void draw_box(const unsigned* b)
     unsigned char y;
 
     for (y = 0; y < (unsigned char)b[3]; ++y) {
-        bar(TRAINX + b[0], (unsigned char)b[1] + y, (unsigned char)b[2], (unsigned char)b[4]);
+        bar(b[0], (unsigned char)b[1] + TRAINY + y, (unsigned char)b[2], (unsigned char)b[4]);
     }
 }
 
@@ -248,8 +252,8 @@ static void draw_disk(const unsigned* d)
         while (half * half + dy * dy > r * r + r) {
             --half;
         }
-        bar(TRAINX + d[0] - half, (unsigned char)d[1] - dy, 2 * half + 1, (unsigned char)d[3]);
-        bar(TRAINX + d[0] - half, (unsigned char)d[1] + dy, 2 * half + 1, (unsigned char)d[3]);
+        bar(d[0] - half, (unsigned char)d[1] + TRAINY - dy, 2 * half + 1, (unsigned char)d[3]);
+        bar(d[0] - half, (unsigned char)d[1] + TRAINY + dy, 2 * half + 1, (unsigned char)d[3]);
     }
 }
 
@@ -279,11 +283,26 @@ static void draw_gift(const unsigned* g)
     draw_box(part);
 }
 
+/* Rail and ties, below the rows the train covers. */
+static void draw_track(void)
+{
+    unsigned x;
+
+    mm_fill(BANKP1, RAIL * WIDTH, 2 * WIDTH, IRON);
+    for (x = 11; x < WIDTH - 8; x += 27) {
+        bar(x, RAIL + 2, 8, WOOD);
+        bar(x, RAIL + 3, 8, WOOD);
+    }
+}
+
+/* Copy the scene to page 2 and put the train on snow there. */
 static void draw_train(void)
 {
     unsigned char i;
 
-    mm_fill(BANKP1, RAIL * WIDTH, 2 * WIDTH, IRON);
+    k_bcopy();
+    BANKSEL = BANKP2;
+    mm_fill(BANKP2, BAND * WIDTH, BANDROWS * WIDTH, SNOW);
     for (i = 0; i < BOXES; ++i) {
         draw_box(box[i]);
     }
@@ -292,6 +311,133 @@ static void draw_train(void)
     }
     for (i = 0; i < GIFTS; ++i) {
         draw_gift(gift[i]);
+    }
+    BANKSEL = BANKP1;
+}
+
+static int train = TRAINX;      /* the train's left column, below 0 as it leaves */
+
+/* Show the train where it is: every row it covers, clipped to the page. */
+static void show_train(void)
+{
+    static unsigned from, to, len;
+    static unsigned char row;
+
+    from = to = BAND * WIDTH;
+    if (train < 0) {
+        from -= train;
+        len = TRAINW + train;
+    } else {
+        to += train;
+        len = WIDTH - train;
+        if (len > TRAINW) {
+            len = TRAINW;
+        }
+    }
+    if (len == 0) {
+        return;
+    }
+    MMBANK = BANKP2;
+    MMDBANK = BANKP1;
+    MMLEN = len;
+    for (row = BANDROWS; row != 0; --row) {
+        MMOFF = from;
+        MMDST = to;
+        MMCMD = MMCOPY;
+        from += WIDTH;
+        to += WIDTH;
+    }
+}
+
+/* Move a column left, and come back on the right once out of sight. */
+static void move_train(void)
+{
+    if (--train < -TRAINW) {
+        train = WIDTH;
+    }
+    show_train();
+}
+
+/* Smoke: puffs leave the chimney in turn, then hang where they were let go
+ * while the train drives on, rising and growing until they fade. */
+#define PUFFS   3
+#define AGES    15      /* steps in a puff's life */
+#define APART   5       /* steps between puffs, AGES / PUFFS */
+#define CHIMNEY 21      /* column of the chimney on the train */
+#define PUFFTOP 152     /* middle row of a new puff */
+#define PUFFR   5       /* largest radius */
+static int puff_x[PUFFS];
+static unsigned char puff_age[PUFFS];
+static unsigned char puff_on[PUFFS];
+static unsigned char soot[2 * PUFFR + 1];
+
+/* Half the width of each row of a puff, top to bottom, by radius less 2. */
+static const unsigned char round[PUFFR - 1][2 * PUFFR + 1] = {
+    { 1, 2, 2, 2, 1 },
+    { 1, 2, 3, 3, 3, 2, 1 },
+    { 1, 3, 3, 4, 4, 4, 3, 3, 1 },
+    { 1, 3, 4, 4, 5, 5, 5, 4, 4, 3, 1 }
+};
+
+/* Draw a puff, or put back the scene where it was. */
+static void puff(unsigned char n, unsigned char draw)
+{
+    static unsigned char r, rows, half;
+    static unsigned at, left;
+    static const unsigned char* width;
+
+    r = puff_age[n] >> 2;
+    width = round[r];
+    r += 2;
+    rows = 2 * r + 1;
+    at = (unsigned)(PUFFTOP - 2 * puff_age[n] - r) * WIDTH + puff_x[n];
+    MMMAIN = (unsigned)soot;
+    MMBANK = draw ? BANKP1 : BANKP2;
+    MMDBANK = BANKP1;
+    for (; rows != 0; --rows) {
+        half = *width;
+        ++width;
+        left = at - half;
+        MMLEN = (unsigned char)(half + half + 1);
+        MMOFF = left;
+        if (draw) {
+            MMCMD = MMSTASH;
+        } else {
+            MMDST = left;
+            MMCMD = MMCOPY;
+        }
+        at += WIDTH;
+    }
+}
+
+/* Age one puff a step. An old one starts again at the chimney, unless the
+ * chimney is off the page. */
+static void move_puff(unsigned char n)
+{
+    if (puff_on[n]) {
+        puff(n, 0);
+    }
+    if (++puff_age[n] == AGES) {
+        puff_age[n] = 0;
+        puff_x[n] = train + CHIMNEY;
+        puff_on[n] = puff_x[n] >= PUFFR && puff_x[n] < (int)WIDTH - PUFFR;
+    }
+    if (puff_on[n]) {
+        puff(n, 1);
+    }
+}
+
+/* The puffs a train that has been driving for a while has left behind. */
+static void start_puffs(void)
+{
+    unsigned char n;
+
+    memset(soot, SMOKE, sizeof soot);
+    for (n = 0; n < PUFFS; ++n) {
+        puff_age[n] = n * APART;
+        puff_x[n] = TRAINX + CHIMNEY + 15 * n;
+        puff_on[n] = 1;
+        puff(n, 1);
     }
 }
 
@@ -323,13 +469,16 @@ static void draw(void)
     greet(2, "Merry Christmas and Happy New Year,", WHITE);
     greet(12, "Great Northern JJ", GOLD);
     draw_tree();
+    draw_track();
     draw_train();
+    show_train();
+    start_puffs();
     k_graph();
 }
 
 int main(void)
 {
-    unsigned char at = 0, pause = 0, ticks = 0, step = 0;
+    unsigned char at = 0, pause = 0, ticks = 0, step = 0, turn = 0;
 
     draw();
     carol_open();
@@ -352,6 +501,12 @@ int main(void)
         if (++ticks == STEP) {
             ticks = 0;
             blink(++step);
+        }
+        /* The train and the smoke take turns, so neither delays a tick. */
+        if (++turn & 1) {
+            move_train();
+        } else {
+            move_puff((turn >> 1) % PUFFS);
         }
         k_frame();
     } while (!(KEYLAT & 0x80));

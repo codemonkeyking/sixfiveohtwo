@@ -1,6 +1,7 @@
 package cc_test
 
 import (
+	"fmt"
 	"math"
 	"path/filepath"
 	"slices"
@@ -402,6 +403,7 @@ func TestAKeyQuitsCarols(t *testing.T) { quits(t, "carols.c") }
 
 // Palette slots xmas.c draws with.
 const (
+	slotSnow   = 17
 	slotGreen  = 18
 	slotEdge   = 19
 	slotTrunk  = 20
@@ -623,7 +625,65 @@ func TestXmasGreetsAboveTheStar(t *testing.T) {
 	}
 }
 
-func TestXmasLightsBlinkWithoutDrawing(t *testing.T) {
+// The rows the train drives through. Nothing but smoke may change elsewhere.
+const (
+	bandTop    = 158
+	bandBottom = 195
+)
+
+// differs describes the first pixel outside the train's rows that changed,
+// other than where smoke is or was.
+func differs(before, after []byte) string {
+	for i := range before {
+		if y := i / 320; y >= bandTop && y <= bandBottom {
+			continue
+		}
+		if before[i] != after[i] && before[i] != slotSmoke && after[i] != slotSmoke {
+			return fmt.Sprintf("column %d, row %d went from %d to %d", i%320, i/320, before[i], after[i])
+		}
+	}
+	return ""
+}
+
+// The train leaves on the left, comes back on the right and passes its first
+// place again, and nothing it or its smoke covered is left changed.
+func TestXmasTrainDrivesRoundAndRound(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.ready(t)
+	screen := func() []byte { return s.Bank(computer.Hires1)[:320*200] }
+	band := func() []byte { return screen()[bandTop*320 : (bandBottom+1)*320] }
+	first, station := slices.Clone(screen()), slices.Clone(band())
+	deck, _, _ := s.rows(t, slotWood)
+	start := s.runs(deck, slotWood, 30)[0][0]
+
+	for range 60 {
+		s.frame(t)
+	}
+	if moved := start - s.runs(deck, slotWood, 30)[0][0]; moved < 25 || moved > 35 {
+		t.Fatalf("moved %d columns to the left in a second", moved)
+	}
+	gone, back := 0, 0
+	for f := range 60 * 60 {
+		s.frame(t)
+		if f%10 == 0 {
+			if d := differs(first, screen()); d != "" {
+				t.Fatalf("frame %d: %s", f, d)
+			}
+		}
+		empty := !slices.ContainsFunc(band(), func(v byte) bool { return v != slotSnow })
+		if empty && gone == back {
+			gone++
+		}
+		if gone > back && slices.Equal(band(), station) {
+			back++
+		}
+	}
+	if back < 2 {
+		t.Fatalf("left %d times and came back %d times in a minute", gone, back)
+	}
+}
+
+func TestXmasLightsBlinkByPalette(t *testing.T) {
 	s := startShow(t, "xmas.c")
 	s.ready(t)
 	page := slices.Clone(s.Bank(computer.Hires1)[:320*200])
@@ -659,8 +719,8 @@ func TestXmasLightsBlinkWithoutDrawing(t *testing.T) {
 	if !mixed {
 		t.Fatal("all groups change together")
 	}
-	if !slices.Equal(page, s.Bank(computer.Hires1)[:320*200]) {
-		t.Fatal("the page changed")
+	if d := differs(page, s.Bank(computer.Hires1)[:320*200]); d != "" {
+		t.Fatal(d)
 	}
 	if !slices.Equal(textColors, pal(0, 16)) {
 		t.Fatal("text colors changed")
@@ -712,25 +772,28 @@ func TestXmasShufflesEachRoundInTime(t *testing.T) {
 // A round never opens with the song that closed the one before.
 func TestXmasNeverRepeatsASongAcrossRounds(t *testing.T) {
 	for i := range 24 {
-		s := startShowAt(t, "xmas.c", evening.Add(time.Duration(i)*time.Minute))
-		s.ready(t)
-		var order []string
-		var from int
-		for len(order) < len(carols)+1 {
-			if !s.frame(t) {
-				t.Fatal("ended")
+		t.Run(fmt.Sprintf("minute %d", i), func(t *testing.T) {
+			t.Parallel()
+			s := startShowAt(t, "xmas.c", evening.Add(time.Duration(i)*time.Minute))
+			s.ready(t)
+			var order []string
+			var from int
+			for len(order) < len(carols)+1 {
+				if !s.frame(t) {
+					t.Fatal("ended")
+				}
+				// Half a second of silence is the pause between songs.
+				v := s.ear.voices[0]
+				if s.ear.on[0] || len(v) == from || s.CPU.Cycles-v[len(v)-1].end < 35*jiffy {
+					continue
+				}
+				order = append(order, nextCarol(t, v[from:]).title)
+				from = len(v)
 			}
-			// Half a second of silence is the pause between songs.
-			v := s.ear.voices[0]
-			if s.ear.on[0] || len(v) == from || s.CPU.Cycles-v[len(v)-1].end < 35*jiffy {
-				continue
+			if order[len(carols)-1] == order[len(carols)] {
+				t.Fatalf("%q twice in a row", order[len(carols)])
 			}
-			order = append(order, nextCarol(t, v[from:]).title)
-			from = len(v)
-		}
-		if order[len(carols)-1] == order[len(carols)] {
-			t.Fatalf("%q twice in a row", order[len(carols)])
-		}
+		})
 	}
 }
 

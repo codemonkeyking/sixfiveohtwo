@@ -18,7 +18,7 @@ make run          # mounts examples/ as /
 /$ snake          # text-mode snake: arrows or WASD, Esc or q quits
 /$ clock          # hires analog clock with the date and time on top; any key quits
 /$ carols         # a dozen Christmas songs in two-part harmony and random order; any key quits
-/$ xmas           # hires Christmas tree with blinking lights, a gift train and the same songs; any key quits
+/$ xmas           # hires Christmas tree with blinking lights, a moving gift train and the same songs; any key quits
 ```
 
 A path ending in `.c` is compiled and run. A bare name looks for `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. Each run compiles the file again, in a temporary host directory, so nothing is written beside the source. `#include "..."` resolves from the source's directory. A compile or link error prints `path: <first error line>`, and memory stays unchanged. `<`, `>`, and `|` work as for any command.
