@@ -14,5 +14,5 @@
 <div class="col grow rise" style="--i:4"><p class="addr">$D000 EXTENSION ROM · ADR 0063</p><p class="body">Opcode tables, the D listing, the one-line assembler and CLS moved here when $F000–$F7FF filled up.</p></div>
 <div class="col grow rise" style="--i:5"><p class="addr">ROM IS READ-ONLY · ADR 0064</p><p class="body">Stores to $D000–$FFFF are ignored, and loaders refuse images that would write firmware.</p></div>
 </div>
-<aside>ADR 0034 moved the monitor session into firmware; the Go side is only a host adapter that feeds keys and serves requests.</aside>
+<aside>ADR 0034 moved the monitor session into firmware; the Go side is only a host adapter that feeds keys and serves requests. Bank lines (n/addr) run in the extension ROM, not on the host (ADR 0107).</aside>
 </section>
