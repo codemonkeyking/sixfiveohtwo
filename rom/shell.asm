@@ -113,6 +113,11 @@ ENOTDIR  = 20
 EISDIR   = 21
 EMFILE   = 24
 EBUILD   = 200 ; a .asm or .c file the machine builds with run (ADR 0100)
+EIMAGE   = 201 ; the host found an image: its path is in IOBUF, load it with ldimg (ADR 0108)
+ENOEXEC  = 8
+FOPEN    = 1
+FREAD    = 2
+FCLOSE   = 4
 
 * = $D900
   JMP sys_open
@@ -169,6 +174,11 @@ sys_exec:
   LDA #21
   JSR syscall
   BCC sx_ok
+  CMP #EIMAGE
+  BNE sx_fail
+  JSR ldrun
+  BCC sx_ok
+sx_fail:
   PHA
   JSR plkill      ; a command that cannot start ends the pipeline
   PLA
@@ -177,7 +187,15 @@ sx_ok:
   RTS
 sys_load:
   LDA #24
-  BNE syscall
+  JSR syscall
+  BCC sl_ret
+  CMP #EIMAGE
+  BNE sl_fail
+  JMP ldrun
+sl_fail:
+  SEC
+sl_ret:
+  RTS
 sys_remove:
   LDA #10
   BNE filecall
@@ -2121,4 +2139,566 @@ m_two:
   .byte 0
 m_lng:
   .text "redirect paths too long"
+  .byte 0
+
+; Image loader (ADR 0108). The host leaves the path of an image in IOBUF with
+; EIMAGE: a file in the root, or /dev/image for one it built. A plain image is
+; a load address and bytes. An extended image is $FFFF, the load address, the
+; length, the entry, the bytes, a segment count, and per segment its number,
+; length and bytes. Pass 0 reads the whole file and checks it; pass 1 reads
+; it again and writes, so a refused image changes nothing. Segments go to
+; their overlay slot through the memory manager. Zero page $50-$5A and
+; $A4/$A5/$A7 are scratch; the block buffer is $0700.
+LDBI     = $50 ; next byte in the block
+LDBC     = $51 ; bytes in the block
+LDPS     = $52 ; pass
+LDDL     = $53 ; write pointer ($53/$54)
+LDDH     = $54
+LDRL     = $55 ; bytes left ($55/$56)
+LDRH     = $56
+LDNN     = $57 ; chunk size, then message length
+LDT0     = $58
+LDT1     = $59
+LDSC     = $5A ; segments left
+LDSO     = $A4 ; segment offset ($A4/$A5)
+LDSB     = $A7 ; segment bank, 0 while the main bytes are read
+LDBF     = $0700
+
+* = $EA00
+; Load the image the host named: PATHPTR to IOBUF, then ldimg. On failure the
+; machine forgets the program the host started, and the text is in IOBUF.
+ldrun:
+  LDA PATHPTR
+  PHA
+  LDA PATHPTR+1
+  PHA
+  LDA #<IOBUF
+  STA PATHPTR
+  LDA #>IOBUF
+  STA PATHPTR+1
+  JSR ldimg
+  BCC lr_ok
+  LDA #16
+  JSR syscall     ; close every handle, end the program
+  LDA #ENOEXEC
+  SEC
+lr_ok:
+  TAX             ; give the caller its path pointer back; carry is kept
+  PLA
+  TAY
+  PLA
+  STA PATHPTR
+  STY PATHPTR+1
+  TXA
+  RTS
+
+; Load the image at PATHPTR -> ENTRY. Carry set: the text is in IOBUF.
+ldimg:
+  LDA #0
+  STA LDPS
+ld_pass:
+  JSR ld_open
+  BCS ld_ret
+  JSR ld_body
+  PHP
+  JSR ld_close
+  PLP
+  BCS ld_bad
+  INC LDPS
+  LDA LDPS
+  CMP #2
+  BCC ld_pass
+  CLC
+  RTS
+ld_bad:
+  LDA #ENOEXEC
+  SEC
+ld_ret:
+  RTS
+
+ld_open:
+  LDA PATHPTR
+  STA FILEPTH
+  LDA PATHPTR+1
+  STA FILEPTH+1
+  LDA #0
+  STA FILEMOD
+  LDA #FOPEN
+  STA FILECMD
+  LDA FILEERR
+  BNE ld_oerr
+  LDA FILEHND
+  STA FD
+  LDA #0
+  STA LDBI
+  STA LDBC
+  CLC
+  RTS
+ld_oerr:
+  PHA
+  LDA #<m_lop
+  LDX #>m_lop
+  JSR ld_err
+  PLA
+  SEC
+  RTS
+
+ld_close:
+  LDA FD
+  STA FILEHND
+  LDA #FCLOSE
+  STA FILECMD
+  RTS
+
+; Refill the block: carry set at the end of the file.
+ld_fill:
+  LDA #<LDBF
+  STA FILEBUF
+  LDA #>LDBF
+  STA FILEBUF+1
+  LDA #255
+  STA FILECNT
+  LDA #0
+  STA FILECNT+1
+  LDA FD
+  STA FILEHND
+  LDA #FREAD
+  STA FILECMD
+  LDA FILEERR
+  BNE ld_eof
+  LDA FILECNT
+  BEQ ld_eof
+  STA LDBC
+  LDA #0
+  STA LDBI
+  CLC
+  RTS
+ld_eof:
+  SEC
+  RTS
+
+; The next byte in A; carry set at the end of the file.
+ld_byte:
+  LDX LDBI
+  CPX LDBC
+  BCC ld_have
+  JSR ld_fill
+  BCS ld_bret
+  LDX LDBI
+ld_have:
+  LDA LDBF,X
+  INC LDBI
+  CLC
+ld_bret:
+  RTS
+
+; The next two bytes in LDT0/LDT1.
+ld_word:
+  JSR ld_byte
+  BCS ld_wret
+  STA LDT0
+  JSR ld_byte
+  BCS ld_wret
+  STA LDT1
+  CLC
+ld_wret:
+  RTS
+
+; Read, check and (in pass 1) place the image. Carry set: text in IOBUF.
+ld_body:
+  LDA #0
+  STA LDSB
+  LDA FILESIZ+2
+  ORA FILESIZ+1
+  BNE ld_szok
+  LDA FILESIZ
+  CMP #3
+  BCS ld_szok
+  LDA #<m_lnx
+  LDX #>m_lnx
+  JMP ld_err
+ld_szok:
+  JSR ld_word
+  BCS ld_tj
+  LDA LDT0
+  AND LDT1
+  CMP #$FF
+  BEQ ld_ext
+  LDA LDT0
+  STA LDDL
+  STA ENTRY
+  LDA LDT1
+  STA LDDH
+  STA ENTRY+1
+  LDA FILESIZ+2
+  BNE ld_huge
+  LDA FILESIZ
+  SEC
+  SBC #2
+  STA LDRL
+  LDA FILESIZ+1
+  SBC #0
+  STA LDRH
+  JMP ld_main
+ld_huge:
+  LDA #$FF
+  STA LDRL
+  STA LDRH
+  JMP ld_main
+ld_tj:
+  JMP ld_trunc
+ld_ext:
+  JSR ld_word
+  BCS ld_tj
+  LDA LDT0
+  STA LDDL
+  LDA LDT1
+  STA LDDH
+  JSR ld_word
+  BCS ld_tj
+  LDA LDT0
+  STA LDRL
+  LDA LDT1
+  STA LDRH
+  JSR ld_word
+  BCS ld_tj
+  LDA LDT0
+  STA ENTRY
+  LDA LDT1
+  STA ENTRY+1
+  JSR ld_main
+  BCS ld_sret
+  JSR ld_byte
+  BCS ld_tj
+  STA LDSC
+  JMP ld_sloop
+ld_tk:
+  JMP ld_trunc
+ld_sloop:
+  LDA LDSC
+  BEQ ld_sdone
+  JSR ld_byte
+  BCS ld_tk
+  STA LDSB
+  JSR ld_word
+  BCS ld_tk
+  LDA LDSB
+  CMP #4
+  BCC ld_slot
+  LDA #<m_lsl
+  LDX #>m_lsl
+  JMP ld_ovl
+ld_slot:
+  LDA LDT0
+  STA LDRL
+  LDA LDT1
+  STA LDRH
+  CMP #$50
+  BCC ld_fits
+  BNE ld_toobig
+  LDA LDRL
+  BEQ ld_fits
+ld_toobig:
+  LDA #<m_lbg
+  LDX #>m_lbg
+  JMP ld_ovl
+ld_fits:
+  LDX LDSB
+  LDA #0
+  STA LDSO
+  LDA ld_soff,X
+  STA LDSO+1
+  LDA ld_sbnk,X
+  STA LDSB
+  JSR ld_eat
+  BCS ld_tk
+  DEC LDSC
+  JMP ld_sloop
+ld_sdone:
+  CLC
+ld_sret:
+  RTS
+
+ld_trunc:
+  LDA #<m_ltr
+  LDX #>m_ltr
+  JMP ld_err
+
+; The main bytes: check the range, then eat them.
+ld_main:
+  LDA LDRL
+  ORA LDRH
+  BEQ ld_mdone
+  CLC
+  LDA LDDL
+  ADC LDRL
+  TAX
+  LDA LDDH
+  ADC LDRH
+  BCS ld_fw
+  CMP #$D0
+  BCC ld_mos
+  BNE ld_fw
+  CPX #0
+  BNE ld_fw
+ld_mos:
+  LDA LDDH
+  CMP #$0A
+  BCS ld_mw
+  LDA LDDL
+  STA LDT0
+  LDA LDDH
+  STA LDT1
+  LDA #<m_los
+  LDX #>m_los
+  JMP ld_errh
+ld_fw:
+  LDA #0
+  STA LDT0
+  LDA #$D0
+  STA LDT1
+  LDA LDDH
+  CMP #$D0
+  BCC ld_fwm
+  LDA LDDL
+  STA LDT0
+  LDA LDDH
+  STA LDT1
+ld_fwm:
+  LDA #<m_lfw
+  LDX #>m_lfw
+  JMP ld_errh
+ld_mw:
+  JSR ld_eat
+  BCS ld_trunc
+ld_mdone:
+  CLC
+  RTS
+
+; Eat LDRL/LDRH bytes: skip them in pass 0, store them at LDDL (main) or
+; stash them in the bank LDSB at LDSO (a segment) in pass 1.
+ld_eat:
+  LDA LDRL
+  ORA LDRH
+  BNE ld_ehas
+  CLC
+  RTS
+ld_ehas:
+  LDX LDBI
+  CPX LDBC
+  BCC ld_eavl
+  JSR ld_fill
+  BCC ld_eavl
+  RTS
+ld_eavl:
+  LDA LDBC
+  SEC
+  SBC LDBI
+  STA LDNN
+  LDA LDRH
+  BNE ld_euse
+  LDA LDRL
+  CMP LDNN
+  BCS ld_euse
+  STA LDNN
+ld_euse:
+  LDA LDPS
+  BEQ ld_eadv
+  LDA LDSB
+  BNE ld_estash
+  LDX LDBI
+  LDY #0
+ld_ecp:
+  LDA LDBF,X
+  STA (LDDL),Y
+  INX
+  INY
+  CPY LDNN
+  BCC ld_ecp
+  CLC
+  LDA LDDL
+  ADC LDNN
+  STA LDDL
+  BCC ld_eadv
+  INC LDDH
+  JMP ld_eadv
+ld_estash:
+  LDA LDBI
+  STA MMMAIN
+  LDA #>LDBF
+  STA MMMAIN+1
+  LDA LDSO
+  STA MMOFF
+  LDA LDSO+1
+  STA MMOFF+1
+  LDA LDSB
+  STA MMBANK
+  LDA LDNN
+  STA MMLEN
+  LDA #0
+  STA MMLEN+1
+  LDA #MMSTASH
+  STA MMCMD
+  CLC
+  LDA LDSO
+  ADC LDNN
+  STA LDSO
+  BCC ld_eadv
+  INC LDSO+1
+ld_eadv:
+  CLC
+  LDA LDBI
+  ADC LDNN
+  STA LDBI
+  SEC
+  LDA LDRL
+  SBC LDNN
+  STA LDRL
+  BCS ld_eat2
+  DEC LDRH
+ld_eat2:
+  JMP ld_eat
+ld_eret:
+  RTS
+
+; Error text: A/X = the message. ld_errh adds LDT1/LDT0 as four hex digits,
+; ld_ovl adds the segment number LDSB and the tail at ld_ovt.
+ld_err:
+  LDY #0
+  STY LDNN
+  JSR ld_msg
+  JMP ld_fin
+ld_errh:
+  LDY #0
+  STY LDNN
+  JSR ld_msg
+  JSR ld_hex
+  JMP ld_fin
+ld_ovl:
+  PHA
+  TXA
+  PHA
+  LDY #0
+  STY LDNN
+  LDA #<m_lov
+  LDX #>m_lov
+  JSR ld_msg
+  JSR ld_dec
+  PLA
+  TAX
+  PLA
+  JSR ld_msg
+  JMP ld_fin
+ld_fin:
+  LDX LDNN
+  LDA #0
+  STA IOBUF,X
+  SEC
+  RTS
+
+; Append the text at A/X to IOBUF at LDNN.
+ld_msg:
+  STA PRLO
+  STX PRHI
+  LDY #0
+  LDX LDNN
+ld_mc:
+  LDA (PRLO),Y
+  BEQ ld_mend
+  STA IOBUF,X
+  INX
+  INY
+  BNE ld_mc
+ld_mend:
+  STX LDNN
+  RTS
+
+ld_hex:
+  LDA LDT1
+  JSR ld_hb
+  LDA LDT0
+ld_hb:
+  PHA
+  LSR A
+  LSR A
+  LSR A
+  LSR A
+  JSR ld_hn
+  PLA
+  AND #$0F
+ld_hn:
+  CMP #$0A
+  BCC ld_hd
+  ADC #$06
+ld_hd:
+  ADC #$30
+ld_put:
+  LDX LDNN
+  STA IOBUF,X
+  INC LDNN
+  RTS
+
+; Append LDSB in decimal.
+ld_dec:
+  LDA #0
+  STA LDT0
+  LDA LDSB
+  LDX #100
+  JSR ld_dd
+  LDX #10
+  JSR ld_dd
+  CLC
+  ADC #$30
+  JMP ld_put
+ld_dd:
+  STX LDT1
+  LDX #$2F
+ld_dd1:
+  INX
+  SEC
+  SBC LDT1
+  BCS ld_dd1
+  ADC LDT1
+  PHA
+  TXA
+  CMP #$30
+  BNE ld_ddp
+  LDX LDT0
+  BEQ ld_ddn
+ld_ddp:
+  STA LDT0
+  JSR ld_put
+ld_ddn:
+  PLA
+  RTS
+
+; Overlay slots (ADR 0091): three 20 KB in bank 3, then bank 2 at $8000.
+ld_soff:
+  .byte $00, $50, $A0, $80
+ld_sbnk:
+  .byte 3, 3, 3, 2
+
+m_lnx:
+  .text "not an executable"
+  .byte 0
+m_lfw:
+  .text "writes firmware at $"
+  .byte 0
+m_los:
+  .text "writes OS memory at $"
+  .byte 0
+m_lov:
+  .text "overlay "
+  .byte 0
+m_lsl:
+  .text " has no slot in the store"
+  .byte 0
+m_lbg:
+  .text " is larger than its slot"
+  .byte 0
+m_ltr:
+  .text "truncated image"
+  .byte 0
+m_lop:
+  .text "cannot open image"
   .byte 0

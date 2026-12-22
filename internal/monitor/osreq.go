@@ -89,6 +89,7 @@ func (h *Host) wirePort() {
 		h.port.SetFileDev(fileDev{h.fs})
 		h.fs.Screen = h.screenWrite
 		h.fs.PutBank = h.putBank
+		h.fs.NativeLoad = true
 	}
 }
 
@@ -210,24 +211,21 @@ func (h *Host) serviceOS(req byte) {
 		h.fs.CloseAll()
 		h.clearHold()
 	case ReqLoad:
-		var entry uint16
 		var msg string
-		entry, e, msg = h.fs.Load(c, path)
-		if e == osfs.OK {
-			c.Memory[osEntry] = byte(entry)
-			c.Memory[osEntry+1] = byte(entry >> 8)
-			if h.title != nil {
-				base := pathpkg.Base(path)
-				h.title(strings.TrimSuffix(base, pathpkg.Ext(base)))
-			}
-		} else {
-			putString(c, osIOBuf, msg)
+		_, e, msg = h.fs.Load(c, path) // NativeLoad: an image to load, or an error
+		putString(c, osIOBuf, msg)
+		if e == osfs.EIMAGE && h.title != nil {
+			base := pathpkg.Base(path)
+			h.title(strings.TrimSuffix(base, pathpkg.Ext(base)))
 		}
 	case ReqExec:
 		var entry uint16
 		var msg string
 		entry, e, msg = h.fs.Exec(c, path)
-		if e == osfs.OK {
+		if e == osfs.OK || e == osfs.EIMAGE {
+			if e == osfs.EIMAGE {
+				putString(c, osIOBuf, msg)
+			}
 			c.Memory[osEntry] = byte(entry)
 			c.Memory[osEntry+1] = byte(entry >> 8)
 			base := pathpkg.Base(path)

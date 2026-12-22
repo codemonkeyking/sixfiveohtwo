@@ -20,7 +20,7 @@ $0A00 ─┼─ $1FFF   programs (default origin `$0A00`; /bin programs and vi l
 $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
 $A000 ─┼─ $CFFF   programs and data (C programs keep their 2 KiB C stack at `$C800`–`$CFFF`)
 $D000 ─┼─ $D8FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait; ADR 0063), then free ROM
-$D900 ─┼─ $EEFF   ROM: OS shell (syscall and entry jump table `$D900`–`$D92F`, cold entry `$D91E`; ADR 0065, ADR 0085), then free ROM; `$E800`–`$EDFF` holds the monitor extension's `n/` bank-line routine (ADR 0107)
+$D900 ─┼─ $EEFF   ROM: OS shell (syscall and entry jump table `$D900`–`$D92F`, cold entry `$D91E`; ADR 0065, ADR 0085), then free ROM; `$E800`–`$EDFF` holds the monitor extension's `n/` bank-line routine (ADR 0107), and the shell's image loader fills `$EA00`–`$EDF1` (ADR 0108); the block buffer is `$0700`, and the hidden `/dev/image` serves a host-built image to it
 $EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EF9B`–`$EFFF` free (LINE's body is at `$EE00`, ADR 0076)
 $F000 ─┼─ $F7FF   ROM: resident hex monitor (yield `$F7F0`)
 $F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, WAIT `$FCA8`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`, HCHAR `$FFF3` with its body at `$EF00`, LINE `$FFF6` with its body at `$EE00`)

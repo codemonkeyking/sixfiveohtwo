@@ -59,11 +59,11 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSCHDIR` | `$D90F` | `PATHPTR` | |
 | `SYSMKDIR` | `$D912` | `PATHPTR` | |
 | `SYSGETCWD` | `$D915` | | Current directory in `CWDBUF` (`$0500`), NUL-terminated |
-| `SYSEXEC` | `$D918` | `PATHPTR` = a command name or a path | Program loaded, `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
+| `SYSEXEC` | `$D918` | `PATHPTR` = a command name or a path | Program loaded by the shell's 6502 loader (ADR 0108), `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
 | `SYSSCREEN` | `$D91B` | A nonzero: terminal full screen; A zero: line input | |
 | `SHABORT` | `$D921` | (host only) reason in `IOBUF` | Prints it and prompts again; the host resumes a stopped program here |
 | `SHWARM` | `$D924` | (host only) | Prompts again; the monitor's `X`/`Q` land here |
-| `SYSLOAD` | `$D927` | `PATHPTR` = a path (never `/bin`) | File loaded, `ENTRY`; error text in `IOBUF` |
+| `SYSLOAD` | `$D927` | `PATHPTR` = a path (never `/bin`) | File loaded by the 6502 loader, `ENTRY`; error text in `IOBUF` |
 | `SYSREMOVE` | `$D92A` | `PATHPTR` | File removed; `EISDIR` for a directory |
 | `SYSRENAME` | `$D92D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
 
