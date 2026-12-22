@@ -214,4 +214,7 @@ func TestSoundNamesBuild(t *testing.T) {
 	if cpu.Load(m.CPU, computer.SNDPerH) != 9 || cpu.Load(m.CPU, computer.SNDCtl) != 1 {
 		t.Fatal("registers not set")
 	}
+	if cpu.Load(m.CPU, computer.SNDPer2) != 0x35 || cpu.Load(m.CPU, computer.SNDPer2H) != 7 || cpu.Load(m.CPU, computer.SNDCtl2) != 1 {
+		t.Fatal("voice 2 registers not set")
+	}
 }

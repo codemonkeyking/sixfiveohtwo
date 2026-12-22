@@ -1,12 +1,15 @@
 // Package sound turns the sound device's tone changes into samples (ADR
-// 0114). Sound lasts as long as the processor cycles it is on for.
+// 0114, ADR 0115). Sound lasts as long as the processor cycles it is on for.
 package sound
 
 const (
 	// Rate is the sample rate in Hertz. Samples are mono signed 16-bit.
 	Rate = 44100
-	// Amplitude is the level of the square wave.
+	// Amplitude is the level of one voice's square wave. Voices add, so
+	// Voices*Amplitude has to fit a sample.
 	Amplitude = 8192
+	// Voices is how many the device has.
+	Voices = 2
 
 	chunk = 4096
 )
@@ -14,6 +17,12 @@ const (
 // Output takes rendered samples. It must not keep the slice.
 type Output interface {
 	WriteSamples([]int16) error
+}
+
+// wave is one voice's tone.
+type wave struct {
+	start  uint64 // cycle the tone started
+	period uint64 // cycles, 0 = silent
 }
 
 // Renderer makes samples up to each cycle it is told about. Sample n sits at
@@ -25,8 +34,7 @@ type Renderer struct {
 	base    uint64 // cycle of sample 0
 	n       uint64 // samples made since base
 	last    uint64 // latest cycle seen
-	tone    uint64 // cycle the tone started
-	period  uint64 // cycles, 0 = silent
+	voices  [Voices]wave
 	err     error
 	buf     [chunk]int16
 }
@@ -38,8 +46,8 @@ func NewRenderer(hz int, start uint64, outputs ...Output) *Renderer {
 
 // Rebase moves to cycle without making any sound for the jump.
 func (r *Renderer) Rebase(cycle uint64) {
-	if r.period != 0 {
-		r.tone = cycle
+	for i := range r.voices {
+		r.voices[i].start = cycle
 	}
 	r.base, r.n, r.last = cycle, 0, cycle
 }
@@ -69,17 +77,23 @@ func (r *Renderer) Advance(cycle uint64) {
 	}
 }
 
-// level is the sample at pos, counted in 1/Rate cycles from base.
+// level is the sample at pos, counted in 1/Rate cycles from base: the sum of
+// the voices.
 func (r *Renderer) level(pos uint64) int16 {
-	if r.period == 0 {
-		return 0
+	var sum int16
+	for _, v := range r.voices {
+		if v.period == 0 {
+			continue
+		}
+		length := v.period * Rate
+		// A tone never starts before base or after pos.
+		if phase := (pos - (v.start-r.base)*Rate) % length; 2*phase < length {
+			sum += Amplitude
+		} else {
+			sum -= Amplitude
+		}
 	}
-	wave := r.period * Rate
-	// The tone never starts before base or after pos.
-	if phase := (pos - (r.tone-r.base)*Rate) % wave; 2*phase < wave {
-		return Amplitude
-	}
-	return -Amplitude
+	return sum
 }
 
 func (r *Renderer) write(n int) {
@@ -90,11 +104,11 @@ func (r *Renderer) write(n int) {
 	}
 }
 
-// Tone changes the sound at cycle to a wave of period cycles, or to silence
-// when period is 0.
-func (r *Renderer) Tone(cycle uint64, period uint16) {
+// Tone changes a voice, 0 or 1, at cycle to a wave of period cycles, or to
+// silence when period is 0.
+func (r *Renderer) Tone(cycle uint64, voice int, period uint16) {
 	r.Advance(cycle)
-	r.tone, r.period = cycle, uint64(period)
+	r.voices[voice] = wave{start: cycle, period: uint64(period)}
 }
 
 // Err is the first error an output returned.

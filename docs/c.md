@@ -17,6 +17,8 @@ make run          # mounts examples/ as /
 /$ cplot          # hires XOR pattern until a key
 /$ snake          # text-mode snake: arrows or WASD, Esc or q quits
 /$ clock          # hires analog clock with the date and time on top; any key quits
+/$ carols         # five Christmas songs in two-part harmony; any key quits
+/$ xmas           # hires Christmas tree with blinking lights and the same songs; any key quits
 ```
 
 A path ending in `.c` is compiled and run. A bare name looks for `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. Each run compiles the file again, in a temporary host directory, so nothing is written beside the source. `#include "..."` resolves from the source's directory. A compile or link error prints `path: <first error line>`, and memory stays unchanged. `<`, `>`, and `|` work as for any command.
@@ -50,7 +52,7 @@ The shell JSRs `$0A00`. Startup zeroes BSS, sets the C stack, runs constructors,
 `#include <go65.h>` declares:
 
 - `k_` functions for every kernal entry: `k_cls`, `k_plot(x, y)`, `k_chrout`, `k_cout`, `k_setcol`, `k_setpal(slot, rgba)`, `k_rnd`, `k_rdkey`, `k_wait(jiffies)`, `k_graph`, `k_text`, `k_bcls`, `k_bcopy`, `k_hplot(x, y, c)`, `k_hline(x, y, src, len)`, `k_line(x0, y0, x1, y1, c)`, `k_hchar(x, y, c)` (hires font glyph; ink in `HCHINK`, `HCHBACK`, `HCHFLAG`), `k_foval(x, y, rx, ry, c)`, `k_wrap(s, x, y, last)`, `k_umul`, `k_smul`, `k_udiv`, `k_sdiv`, `k_usqrt`. The real-time clock registers are named `RTCSNAP`, `RTCYEARL`, `RTCYEARH`, `RTCMONTH`, `RTCDAY`, `RTCHOUR`, `RTCMIN`, and `RTCSEC`. The interval timer's registers are `TMRCTL`, `TMRSTAT`, `TMRPER`, `TMRCNT`, `TMRCNTH`, `TMRHALT`, and `TMRVEC`; set `TMRPER`, store `TMRRUN` to `TMRCTL`, and store to `TMRHALT` to sleep until a tick. Interrupt handlers cannot be written in C. It also declares `k_frame()`, a BRK that shows the page and latches a key.
-- Registers by name, such as `TMRPER` and, for sound, `SNDPER` and `SNDCTL` (`SNDPER = 2325; SNDCTL = SNDON;` plays 440 Hz; [ADR 0114](adr/0114-sound-device.md)).
+- Registers by name, such as `TMRPER` and, for sound, `SNDPER` and `SNDCTL` (`SNDPER = 2325; SNDCTL = SNDON;` plays 440 Hz; [ADR 0114](adr/0114-sound-device.md)). `SNDPER2` and `SNDCTL2` are a second voice that adds to the first ([ADR 0115](adr/0115-second-sound-voice.md)).
 - Memory-manager helpers that return `0` when done or `0xFF` when refused: `mm_stash(main, bank, off, len)`, `mm_fetch`, `mm_fill(bank, off, len, value)`, `mm_move`, and `mm_copy`.
 - Register names that match `include/kernal.asm`: `BANKSEL`, `RAMRDO`, `PAGE2SW`, `KEYLAT`, `PACKCOL`, `MMCMD`, and the rest.
 - `go65_sys(entry)` with the `SYS*` addresses and `OS_*` slots, to call any syscall directly (for example `SYSRDIR` to list a directory).

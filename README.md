@@ -132,6 +132,7 @@ flowchart LR
 | `examples/bin/sleep.asm` | Waits `n` seconds on the interval timer (`sleep 2`) |
 | `examples/ticks.asm` | Counts 1 to 5 seconds with a timer interrupt |
 | `examples/beep.asm` | Plays three notes on the sound device |
+| `examples/bin/carols.c`, `xmas.c`, `carols.h` | Five Christmas songs in two-part harmony (`carols`), and a hires tree with blinking lights and presents that plays them until a key (`xmas`); `carols.h` holds the songs and the player |
 | `lib/go65/` | cc65 `go65` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
 | `include/go65.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
 | `internal/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |

@@ -15,9 +15,17 @@ func TestKernalNamesDriveTheSound(t *testing.T) {
   STA SNDPERH
   LDA #SNDON
   STA SNDCTL
+  STA SNDCTL2
+  LDA #$37
+  STA SNDPER2
+  LDA #$07
+  STA SNDPER2H
   BRK
 `)
 	if cpu.Load(c, computer.SNDCtl) != 1 || cpu.Load(c, computer.SNDPer) != 0x0d || cpu.Load(c, computer.SNDPerH) != 9 {
 		t.Fatal("registers not set")
+	}
+	if cpu.Load(c, computer.SNDCtl2) != 1 || cpu.Load(c, computer.SNDPer2) != 0x37 || cpu.Load(c, computer.SNDPer2H) != 7 {
+		t.Fatal("voice 2 registers not set")
 	}
 }

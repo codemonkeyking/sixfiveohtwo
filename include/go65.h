@@ -77,10 +77,13 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define TMRRUN   0x01
 #define TMRIRQ   0x02
 
-/* Sound (ADR 0114): a square wave. SNDPER is the period in cycles and takes
- * effect at the next store to SNDCTL. */
+/* Sound (ADR 0114, ADR 0115): two square-wave voices that add. SNDPER is the
+ * period in cycles and takes effect at the next store to SNDCTL; SNDPER2 and
+ * SNDCTL2 are voice 2's. */
 #define SNDCTL   (*(volatile unsigned char*)0x08D0)
 #define SNDPER   (*(volatile unsigned*)0x08D2)
+#define SNDCTL2  (*(volatile unsigned char*)0x08D4)
+#define SNDPER2  (*(volatile unsigned*)0x08D6)
 #define SNDON    0x01
 
 /* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */

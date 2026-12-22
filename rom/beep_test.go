@@ -12,7 +12,7 @@ type heard []struct {
 	period uint16
 }
 
-func (h *heard) Tone(cycle uint64, period uint16) {
+func (h *heard) Tone(cycle uint64, _ int, period uint16) {
 	*h = append(*h, struct {
 		cycle  uint64
 		period uint16

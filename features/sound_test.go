@@ -8,12 +8,15 @@ import (
 
 type change struct {
 	cycle  uint64
+	voice  int
 	period uint16
 }
 
 type recorder []change
 
-func (r *recorder) Tone(cycle uint64, period uint16) { *r = append(*r, change{cycle, period}) }
+func (r *recorder) Tone(cycle uint64, voice int, period uint16) {
+	*r = append(*r, change{cycle, voice, period})
+}
 
 type note struct {
 	hz, ms int
@@ -24,10 +27,15 @@ func (w *world) recordSound() {
 	w.machine.SetSound(w.sound)
 }
 
-// notes turns the tone changes into pitches and lengths at the default clock.
+// notes turns voice 1's changes into pitches and lengths at the default clock.
 func (w *world) notes() []note {
 	var out []note
-	changes := *w.sound
+	var changes recorder
+	for _, c := range *w.sound {
+		if c.voice == 0 {
+			changes = append(changes, c)
+		}
+	}
 	for i := 0; i+1 < len(changes); i++ {
 		if p := int(changes[i].period); p != 0 {
 			held := int(changes[i+1].cycle - changes[i].cycle)
@@ -45,6 +53,21 @@ func (w *world) noteIs(n, hz, ms int) error {
 	// A note is timed in whole timer ticks, give or take the code around it.
 	if g := got[n-1]; g.hz != hz || g.ms < ms-2 || g.ms > ms+2 {
 		return fmt.Errorf("note %d is %d Hz for %d ms, want %d Hz for %d ms", n, g.hz, g.ms, hz, ms)
+	}
+	return nil
+}
+
+func (w *world) bothVoicesPlayed() error {
+	var played [2]int
+	var on [2]bool
+	for _, c := range *w.sound {
+		on[c.voice] = c.period != 0
+		if on[c.voice] {
+			played[c.voice]++
+		}
+	}
+	if played[0] == 0 || played[1] == 0 || on[0] || on[1] {
+		return fmt.Errorf("notes %v, left on %v", played, on)
 	}
 	return nil
 }
