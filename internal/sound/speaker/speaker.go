@@ -16,11 +16,18 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
 )
 
+// macOS takes about 70 ms of samples at once, so the player has to hold more
+// than that. It reads deviceBuffer samples whenever it holds fewer, so it can
+// take nearly two reads ahead; the lead covers both and a frame 50 ms late.
+// Anything less plays silence in the middle of a note.
 const (
-	queueSamples = sound.Rate / 5  // 200 ms waiting before a writer blocks
-	leadSamples  = sound.Rate / 33 // 30 ms of slack before a new sound
-	holdSamples  = sound.Rate      // 1 s of silence kept after a tone
-	deviceBuffer = sound.Rate / 20 // 50 ms inside the player
+	queueSamples = sound.Rate * 2 / 5  // 400 ms waiting before a writer blocks
+	leadSamples  = sound.Rate / 5      // 200 ms of slack before a new sound
+	holdSamples  = sound.Rate          // 1 s of silence kept after a tone
+	deviceBuffer = sound.Rate * 3 / 40 // 75 ms inside the player
+
+	// closeWait lets the player's and the system's buffers run out.
+	closeWait = 400 * time.Millisecond
 )
 
 // Speaker is a sound.Output. Writing blocks while the queue is full, which
@@ -138,7 +145,7 @@ type otoPlayer struct{ *oto.Player }
 
 // Close lets the player's own buffer run out first.
 func (p otoPlayer) Close() error {
-	time.Sleep(150 * time.Millisecond)
+	time.Sleep(closeWait)
 	p.Pause()
 	return p.Err()
 }

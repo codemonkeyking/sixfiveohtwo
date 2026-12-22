@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
 )
 
 // fake is a device whose test pulls the queued bytes by hand.
@@ -180,5 +182,52 @@ func TestAStalledDeviceWarnsAndGoesSilent(t *testing.T) {
 	}
 	if strings.Count(warn.String(), "\n") != 1 {
 		t.Fatalf("%q", warn.String())
+	}
+}
+
+// A steady tone must reach the device unbroken. The model follows oto on
+// macOS in virtual time: the system takes 3072 samples at once from the
+// player, which then reads deviceBuffer samples whenever it holds fewer. A
+// frame is written 60 times a second, and one a second is 50 ms late, as when
+// the window is slow to paint.
+func TestASteadyToneHasNoGaps(t *testing.T) {
+	const (
+		request = 3072
+		frame   = sound.Rate / 60
+		late    = sound.Rate / 20
+		seconds = 60
+	)
+	s, f := newFake(io.Discard)
+	var player, heard []byte
+	written := 0
+	for now := 0; now < seconds*sound.Rate; now++ {
+		for {
+			due := written * frame
+			if written%60 == 30 {
+				due += late
+			}
+			if now < due {
+				break
+			}
+			_ = s.WriteSamples(tone(frame))
+			written++
+		}
+		if now%request != 0 {
+			continue
+		}
+		got := make([]byte, 2*request) // what the player lacks stays silent
+		n := copy(got, player)
+		player = player[n:]
+		heard = append(heard, got...)
+		for len(player) < 2*deviceBuffer {
+			player = append(player, f.pull(2*deviceBuffer)...)
+		}
+	}
+	first := bytes.IndexByte(heard, 2)
+	if first < 0 {
+		t.Fatal("no tone")
+	}
+	if silent := bytes.Count(heard[first:], []byte{0, 0}); silent != 0 {
+		t.Fatalf("%d silent samples in the tone", silent)
 	}
 }
