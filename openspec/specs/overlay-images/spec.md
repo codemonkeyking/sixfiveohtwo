@@ -23,12 +23,16 @@ An image whose first two bytes are `$FF $FF` MUST continue with the main load ad
 - **THEN** bank 3 offset `$0000` holds segment 0 and bank 2 offset `$8000` holds segment 3
 
 ### Requirement: A refused image changes nothing
-The loader MUST refuse an image that writes below `$0A00` or into ROM (`$D000`–`$FFFF`), a segment number above 3, a segment longer than 20 KB, or a file shorter than its records say, with `ENOEXEC` and a message naming the offending address or number. A refused image MUST leave main memory and every overlay slot unchanged.
+The loader MUST refuse an image that writes below `$0A00`, into the shell region `$BB00`–`$C7FF`, or into ROM (`$D000`–`$FFFF`), a segment number above 5, a segment longer than 16 KB, or a file shorter than its records say, with `ENOEXEC` and a message naming the offending address or number. A refused image MUST leave main memory and every overlay slot unchanged.
 
 #### Scenario: Segment number out of range
-- **WHEN** an extended image holds segment 4
-- **THEN** the load fails with `ENOEXEC` and `overlay 4 has no slot in the store`
+- **WHEN** an extended image holds segment 6
+- **THEN** the load fails with `ENOEXEC` and `overlay 6 has no slot in the store`
 - **AND** no memory or bank byte changed
+
+#### Scenario: Image into the shell region
+- **WHEN** an image loads at `$BB00`
+- **THEN** the load fails with `ENOEXEC` and `writes shell memory at $BB00`
 
 ### Requirement: Host-built images load through the loader
 Exec or load of a `.asm` source (with or without `.overlay` sections) or a `.c` source MUST yield the same memory and bank contents as before this change. The host MUST stage the image it builds as the read-only `/dev/image`, which the file device opens but `ls /dev` does not list, and the shell MUST load it through the loader. A binary in the root MUST be loaded from its own path. Native `asm` MUST still refuse `.overlay`.

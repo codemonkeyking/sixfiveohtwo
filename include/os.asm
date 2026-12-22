@@ -21,6 +21,7 @@ SYSLOAD  = $D927 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; error
 SYSREMOVE = $D92A ; remove the file PATHPTR (EISDIR for a directory)
 SYSRENAME = $D92D ; move PATHPTR to the NUL-terminated path in IOBUF (into it when a directory)
 SYSSTAT  = $D930 ; describe PATHPTR: SIZE, DFLAG, and its modification time in seconds as 4 bytes at IOBUF
+SYSCLEAR = $D936 ; restore the boot palette, blank the text page, and make the next prompt white on black
 SYSQUEUE = $D933 ; queue the NUL-terminated line at PATHPTR for the shell to run when the program returns (16 lines of up to 79 characters in aux bank 1; EFBIG when full or too long)
 
 PATHPTR  = $A0 ; path pointer lo (hi at $A1)

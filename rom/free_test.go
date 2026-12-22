@@ -38,7 +38,7 @@ func freeIn(free []bool, lo, hi int) int {
 	return n
 }
 
-// TestFreeROMDoesNotShrink pins the free ROM left after ADR 0109: the whole
+// TestFreeROMDoesNotShrink pins the free ROM left after ADR 0110: the whole
 // of $D000-$FFFF, and the two windows that are nearly full, the monitor
 // extension's $D000-$D8FF and the shell's $D900-$E7FF.
 func TestFreeROMDoesNotShrink(t *testing.T) {
@@ -48,10 +48,10 @@ func TestFreeROMDoesNotShrink(t *testing.T) {
 		lo, hi int
 		min    int
 	}{
-		{"ROM", 0xd000, 0xffff, 1106},
+		{"ROM", 0xd000, 0xffff, 4112},
 		{"monitor extension window", 0xd000, 0xd8ff, 144},
-		{"shell window", 0xd900, 0xe7ff, 158},
-		{"loader window", 0xe9c2, 0xedff, 84},
+		{"shell window", 0xd900, 0xe7ff, 2162},
+		{"loader window", 0xe9c2, 0xedff, 1086},
 	} {
 		got := freeIn(free, w.lo, w.hi)
 		t.Logf("%s: %d free", w.name, got)

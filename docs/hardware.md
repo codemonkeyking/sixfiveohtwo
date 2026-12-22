@@ -115,7 +115,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | I/O page | `$D000`–`$D0FF`, 256 bytes | `$0800`–`$09FF`, 512 bytes |
 | Programs | `$0800`–`$1FFF` and up | `$0A00`–`$1FFF` and up |
 | Monitor extension ROM | `$D100`–`$D9FF` | `$D000`–`$D8FF`, plus bank lines at `$E800`–`$EDFF` (ADR 0107) |
-| OS shell ROM | `$DA00`–`$EFFF` | `$D900`–`$EFFF`, plus the image loader at `$EA00`–`$EDF1` (ADR 0108) |
+| OS shell ROM | `$DA00`–`$EFFF` | syscalls and boot stub at `$D900`–`$D9FF`, plus the image loader at `$EA00`–`$EDF1` (ADR 0108); the shell itself is `/bin/sh` in RAM at `$BB00`–`$C7FF` (ADR 0110) |
 | ROM | `$D100`–`$FFFF` | `$D000`–`$FFFF` |
 | ROM select | `H·(A13 + A12·(A11+A10+A9+A8))` | `A15·A14·(A13 + A12)` |
 | I/O select | `H·!A13·A12·!(A11+A10+A9+A8)` | `!A15·!A14·!A13·!A12·A11·!A10` |

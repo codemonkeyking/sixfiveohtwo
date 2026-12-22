@@ -16,6 +16,10 @@
 #define NM_PTYS  0x4300 /* 250 functions, 8 parameter types each, to 0x4AD0 (the room the macro names had) */
 #define NM_GLOBS 0x5B00 /* 250 globals, 32 bytes each, to 0x7A40: bank 2 from $8000 holds an overlay (ADR 0091) */
 
+#define NM_GOFF  0x7A40 /* 250 globals, 2 bytes each, to 0x7C34: 1 + the offset after MCEND of a zeroed global, else 0 */
+#define NM_EVAL  0x7C40 /* 64 enum constants, 4 bytes each, to 0x7D40 */
+#define NM_MOFF  0x7D40 /* 96 members, 2 bytes each, to 0x7E00: the offset of a member */
+
 static char nmbuf[4][2 * MAXNAME];
 static unsigned char nmnext;
 
@@ -115,4 +119,57 @@ static char* GNAME(unsigned i)
 static void SETGNAME(unsigned i, const char* s)
 {
     nmput(NM_GLOBS + i * 32, s);
+}
+
+/* Two numbers a name keeps are in the bank as well, so mcc fits below the
+ * resident shell (ADR 0110). */
+static unsigned GOFF(unsigned i)
+{
+    unsigned v;
+
+    if (mm_fetch(&v, NMBANK, NM_GOFF + i * 2, 2) != 0) {
+        fail("cannot use aux bank 2");
+    }
+    return v;
+}
+
+static void SETGOFF(unsigned i, unsigned v)
+{
+    if (mm_stash(&v, NMBANK, NM_GOFF + i * 2, 2) != 0) {
+        fail("cannot use aux bank 2");
+    }
+}
+
+static long EVALUE(unsigned i)
+{
+    long v;
+
+    if (mm_fetch(&v, NMBANK, NM_EVAL + i * 4, 4) != 0) {
+        fail("cannot use aux bank 2");
+    }
+    return v;
+}
+
+static void SETEVALUE(unsigned i, long v)
+{
+    if (mm_stash(&v, NMBANK, NM_EVAL + i * 4, 4) != 0) {
+        fail("cannot use aux bank 2");
+    }
+}
+
+static unsigned MOFF(unsigned i)
+{
+    unsigned v;
+
+    if (mm_fetch(&v, NMBANK, NM_MOFF + i * 2, 2) != 0) {
+        fail("cannot use aux bank 2");
+    }
+    return v;
+}
+
+static void SETMOFF(unsigned i, unsigned v)
+{
+    if (mm_stash(&v, NMBANK, NM_MOFF + i * 2, 2) != 0) {
+        fail("cannot use aux bank 2");
+    }
 }

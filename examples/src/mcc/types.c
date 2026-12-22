@@ -32,7 +32,6 @@ static unsigned char ntypes;
 
 static unsigned char mtype[MAXMEM];
 static unsigned char mowner[MAXMEM]; /* the aggregate a member belongs to */
-static unsigned moff[MAXMEM];
 static unsigned char nmem;
 
 static void defint(unsigned char t, unsigned char kind, unsigned bytes, unsigned char sgn)
@@ -204,12 +203,12 @@ static void addmember(unsigned char t, const char* name, unsigned char mt)
     mtype[nmem] = mt;
     mowner[nmem] = t;
     if (tunion[t]) {
-        moff[nmem] = 0;
+        SETMOFF(nmem, 0);
         if (tbytes[mt] > tbytes[t]) {
             tbytes[t] = tbytes[mt];
         }
     } else {
-        moff[nmem] = tbytes[t];
+        SETMOFF(nmem, tbytes[t]);
         if ((unsigned long)tbytes[t] + tbytes[mt] > 0xFFFFUL) {
             fail("struct too large");
         }

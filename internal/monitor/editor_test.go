@@ -13,6 +13,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 )
 
 type editSession struct {
@@ -73,6 +74,7 @@ func newSession(t *testing.T) *editSession {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
+	testroot.Install(t, root)
 	fsys, err := osfs.Open(root)
 	if err != nil {
 		t.Fatal(err)

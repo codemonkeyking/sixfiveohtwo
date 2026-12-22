@@ -214,7 +214,7 @@ func (h *Host) serviceOS(req byte) {
 		var msg string
 		_, e, msg = h.fs.Load(c, path) // NativeLoad: an image to load, or an error
 		putString(c, osIOBuf, msg)
-		if e == osfs.EIMAGE && h.title != nil {
+		if e == osfs.EIMAGE && h.title != nil && !osfs.IsShell(path) {
 			base := pathpkg.Base(path)
 			h.title(strings.TrimSuffix(base, pathpkg.Ext(base)))
 		}

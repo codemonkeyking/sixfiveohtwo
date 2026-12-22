@@ -13,6 +13,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 )
 
 // listingRows returns the listing rows of D in output, one per line.
@@ -402,6 +403,7 @@ func TestShellAndViStoreNothingIntoROM(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "e.asm"), []byte("LDA #1\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	testroot.Install(t, root)
 	fsys, err := osfs.Open(root)
 	if err != nil {
 		t.Fatal(err)

@@ -3,24 +3,27 @@
  * 0088, 0089). A name is visible from its declaration to the end of its
  * block; a local's slot is never reused. */
 
-#define MAXFUNCS  250 /* counts are 8-bit, and 255 marks "none" */
+#define MAXFUNCS  210 /* counts are 8-bit, and 255 marks "none"; mcc must fit below the resident shell (ADR 0110) */
 #define MAXVARS   32
-#define MAXGLOBS  250
+#define MAXGLOBS  210
 #define MAXENUMS  64
 #define MAXTYPEDEFS 32
 #define MAXLABELS 16
 #define MAXPARAMS 8
 
-struct func {
-    unsigned char nparams;
-    unsigned char variadic;
-    unsigned char defined;
-    unsigned char rtype;
-    unsigned char seg; /* the overlay segment a defined function is in (ADR 0091) */
-};
+/* A function costs two bytes: fsig holds nparams in bits 0-3, variadic in bit 4
+ * and the overlay segment a defined function is in in bits 5-7 (ADR 0091), and
+ * frtype the return type in bits 0-6 with defined in bit 7. mcc must fit below
+ * the resident shell (ADR 0110). */
+#define FNPARAMS(i)   (fsig[i] & 15)
+#define FVARIADIC(i)  ((fsig[i] >> 4) & 1)
+#define FDEFINED(i)   (frtype[i] >> 7)
+#define FSEG(i)       (fsig[i] >> 5)
+#define FRTYPE(i)     (frtype[i] & 127)
 
 static unsigned char pty[MAXPARAMS]; /* the parameter types of the function being declared */
-static struct func funcs[MAXFUNCS];
+static unsigned char fsig[MAXFUNCS];
+static unsigned char frtype[MAXFUNCS];
 static unsigned newlabel(void);
 static unsigned char nfuncs;
 
@@ -36,13 +39,11 @@ static unsigned char scopestart;      /* the first variable of the innermost blo
 static char curfunc[MAXNAME];
 
 static unsigned char gtype[MAXGLOBS];
-static unsigned char gdefined[MAXGLOBS];
-static unsigned goff[MAXGLOBS];       /* 1 + the offset after MCEND of a zeroed global, else 0 */
+static unsigned char gdef[(MAXGLOBS + 7) / 8]; /* a bit for each global that is defined */
 static unsigned char nglobs;
 static unsigned long datasize;        /* bytes of globals, to refuse a program that cannot fit */
 static unsigned long bssoff;          /* bytes of zeroed globals, which follow the program */
 
-static long evalue[MAXENUMS];
 static unsigned char nenums;
 
 static unsigned char tdtype[MAXTYPEDEFS];
@@ -75,21 +76,19 @@ static int declfunc(const char* name, unsigned char variadic, unsigned char defi
         }
         i = nfuncs++;
         SETFNAME(i, name);
-        funcs[i].nparams = curparams;
-        funcs[i].variadic = variadic;
-        funcs[i].defined = 0;
-        funcs[i].rtype = rtype;
+        fsig[i] = (unsigned char)(curparams | (variadic ? 16 : 0));
+        frtype[i] = rtype;
         if (mm_stash(pty, NMBANK, NM_PTYS + i * MAXPARAMS, MAXPARAMS) != 0) {
             fail("cannot use aux bank 2");
         }
-    } else if (funcs[i].nparams != curparams || funcs[i].variadic != variadic) {
+    } else if (FNPARAMS(i) != curparams || FVARIADIC(i) != variadic) {
         fail2("conflicting declaration of ", name);
     }
     if (defining) {
-        if (funcs[i].defined) {
+        if (FDEFINED(i)) {
             fail2("redefined: ", name);
         }
-        funcs[i].defined = 1;
+        frtype[i] |= 128;
     }
     return i;
 }
@@ -219,14 +218,15 @@ static unsigned char addglobal(const char* name, unsigned char type, unsigned ch
         }
         i = nglobs++;
         SETGNAME(i, name);
-        gdefined[i] = 0;
+        gdef[i >> 3] &= (unsigned char)~(1 << (i & 7));
+        SETGOFF(i, 0);
     }
     gtype[i] = type;
     if (defining) {
-        if (gdefined[i]) {
+        if (gdef[i >> 3] & (1 << (i & 7))) {
             fail2("redefined: ", name);
         }
-        gdefined[i] = 1;
+        gdef[i >> 3] |= (unsigned char)(1 << (i & 7));
     }
     return (unsigned char)i;
 }
@@ -244,7 +244,7 @@ static void addenum(const char* name, long value)
         fail("too many enum constants");
     }
     SETENAME(nenums, name);
-    evalue[nenums++] = value;
+    SETEVALUE(nenums++, value);
 }
 
 static int findenum(const char* name)

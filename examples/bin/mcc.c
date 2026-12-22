@@ -57,7 +57,7 @@ static void finish(void)
     unsigned char buf[1];
     unsigned char streams;
 
-    if (findfunc("main") < 0 || !funcs[findfunc("main")].defined) {
+    if (findfunc("main") < 0 || !FDEFINED(findfunc("main"))) {
         errline = 1;
         fail("no main function");
     }
@@ -103,14 +103,14 @@ static void finish(void)
     fprintf(outf, "MCBSS = $%04X\nMCOVSEGS = %u\n", (unsigned)bssoff, (unsigned)nseg);
     if (overlay) {
         for (i = 0; i < nfuncs; ++i) {
-            if (!funcs[i].defined) {
+            if (!FDEFINED(i)) {
                 fprintf(outf, "FSEG_%s = $FF\n", FNAME(i));
             }
         }
     }
     for (s = 0; s < nglobs; ++s) {
-        if (goff[s]) {
-            fprintf(outf, "GV_%s = MCEND+%u\n", GNAME(s), goff[s] - 1);
+        if (GOFF(s)) {
+            fprintf(outf, "GV_%s = MCEND+%u\n", GNAME(s), GOFF(s) - 1);
         }
     }
 }

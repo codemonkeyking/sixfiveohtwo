@@ -45,7 +45,8 @@ MCSYSCL = $D909
 MCSYSRM = $D92A
 MCSYSRN = $D92D
 MCOVBASE = $7800
-MCOVSIZE = $5000
+MCOVSIZE = $4000
+MCSHELL  = $BB00 ; the resident shell starts here (ADR 0110)
 MCMMMAIN = $0880
 MCMMOFF = $0882
 MCMMBANK = $0884
@@ -94,6 +95,26 @@ MCOVTXT:
   .byte $6D, $63, $63, $3A, $20, $64, $61, $74, $61, $20, $72, $65, $61, $63, $68, $65, $73, $20, $74, $68, $65
   .byte $20, $6F, $76, $65, $72, $6C, $61, $79, $20, $77, $69, $6E, $64, $6F, $77, $0A, $00
 MCOVOK:
+; The program and its globals must end below the resident shell (ADR 0110).
+  CLC
+  LDA MCT0
+  ADC MCT1
+  LDA MCT0+1
+  ADC MCT1+1
+  CMP #>MCSHELL
+  BCC MCSHOK
+  LDX #$00
+MCSHMSG:
+  LDA MCSHTXT,X
+  BEQ MCSHEND
+  JSR MCPUTC
+  INX
+  BNE MCSHMSG
+MCSHEND:
+  RTS
+MCSHTXT:
+  .byte $6D, $63, $63, $3A, $20, $64, $61, $74, $61, $20, $72, $65, $61, $63, $68, $65, $73, $20, $74, $68, $65, $20, $73, $68, $65, $6C, $6C, $0A, $00
+MCSHOK:
 MCZERO:
   LDA MCT1
   ORA MCT1+1
@@ -1706,9 +1727,9 @@ MCFSEG:
   .byte $00
 ; The slot of segment n: its bank, and the high byte of its offset (ADR 0091).
 MCOVBK:
-  .byte $03, $03, $03, $02
+  .byte $03, $03, $03, $03, $02, $02
 MCOVOH:
-  .byte $00, $50, $A0, $80
+  .byte $00, $40, $80, $C0, $80, $C0
 
 MCFAR:
   STA MCFARA
