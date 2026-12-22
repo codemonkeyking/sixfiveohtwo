@@ -89,6 +89,7 @@ func (h *Host) wirePort() {
 		h.port.SetFileDev(fileDev{h.fs})
 		h.fs.Screen = h.screenWrite
 		h.fs.Random = h.randomByte
+		h.fs.Key = h.ttyKey
 		h.fs.PutBank = h.putBank
 		h.fs.NativeLoad = true
 	}
@@ -121,6 +122,21 @@ func (h *Host) screenWrite(b byte) {
 	h.port.SetHold(was)
 	c.A, c.X, c.Y, c.S, c.PC = a, x, y, sp, pc
 	c.C, c.Z, c.I, c.D, c.V, c.N = fc, fz, fi, fd, fv, fn
+}
+
+// ttyKey gives /dev/tty the next typed key: a queued or ready key, else,
+// with wait, the next key from the session. Ctrl+C and the end of input
+// return false.
+func (h *Host) ttyKey(wait bool) (byte, bool) {
+	k, ready, halt := h.pollKey()
+	if ready || halt {
+		return k, ready && !halt
+	}
+	if !wait || h.waitKey == nil {
+		return 0, false
+	}
+	k, ok := h.waitKey()
+	return k, ok && k != ctrlC
 }
 
 // randomByte returns the next byte of the kernal RND for /dev/random, and

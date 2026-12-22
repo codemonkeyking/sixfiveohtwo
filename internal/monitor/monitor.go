@@ -150,6 +150,7 @@ type Host struct {
 	always  bool
 	hooks   RunHooks
 	tryKey  KeyPoll
+	waitKey func() (byte, bool)
 	title   func(name string)
 	fs      *osfs.FS
 	prog    string
@@ -230,6 +231,7 @@ func (h *Host) hosted() computer.HostedOptions {
 
 func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	hosted := h.hosted()
+	h.waitKey = waitKey
 	for !h.closed {
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
 		if result.Stop == "slice" {

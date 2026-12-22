@@ -478,6 +478,17 @@ func (w *world) shellCommand(line string) error {
 	return nil
 }
 
+// shellCommandKeys enters a command and queues keys behind it, so a program
+// that reads the keyboard finds them when it starts.
+func (w *world) shellCommandKeys(line, keys string) error {
+	if err := w.mountRoot(); err != nil {
+		return err
+	}
+	w.mark = len(w.out.String())
+	w.host.Type(line + "\r" + unescapeKeys(keys))
+	return nil
+}
+
 func (w *world) shellShows(text string) error {
 	got := w.out.String()[w.mark:]
 	if !strings.Contains(got, unescapeKeys(text)) {
@@ -910,6 +921,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a mounted root$`, w.mountRoot)
 	ctx.Step(`^the root has the sample program "([^"]*)"$`, w.sample)
 	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)
+	ctx.Step(`^I enter the shell command "([^"]*)" and type "([^"]*)"$`, w.shellCommandKeys)
 	ctx.Step(`^the shell shows "([^"]*)"$`, w.shellShows)
 	ctx.Step(`^the shell prompt is "([^"]*)"$`, w.shellPrompt)
 	ctx.Step(`^the shell does not show "([^"]*)"$`, w.shellLacks)

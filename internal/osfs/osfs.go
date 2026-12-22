@@ -124,6 +124,10 @@ type FS struct {
 	// Screen draws one character on the screen for /dev/stdout and
 	// /dev/stderr (ADR 0077). Nil drops it.
 	Screen func(b byte)
+	// Key returns the next typed key for /dev/tty. With wait it blocks for
+	// one; without, ok is false when none is ready. ok is also false when
+	// input has ended. Nil makes reads return 0 bytes.
+	Key func(wait bool) (b byte, ok bool)
 	// Random returns the next byte of /dev/random, from the kernal RND.
 	// Nil makes reads fail with EIO.
 	Random func() byte

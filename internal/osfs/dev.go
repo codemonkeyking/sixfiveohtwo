@@ -108,8 +108,25 @@ func (f *FS) readDev(hd *handle, buf []byte) (int, Errno) {
 		return len(buf), OK
 	case "stdin":
 		return f.readStdin(buf), OK
+	case "tty":
+		return f.readTty(buf), OK
 	}
 	return 0, OK
+}
+
+// readTty waits for one typed key, then takes the keys already ready until
+// buf is full. It returns 0 bytes without a keyboard or when input ended.
+func (f *FS) readTty(buf []byte) int {
+	n := 0
+	for f.Key != nil && n < len(buf) {
+		b, ok := f.Key(n == 0)
+		if !ok {
+			break
+		}
+		buf[n] = b
+		n++
+	}
+	return n
 }
 
 // readStdin reads the redirect file or pipe, LF as Return.
