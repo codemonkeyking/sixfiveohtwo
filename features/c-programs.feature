@@ -78,6 +78,11 @@ Feature: C programs in the OS shell (ADR 0071)
     Then the shell shows "out"
     And the shell shows "err"
 
+  Scenario: A C program reads typed keys from /dev/tty
+    Given the root has the file "ttyread.c" from "internal/cc/testdata/ttyread.c"
+    When I enter the shell command "./ttyread.c > out.txt" and type "k"
+    Then the file "out.txt" holds text "got k"
+
   Scenario: A C program uses null, zero, tty, rtc and random in /dev
     Given the root has the file "devmore.c" from "internal/cc/testdata/devmore.c"
     When I enter the shell command "./devmore.c > out.txt"

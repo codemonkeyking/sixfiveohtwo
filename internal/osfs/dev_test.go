@@ -306,3 +306,71 @@ func TestDevNullRedirects(t *testing.T) {
 		}
 	}
 }
+
+// keySource feeds /dev/tty from a fixed key list and records each wait flag.
+func keySource(keys string, waits *[]bool) func(bool) (byte, bool) {
+	return func(wait bool) (byte, bool) {
+		if waits != nil {
+			*waits = append(*waits, wait)
+		}
+		if keys == "" {
+			return 0, false
+		}
+		b := keys[0]
+		keys = keys[1:]
+		return b, true
+	}
+}
+
+func TestDevTtyReadsKeysWaitingForTheFirst(t *testing.T) {
+	f, _ := mount(t, nil)
+	var waits []bool
+	f.Key = keySource("a\r", &waits)
+	tty := openDev(t, f, "/dev/tty", osfs.ModeRead)
+	buf := make([]byte, 8)
+	n, e := f.Read(tty, buf)
+	if e != osfs.OK || string(buf[:n]) != "a\r" {
+		t.Fatalf("read %q %v", buf[:n], e)
+	}
+	if len(waits) < 2 || !waits[0] || waits[1] {
+		t.Fatalf("waits %v", waits)
+	}
+}
+
+func TestDevTtyFillsOnlyTheBuffer(t *testing.T) {
+	f, _ := mount(t, nil)
+	f.Key = keySource("abc", nil)
+	tty := openDev(t, f, "/dev/tty", osfs.ModeRead)
+	buf := make([]byte, 2)
+	if n, _ := f.Read(tty, buf); n != 2 || string(buf) != "ab" {
+		t.Fatalf("read %d %q", n, buf)
+	}
+}
+
+func TestDevTtyEndsAtZeroBytes(t *testing.T) {
+	f, _ := mount(t, nil)
+	tty := openDev(t, f, "/dev/tty", osfs.ModeRead)
+	if n, e := f.Read(tty, make([]byte, 4)); n != 0 || e != osfs.OK {
+		t.Fatalf("nil Key: %d %v", n, e)
+	}
+	f.Key = keySource("", nil)
+	if n, e := f.Read(tty, make([]byte, 4)); n != 0 || e != osfs.OK {
+		t.Fatalf("ended: %d %v", n, e)
+	}
+}
+
+func TestDevTtyIgnoresRedirectedInput(t *testing.T) {
+	f, dir := mount(t, nil)
+	if err := os.WriteFile(dir+"/in.txt", []byte("file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if e := f.RedirectIn("in.txt"); e != osfs.OK {
+		t.Fatal(e)
+	}
+	f.Key = keySource("x", nil)
+	tty := openDev(t, f, "/dev/tty", osfs.ModeRead)
+	buf := make([]byte, 4)
+	if n, _ := f.Read(tty, buf); string(buf[:n]) != "x" {
+		t.Fatalf("read %q", buf[:n])
+	}
+}

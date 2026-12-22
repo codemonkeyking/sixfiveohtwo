@@ -11,4 +11,3 @@ Queued requests for `/openspec-propose`. None of these has been planned or built
 7. **Joystick and mouse port.** Button and pointer input beside the keyboard. PR 11 (D5).
 8. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
 9. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
-10. **Keyboard read syscall.** Let a `/bin` program read the keyboard through a syscall, so `/dev/tty` can return typed keys instead of 0 bytes. ADR 0077 left this unsupported. Builds on the `/dev` entries change (`add-dev-null-zero-tty-rtc-random`).

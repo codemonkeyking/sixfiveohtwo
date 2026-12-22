@@ -68,6 +68,8 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSRENAME` | `$D92D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
 | `SYSCLEAR` | `$D936` | | Palette and text page back to the boot defaults; the next prompt is white on black (the `clear` built-in uses it, ADR 0110) |
 
+Reading `/dev/tty` through `SYSREAD` returns typed keys: it waits for one, then takes any more that are ready, Return as `$0D`, with no echo; Ctrl+C or the end of input gives 0 bytes ([ADR 0112](adr/0112-tty-reads-the-keyboard.md)).
+
 Four handles can be open at once. Paths are absolute or relative to the current directory. The shell closes every handle and leaves full screen before each prompt.
 
 | Code | Name | Meaning |
