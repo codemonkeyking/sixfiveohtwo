@@ -6,22 +6,22 @@
 * = $F800
 ; The text page lives in aux bank 1 (ADR 0067): glyphs at offset $0400,
 ; colors at $0B80, palette at $1300. The kernal reaches it only through the
-; memory manager at $D080, so it never changes RAMRD, RAMWRT, PAGE2, or
+; memory manager at $0880, so it never changes RAMRD, RAMWRT, PAGE2, or
 ; BANKSEL.
-MMMAIN = $D080
-MMOFF  = $D082
-MMBANK = $D084
-MMLEN  = $D085
-MMCMD  = $D087
-MMFILL = $D088
-MMDST  = $D089
-MMDBANK = $D08B
-BANKSEL = $D070
+MMMAIN = $0880
+MMOFF  = $0882
+MMBANK = $0884
+MMLEN  = $0885
+MMCMD  = $0887
+MMFILL = $0888
+MMDST  = $0889
+MMDBANK = $088B
+BANKSEL = $0870
 ; Standard-I/O port (ADR 0068): bit 7 of STDSTAT routes CHROUT/COUT to
 ; STDPUT, bit 6 routes RDKEY to STDGET.
-STDSTAT = $D0A0
-STDPUT  = $D0A1
-STDGET  = $D0A2
+STDSTAT = $08A0
+STDPUT  = $08A1
+STDGET  = $08A2
 
 chrout:
   BIT STDSTAT

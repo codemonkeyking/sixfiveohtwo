@@ -14,7 +14,7 @@ import (
 
 const (
 	MON     = 0xf000
-	COLDCLR = 0xd109
+	COLDCLR = 0xd009
 	YIELD   = 0xf7f0
 	RDKEY   = 0xfd0c
 	KeyWait = computer.KeyWait

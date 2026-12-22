@@ -1,4 +1,4 @@
-; Monitor extension at $D100 (ADR 0063, 0064). The $F000 monitor is full, so the
+; Monitor extension at $D000 (ADR 0063, 0064). The $F000 monitor is full, so the
 ; work it used to hand to the host lives here: the D listing, one-line
 ; assembly and line-entry deposits, and the screen clear for CLS and the
 ; cold entry. The monitor calls the jump table below; nothing here yields.
@@ -56,7 +56,7 @@ OUTX   = $4E
 OUTY   = $4D
 NMNEM  = 56
 
-* = $D100
+* = $D000
   JMP dislist
   JMP asmline
   JMP clscmd
@@ -939,7 +939,7 @@ w_cls:
 
 ; Bytes per mode: imp acc imm zp zpx zpy abs absx absy indx indy ind rel.
 
-; RDKEY with a cursor (monitor RDKCUR $D10F). Save the color at the cursor
+; RDKEY with a cursor (monitor RDKCUR $D00F). Save the color at the cursor
 ; cell, store PACKCOL with its nibbles swapped, wait in RDKEY, then put the
 ; color back and return the key in A. Row 24 (after a wrap) scrolls first,
 ; as CHROUT would on its next write. Colors are text bank $0B80 (ADR 0067),
@@ -978,19 +978,19 @@ rc_row:
   CLC
   LDA CURPTR
   ADC #$80
-  STA $D082
+  STA $0882
   LDA CURPTR+1
   ADC #$0B
-  STA $D083
+  STA $0883
   LDA #0
-  STA $D086
-  STA $D081
+  STA $0886
+  STA $0881
   LDA #CURSAV
-  STA $D080
+  STA $0880
   LDA #1
-  STA $D084
-  STA $D085
-  STA $D087
+  STA $0884
+  STA $0885
+  STA $0887
   LDA $26
   ASL A
   ADC #$80
@@ -1000,15 +1000,15 @@ rc_row:
   ROL A
   STA CURPTR
   LDA #CURPTR
-  STA $D080
+  STA $0880
   LDA #0
-  STA $D087
+  STA $0887
   JSR RDKEY
   PHA
   LDA #CURSAV
-  STA $D080
+  STA $0880
   LDA #0
-  STA $D087
+  STA $0887
   PLA
   RTS
 

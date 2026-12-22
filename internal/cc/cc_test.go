@@ -45,7 +45,7 @@ func TestCompileHelloStartsWithLoadAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x08 {
+	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x0a {
 		t.Fatalf("image starts % X", image[:min(4, len(image))])
 	}
 }
@@ -118,10 +118,10 @@ func TestKWaitSpendsCyclesAndKeepsLocals(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := m.CPU
-	copy(c.Memory[0x0800:], image[2:])
+	copy(c.Memory[0x0A00:], image[2:])
 	c.PC = 0x0700
 	c.Cycles = 0
-	cpu.CallFromMemory(c, 0x0800, cpu.RunOptions{Limit: 20000000})
+	cpu.CallFromMemory(c, 0x0A00, cpu.RunOptions{Limit: 20000000})
 	if c.Cycles < 34100 {
 		t.Fatalf("ran %d cycles, want at least 34100", c.Cycles)
 	}
@@ -139,7 +139,7 @@ func TestCompileSnakeFits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x08 {
+	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x0a {
 		t.Fatalf("image starts % X", image[:min(4, len(image))])
 	}
 	t.Logf("snake image %d bytes", len(image))
@@ -154,7 +154,7 @@ func TestCompileClockFits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x08 {
+	if len(image) < 3 || image[0] != 0x00 || image[1] != 0x0a {
 		t.Fatalf("image starts % X", image[:min(4, len(image))])
 	}
 	t.Logf("clock image %d bytes", len(image))
@@ -175,9 +175,9 @@ func TestKHcharDrawsAndRTCReads(t *testing.T) {
 	}
 	m.SetNow(func() time.Time { return time.Date(2026, 12, 14, 9, 5, 7, 0, time.UTC) })
 	c := m.CPU
-	copy(c.Memory[0x0800:], image[2:])
+	copy(c.Memory[0x0A00:], image[2:])
 	c.PC = 0x0700
-	cpu.CallFromMemory(c, 0x0800, cpu.RunOptions{Limit: 20000000})
+	cpu.CallFromMemory(c, 0x0A00, cpu.RunOptions{Limit: 20000000})
 	if c.Memory[0x0300] != 9 {
 		t.Fatalf("hour %d", c.Memory[0x0300])
 	}

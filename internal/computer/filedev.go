@@ -7,19 +7,19 @@ package computer
 //
 // Paths are NUL-terminated strings in main memory at FilePath. Data moves
 // between the file and main memory at FileBuf, at most FileBlock bytes a
-// command; bytes aimed at $D000 and above are dropped as a store is.
+// command; bytes aimed at the I/O page and ROM are dropped as a store is.
 const (
-	FileBase = 0xd0c0
-	FileCmd  = 0xd0c0 // store: run a command; load: $00
-	FileErr  = 0xd0c1 // result: 0 or errno
-	FileHand = 0xd0c2 // handle in and out
-	FileMode = 0xd0c3 // open mode: 0 read, 1 write, 2 append
-	FilePath = 0xd0c4 // path pointer lo (hi at $D0C5)
-	FileBuf  = 0xd0c6 // buffer pointer lo (hi at $D0C7)
-	FileCnt  = 0xd0c8 // byte count lo (hi at $D0C9)
-	FileDir  = 0xd0ca // result: $80 for a directory
-	FileSize = 0xd0cb // result: size, 3 bytes little-endian
-	FileLast = 0xd0cf
+	FileBase = 0x08c0
+	FileCmd  = 0x08c0 // store: run a command; load: $00
+	FileErr  = 0x08c1 // result: 0 or errno
+	FileHand = 0x08c2 // handle in and out
+	FileMode = 0x08c3 // open mode: 0 read, 1 write, 2 append
+	FilePath = 0x08c4 // path pointer lo (hi at $08C5)
+	FileBuf  = 0x08c6 // buffer pointer lo (hi at $08C7)
+	FileCnt  = 0x08c8 // byte count lo (hi at $08C9)
+	FileDir  = 0x08ca // result: $80 for a directory
+	FileSize = 0x08cb // result: size, 3 bytes little-endian
+	FileLast = 0x08cf
 
 	FileBlock = 256
 
@@ -117,11 +117,11 @@ func (m *Computer) fstring(addr uint16) (string, bool) {
 	return "", false
 }
 
-// fput stores b at addr in main memory, dropping bytes at $D000 and above.
+// fput stores b at addr in main memory, dropping bytes in the I/O page and ROM.
 func (m *Computer) fput(addr uint16, b []byte) {
 	for i, v := range b {
 		a := addr + uint16(i)
-		if a < IOBase {
+		if !Protected(a) {
 			m.CPU.Memory[a] = v
 		}
 	}

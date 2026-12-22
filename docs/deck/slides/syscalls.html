@@ -1,25 +1,25 @@
 <section id="syscalls">
-<p class="eyebrow">MINI OS · SYSCALL TABLE AT $DA00</p>
+<p class="eyebrow">MINI OS · SYSCALL TABLE AT $D900</p>
 <h2>/bin programs talk to the OS through JMP slots</h2>
 <div class="row" style="gap:56px">
 <table class="mono" style="font-size:24px;width:1060px">
 <tr><th style="width:36%">Entry</th><th style="width:24%">JSR</th><th>Does</th></tr>
-<tr><td>SYSOPEN</td><td>$DA00</td><td>open read, write or append; /dev/stdin, stdout, stderr too</td></tr>
-<tr><td>SYSREAD</td><td>$DA03</td><td>256 bytes into IOBUF</td></tr>
-<tr><td>SYSWRITE</td><td>$DA06</td><td>IOBUF out to a handle</td></tr>
-<tr><td>SYSCLOSE</td><td>$DA09</td><td>one handle, or all</td></tr>
-<tr><td>SYSRDIR</td><td>$DA0C</td><td>next directory entry</td></tr>
-<tr><td>SYSCHDIR · SYSMKDIR</td><td>$DA0F · $DA12</td><td>change or make a directory</td></tr>
-<tr><td>SYSGETCWD</td><td>$DA15</td><td>current directory text</td></tr>
-<tr><td>SYSEXEC · SYSLOAD</td><td>$DA18 · $DA27</td><td>load a program or path</td></tr>
-<tr><td>SYSSCREEN</td><td>$DA1B</td><td>full screen or line input</td></tr>
-<tr><td>SYSREMOVE · SYSRENAME</td><td>$DA2A · $DA2D</td><td>remove or move one file</td></tr>
-<tr><td>SYSSTAT · SYSQUEUE</td><td>$DA30 · $DA33</td><td>file time; lines for the shell to run next</td></tr>
+<tr><td>SYSOPEN</td><td>$D900</td><td>open read, write or append; /dev/stdin, stdout, stderr too</td></tr>
+<tr><td>SYSREAD</td><td>$D903</td><td>256 bytes into IOBUF</td></tr>
+<tr><td>SYSWRITE</td><td>$D906</td><td>IOBUF out to a handle</td></tr>
+<tr><td>SYSCLOSE</td><td>$D909</td><td>one handle, or all</td></tr>
+<tr><td>SYSRDIR</td><td>$D90C</td><td>next directory entry</td></tr>
+<tr><td>SYSCHDIR · SYSMKDIR</td><td>$D90F · $D912</td><td>change or make a directory</td></tr>
+<tr><td>SYSGETCWD</td><td>$D915</td><td>current directory text</td></tr>
+<tr><td>SYSEXEC · SYSLOAD</td><td>$D918 · $D927</td><td>load a program or path</td></tr>
+<tr><td>SYSSCREEN</td><td>$D91B</td><td>full screen or line input</td></tr>
+<tr><td>SYSREMOVE · SYSRENAME</td><td>$D92A · $D92D</td><td>remove or move one file</td></tr>
+<tr><td>SYSSTAT · SYSQUEUE</td><td>$D930 · $D933</td><td>file time; lines for the shell to run next</td></tr>
 </table>
 <div class="col grow" style="gap:28px">
 <div class="rise" style="--i:0"><p class="addr">ARGUMENTS</p><p class="body">Zero page $A0–$AF. ARGPTR at $AE points at the rest of the command line.</p></div>
 <div class="rise" style="--i:1"><p class="addr">ERRORS</p><p class="body">Carry set, code in A and ERRNO: ENOENT, EISDIR, EMFILE and seven more.</p></div>
-<div class="rise" style="--i:2"><p class="addr">UNDER THE HOOD</p><p class="body">File calls run on the file device at $D0C0; exec, load, screen and queue still store a request at $93 and yield to the host.</p></div>
+<div class="rise" style="--i:2"><p class="addr">UNDER THE HOOD</p><p class="body">File calls run on the file device at $08C0; exec, load, screen and queue still store a request at $93 and yield to the host.</p></div>
 </div>
 </div>
 <aside>Four handles can be open at once. A program returns to the prompt with RTS; BRK draws a frame and continues, so animated programs run until a key stops them.</aside>

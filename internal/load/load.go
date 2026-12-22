@@ -6,7 +6,7 @@ import (
 )
 
 // Program is the default origin, just above the OS buffers (ADR 0067).
-const Program = 0x0800
+const Program = 0x0a00
 
 func Source(c *cpu.CPU, source string) (uint16, error) {
 	return assemble.Assemble(c, source)

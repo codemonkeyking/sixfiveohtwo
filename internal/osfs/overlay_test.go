@@ -7,7 +7,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
 
-const overlayProgram = "* = $0800\n  RTS\n.overlay 0\n  LDA #$11\n.overlay 3\n  LDA #$44\n"
+const overlayProgram = "* = $0A00\n  RTS\n.overlay 0\n  LDA #$11\n.overlay 3\n  LDA #$44\n"
 
 func TestOverlaySlots(t *testing.T) {
 	for n, want := range map[int][2]int{0: {3, 0}, 1: {3, 0x5000}, 2: {3, 0xA000}, 3: {2, 0x8000}} {
@@ -32,7 +32,7 @@ func TestLoadProgramWithOverlaysFillsTheStore(t *testing.T) {
 	}
 	c := cpu.New()
 	entry, e, msg := f.Exec(c, "ov")
-	if e != osfs.OK || entry != 0x0800 {
+	if e != osfs.OK || entry != 0x0A00 {
 		t.Fatalf("%v $%04X %q", e, entry, msg)
 	}
 	if len(got) != 2 || got[0] != (put{3, 0}) || got[1] != (put{2, 0x8000}) {
@@ -54,9 +54,9 @@ func TestLoadProgramWithOverlaysRefusedWithoutAStore(t *testing.T) {
 
 func TestFailedLoadLeavesTheStoreAlone(t *testing.T) {
 	f, _ := mount(t, map[string]string{
-		"bin/fw.asm":    "* = $0800\n  RTS\n* = $F000\n  RTS\n.overlay 0\n  NOP\n",
-		"bin/slot.asm":  "* = $0800\n  RTS\n.overlay 4\n  NOP\n",
-		"bin/other.asm": "* = $0800\n  RTS\n.overlay 0\n  NOP\n.overlay 4\n  NOP\n",
+		"bin/fw.asm":    "* = $0A00\n  RTS\n* = $F000\n  RTS\n.overlay 0\n  NOP\n",
+		"bin/slot.asm":  "* = $0A00\n  RTS\n.overlay 4\n  NOP\n",
+		"bin/other.asm": "* = $0A00\n  RTS\n.overlay 0\n  NOP\n.overlay 4\n  NOP\n",
 	})
 	puts := 0
 	f.PutBank = func(int, int, []byte) bool { puts++; return true }

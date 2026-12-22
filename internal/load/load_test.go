@@ -49,7 +49,7 @@ func TestRunAssembleError(t *testing.T) {
 func TestFileRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "prog.asm")
-	if err := os.WriteFile(path, []byte("* = $0800\nLDY #$11\nRTS\n"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("* = $0A00\nLDY #$11\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := cpu.New()
@@ -277,7 +277,7 @@ func TestKernalIncludeNamesBanks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := ".include \"" + inc + "\"\n* = $0800\nSTA BANKSEL\nSTA MMCMD\nLDA #<TXCOLOR\nLDA #>TXPAL\nLDA #MMMOVE\nSTA MMDBANK\nLDA #MMCOPY\nJSR KBCOPY\n"
+	body := ".include \"" + inc + "\"\n* = $0A00\nSTA BANKSEL\nSTA MMCMD\nLDA #<TXCOLOR\nLDA #>TXPAL\nLDA #MMMOVE\nSTA MMDBANK\nLDA #MMCOPY\nJSR KBCOPY\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -285,8 +285,8 @@ func TestKernalIncludeNamesBanks(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	want := []byte{0x8d, 0x70, 0xd0, 0x8d, 0x87, 0xd0, 0xa9, 0x80, 0xa9, 0x13, 0xa9, 0x03, 0x8d, 0x8b, 0xd0, 0xa9, 0x04, 0x20, 0xf0, 0xff}
-	if got := c.Memory[0x0800 : 0x0800+len(want)]; string(got) != string(want) {
+	want := []byte{0x8d, 0x70, 0x08, 0x8d, 0x87, 0x08, 0xa9, 0x80, 0xa9, 0x13, 0xa9, 0x03, 0x8d, 0x8b, 0x08, 0xa9, 0x04, 0x20, 0xf0, 0xff}
+	if got := c.Memory[0x0A00 : 0x0A00+len(want)]; string(got) != string(want) {
 		t.Fatalf("% X", got)
 	}
 }
@@ -306,7 +306,7 @@ func TestExamplesLoadAt0800(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if origin != load.Program || load.Program != 0x0800 {
+		if origin != load.Program || load.Program != 0x0A00 {
 			t.Fatalf("%s origin %04X", p, origin)
 		}
 	}
@@ -319,7 +319,7 @@ func TestKernalIncludeWAIT(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := "* = $0800\n.include \"" + inc + "\"\nJSR KWAIT\n"
+	body := "* = $0A00\n.include \"" + inc + "\"\nJSR KWAIT\n"
 	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestKernalIncludeWAIT(t *testing.T) {
 	if _, err := load.File(c, src); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0800] != 0x20 || c.Memory[0x0801] != 0xa8 || c.Memory[0x0802] != 0xfc {
-		t.Fatalf("%02X %02X %02X", c.Memory[0x0800], c.Memory[0x0801], c.Memory[0x0802])
+	if c.Memory[0x0A00] != 0x20 || c.Memory[0x0A01] != 0xa8 || c.Memory[0x0A02] != 0xfc {
+		t.Fatalf("%02X %02X %02X", c.Memory[0x0A00], c.Memory[0x0A01], c.Memory[0x0A02])
 	}
 }

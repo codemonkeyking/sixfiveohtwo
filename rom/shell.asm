@@ -1,4 +1,4 @@
-; OS shell at $DA00 (ADR 0065). go65 -root dir boots here with dir mounted
+; OS shell at $D900 (ADR 0065). go65 -root dir boots here with dir mounted
 ; as /. The image starts with the syscall jump table (include/os.asm), then
 ; the shell: a /path$ prompt, built-ins cd, mkdir, ls [-l], cat, rm, mv, more,
 ; clear, mon, and exit, and /bin programs for every other name. The host checks
@@ -12,7 +12,7 @@
 
 YIELD    = $F7F0
 COUT     = $FDED
-RDKCUR   = $D10F
+RDKCUR   = $D00F
 KTEXT    = $FFC0
 KCLS     = $FFE7
 KSETPAL  = $FFDE
@@ -60,26 +60,26 @@ CLRNOW   = $4D ; $F0 with CLRCHK $0F: the next prompt is white on black
 CLRCHK   = $4E
 
 RDKEY    = $FD0C
-STDSTAT  = $D0A0 ; standard-I/O port (ADR 0068)
+STDSTAT  = $08A0 ; standard-I/O port (ADR 0068)
 STDHOLD  = $01
 LINE     = $0200
 IOBUF    = $0400
 CWDBUF   = $0500
-FILECMD  = $D0C0 ; file device (ADR 0099)
-FILEERR  = $D0C1
-FILEHND  = $D0C2
-FILEMOD  = $D0C3
-FILEPTH  = $D0C4
-FILEBUF  = $D0C6
-FILECNT  = $D0C8
-FILEDIR  = $D0CA
-FILESIZ  = $D0CB
+FILECMD  = $08C0 ; file device (ADR 0099)
+FILEERR  = $08C1
+FILEHND  = $08C2
+FILEMOD  = $08C3
+FILEPTH  = $08C4
+FILEBUF  = $08C6
+FILECNT  = $08C8
+FILEDIR  = $08CA
+FILESIZ  = $08CB
 ARGBUF   = $0600
-MMMAIN   = $D080 ; memory manager (ADR 0067): the stage list lives in bank 1
-MMOFF    = $D082
-MMBANK   = $D084
-MMLEN    = $D085
-MMCMD    = $D087
+MMMAIN   = $0880 ; memory manager (ADR 0067): the stage list lives in bank 1
+MMOFF    = $0882
+MMBANK   = $0884
+MMLEN    = $0885
+MMCMD    = $0887
 MMSTASH  = $00
 MMFETCH  = $01
 PLRDX    = $50 ; pipeline parser scratch ($50-$5A); a program may overwrite it
@@ -103,7 +103,7 @@ EISDIR   = 21
 EMFILE   = 24
 EBUILD   = 200 ; a .asm or .c file the machine builds with run (ADR 0100)
 
-* = $DA00
+* = $D900
   JMP sys_open
   JMP sys_read
   JMP sys_write

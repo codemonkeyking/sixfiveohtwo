@@ -1,6 +1,6 @@
 # OS shell and syscalls
 
-`go65 -root dir` mounts the host directory `dir` as `/` and boots the shell in ROM at `$DA00` instead of the monitor ([ADR 0065](adr/0065-lightweight-os.md)). `make run` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host.
+`go65 -root dir` mounts the host directory `dir` as `/` and boots the shell in ROM at `$D900` instead of the monitor ([ADR 0065](adr/0065-lightweight-os.md)). `make run` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host.
 
 ## Shell
 
@@ -38,34 +38,34 @@ A command word that contains `/` is a path, resolved from the current directory:
 The extension decides the format, for paths and for `/bin` files alike:
 
 - **Binary:** any other file. The first two bytes are the little-endian load address and the rest is the image. The monitor's former `S` command wrote this format ([ADR 0066](adr/0066-load-images.md)).
-- **Source:** a file ending in `.asm` is assembled at its origin (`$0800` by default). A relative `.include` path resolves from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello-world.asm` in `examples/` includes `../include/kernal.asm`. A path that starts with `/` resolves from the mounted root, so `.include "/lib/mcc/crt.asm"` works from any directory ([ADR 0086](adr/0086-mini-c-compiler.md)); `/..` stays at `/`. A read of `/include/<name>` that the root does not have falls back to the system include directory, so `../include/kernal.asm` from the root and `../../include/os.asm` from `/bin` also work for `asm` with `examples/` as the root ([ADR 0097](adr/0097-system-includes-under-slash-include.md)).
-- **C:** a file ending in `.c` is compiled on the host with cc65 for the go65 target and loaded at `$0800` ([C programs](c.md), ADR 0071). A compile error prints as `name: <error>`.
+- **Source:** a file ending in `.asm` is assembled at its origin (`$0A00` by default). A relative `.include` path resolves from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello-world.asm` in `examples/` includes `../include/kernal.asm`. A path that starts with `/` resolves from the mounted root, so `.include "/lib/mcc/crt.asm"` works from any directory ([ADR 0086](adr/0086-mini-c-compiler.md)); `/..` stays at `/`. A read of `/include/<name>` that the root does not have falls back to the system include directory, so `../include/kernal.asm` from the root and `../../include/os.asm` from `/bin` also work for `asm` with `examples/` as the root ([ADR 0097](adr/0097-system-includes-under-slash-include.md)).
+- **C:** a file ending in `.c` is compiled on the host with cc65 for the go65 target and loaded at `$0A00` ([C programs](c.md), ADR 0071). A compile error prints as `name: <error>`.
 
-A program that would write `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
+A program that would write the I/O page `$0800`–`$09FF` or `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
 
 The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. A program can draw in frames: each BRK shows the page, keeps the clock in step, latches a pending key in `KEYLAT`, and continues after the BRK, so `./life.asm` or `./orbits.asm` runs until a key stops it. Ctrl+C stops a program, and an unknown opcode stops it with `name: stopped at $XXXX (unknown)`; either way the shell prompts again. A key the program leaves latched is cleared at the prompt. In the window the title names the running program.
 
 ## Syscalls
 
-`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$DA00`. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
+`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
 
 | Entry | Address | In | Out |
 | --- | --- | --- | --- |
-| `SYSOPEN` | `$DA00` | `PATHPTR`, `OMODE` (0 read, 1 write: create or truncate, 2 append) | `FD`, `SIZE` (3 bytes), `DFLAG` (`$80` for a directory) |
-| `SYSREAD` | `$DA03` | `FD` | Up to 256 bytes in `IOBUF`, `COUNT` (0 at end of file) |
-| `SYSWRITE` | `$DA06` | `FD`, `COUNT` (1–256) bytes in `IOBUF` | |
-| `SYSCLOSE` | `$DA09` | `FD` (`$FF` closes every handle) | |
-| `SYSRDIR` | `$DA0C` | `FD` of an opened directory | Next name in `IOBUF`, NUL-terminated, `COUNT` = name length (0 at the end), `DFLAG`, `SIZE` |
-| `SYSCHDIR` | `$DA0F` | `PATHPTR` | |
-| `SYSMKDIR` | `$DA12` | `PATHPTR` | |
-| `SYSGETCWD` | `$DA15` | | Current directory in `CWDBUF` (`$0500`), NUL-terminated |
-| `SYSEXEC` | `$DA18` | `PATHPTR` = a command name or a path | Program loaded, `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
-| `SYSSCREEN` | `$DA1B` | A nonzero: terminal full screen; A zero: line input | |
-| `SHABORT` | `$DA21` | (host only) reason in `IOBUF` | Prints it and prompts again; the host resumes a stopped program here |
-| `SHWARM` | `$DA24` | (host only) | Prompts again; the monitor's `X`/`Q` land here |
-| `SYSLOAD` | `$DA27` | `PATHPTR` = a path (never `/bin`) | File loaded, `ENTRY`; error text in `IOBUF` |
-| `SYSREMOVE` | `$DA2A` | `PATHPTR` | File removed; `EISDIR` for a directory |
-| `SYSRENAME` | `$DA2D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
+| `SYSOPEN` | `$D900` | `PATHPTR`, `OMODE` (0 read, 1 write: create or truncate, 2 append) | `FD`, `SIZE` (3 bytes), `DFLAG` (`$80` for a directory) |
+| `SYSREAD` | `$D903` | `FD` | Up to 256 bytes in `IOBUF`, `COUNT` (0 at end of file) |
+| `SYSWRITE` | `$D906` | `FD`, `COUNT` (1–256) bytes in `IOBUF` | |
+| `SYSCLOSE` | `$D909` | `FD` (`$FF` closes every handle) | |
+| `SYSRDIR` | `$D90C` | `FD` of an opened directory | Next name in `IOBUF`, NUL-terminated, `COUNT` = name length (0 at the end), `DFLAG`, `SIZE` |
+| `SYSCHDIR` | `$D90F` | `PATHPTR` | |
+| `SYSMKDIR` | `$D912` | `PATHPTR` | |
+| `SYSGETCWD` | `$D915` | | Current directory in `CWDBUF` (`$0500`), NUL-terminated |
+| `SYSEXEC` | `$D918` | `PATHPTR` = a command name or a path | Program loaded, `ENTRY` (`$AB`/`$AC`); error text in `IOBUF` |
+| `SYSSCREEN` | `$D91B` | A nonzero: terminal full screen; A zero: line input | |
+| `SHABORT` | `$D921` | (host only) reason in `IOBUF` | Prints it and prompts again; the host resumes a stopped program here |
+| `SHWARM` | `$D924` | (host only) | Prompts again; the monitor's `X`/`Q` land here |
+| `SYSLOAD` | `$D927` | `PATHPTR` = a path (never `/bin`) | File loaded, `ENTRY`; error text in `IOBUF` |
+| `SYSREMOVE` | `$D92A` | `PATHPTR` | File removed; `EISDIR` for a directory |
+| `SYSRENAME` | `$D92D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
 
 Four handles can be open at once. Paths are absolute or relative to the current directory. The shell closes every handle and leaves full screen before each prompt.
 
@@ -95,9 +95,10 @@ Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7
 | `$0500`–`$05FF` | `CWDBUF` |
 | `$0600`–`$06FF` | Copy of the typed line; `ARGPTR` points into it |
 | `$0700`–`$07FF` | Reserved for the OS (vi keeps its path here) |
-| `$0800`–`$CFFF` | `/bin` programs (load at `$0800`) |
+| `$0800`–`$09FF` | I/O page (soft switches, `BANKSEL`, memory manager, standard I/O, file device, clock) |
+| `$0A00`–`$CFFF` | `/bin` programs (load at `$0A00`) |
 | `$7800`–`$C7FF` | The overlay window of a program with `.overlay` segments; the loader keeps the segments in aux banks 2 and 3 ([ADR 0091](adr/0091-mini-c-overlays.md)) |
-| `$DA00`–`$EFFF` | Shell ROM |
+| `$D900`–`$EFFF` | Shell ROM |
 
 ## vi
 

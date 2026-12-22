@@ -5,9 +5,9 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 )
 
-// The I/O page $D000-$D0FF holds the soft switches at their IIe low bytes,
-// BANKSEL, the memory manager, and the standard-I/O port. $D100-$FFFF is ROM: processor stores
-// there are ignored (ADR 0064).
+// The I/O page $0800-$09FF holds the soft switches at their IIe low bytes,
+// BANKSEL, the memory manager, and the standard-I/O port. $D000-$FFFF is ROM:
+// processor stores there are ignored (ADR 0105).
 //
 // Three aux banks hold video memory (ADR 0067): bank 1 is the text bank
 // (glyphs, colors, palette), bank 2 hires page 1, bank 3 hires page 2.
@@ -15,19 +15,19 @@ import (
 // RAMRD or RAMWRT is on, and bit 2 its high 32KiB half. PAGE2 picks the
 // hires page that is shown.
 const (
-	IOBase    = 0xd000
-	IOLast    = 0xd0ff
-	ROMBase   = 0xd100
-	RamRdOff  = 0xd002
-	RamRdOn   = 0xd003
-	RamWrtOff = 0xd004
-	RamWrtOn  = 0xd005
-	Page1Sw   = 0xd054
-	Page2Sw   = 0xd055
-	RamRdStat = 0xd013
-	RamWrtSt  = 0xd014
-	Page2Stat = 0xd01c
-	BankSel   = 0xd070
+	IOBase    = 0x0800
+	IOLast    = 0x09ff
+	ROMBase   = 0xd000
+	RamRdOff  = 0x0802
+	RamRdOn   = 0x0803
+	RamWrtOff = 0x0804
+	RamWrtOn  = 0x0805
+	Page1Sw   = 0x0854
+	Page2Sw   = 0x0855
+	RamRdStat = 0x0813
+	RamWrtSt  = 0x0814
+	Page2Stat = 0x081c
+	BankSel   = 0x0870
 	WinBase   = video.WindowBase
 	WinLast   = video.WindowLast
 	PageSpan  = video.PageBytes
@@ -155,10 +155,13 @@ func (m *Computer) mapStore(addr uint16, value byte) bool {
 		m.banksel = value
 		return true
 	}
-	if addr >= IOBase {
-		if addr <= IOLast && !m.stdStore(addr, value) && !m.rtcStore(addr) && !m.fileStore(addr, value) {
+	if addr >= IOBase && addr <= IOLast {
+		if !m.stdStore(addr, value) && !m.rtcStore(addr) && !m.fileStore(addr, value) {
 			m.mm.store(m, addr, value)
 		}
+		return true
+	}
+	if addr >= ROMBase {
 		return true
 	}
 	if m.ramwrt {
@@ -215,13 +218,18 @@ func IsDevice(addr uint16) bool {
 	return addr >= MMBase && addr <= MMLast || addr == StdStat || addr == StdPut || addr >= RTCSnap && addr <= RTCLast || addr >= FileBase && addr <= FileLast
 }
 
-// FirstFirmware returns the first address in the I/O page or ROM
-// ($D000-$FFFF) that writing n bytes from start would touch, wrapping at 16
-// bits.
+// Protected reports whether addr is in the I/O page ($0800-$09FF) or ROM
+// ($D000-$FFFF), where loaders refuse to write and bulk copies drop bytes.
+func Protected(addr uint16) bool {
+	return addr >= IOBase && addr <= IOLast || addr >= ROMBase
+}
+
+// FirstFirmware returns the first address in the I/O page or ROM that
+// writing n bytes from start would touch, wrapping at 16 bits.
 func FirstFirmware(start uint16, n int) (uint16, bool) {
 	for i := range n {
 		addr := start + uint16(i)
-		if addr >= IOBase {
+		if Protected(addr) {
 			return addr, true
 		}
 	}
@@ -232,7 +240,7 @@ func FirstFirmware(start uint16, n int) (uint16, bool) {
 // differs between before and after.
 func FirstFirmwareChange(before, after *[65536]byte) (uint16, bool) {
 	for addr := IOBase; addr <= 0xffff; addr++ {
-		if before[addr] != after[addr] {
+		if Protected(uint16(addr)) && before[addr] != after[addr] {
 			return uint16(addr), true
 		}
 	}

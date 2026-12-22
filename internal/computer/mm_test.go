@@ -45,7 +45,7 @@ func TestMemoryManagerRegistersReadBack(t *testing.T) {
 			t.Fatalf("$%04X", addr)
 		}
 	}
-	if !computer.IsDevice(computer.MMCmd) || computer.IsDevice(0xd08c) {
+	if !computer.IsDevice(computer.MMCmd) || computer.IsDevice(0x088c) {
 		t.Fatal("IsDevice")
 	}
 }
@@ -61,8 +61,9 @@ func TestMemoryManagerStashAndFetch(t *testing.T) {
 		t.Fatalf("stash %02X cycles %d", m.Text()[0x0b80], m.CPU.Cycles-cycles)
 	}
 	m.Text()[0x0400], m.Text()[0x0401] = 0x11, 0x22
+	rom := m.CPU.Memory[0xd000]
 	mmRun(m, 1, 0xcfff, 0x0400, 2, 0, 0, computer.MMFetch)
-	if m.CPU.Memory[0xcfff] != 0x11 || cpu.Load(m.CPU, 0xd000) != 0 {
+	if m.CPU.Memory[0xcfff] != 0x11 || m.CPU.Memory[0xd000] != rom {
 		t.Fatal("fetch wrote ROM")
 	}
 	if cpu.Load(m.CPU, computer.MMLen) != 2 {

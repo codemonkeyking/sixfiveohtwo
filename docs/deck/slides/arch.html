@@ -13,8 +13,8 @@
 <h3>6502 ROM, assembled at boot</h3>
 <div class="card hl rise" style="--i:4;padding:22px 28px"><p class="addr">$F800 rom/kernal.asm</p><p class="body">Text I/O, color, bitmap, maths.</p></div>
 <div class="card hl rise" style="--i:5;padding:22px 28px"><p class="addr">$F000 rom/monitor.asm</p><p class="body">Resident hex monitor and command parser.</p></div>
-<div class="card hl rise" style="--i:6;padding:22px 28px"><p class="addr">$DA00 rom/shell.asm</p><p class="body">OS shell and the syscall jump table.</p></div>
-<div class="card hl rise" style="--i:7;padding:22px 28px"><p class="addr">$D100 rom/monext.asm</p><p class="body">Disassembler, one-line assembler, CLS.</p></div>
+<div class="card hl rise" style="--i:6;padding:22px 28px"><p class="addr">$D900 rom/shell.asm</p><p class="body">OS shell and the syscall jump table.</p></div>
+<div class="card hl rise" style="--i:7;padding:22px 28px"><p class="addr">$D000 rom/monext.asm</p><p class="body">Disassembler, one-line assembler, CLS.</p></div>
 </div>
 </div>
 <aside>Dependency inversion: the launcher and host adapter depend on the processor; the processor imports nothing above it. ROM code reaches the host by storing a request code at $93 and calling the yield at $F7F0.</aside>

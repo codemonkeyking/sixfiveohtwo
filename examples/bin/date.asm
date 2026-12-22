@@ -22,7 +22,7 @@ SAVEMIN  = $45
 SAVESEC  = $46
 DIGITS   = $47 ; tens digit while printing
 
-* = $0800
+* = $0A00
 date:
   STA RTCSNAP     ; any value captures the time
   LDA RTCYEARL

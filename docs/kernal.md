@@ -4,7 +4,7 @@
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
-Text-aware user programs load at `$0800`. The text page and palette live in aux bank 1, and the kernal reaches them through the memory manager ([ADR 0067](adr/0067-aux-video-banks.md)), so it never changes RAMRD, RAMWRT, PAGE2, or `BANKSEL`. `$D100`–`$FFFF` is ROM; stores there are ignored ([ADR 0064](adr/0064-rom-above-d000.md)). Layout of the 80×24 page: [memory-map.md](memory-map.md).
+Text-aware user programs load at `$0A00`. The text page and palette live in aux bank 1, and the kernal reaches them through the memory manager ([ADR 0067](adr/0067-aux-video-banks.md)), so it never changes RAMRD, RAMWRT, PAGE2, or `BANKSEL`. `$D000`–`$FFFF` is ROM; stores there are ignored ([ADR 0105](adr/0105-io-page-low-and-rom-from-d000.md)). Layout of the 80×24 page: [memory-map.md](memory-map.md).
 
 ## Jump table
 
@@ -41,24 +41,24 @@ Text-aware user programs load at `$0800`. The text page and palette live in aux 
 
 `$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, `$FFF0`, `$FFF3`, and `$FFF6` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). HCHAR's body is at `$EF00` and LINE's at `$EE00`. The rest of the bodies sit from `$F800` upward.
 
-IIe-style switches in the I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, PAGE2 `$D054`/`$D055`, status `$D013`/`$D014`/`$D01C`. `BANKSEL` (`$D070`) names the aux bank (bits 1–0) and 32KiB half (bit 2) that the CPU window `$2000`–`$9FFF` reaches while RAMRD or RAMWRT is on. PAGE2 off shows hires page 1 (bank 2), on shows hires page 2 (bank 3).
+IIe-style switches in the I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, PAGE2 `$0854`/`$0855`, status `$0813`/`$0814`/`$081C`. `BANKSEL` (`$0870`) names the aux bank (bits 1–0) and 32KiB half (bit 2) that the CPU window `$2000`–`$9FFF` reaches while RAMRD or RAMWRT is on. PAGE2 off shows hires page 1 (bank 2), on shows hires page 2 (bank 3).
 
-## Memory manager — `$D080`–`$D08B`
+## Memory manager — `$0880`–`$088B`
 
 A host-side copy engine, like the C64 RAM Expansion Unit, that moves bytes between main memory and the aux banks without the window ([ADR 0067](adr/0067-aux-video-banks.md)). The kernal's text and bitmap routines use it; programs may too.
 
 | Register | Address | Meaning |
 | --- | --- | --- |
-| `MMMAIN` | `$D080`/`$D081` | main address (stash source, fetch target) |
-| `MMOFF` | `$D082`/`$D083` | bank offset (source for move) |
-| `MMBANK` | `$D084` | bank 1–3 |
-| `MMLEN` | `$D085`/`$D086` | byte count (0 does nothing) |
-| `MMCMD` | `$D087` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank, `MMCOPY` 4 copy to bank `MMDBANK`; reads `$00` done or `$FF` refused |
-| `MMFILL` | `$D088` | fill byte |
-| `MMDST` | `$D089`/`$D08A` | move and copy destination offset |
-| `MMDBANK` | `$D08B` | copy destination bank 1–3 |
+| `MMMAIN` | `$0880`/`$0881` | main address (stash source, fetch target) |
+| `MMOFF` | `$0882`/`$0883` | bank offset (source for move) |
+| `MMBANK` | `$0884` | bank 1–3 |
+| `MMLEN` | `$0885`/`$0886` | byte count (0 does nothing) |
+| `MMCMD` | `$0887` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank, `MMCOPY` 4 copy to bank `MMDBANK`; reads `$00` done or `$FF` refused |
+| `MMFILL` | `$0888` | fill byte |
+| `MMDST` | `$0889`/`$088A` | move and copy destination offset |
+| `MMDBANK` | `$088B` | copy destination bank 1–3 |
 
-Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank. Move is overlap-safe. Fetch drops bytes aimed at `$D000`–`$FFFF`. A bank outside 1–3 (the destination too, for copy) or an unknown command changes nothing. Copy between two different banks is how BCOPY moves a 64,000-byte page. The registers keep their values after a command. `include/kernal.asm` names them, plus `TXGLYPH` `$0400`, `TXCOLOR` `$0B80`, and `TXPAL` `$1300` for the text bank offsets.
+Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank. Move is overlap-safe. Fetch drops bytes aimed at the I/O page `$0800`–`$09FF` or ROM `$D000`–`$FFFF`. A bank outside 1–3 (the destination too, for copy) or an unknown command changes nothing. Copy between two different banks is how BCOPY moves a 64,000-byte page. The registers keep their values after a command. `include/kernal.asm` names them, plus `TXGLYPH` `$0400`, `TXCOLOR` `$0B80`, and `TXPAL` `$1300` for the text bank offsets.
 
 ## Zero page
 

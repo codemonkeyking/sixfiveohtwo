@@ -44,7 +44,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 
 ## OS shell
 
-`go65 -root dir` (or `make run`, which mounts `examples/`) boots a small Linux-style shell in ROM at `$DA00`. The host directory `dir` is mounted as `/`; no path, `..` or symlink reaches outside it. The prompt shows the current directory, as in `/bin$ `.
+`go65 -root dir` (or `make run`, which mounts `examples/`) boots a small Linux-style shell in ROM at `$D900`. The host directory `dir` is mounted as `/`; no path, `..` or symlink reaches outside it. The prompt shows the current directory, as in `/bin$ `.
 
 | Command | What it does |
 | --- | --- |
@@ -60,7 +60,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is compiled with cc65 ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0800`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$DA00` (`include/os.asm`). `examples/bin` holds `echo`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
 
@@ -93,16 +93,16 @@ Bytes outside printable ASCII show as `.` and are written back unchanged. There 
 
 ## Memory
 
-64KiB main plus three 64KiB aux banks ([ADR 0067](docs/adr/0067-aux-video-banks.md)). Bank 1 is the text bank: glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Banks 2 and 3 are hires pages 1 and 2 (320×200 8 bpp; PAGE2 picks the shown one, which the display blends over the other by palette alpha, [ADR 0070](docs/adr/0070-bitmap-alpha-blend.md)). OS RAM `$0400`–`$07FF`. Programs load at `$0800` and may use `$0800`–`$CFFF`; `$2000`–`$9FFF` doubles as the RAMRD/RAMWRT window onto the bank `BANKSEL` (`$D070`) names. I/O page (soft switches, `BANKSEL`, memory manager `$D080`–`$D08B`) `$D000`–`$D0FF`. ROM `$D100`–`$FFFF`: stores there are ignored, and `go65` and the shell refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D100`. OS shell and syscalls `$DA00`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFF2` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`). The kernal reaches the banks through the memory manager. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB main plus three 64KiB aux banks ([ADR 0067](docs/adr/0067-aux-video-banks.md)). Bank 1 is the text bank: glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Banks 2 and 3 are hires pages 1 and 2 (320×200 8 bpp; PAGE2 picks the shown one, which the display blends over the other by palette alpha, [ADR 0070](docs/adr/0070-bitmap-alpha-blend.md)). OS RAM `$0400`–`$07FF`. Programs load at `$0A00` and may use `$0A00`–`$CFFF`; `$2000`–`$9FFF` doubles as the RAMRD/RAMWRT window onto the bank `BANKSEL` (`$0870`) names. I/O page (soft switches, `BANKSEL`, memory manager `$0880`–`$088B`) `$0A00`–`$0BFF`. ROM `$D000`–`$FFFF`: stores there are ignored, and `go65` and the shell refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D000`. OS shell and syscalls `$D900`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal `$F800`–`$FFF2` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`). The kernal reaches the banks through the memory manager. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
-$0000 ZP  $0100 stack  $0200 line  $0400 OS  $0800 programs  $2000 window  $A000 programs  $D000 I/O  $D100 ROM  $F000 monitor  $F800 kernal
+$0000 ZP  $0100 stack  $0200 line  $0400 OS  $0800 I/O  $0A00 programs  $2000 window  $A000 programs  $D000 ROM  $F000 monitor  $F800 kernal
 aux bank 1 text ($0400 glyphs  $0B80 indices  $1300 RGBA)  bank 2 hires 1  bank 3 hires 2
 ```
 
 ```mermaid
 flowchart LR
-  zp["$0000 ZP"] --> st["$0100 stack"] --> line["$0200 line"] --> os["$0400 OS"] --> load["$0800 programs"] --> win["$2000 window"] --> high["$A000 programs"] --> io["$D000 I/O"] --> rom["$D100 ROM"] --> mon["$F000 monitor"] --> kern["$F800 kernal"]
+  zp["$0000 ZP"] --> st["$0100 stack"] --> line["$0200 line"] --> os["$0400 OS"] --> io["$0800 I/O"] --> load["$0A00 programs"] --> win["$2000 window"] --> high["$A000 programs"] --> rom["$D000 ROM"] --> mon["$F000 monitor"] --> kern["$F800 kernal"]
   win -. "BANKSEL" .-> banks["aux banks: 1 text, 2 hires 1, 3 hires 2"]
 ```
 
@@ -117,14 +117,14 @@ flowchart LR
 | `internal/monitor` | Host adapter for the resident monitor |
 | `internal/computer` | Machine: CPU, kernal, monitor ROM, aux banks, memory manager, default text bank palette |
 | `internal/assemble` | Two-pass host assembler; `.include "path"` relative to the including file; `GO` / `GO addr` runs after encode |
-| `internal/load` | Load assembly into a computer and GO from its origin (default `$0800`) |
+| `internal/load` | Load assembly into a computer and GO from its origin (default `$0A00`) |
 | `internal/text` | Text bank glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
 | `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
 | `rom/firmware.go` | Embeds `kernal.asm`, `monitor.asm`, `shell.asm`, and `monext.asm` for `internal/computer` |
 | `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
 | `rom/kernal.asm` | FOVAL `$FF00`, UMUL `$FFB0`, UDIV `$FFB6`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, … PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
-| `rom/shell.asm` | OS shell at `$DA00`: syscall jump table, prompt, built-ins, `/bin` dispatch |
+| `rom/shell.asm` | OS shell at `$D900`: syscall jump table, prompt, built-ins, `/bin` dispatch |
 | `internal/osfs` | Host side of the OS: the mounted root, current directory, file handles, `/bin` loading |
 | `include/os.asm` | Syscall, zero-page, and error-code `=` names for `/bin` programs |
 | `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
@@ -135,8 +135,8 @@ flowchart LR
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
 | `docs/c.md` | C toolchain, memory layout, runtime, and `go65.h` |
-| `rom/monext.asm` | Monitor extension at `$D100`: opcode tables, D listing, one-line assembler, CLS |
-| `examples/lorem.asm` | Lorem Ipsum at `$0800`; JSRs CHROUT, then RDKEY (`make lorem`) |
+| `rom/monext.asm` | Monitor extension at `$D000`: opcode tables, D listing, one-line assembler, CLS |
+| `examples/lorem.asm` | Lorem Ipsum at `$0A00`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |
 | `examples/rscroll.asm` | Numbered rows, RSCROLL, then RDKEY (`make rscroll`) |
 | `examples/hello-world.asm` | Lorem fill, then `Hello, World!`, then RDKEY (`make hello`) |

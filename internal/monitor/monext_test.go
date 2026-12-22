@@ -84,7 +84,7 @@ func TestFirmwareTablesHoldEveryDocumentedOpcode(t *testing.T) {
 	if len(ops) != 151 {
 		t.Fatalf("%d documented opcodes", len(ops))
 	}
-	ext := m.CPU.Memory[0xd100:0xe400]
+	ext := m.CPU.Memory[0xd000:0xe400]
 	names := bytes.Index(ext, []byte("ADCANDASL"))
 	if names < 0 {
 		t.Fatal("no name table")
@@ -188,24 +188,24 @@ func TestFirmwareAssemblyRejects(t *testing.T) {
 
 func TestFirmwareLineEntryHexDeposit(t *testing.T) {
 	s := newFileSession(t)
-	s.enter("800: LDA #1")
+	s.enter("A00: LDA #1")
 	got := s.enter("A9,42 $60 0x0D 7")
 	want := []byte{0xa9, 0x01, 0xa9, 0x42, 0x60, 0x0d, 0x07}
-	if !bytes.Equal(s.m.CPU.Memory[0x0800:0x0807], want) {
-		t.Fatalf("% X (%q)", s.m.CPU.Memory[0x0800:0x0807], got)
+	if !bytes.Equal(s.m.CPU.Memory[0x0A00:0x0A07], want) {
+		t.Fatalf("% X (%q)", s.m.CPU.Memory[0x0A00:0x0A07], got)
 	}
-	if !strings.Contains(got, "$0802: A9 42 60 0D 07\n$0807: ") {
+	if !strings.Contains(got, "$0A02: A9 42 60 0D 07\n$0A07: ") {
 		t.Fatalf("%q", got)
 	}
-	if got := s.enter("A9 123"); !strings.Contains(got, "invalid command: A9 123") || s.m.CPU.Memory[0x0807] != 0 {
-		t.Fatalf("%q % X", got, s.m.CPU.Memory[0x0807])
+	if got := s.enter("A9 123"); !strings.Contains(got, "invalid command: A9 123") || s.m.CPU.Memory[0x0A07] != 0 {
+		t.Fatalf("%q % X", got, s.m.CPU.Memory[0x0A07])
 	}
 }
 
 func TestFirmwareListingAndAssemblyMakeNoRequest(t *testing.T) {
 	m := newComputer(t)
 	m.CPU.PC = monitor.MON
-	keys := []byte("D 800.810\r800: LDA #01\rRTS\r\r")
+	keys := []byte("D A00.A10\rA00: LDA #01\rRTS\r\r")
 	result := computer.RunHosted(m.CPU, 0xffff, computer.HostedOptions{
 		ReadKey: func() (byte, bool) {
 			if len(keys) == 0 {
@@ -222,8 +222,8 @@ func TestFirmwareListingAndAssemblyMakeNoRequest(t *testing.T) {
 	if m.CPU.Memory[computer.ReqByte] != 0 {
 		t.Fatalf("request %d", m.CPU.Memory[computer.ReqByte])
 	}
-	if !bytes.Equal(m.CPU.Memory[0x0800:0x0803], []byte{0xa9, 0x01, 0x60}) {
-		t.Fatalf("% X", m.CPU.Memory[0x0800:0x0803])
+	if !bytes.Equal(m.CPU.Memory[0x0A00:0x0A03], []byte{0xa9, 0x01, 0x60}) {
+		t.Fatalf("% X", m.CPU.Memory[0x0A00:0x0A03])
 	}
 }
 
@@ -232,8 +232,8 @@ func TestFirmwareKeepsOperatorZeroPage(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		s.m.CPU.Memory[i] = byte(0xa0 + i)
 	}
-	s.enter("D 800.808")
-	s.enter("900: LDA #1")
+	s.enter("D A00.A08")
+	s.enter("B00: LDA #1")
 	s.enter("")
 	for i := 0; i < 10; i++ {
 		if s.m.CPU.Memory[i] != byte(0xa0+i) {
@@ -244,8 +244,8 @@ func TestFirmwareKeepsOperatorZeroPage(t *testing.T) {
 
 func TestGoKeepsVideoMode(t *testing.T) {
 	s := newFileSession(t)
-	s.enter("800: A5 28 85 50 60")
-	s.enter("G 800")
+	s.enter("A00: A5 28 85 50 60")
+	s.enter("G A00")
 	if s.m.CPU.Memory[0x50] != 0 {
 		t.Fatalf("GO saw VIDMOD %02X", s.m.CPU.Memory[0x50])
 	}
@@ -253,8 +253,8 @@ func TestGoKeepsVideoMode(t *testing.T) {
 
 func TestGoReturnsInTextMode(t *testing.T) {
 	s := newFileSession(t)
-	s.enter("800: 20 C3 FF 60")
-	s.enter("G 800")
+	s.enter("A00: 20 C3 FF 60")
+	s.enter("G A00")
 	if s.m.CPU.Memory[0x28] != 0 {
 		t.Fatalf("$28 %02X", s.m.CPU.Memory[0x28])
 	}
@@ -298,8 +298,8 @@ func TestWindowStartKeepsOperatorState(t *testing.T) {
 
 func TestCLSClearsAndShowsRegisters(t *testing.T) {
 	s := newFileSession(t)
-	s.enter("800: A9 42 60")
-	s.enter("G 800")
+	s.enter("A00: A9 42 60")
+	s.enter("G A00")
 	s.m.CPU.Memory[0x26] = 0x1e
 	s.m.CPU.Memory[0x28] = 1
 	got := s.enter("cls  ")
@@ -332,7 +332,7 @@ func TestCLSClearsAndShowsRegisters(t *testing.T) {
 
 func TestCLSClosesLineEntry(t *testing.T) {
 	s := newFileSession(t)
-	s.enter("800: LDA #1")
+	s.enter("A00: LDA #1")
 	if got := s.enter("CLS"); !strings.HasSuffix(got, "\n* ") {
 		t.Fatalf("%q", got)
 	}
@@ -361,7 +361,7 @@ func TestFirmwareStoresNothingIntoROM(t *testing.T) {
 	// Hook before Attach: the host restores CPU state, hooks included,
 	// from the copy it takes there.
 	c.OnStore = func(addr uint16, _ byte) {
-		if addr >= computer.IOBase && !computer.IsSwitch(addr) && !computer.IsDevice(addr) {
+		if computer.Protected(addr) && !computer.IsSwitch(addr) && !computer.IsDevice(addr) {
 			bad = append(bad, addr)
 		}
 	}
@@ -413,7 +413,7 @@ func TestShellAndViStoreNothingIntoROM(t *testing.T) {
 	}
 	var bad []uint16
 	m.CPU.OnStore = func(addr uint16, _ byte) {
-		if addr >= computer.IOBase && !computer.IsSwitch(addr) && !computer.IsDevice(addr) {
+		if computer.Protected(addr) && !computer.IsSwitch(addr) && !computer.IsDevice(addr) {
 			bad = append(bad, addr)
 		}
 	}

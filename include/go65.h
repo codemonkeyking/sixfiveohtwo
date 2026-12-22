@@ -55,33 +55,33 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define HCHFLAG  (*(volatile unsigned char*)0x1D)
 
 /* Real-time clock (ADR 0075): store to RTCSNAP, then read the fields. */
-#define RTCSNAP  (*(volatile unsigned char*)0xD0B0)
-#define RTCYEARL (*(volatile unsigned char*)0xD0B1)
-#define RTCYEARH (*(volatile unsigned char*)0xD0B2)
-#define RTCMONTH (*(volatile unsigned char*)0xD0B3)
-#define RTCDAY   (*(volatile unsigned char*)0xD0B4)
-#define RTCHOUR  (*(volatile unsigned char*)0xD0B5)
-#define RTCMIN   (*(volatile unsigned char*)0xD0B6)
-#define RTCSEC   (*(volatile unsigned char*)0xD0B7)
+#define RTCSNAP  (*(volatile unsigned char*)0x08B0)
+#define RTCYEARL (*(volatile unsigned char*)0x08B1)
+#define RTCYEARH (*(volatile unsigned char*)0x08B2)
+#define RTCMONTH (*(volatile unsigned char*)0x08B3)
+#define RTCDAY   (*(volatile unsigned char*)0x08B4)
+#define RTCHOUR  (*(volatile unsigned char*)0x08B5)
+#define RTCMIN   (*(volatile unsigned char*)0x08B6)
+#define RTCSEC   (*(volatile unsigned char*)0x08B7)
 
 /* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */
-#define RAMRDF   (*(volatile unsigned char*)0xD002)
-#define RAMRDO   (*(volatile unsigned char*)0xD003)
-#define RAMWRF   (*(volatile unsigned char*)0xD004)
-#define RAMWRO   (*(volatile unsigned char*)0xD005)
-#define PAGE1SW  (*(volatile unsigned char*)0xD054)
-#define PAGE2SW  (*(volatile unsigned char*)0xD055)
-#define BANKSEL  (*(volatile unsigned char*)0xD070)
+#define RAMRDF   (*(volatile unsigned char*)0x0802)
+#define RAMRDO   (*(volatile unsigned char*)0x0803)
+#define RAMWRF   (*(volatile unsigned char*)0x0804)
+#define RAMWRO   (*(volatile unsigned char*)0x0805)
+#define PAGE1SW  (*(volatile unsigned char*)0x0854)
+#define PAGE2SW  (*(volatile unsigned char*)0x0855)
+#define BANKSEL  (*(volatile unsigned char*)0x0870)
 
 /* Memory manager (ADR 0067). Each returns 0 when done, 0xFF when refused. */
-#define MMMAIN   (*(volatile unsigned*)0xD080)
-#define MMOFF    (*(volatile unsigned*)0xD082)
-#define MMBANK   (*(volatile unsigned char*)0xD084)
-#define MMLEN    (*(volatile unsigned*)0xD085)
-#define MMCMD    (*(volatile unsigned char*)0xD087)
-#define MMFILL   (*(volatile unsigned char*)0xD088)
-#define MMDST    (*(volatile unsigned*)0xD089)
-#define MMDBANK  (*(volatile unsigned char*)0xD08B)
+#define MMMAIN   (*(volatile unsigned*)0x0880)
+#define MMOFF    (*(volatile unsigned*)0x0882)
+#define MMBANK   (*(volatile unsigned char*)0x0884)
+#define MMLEN    (*(volatile unsigned*)0x0885)
+#define MMCMD    (*(volatile unsigned char*)0x0887)
+#define MMFILL   (*(volatile unsigned char*)0x0888)
+#define MMDST    (*(volatile unsigned*)0x0889)
+#define MMDBANK  (*(volatile unsigned char*)0x088B)
 /* go65_stat writes the file's modification time to buf as 4 bytes, least
  * significant first, in seconds. It returns 0, or -1 when there is no such file. */
 int go65_stat(const char* path, unsigned char* buf);
@@ -103,19 +103,19 @@ unsigned char __fastcall__ mm_copy(unsigned char bank, unsigned src, unsigned ch
  * open/read/write/close; call them directly for directories. Each returns
  * 0 on success or an OS error code (OS_ENOENT, ...). */
 unsigned char __fastcall__ go65_sys(unsigned entry);
-#define SYSOPEN   0xDA00u
-#define SYSREAD   0xDA03u
-#define SYSWRITE  0xDA06u
-#define SYSCLOSE  0xDA09u
-#define SYSRDIR   0xDA0Cu
-#define SYSCHDIR  0xDA0Fu
-#define SYSMKDIR  0xDA12u
-#define SYSGETCWD 0xDA15u
-#define SYSSCREEN 0xDA1Bu
-#define SYSREMOVE 0xDA2Au
-#define SYSRENAME 0xDA2Du
-#define SYSSTAT   0xDA30u
-#define SYSQUEUE  0xDA33u
+#define SYSOPEN   0xD900u
+#define SYSREAD   0xD903u
+#define SYSWRITE  0xD906u
+#define SYSCLOSE  0xD909u
+#define SYSRDIR   0xD90Cu
+#define SYSCHDIR  0xD90Fu
+#define SYSMKDIR  0xD912u
+#define SYSGETCWD 0xD915u
+#define SYSSCREEN 0xD91Bu
+#define SYSREMOVE 0xD92Au
+#define SYSRENAME 0xD92Du
+#define SYSSTAT   0xD930u
+#define SYSQUEUE  0xD933u
 #define OS_EXITST  (*(unsigned char*)0xAD)
 #define OS_PATHPTR (*(const char**)0xA0)
 #define OS_FD      (*(unsigned char*)0xA2)

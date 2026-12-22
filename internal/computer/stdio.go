@@ -6,9 +6,9 @@ package computer
 // comes from StdGet. Bit 0 is the hold bit, which a program sets to reach
 // the real screen and keyboard while a redirect is on.
 const (
-	StdStat = 0xd0a0 // read: status; store: bit 0 sets hold
-	StdPut  = 0xd0a1 // store: append a byte to the output file
-	StdGet  = 0xd0a2 // read: next byte of the input file
+	StdStat = 0x08a0 // read: status; store: bit 0 sets hold
+	StdPut  = 0x08a1 // store: append a byte to the output file
+	StdGet  = 0x08a2 // read: next byte of the input file
 	StdLast = StdGet
 
 	StdOut  = 0x80 // output is redirected and hold is off
@@ -35,14 +35,14 @@ func (m *Computer) SetStdIO(s StdIO) {
 // ClearHold turns the hold bit off, as the OS does before each prompt.
 func (m *Computer) ClearHold() { m.hold = false }
 
-// SetHold turns the hold bit on or off, as a store to $D0A0 does.
+// SetHold turns the hold bit on or off, as a store to $08A0 does.
 func (m *Computer) SetHold(on bool) {
 	if m.stdio != nil {
 		m.hold = on
 	}
 }
 
-// StdStatus reads $D0A0 without side effects.
+// StdStatus reads $08A0 without side effects.
 func (m *Computer) StdStatus() byte { return m.stdStatus() }
 
 func (m *Computer) stdStatus() byte {

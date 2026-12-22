@@ -1,5 +1,5 @@
 ; vi — a small vi-style editor, run from the OS shell as `vi path`
-; (ADR 0059, ADR 0065). Loads at $0800 as /bin/vi. The shell passes the
+; (ADR 0059, ADR 0065). Loads at $0A00 as /bin/vi. The shell passes the
 ; argument text at ARGPTR; vi returns to the shell with RTS.
 ;
 ; Text lives in aux bank 3 (hires page 2, ADR 0067) through RAMRD/RAMWRT
@@ -74,7 +74,7 @@ REPT     = $8C
 LCOUNT   = $8D
 NREP     = 13
 
-* = $0800
+* = $0A00
 vi:
   LDA BANKSEL
   STA SAVEB

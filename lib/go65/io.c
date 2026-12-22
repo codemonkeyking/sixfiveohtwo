@@ -16,21 +16,21 @@ void __fastcall__ go65_cout(char c);
 char go65_rdkey(void);
 void go65_closeall_link(void);
 
-#define SYSOPEN   0xDA00u
-#define SYSREAD   0xDA03u
-#define SYSWRITE  0xDA06u
-#define SYSCLOSE  0xDA09u
-#define SYSREMOVE 0xDA2Au
-#define SYSRENAME 0xDA2Du
-#define SYSSTAT   0xDA30u
-#define SYSQUEUE  0xDA33u
+#define SYSOPEN   0xD900u
+#define SYSREAD   0xD903u
+#define SYSWRITE  0xD906u
+#define SYSCLOSE  0xD909u
+#define SYSREMOVE 0xD92Au
+#define SYSRENAME 0xD92Du
+#define SYSSTAT   0xD930u
+#define SYSQUEUE  0xD933u
 
 #define PATHPTR (*(const char**)0xA0)
 #define FD      (*(unsigned char*)0xA2)
 #define OMODE   (*(unsigned char*)0xA3)
 #define COUNT   (*(unsigned*)0xA4)
 #define IOBUF   ((char*)0x0400)
-#define STDSTAT (*(volatile unsigned char*)0xD0A0)
+#define STDSTAT (*(volatile unsigned char*)0x08A0)
 
 #define STDIN_REDIRECTED 0x40
 #define STDHOLD 0x01

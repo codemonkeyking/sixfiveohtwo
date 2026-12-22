@@ -7,16 +7,16 @@ import "github.com/codemonkeyking/sixfiveohtwo/internal/text"
 // a bank and offset, a length, and a command; the host carries the command
 // out before the next instruction and adds no cycles.
 const (
-	MMBase  = 0xd080
-	MMMain  = 0xd080 // main address, low then high
-	MMOff   = 0xd082 // bank offset, low then high
-	MMBank  = 0xd084 // bank 1-3
-	MMLen   = 0xd085 // length, low then high
-	MMCmd   = 0xd087 // command; reads $00 after a run, $FF after a refusal
-	MMFill  = 0xd088 // fill value
-	MMDst   = 0xd089 // in-bank move destination, low then high
-	MMDBank = 0xd08b // destination bank 1-3 for copy
-	MMLast  = 0xd08b
+	MMBase  = 0x0880
+	MMMain  = 0x0880 // main address, low then high
+	MMOff   = 0x0882 // bank offset, low then high
+	MMBank  = 0x0884 // bank 1-3
+	MMLen   = 0x0885 // length, low then high
+	MMCmd   = 0x0887 // command; reads $00 after a run, $FF after a refusal
+	MMFill  = 0x0888 // fill value
+	MMDst   = 0x0889 // in-bank move destination, low then high
+	MMDBank = 0x088b // destination bank 1-3 for copy
+	MMLast  = 0x088b
 	MMStash = 0x00 // main -> bank
 	MMFetch = 0x01 // bank -> main
 	MMFillC = 0x02 // fill bank
@@ -78,7 +78,7 @@ func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 	case MMFetch:
 		for i := 0; i < n; i++ {
 			at := (main + i) & 0xffff
-			if at < IOBase {
+			if !Protected(uint16(at)) {
 				mem[at] = bank[(off+i)&0xffff]
 				if m.CPU.OnStore != nil {
 					m.CPU.OnStore(uint16(at), mem[at])

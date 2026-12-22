@@ -11,8 +11,8 @@
 <div class="card grow rise" style="--i:3"><p class="addr">internal/monitor</p><h3>Host serves it</h3><p class="body">Runs the code until it stops, then resumes the ROM.</p></div>
 </div>
 <div class="row" style="gap:32px;margin-top:48px">
-<div class="col grow rise" style="--i:4"><p class="addr">$D100 EXTENSION ROM · ADR 0063</p><p class="body">Opcode tables, the D listing, the one-line assembler and CLS moved here when $F000–$F7FF filled up.</p></div>
-<div class="col grow rise" style="--i:5"><p class="addr">ROM IS READ-ONLY · ADR 0064</p><p class="body">Stores to $D100–$FFFF are ignored, and loaders refuse images that would write firmware.</p></div>
+<div class="col grow rise" style="--i:4"><p class="addr">$D000 EXTENSION ROM · ADR 0063</p><p class="body">Opcode tables, the D listing, the one-line assembler and CLS moved here when $F000–$F7FF filled up.</p></div>
+<div class="col grow rise" style="--i:5"><p class="addr">ROM IS READ-ONLY · ADR 0064</p><p class="body">Stores to $D000–$FFFF are ignored, and loaders refuse images that would write firmware.</p></div>
 </div>
 <aside>ADR 0034 moved the monitor session into firmware; the Go side is only a host adapter that feeds keys and serves requests.</aside>
 </section>

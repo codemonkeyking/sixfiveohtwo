@@ -1,6 +1,6 @@
 # Memory map
 
-The processor owns one 64KiB main array plus three 64KiB aux banks ([ADR 0067](adr/0067-aux-video-banks.md)). Addresses are 16-bit and wrap. Bank 1 is the text bank: glyphs at offset `$0400`–`$0B7F` (80×24), per-cell color indices at `$0B80`–`$12FF`, and 256 RGBA palette entries at `$1300`–`$16FF`, with the 8×8 hires font at `$F800`–`$FAFF` ([ADR 0073](adr/0073-hires-font.md)) and `$FC00`–`$FFFF` owned by the OS shell (its pipeline stage list, [ADR 0101](adr/0101-shell-parses-pipelines.md)). Banks 2 and 3 are hires pages 1 and 2 (320×200, 8bpp at `y×320+x`). Main `$0400`–`$07FF` is OS RAM and programs load at `$0800`. The I/O page `$D000`–`$D0FF` holds the soft switches, `BANKSEL`, and the memory manager, and `$D100`–`$FFFF` is ROM: processor stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write `$D000`–`$FFFF` ([ADR 0064](adr/0064-rom-above-d000.md)). `go65 -root dir` boots the OS shell in ROM at `$DA00` ([ADR 0065](adr/0065-lightweight-os.md)).
+The processor owns one 64KiB main array plus three 64KiB aux banks ([ADR 0067](adr/0067-aux-video-banks.md)). Addresses are 16-bit and wrap. Bank 1 is the text bank: glyphs at offset `$0400`–`$0B7F` (80×24), per-cell color indices at `$0B80`–`$12FF`, and 256 RGBA palette entries at `$1300`–`$16FF`, with the 8×8 hires font at `$F800`–`$FAFF` ([ADR 0073](adr/0073-hires-font.md)) and `$FC00`–`$FFFF` owned by the OS shell (its pipeline stage list, [ADR 0101](adr/0101-shell-parses-pipelines.md)). Banks 2 and 3 are hires pages 1 and 2 (320×200, 8bpp at `y×320+x`). Main `$0400`–`$07FF` is OS RAM and programs load at `$0A00`. The I/O page `$0800`–`$09FF` (512 bytes, registers at their old low bytes) holds the soft switches, `BANKSEL`, the memory manager, and the other devices, and `$D000`–`$FFFF` is ROM: processor stores there are ignored, and `L`, `A`, `RUN`, and `go65` refuse files that write the I/O page or `$D000`–`$FFFF` ([ADR 0105](adr/0105-io-page-low-and-rom-from-d000.md), superseding the layout of [ADR 0064](adr/0064-rom-above-d000.md)). `go65 -root dir` boots the OS shell in ROM at `$D900` ([ADR 0065](adr/0065-lightweight-os.md)).
 
 How the map could be built from real chips: [hardware.md](hardware.md) ([ADR 0103](adr/0103-hardware-design.md), [ADR 0104](adr/0104-hardware-design-follows-the-memory-map.md)). Update it whenever this map changes.
 
@@ -15,12 +15,12 @@ $0400 ─┼─ $04FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
 $0500 ─┼─ $05FF   OS current directory text (CWDBUF)
 $0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here)
 $0700 ─┼─ $07FF   reserved for the OS (vi path while vi runs)
-$0800 ─┼─ $1FFF   programs (default origin `$0800`; /bin programs and vi load here)
+$0800 ─┼─ $09FF   I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, status `$0813`/`$0814`/`$081C`, PAGE2 `$0854`/`$0855`, BANKSEL `$0870`, memory manager `$0880`–`$088B`, standard I/O `$08A0`–`$08A2`, file device `$08C0`–`$08CF`
+$0A00 ─┼─ $1FFF   programs (default origin `$0A00`; /bin programs and vi load here)
 $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
 $A000 ─┼─ $CFFF   programs and data (C programs keep their 2 KiB C stack at `$C800`–`$CFFF`)
-$D000 ─┼─ $D0FF   I/O page: RAMRD `$D002`/`$D003`, RAMWRT `$D004`/`$D005`, status `$D013`/`$D014`/`$D01C`, PAGE2 `$D054`/`$D055`, BANKSEL `$D070`, memory manager `$D080`–`$D08B`, standard I/O `$D0A0`–`$D0A2`, file device `$D0C0`–`$D0CF`
-$D100 ─┼─ $D9FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait, `n/` bank lines; ADR 0063), then free ROM
-$DA00 ─┼─ $EEFF   ROM: OS shell (syscall and entry jump table `$DA00`–`$DA2F`, cold entry `$DA1E`; ADR 0065, ADR 0085), then free ROM
+$D000 ─┼─ $D8FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait, `n/` bank lines; ADR 0063), then free ROM
+$D900 ─┼─ $EEFF   ROM: OS shell (syscall and entry jump table `$D900`–`$D92F`, cold entry `$D91E`; ADR 0065, ADR 0085), then free ROM
 $EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EF9B`–`$EFFF` free (LINE's body is at `$EE00`, ADR 0076)
 $F000 ─┼─ $F7FF   ROM: resident hex monitor (yield `$F7F0`)
 $F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, WAIT `$FCA8`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`, HCHAR `$FFF3` with its body at `$EF00`, LINE `$FFF6` with its body at `$EE00`)
@@ -38,10 +38,10 @@ bank 3  hires page 2   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is on, 
 
 The CPU reaches a bank two ways:
 
-- **The window.** `BANKSEL` (`$D070`) bits 1–0 name the bank (0 = main) and bit 2 the 32KiB half. While RAMRD (reads) or RAMWRT (writes) is on, CPU `$2000`–`$9FFF` maps to that bank and half. Reset is `$02`, so RAMWRT alone still draws hires page 1. With `BANKSEL` `$01`, text bank glyphs appear at CPU `$2400`.
-- **The memory manager** (`$D080`–`$D08B`), which the kernal uses. Set `MMMAIN` (`$D080`/`$D081`), `MMOFF` (`$D082`/`$D083`), `MMBANK` (`$D084`), `MMLEN` (`$D085`/`$D086`), and for fill `MMFILL` (`$D088`) or for move or copy `MMDST` (`$D089`/`$D08A`), and for copy `MMDBANK` (`$D08B`), then store the command to `MMCMD` (`$D087`): 0 stash main → bank, 1 fetch bank → main (bytes aimed at `$D000`+ are dropped), 2 fill, 3 move within the bank (overlap-safe), 4 copy to bank `MMDBANK` (BCOPY at `$FFF0` uses it to copy a hires page). The command runs at once with no added cycles, the registers keep their values, and `MMCMD` reads `$00`, or `$FF` for a bank outside 1–3 or an unknown command.
-- **The file device** (`$D0C0`–`$D0CF`, ADR 0099): set `FILEPTH` (path), `FILEBUF` (buffer), `FILECNT`, `FILEHND` and `FILEMOD`, then store a command (1 open, 2 read, 3 write, 4 close, 5 close-all, 6 readdir, 7 chdir, 8 mkdir, 9 getcwd, 10 remove, 11 rename, 12 stat) to `FILECMD`; `FILEERR` reads 0 or the errno, `FILEDIR` and `FILESIZ` the entry. It runs at once, moves at most 256 bytes, and drops bytes aimed at `$D000`+. Without a mounted root it fails with `ENOSYS`. The syscall stubs call it.
-- **The standard-I/O port** (`$D0A0`–`$D0A2`, ADR 0068), served while the OS shell has a root mounted. `$D0A0` reads bit 7 when CHROUT/COUT output goes to a file and bit 6 when RDKEY input comes from one; a store sets the hold bit (bit 0), which sends both back to the screen and keyboard. A store to `$D0A1` writes a byte (CR as LF); a load from `$D0A2` reads one (LF as CR, `$04` at the end). It reads `$00` with no root.
+- **The window.** `BANKSEL` (`$0870`) bits 1–0 name the bank (0 = main) and bit 2 the 32KiB half. While RAMRD (reads) or RAMWRT (writes) is on, CPU `$2000`–`$9FFF` maps to that bank and half. Reset is `$02`, so RAMWRT alone still draws hires page 1. With `BANKSEL` `$01`, text bank glyphs appear at CPU `$2400`.
+- **The memory manager** (`$0880`–`$088B`), which the kernal uses. Set `MMMAIN` (`$0880`/`$0881`), `MMOFF` (`$0882`/`$0883`), `MMBANK` (`$0884`), `MMLEN` (`$0885`/`$0886`), and for fill `MMFILL` (`$0888`) or for move or copy `MMDST` (`$0889`/`$088A`), and for copy `MMDBANK` (`$088B`), then store the command to `MMCMD` (`$0887`): 0 stash main → bank, 1 fetch bank → main (bytes aimed at `$D000`+ are dropped), 2 fill, 3 move within the bank (overlap-safe), 4 copy to bank `MMDBANK` (BCOPY at `$FFF0` uses it to copy a hires page). The command runs at once with no added cycles, the registers keep their values, and `MMCMD` reads `$00`, or `$FF` for a bank outside 1–3 or an unknown command.
+- **The file device** (`$08C0`–`$08CF`, ADR 0099): set `FILEPTH` (path), `FILEBUF` (buffer), `FILECNT`, `FILEHND` and `FILEMOD`, then store a command (1 open, 2 read, 3 write, 4 close, 5 close-all, 6 readdir, 7 chdir, 8 mkdir, 9 getcwd, 10 remove, 11 rename, 12 stat) to `FILECMD`; `FILEERR` reads 0 or the errno, `FILEDIR` and `FILESIZ` the entry. It runs at once, moves at most 256 bytes, and drops bytes aimed at `$D000`+. Without a mounted root it fails with `ENOSYS`. The syscall stubs call it.
+- **The standard-I/O port** (`$08A0`–`$08A2`, ADR 0068), served while the OS shell has a root mounted. `$08A0` reads bit 7 when CHROUT/COUT output goes to a file and bit 6 when RDKEY input comes from one; a store sets the hold bit (bit 0), which sends both back to the screen and keyboard. A store to `$08A1` writes a byte (CR as LF); a load from `$08A2` reads one (LF as CR, `$04` at the end). It reads `$00` with no root.
 
 The monitor shows a bank with an Apple IIgs-style prefix: `1/400.44F` dumps text bank glyphs, `2/0` examines hires page 1, `3/0: 0F` deposits into hires page 2, and `0/` is main memory.
 
@@ -51,10 +51,10 @@ flowchart TB
     direction TB
     zp["$0000–$03FF zero page, stack, line buffer"]
     os["$0400–$07FF OS buffers"]
-    prog["$0800–$CFFF programs and data ($2000–$9FFF window)"]
-    io["$D000–$D0FF I/O page, BANKSEL, memory manager"]
-    rom["$D100–$FFFF ROM: extension, shell, monitor, kernal"]
-    zp --> os --> prog --> io --> rom
+    prog["$0A00–$CFFF programs and data ($2000–$9FFF window)"]
+    io["$0800–$09FF I/O page, BANKSEL, memory manager"]
+    rom["$D000–$FFFF ROM: extension, shell, monitor, kernal"]
+    zp --> os --> io --> prog --> rom
   end
   subgraph aux["aux banks"]
     b1["bank 1 text: glyphs, colors, palette"]
