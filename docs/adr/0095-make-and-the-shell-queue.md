@@ -6,6 +6,8 @@ Date: 2026-12-19
 
 Accepted
 
+The host-side queue and request 31 are superseded by [ADR 0106](0106-shell-queue-in-bank-1.md).
+
 ## Context
 
 Building a C program inside the machine took two commands, `cpp x.c > x.i` and `mcc x.i`, typed again after every edit. A `make` needs three things the OS lacked. A program could not run another, because `exec` loads over the caller ([ADR 0065](0065-lightweight-os.md)). The file system reported no times. And programs had no exit status, so nothing could tell that `cpp` or `mcc` had printed an error and returned.

@@ -65,21 +65,17 @@ func (h *Host) serviceRedirect() osfs.Errno {
 	return osfs.OK
 }
 
-// serviceStageDone handles request 28: end the program, then either close
-// the stage's redirects (OMODE nonzero, the shell is mid-pipeline) or hand
-// back the next queued line.
+// serviceStageDone handles request 28: end the program and, when the shell
+// is mid-pipeline (OMODE nonzero), close the stage's redirects. The shell
+// reads the exit status and runs its own command queue (ADR 0106).
 func (h *Host) serviceStageDone() osfs.Errno {
 	c := h.CPU
 	inPipe := c.Memory[osMode] != 0
 	setCount(c, 0)
 	c.Memory[osDFlag] = 0
 	h.endProgram()
-	if status := c.Memory[osExit]; status != 0 {
-		h.queue = nil
-		c.Memory[osExit] = 0
-	}
 	if !inPipe {
-		return h.nextQueued()
+		return osfs.OK
 	}
 	h.fs.StageDone()
 	h.clearHold()
