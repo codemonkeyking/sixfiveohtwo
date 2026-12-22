@@ -5,11 +5,10 @@ Queued requests for `/openspec-propose`. None of these has been planned or built
 1. **Sprites in bank 1.** "create operations to write to a sprite, a sprite is a 16x16 so 256 bytes per sprite" this will be in bank 1 memory. "Allow a draw sprite operation"
 2. **Sprite rotation.** Rotate a sprite and provide the result as a rendered image. The rotated image has to stay inside the sprite's size. A 16x16 sprite rotated by a non-right angle spills past its square (the diagonal is about 22.6 px), so the size may need to grow to 24x24, or 576 bytes. Depends on item 1.
 3. **Double hi-res.** "a double hi-res at 640x400 mode". 640×400 at 8 bpp is 256 000 bytes, four times a 64KiB aux bank, so the mode needs a pixel depth or bank layout decision (for example 4 bpp is 128 000 bytes, still two banks), and the second hires page, the alpha blend, and HPLOT/HLINE/BCOPY need a plan for it.
-4. **Overlays and images through the file device.** Place overlay segments and load images through the file device and the memory manager. PR 6 (row 7).
-5. **Error texts in ROM.** Move the errno message table from Go into ROM. PR 7 (row 10).
-6. **More `/dev` entries.** Add `/dev/null`, `/dev/zero`, `/dev/tty`, `/dev/rtc` and `/dev/random` (backed by the kernal's `RND`). PR 8 (D2).
-7. **Timer and IRQ source.** A periodic timer with an IRQ for ticks, animation and `sleep` without polling; builds on opt-in hardware BRK (ADR 0079). PR 9 (D3).
-8. **Sound device.** A small tone or square-wave port on the I/O page. PR 10 (D4).
-9. **Joystick and mouse port.** Button and pointer input beside the keyboard. PR 11 (D5).
-10. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
-11. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
+4. **Error texts in ROM.** Move the errno message table from Go into ROM. PR 7 (row 10).
+5. **More `/dev` entries.** Add `/dev/null`, `/dev/zero`, `/dev/tty`, `/dev/rtc` and `/dev/random` (backed by the kernal's `RND`). PR 8 (D2).
+6. **Timer and IRQ source.** A periodic timer with an IRQ for ticks, animation and `sleep` without polling; builds on opt-in hardware BRK (ADR 0079). PR 9 (D3).
+7. **Sound device.** A small tone or square-wave port on the I/O page. PR 10 (D4).
+8. **Joystick and mouse port.** Button and pointer input beside the keyboard. PR 11 (D5).
+9. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
+10. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
