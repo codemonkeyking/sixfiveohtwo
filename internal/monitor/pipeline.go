@@ -74,6 +74,7 @@ func (h *Host) serviceStageDone() osfs.Errno {
 	setCount(c, 0)
 	c.Memory[osDFlag] = 0
 	h.endProgram()
+	h.stopTimer()
 	if !inPipe {
 		return osfs.OK
 	}

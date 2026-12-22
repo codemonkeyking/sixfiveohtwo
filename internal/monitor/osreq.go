@@ -117,7 +117,7 @@ func (h *Host) screenWrite(b byte) {
 	fc, fz, fi, fd, fv, fn := c.C, c.Z, c.I, c.D, c.V, c.N
 	was := h.port.StdStatus()&computer.StdHold != 0
 	h.port.SetHold(true)
-	c.A = b
+	c.A, c.I = b, true // no program IRQ handler inside a host call
 	computer.CallFromMemory(c, COUT, h.hosted())
 	h.port.SetHold(was)
 	c.A, c.X, c.Y, c.S, c.PC = a, x, y, sp, pc
@@ -145,6 +145,7 @@ func (h *Host) randomByte() byte {
 	c := h.CPU
 	a, x, y, sp, pc := c.A, c.X, c.Y, c.S, c.PC
 	fc, fz, fi, fd, fv, fn := c.C, c.Z, c.I, c.D, c.V, c.N
+	c.I = true
 	computer.CallFromMemory(c, RND, h.hosted())
 	b := c.A
 	c.A, c.X, c.Y, c.S, c.PC = a, x, y, sp, pc
@@ -285,12 +286,7 @@ func (h *Host) stepProgram(result cpu.Result, wait bool) bool {
 		h.stopProgram(fmt.Sprintf("stopped at $%04X (%s)", c.PC, result.Stop))
 		return true
 	}
-	if h.hooks != nil {
-		h.hooks.Sync(c.Cycles)
-	}
-	if (h.full || h.always) && h.Screen != nil {
-		h.Screen.Paint(c)
-	}
+	h.showFrame()
 	k, ready, halt := h.pollKey()
 	if halt || h.hooks != nil && h.hooks.Break() {
 		h.stopProgram("interrupted")
@@ -308,6 +304,7 @@ func (h *Host) stepProgram(result cpu.Result, wait bool) bool {
 func (h *Host) stopProgram(reason string) {
 	putString(h.CPU, osIOBuf, h.prog+": "+reason)
 	h.endProgram()
+	h.stopTimer()
 	h.CPU.PC = ShellAbort
 }
 

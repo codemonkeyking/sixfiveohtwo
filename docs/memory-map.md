@@ -15,7 +15,7 @@ $0400 ─┼─ $04FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
 $0500 ─┼─ $05FF   OS current directory text (CWDBUF)
 $0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here)
 $0700 ─┼─ $07FF   reserved for the OS (vi path while vi runs)
-$0800 ─┼─ $09FF   I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, status `$0813`/`$0814`/`$081C`, PAGE2 `$0854`/`$0855`, BANKSEL `$0870`, memory manager `$0880`–`$088B`, standard I/O `$08A0`–`$08A2`, file device `$08C0`–`$08CF`
+$0800 ─┼─ $09FF   I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, status `$0813`/`$0814`/`$081C`, PAGE2 `$0854`/`$0855`, BANKSEL `$0870`, memory manager `$0880`–`$088B`, timer `$0890`–`$089F`, standard I/O `$08A0`–`$08A2`, file device `$08C0`–`$08CF`
 $0A00 ─┼─ $1FFF   programs (default origin `$0A00`; /bin programs and vi load here)
 $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
 $A000 ─┼─ $BAFF   programs and data (C programs end at `$BB00`)
@@ -23,11 +23,11 @@ $BB00 ─┼─ $C7FF   the resident shell, /bin/sh (3,328 bytes; programs may n
 $C800 ─┼─ $CFFF   C stack (2 KiB, cc65 and mcc programs)
 $D000 ─┼─ $D8FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait; ADR 0063), then free ROM
 $D900 ─┼─ $EEFF   ROM: OS syscalls (syscall and entry jump table `$D900`–`$D938`, cold entry `$D91E` loads /bin/sh; ADR 0065, ADR 0085, ADR 0110), then free ROM; `$E800`–`$EDFF` holds the monitor extension's `n/` bank-line routine (ADR 0107), and the shell's image loader fills `$EA00`–`$EDF1` (ADR 0108); the block buffer is `$0700`, and the hidden `/dev/image` serves a host-built image to it
-$EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EF9B`–`$EFFF` free (LINE's body is at `$EE00`, ADR 0076)
+$EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EFA0`–`$EFAE` the IRQ handler (ADR 0113), the rest of `$EF9B`–`$EFFF` free (LINE's body is at `$EE00`, ADR 0076)
 $F000 ─┼─ $F7FF   ROM: resident hex monitor (yield `$F7F0`; shared hex routines `HEXHI` `$F7C0`, `HEXLO` `$F7C3`, `HEXVAL` `$F7C6`, `TOUPPER` `$F7C9`, ADR 0109)
 $F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, HPLOT `$FFC9`, HLINE `$FFCC`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, WAIT `$FCA8`, COUT `$FDED`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`, HCHAR `$FFF3` with its body at `$EF00`, LINE `$FFF6` with its body at `$EE00`)
 $FFF2 ─┤
-$FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code)
+$FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code); `$FFFE` points at the IRQ handler `$EFA0`, the others are unused
 ```
 
 ## Aux banks
@@ -42,6 +42,7 @@ The CPU reaches a bank two ways:
 
 - **The window.** `BANKSEL` (`$0870`) bits 1–0 name the bank (0 = main) and bit 2 the 32KiB half. While RAMRD (reads) or RAMWRT (writes) is on, CPU `$2000`–`$9FFF` maps to that bank and half. Reset is `$02`, so RAMWRT alone still draws hires page 1. With `BANKSEL` `$01`, text bank glyphs appear at CPU `$2400`.
 - **The memory manager** (`$0880`–`$088B`), which the kernal uses. Set `MMMAIN` (`$0880`/`$0881`), `MMOFF` (`$0882`/`$0883`), `MMBANK` (`$0884`), `MMLEN` (`$0885`/`$0886`), and for fill `MMFILL` (`$0888`) or for move or copy `MMDST` (`$0889`/`$088A`), and for copy `MMDBANK` (`$088B`), then store the command to `MMCMD` (`$0887`): 0 stash main → bank, 1 fetch bank → main (bytes aimed at `$D000`+ are dropped), 2 fill, 3 move within the bank (overlap-safe), 4 copy to bank `MMDBANK` (BCOPY at `$FFF0` uses it to copy a hires page). The command runs at once with no added cycles, the registers keep their values, and `MMCMD` reads `$00`, or `$FF` for a bank outside 1–3 or an unknown command.
+- **The interval timer** (`$0890`–`$089F`, ADR 0113): `TMRCTL` `$0890` (bit 0 run, bit 1 IRQ; a store with bit 0 restarts), `TMRSTAT` `$0891` (`$80` when expired; a store acknowledges), `TMRPER` `$0892`/`$0893` (period in cycles, 0 = 65536), `TMRCNT` `$0894`/`$0895` (ticks; the low load captures the high byte), `TMRHALT` `$0896` (a store halts until the next tick), `TMRVEC` `$0898`/`$0899` (IRQ handler). It resets when a program or GO ends.
 - **The file device** (`$08C0`–`$08CF`, ADR 0099): set `FILEPTH` (path), `FILEBUF` (buffer), `FILECNT`, `FILEHND` and `FILEMOD`, then store a command (1 open, 2 read, 3 write, 4 close, 5 close-all, 6 readdir, 7 chdir, 8 mkdir, 9 getcwd, 10 remove, 11 rename, 12 stat) to `FILECMD`; `FILEERR` reads 0 or the errno, `FILEDIR` and `FILESIZ` the entry. It runs at once, moves at most 256 bytes, and drops bytes aimed at `$D000`+. Without a mounted root it fails with `ENOSYS`. The syscall stubs call it.
 - **The standard-I/O port** (`$08A0`–`$08A2`, ADR 0068), served while the OS shell has a root mounted. `$08A0` reads bit 7 when CHROUT/COUT output goes to a file and bit 6 when RDKEY input comes from one; a store sets the hold bit (bit 0), which sends both back to the screen and keyboard. A store to `$08A1` writes a byte (CR as LF); a load from `$08A2` reads one (LF as CR, `$04` at the end). It reads `$00` with no root.
 

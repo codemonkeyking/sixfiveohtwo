@@ -88,6 +88,10 @@ type Result struct {
 type RunOptions struct {
 	Limit int
 	Slice int
+	// Halts asks for a "halt" stop after an instruction that set
+	// CPU.Halted, so the host can pace the program. Without it the run
+	// goes on.
+	Halts bool
 	Break func(*CPU) bool
 	Pause func(*CPU) bool
 }
@@ -109,7 +113,22 @@ func CallFromMemory(c *CPU, addr uint16, options RunOptions) Result {
 	return RunFromMemory(c, resume, options)
 }
 
-// RunFromMemory executes from PC until RTS to resume, BRK, unknown, pause, break, slice, or limit.
+const (
+	statusB   = 0x10
+	irqCycles = 7
+)
+
+// Interrupt pushes ret and status, sets I, and loads PC from $FFFE.
+func Interrupt(c *CPU, ret uint16, status byte) {
+	Push(c, byte(ret>>8))
+	Push(c, byte(ret))
+	Push(c, status)
+	c.I = true
+	c.PC = uint16(Load(c, 0xfffe)) | uint16(Load(c, 0xffff))<<8
+}
+
+// RunFromMemory executes from PC until RTS to resume, BRK, unknown, pause, break, halt, slice, or limit.
+// An asserted IRQ is taken between instructions and counts as a step.
 // A program that runs Limit instructions without another stop ends with Stop "limit".
 func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 	limit := options.limit()
@@ -117,6 +136,13 @@ func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 	for steps < limit {
 		if steps > 0 && c.PC == resume {
 			return Result{Stop: "rts"}
+		}
+		// Before Break and Pause, so they see each address once.
+		if c.IRQ != nil && !c.I && c.IRQ() {
+			Interrupt(c, c.PC, PackStatus(c)&^statusB)
+			c.Cycles += irqCycles
+			steps++
+			continue
 		}
 		pc := c.PC
 		if options.Break != nil && options.Break(c) {
@@ -136,6 +162,12 @@ func RunFromMemory(c *CPU, resume uint16, options RunOptions) Result {
 			return Result{Opcode: op, Stop: "brk"}
 		}
 		steps++
+		if c.Halted {
+			c.Halted = false
+			if options.Halts && c.PC != resume {
+				return Result{Stop: "halt"}
+			}
+		}
 		if options.Slice != 0 && steps >= options.Slice {
 			if c.PC == resume {
 				return Result{Stop: "rts"}

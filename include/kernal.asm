@@ -124,6 +124,22 @@ RTCHOUR  = $08B5 ; 0-23
 RTCMIN   = $08B6 ; 0-59
 RTCSEC   = $08B7 ; 0-59
 MMCOPY   = $04   ; bank MMBANK MMOFF -> bank MMDBANK MMDST
+; Interval timer (ADR 0113): counts processor cycles. Set the period, then
+; store to TMRCTL. With TMRIRQ on, the ROM IRQ handler jumps to TMRVEC (CLI
+; first). A handler saves A, X and Y, stores to TMRSTAT and ends in RTI; it
+; must not call the kernal, use $00-$09 or use the memory manager. A store to
+; TMRHALT sleeps until the next tick. The timer stops when the program ends.
+TMRCTL   = $0890 ; TMRRUN, TMRIRQ; a store with TMRRUN restarts the count
+TMRSTAT  = $0891 ; load: $80 when a tick passed; store: acknowledge
+TMRPER   = $0892 ; period in cycles lo (0 = 65536)
+TMRPERH  = $0893
+TMRCNT   = $0894 ; ticks lo; load it before TMRCNTH
+TMRCNTH  = $0895
+TMRHALT  = $0896 ; store: halt until the next tick
+TMRVEC   = $0898 ; IRQ handler lo
+TMRVECH  = $0899
+TMRRUN   = $01   ; TMRCTL bit: count
+TMRIRQ   = $02   ; TMRCTL bit: raise an IRQ at each tick
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.
 TXGLYPH  = $0400 ; 80x24 glyphs

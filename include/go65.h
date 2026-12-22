@@ -64,6 +64,19 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define RTCMIN   (*(volatile unsigned char*)0x08B6)
 #define RTCSEC   (*(volatile unsigned char*)0x08B7)
 
+/* Interval timer (ADR 0113): set TMRPER in cycles, store TMRRUN to TMRCTL,
+ * then store to TMRHALT to sleep until the next tick. Interrupt handlers
+ * cannot be written in C. */
+#define TMRCTL   (*(volatile unsigned char*)0x0890)
+#define TMRSTAT  (*(volatile unsigned char*)0x0891)
+#define TMRPER   (*(volatile unsigned*)0x0892)
+#define TMRCNT   (*(volatile unsigned char*)0x0894)
+#define TMRCNTH  (*(volatile unsigned char*)0x0895)
+#define TMRHALT  (*(volatile unsigned char*)0x0896)
+#define TMRVEC   (*(volatile unsigned*)0x0898)
+#define TMRRUN   0x01
+#define TMRIRQ   0x02
+
 /* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */
 #define RAMRDF   (*(volatile unsigned char*)0x0802)
 #define RAMRDO   (*(volatile unsigned char*)0x0803)

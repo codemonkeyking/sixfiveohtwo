@@ -43,6 +43,7 @@ type Computer struct {
 	rtc     [RTCLast - RTCSnap + 1]byte
 	fdev    FileDev
 	freg    [FileLast - FileBase + 1]byte
+	timer   timer
 }
 
 var (
@@ -100,7 +101,10 @@ type HostedOptions struct {
 	// Slice, when not 0, returns a "slice" stop after that many
 	// instructions so long firmware work (a large D listing) can go on
 	// across calls instead of reaching Limit.
-	Slice   int
+	Slice int
+	// Halts returns a "halt" stop each time the program halts on the timer,
+	// so the host can pace it (ADR 0113).
+	Halts   bool
 	Trace   func(*cpu.CPU)
 	ReadKey func() (byte, bool)
 }
@@ -113,6 +117,7 @@ func hostedOptions(options HostedOptions) cpu.RunOptions {
 	return cpu.RunOptions{
 		Limit: limit,
 		Slice: options.Slice,
+		Halts: options.Halts,
 		Pause: func(c *cpu.CPU) bool {
 			if options.Trace != nil {
 				options.Trace(c)

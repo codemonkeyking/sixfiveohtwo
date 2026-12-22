@@ -31,9 +31,10 @@ func snapshot(c *cpu.CPU) cpu.CPU {
 }
 
 func restore(c *cpu.CPU, shadow cpu.CPU) {
-	mem := c.Memory
+	// Memory and the IRQ line belong to the machine, not the saved state.
+	mem, irq := c.Memory, c.IRQ
 	*c = shadow
-	c.Memory = mem
+	c.Memory, c.IRQ = mem, irq
 }
 
 func writeShadow(c *cpu.CPU, shadow cpu.CPU) {
@@ -157,6 +158,8 @@ type Host struct {
 	bank    func(n int) *[65536]byte
 	scratch *[65536]byte
 	port    Port
+	// resetTimer stops the interval timer when a program ends.
+	resetTimer func()
 }
 
 func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
@@ -231,6 +234,7 @@ func (h *Host) hosted() computer.HostedOptions {
 
 func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	hosted := h.hosted()
+	hosted.Halts = true
 	h.waitKey = waitKey
 	for !h.closed {
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
@@ -238,6 +242,10 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			if h.prog != "" && h.hooks != nil && h.hooks.Break() {
 				h.stopProgram("interrupted")
 			}
+			continue
+		}
+		if result.Stop == "halt" {
+			h.halted()
 			continue
 		}
 		if result.Stop == "pause" && h.CPU.PC == KeyWait {
@@ -288,6 +296,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			ctx := captureGo(h.CPU, h.shadow)
 			goResult := cpu.CallFromMemory(h.CPU, ctx.addr, cpu.RunOptions{Limit: GOLimit})
 			h.shadow, _ = applyGoStop(h.CPU, ctx, goResult)
+			h.stopTimer()
 		case ReqScreenOn:
 			h.setFull(true)
 			h.CPU.Memory[computer.ReqByte] = 0

@@ -114,11 +114,11 @@ func osOptions(m *computer.Computer) []monitor.Option {
 }
 
 var startSession = func(m *computer.Computer, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
-	monitor.Start(m.CPU, in, out, append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))...)
+	monitor.Start(m.CPU, in, out, append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(m.ResetTimer))...)
 }
 
 var startWindowSession = func(m *computer.Computer, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
-	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank))
+	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(m.ResetTimer))
 	if t, ok := keys.(keyboard.Tryer); ok {
 		opts = append(opts, monitor.WithTryKey(t.TryRead))
 	}
@@ -439,7 +439,8 @@ func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Devic
 	if keysSrc != nil {
 		keys.SetSource(keysSrc)
 	}
-	hosted := computer.HostedOptions{}
+	// A timer halt comes back here to be paced and shown.
+	hosted := computer.HostedOptions{Halts: true}
 	if cycles != 0 {
 		hosted.Slice = sliceSteps
 	}
@@ -457,7 +458,7 @@ func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Devic
 		switch result.Stop {
 		case "rts", "unknown":
 			return nil
-		case "slice":
+		case "slice", "halt":
 			result = computer.RunHosted(c, 0, hosted)
 		case "pause":
 			if c.PC != computer.KeyWait {
