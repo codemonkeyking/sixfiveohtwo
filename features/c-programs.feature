@@ -77,3 +77,9 @@ Feature: C programs in the OS shell (ADR 0071)
     When I enter the shell command "./dev.c"
     Then the shell shows "out"
     And the shell shows "err"
+
+  Scenario: A C program uses null, zero, tty, rtc and random in /dev
+    Given the root has the file "devmore.c" from "internal/cc/testdata/devmore.c"
+    When I enter the shell command "./devmore.c > out.txt"
+    Then the shell shows "tty"
+    And the file "out.txt" holds text "ZR20"

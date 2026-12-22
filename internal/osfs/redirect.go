@@ -2,6 +2,7 @@ package osfs
 
 import (
 	"bufio"
+	"io"
 	"os"
 	"path"
 	"strings"
@@ -95,7 +96,12 @@ func (f *FS) Rename(src, dst string) Errno {
 func (f *FS) RedirectIn(p string) Errno {
 	abs := f.Resolve(p)
 	if isDevPath(abs) {
-		return devRedirect(abs, "stdin")
+		e := devRedirect(abs, "stdin")
+		if e == OK && device(abs) == "null" {
+			f.closeIn()
+			f.red.in = bufio.NewReader(strings.NewReader(""))
+		}
+		return e
 	}
 	info, e := f.stat(abs)
 	if e != OK {
@@ -117,7 +123,12 @@ func (f *FS) RedirectIn(p string) Errno {
 func (f *FS) RedirectOut(p string) Errno {
 	abs := f.Resolve(p)
 	if isDevPath(abs) {
-		return devRedirect(abs, "stdout")
+		e := devRedirect(abs, "stdout")
+		if e == OK && device(abs) == "null" {
+			f.closeOut()
+			f.red.out = bufio.NewWriter(io.Discard)
+		}
+		return e
 	}
 	if info, e := f.stat(abs); e == OK && info.IsDir() {
 		return EISDIR
@@ -207,10 +218,14 @@ func (f *FS) Get() byte {
 
 func (f *FS) closeOut() {
 	r := &f.red
-	if r.outFile == nil {
+	if r.out == nil {
 		return
 	}
 	_ = r.out.Flush()
+	if r.outFile == nil {
+		r.out = nil
+		return
+	}
 	_ = r.outFile.Close()
 	if r.outPipe && r.pending != r.outFile.Name() {
 		// An unfinished pipe stage: nobody will read it.
@@ -222,6 +237,7 @@ func (f *FS) closeOut() {
 func (f *FS) closeIn() {
 	r := &f.red
 	if r.inFile == nil {
+		r.in = nil
 		return
 	}
 	_ = r.inFile.Close()

@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -74,8 +75,9 @@ type handle struct {
 	dir     bool
 	entries []Entry
 	next    int
-	dev     string // "stdin", "stdout", "stderr", "image", or "" for a file
-	off     int    // read offset into the staged image
+	dev     string // a /dev name, or "" for a file
+	off     int    // read offset into the staged image or the rtc text
+	text    []byte // the rtc text captured at open
 }
 
 // ProgramBase is the first address a loaded program may write. Below it
@@ -122,6 +124,11 @@ type FS struct {
 	// Screen draws one character on the screen for /dev/stdout and
 	// /dev/stderr (ADR 0077). Nil drops it.
 	Screen func(b byte)
+	// Random returns the next byte of /dev/random, from the kernal RND.
+	// Nil makes reads fail with EIO.
+	Random func() byte
+	// Now is the time source of /dev/rtc; nil uses time.Now.
+	Now func() time.Time
 	// PutBank writes bytes at an offset of aux bank n for the overlay
 	// segments of a program (ADR 0091), and reports false when it cannot.
 	// Nil refuses programs that have overlays.
@@ -376,7 +383,7 @@ func (f *FS) Read(h int, buf []byte) (int, Errno) {
 		return n, OK
 	}
 	if hd.dev != "" {
-		return f.readDev(buf), OK
+		return f.readDev(hd, buf)
 	}
 	n, err := io.ReadFull(hd.file, buf)
 	if err == io.EOF || err == io.ErrUnexpectedEOF {

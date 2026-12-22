@@ -17,6 +17,7 @@ const (
 	RDKEY   = 0xfd0c
 	KeyWait = computer.KeyWait
 	COUT    = 0xfded
+	RND     = 0xffe4
 	CHROUT  = 0xffd2
 	GOLimit = 1048576
 	// MonSlice bounds one run of the resident monitor between host checks,
