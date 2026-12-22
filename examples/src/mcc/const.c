@@ -113,7 +113,7 @@ static long cprimary(void)
     }
     if (tok == T_ID && (e = findenum(tokname)) >= 0) {
         next();
-        return evalue[e];
+        return EVALUE(e);
     }
     fail("not a constant");
     return 0;

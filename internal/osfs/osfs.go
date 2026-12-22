@@ -83,6 +83,26 @@ type handle struct {
 // refuses a load that would change them.
 const ProgramBase = 0x0a00
 
+// ShellBase and ShellEnd bound the region the resident shell /bin/sh owns
+// (ADR 0110): programs may not write ShellBase through ShellEnd-1. Only the
+// boot load of /bin/sh or /bin/sh.asm may.
+const (
+	ShellBase = 0xbb00
+	ShellEnd  = 0xc800
+)
+
+// shellMemory reports the first address in [ShellBase, ShellEnd) that the
+// bytes [load, load+n) touch.
+func shellMemory(load, n int) (int, bool) {
+	if n <= 0 || load >= ShellEnd || load+n <= ShellBase {
+		return 0, false
+	}
+	return max(load, ShellBase), true
+}
+
+// IsShell reports whether abs names the shell, which may write its region.
+func IsShell(abs string) bool { return abs == "/bin/sh" || abs == "/bin/sh.asm" }
+
 // FS is one mounted root and its open handles.
 type FS struct {
 	root    *os.Root
@@ -118,16 +138,16 @@ type FS struct {
 	staged     []byte
 }
 
-// OverlaySlot is where overlay segment n is kept in aux memory: three 20 KB
-// slots in bank 3 from $0000, then one in bank 2 at $8000 (the compiler's own
-// tables use bank 2 below $8000). The runtime in examples/lib/mcc/crt.asm uses
-// the same table.
+// OverlaySlot is where overlay segment n is kept in aux memory: four 16 KB
+// slots in bank 3, then two in bank 2 from $8000 (the compiler's own tables use
+// bank 2 below $8000). A segment is at most 16 KB, the overlay window (ADR 0110).
+// The runtime in examples/lib/mcc/crt.asm uses the same table.
 func OverlaySlot(n int) (bank, offset int, ok bool) {
 	switch {
-	case n >= 0 && n < 3:
-		return 3, n * 0x5000, true
-	case n == 3:
-		return 2, 0x8000, true
+	case n >= 0 && n < 4:
+		return 3, n * 0x4000, true
+	case n == 4 || n == 5:
+		return 2, 0x8000 + (n-4)*0x4000, true
 	}
 	return 0, 0, false
 }
@@ -520,6 +540,9 @@ func (f *FS) loadable(abs string) bool {
 	if load < ProgramBase {
 		return false
 	}
+	if _, bad := shellMemory(int(load), len(body)-2); bad {
+		return false
+	}
 	_, bad := computer.FirstFirmware(load, len(body)-2)
 	return !bad
 }
@@ -610,6 +633,14 @@ func (f *FS) assembleInto(c *cpu.CPU, abs string) (uint16, []assemble.Segment, E
 		if saved[addr] != c.Memory[addr] {
 			c.Memory = saved
 			return 0, nil, ENOEXEC, fmt.Sprintf("writes OS memory at $%04X", addr)
+		}
+	}
+	if !IsShell(abs) {
+		for addr := ShellBase; addr < ShellEnd; addr++ {
+			if saved[addr] != c.Memory[addr] {
+				c.Memory = saved
+				return 0, nil, ENOEXEC, fmt.Sprintf("writes shell memory at $%04X", addr)
+			}
 		}
 	}
 	return origin, segs, OK, ""
@@ -708,6 +739,9 @@ func (f *FS) loadImage(c *cpu.CPU, body []byte) (uint16, Errno, string) {
 		if addr := load + uint16(i); addr < ProgramBase {
 			return 0, ENOEXEC, fmt.Sprintf("writes OS memory at $%04X", addr)
 		}
+	}
+	if addr, bad := shellMemory(int(load), len(image)); bad {
+		return 0, ENOEXEC, fmt.Sprintf("writes shell memory at $%04X", addr)
 	}
 	for i, b := range image {
 		c.Memory[load+uint16(i)] = b

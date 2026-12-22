@@ -20,6 +20,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 	"github.com/cucumber/godog"
 )
 
@@ -433,6 +434,9 @@ func (w *world) mountRoot() error {
 	}
 	if w.fs != nil {
 		return nil
+	}
+	if err := testroot.Write(w.fileDir); err != nil {
+		return err
 	}
 	fsys, err := osfs.Open(w.fileDir)
 	if err != nil {

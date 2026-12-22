@@ -684,7 +684,7 @@ const (
 	// OverlayBase is the address of the window every segment runs from.
 	OverlayBase = 0x7800
 	// OverlaySize is the size of the window and so of the longest segment.
-	OverlaySize = 0x5000
+	OverlaySize = 0x4000
 )
 
 // Segment is the code of one overlay, as it sits at OverlayBase.

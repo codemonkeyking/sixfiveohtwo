@@ -14,6 +14,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/display"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 )
 
 var defaultGetArgs = getArgs
@@ -663,6 +664,7 @@ func pageRow(page [][]display.Cell, row int) string {
 func viRoot(t *testing.T, name, body string) string {
 	t.Helper()
 	root := t.TempDir()
+	testroot.Install(t, root)
 	src, err := os.ReadFile("../../examples/bin/vi.asm")
 	if err != nil {
 		t.Fatal(err)
@@ -724,6 +726,7 @@ func TestRootShellRunsInWindow(t *testing.T) {
 
 func TestRootShellProgramFramesInWindow(t *testing.T) {
 	root := t.TempDir()
+	testroot.Install(t, root)
 	src := "* = $A000\nloop:\n  INC $3000\n  BRK\n  LDA $27\n  BPL loop\n  RTS\n"
 	if err := os.WriteFile(filepath.Join(root, "frames.asm"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
@@ -754,6 +757,7 @@ func TestRootShellProgramFramesInWindow(t *testing.T) {
 
 func TestRootShellInTerminal(t *testing.T) {
 	root := t.TempDir()
+	testroot.Install(t, root)
 	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -787,6 +791,7 @@ func TestRootFlag(t *testing.T) {
 
 func TestRunWithRoot(t *testing.T) {
 	root := t.TempDir()
+	testroot.Install(t, root)
 	origArgs, origIn, origOut, origNew := getArgs, stdin, stdout, newComputer
 	t.Cleanup(func() { getArgs, stdin, stdout, newComputer = origArgs, origIn, origOut, origNew })
 	getArgs = func() []string { return []string{"-root", root} }
@@ -873,6 +878,7 @@ func TestProgramName(t *testing.T) {
 
 func TestShellProgramTitlesWindow(t *testing.T) {
 	root := t.TempDir()
+	testroot.Install(t, root)
 	path := filepath.Join(root, "hello.asm")
 	if err := os.WriteFile(path, []byte("* = $A000\nRTS\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -988,6 +994,7 @@ func TestCC65Flag(t *testing.T) {
 
 func TestRootCompilesCWithToolchain(t *testing.T) {
 	root := t.TempDir()
+	testroot.Install(t, root)
 	if err := os.WriteFile(filepath.Join(root, "hi.c"), []byte("int main(void) { return 0; }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

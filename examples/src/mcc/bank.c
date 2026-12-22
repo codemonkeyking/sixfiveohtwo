@@ -6,7 +6,7 @@
 
 #define POOLBANK 2
 #define POOLMAX  0x2000 /* the pool is bank 2 below $2000; the macro text and the name tables follow it */
-#define POOLCHUNK 128
+#define POOLCHUNK 32
 
 static unsigned char poolbuf[POOLCHUNK];
 static unsigned poolfill;  /* bytes waiting in poolbuf */

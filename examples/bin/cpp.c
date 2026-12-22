@@ -27,7 +27,7 @@
 #define OBJECT    255 /* a macro with no parameter list */
 #define MAXX      8   /* macros expanding inside one another */
 #define XSIZE     256
-#define POOLSIZE  5120
+#define POOLSIZE  2304 /* scratch for argument text; cpp built by mcc must fit below the resident shell (ADR 0110) */
 #define IDMAX     64  /* longest name copied whole */
 #define MAXCOND   16
 #define LINESIZE  256

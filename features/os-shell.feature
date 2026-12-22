@@ -187,7 +187,7 @@ Feature: OS shell on a mounted root
     When I enter the shell command "cat a | cat | cat > b"
     Then the file "b" holds text "xyz"
     When I enter the shell command "ls"
-    Then the shell shows "a\nb\n/$ "
+    Then the shell shows "a\nb\nbin/\n/$ "
 
   Scenario: Piped output pages through more
     Given I write text "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n" to "long.txt"

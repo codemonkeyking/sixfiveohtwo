@@ -12,6 +12,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 )
 
 type osSession struct {
@@ -49,6 +50,7 @@ func newOS(t *testing.T, files map[string]string, opts ...monitor.Option) *osSes
 			t.Fatal(err)
 		}
 	}
+	testroot.Install(t, dir)
 	fsys, err := osfs.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +116,7 @@ func TestShellCd(t *testing.T) {
 func TestShellMkdir(t *testing.T) {
 	s := newOS(t, map[string]string{"a.txt": "x"})
 	s.want("mkdir src", "mkdir src\n/$ ")
-	s.want("ls", "ls\na.txt\nsrc/\n/$ ")
+	s.want("ls", "ls\na.txt\nbin/\nsrc/\n/$ ")
 	s.want("mkdir src", "mkdir src\nmkdir: src: File exists\n/$ ")
 	s.want("mkdir x/y", "mkdir x/y\nmkdir: x/y: No such file or directory\n/$ ")
 	s.want("mkdir", "mkdir\nmkdir: missing operand\n/$ ")
@@ -126,7 +128,7 @@ func TestShellMkdir(t *testing.T) {
 func TestShellLs(t *testing.T) {
 	s := newOS(t, map[string]string{"a.txt": "12345", "bin/": "", "bin/vi": "xx"})
 	s.want("ls -l", "ls -l\n-        5 a.txt\nd        - bin/\n/$ ")
-	s.want("ls bin", "ls bin\nvi\n/$ ")
+	s.want("ls bin", "ls bin\nsh.asm\nvi\n/$ ")
 	s.want("ls -l a.txt", "ls -l a.txt\n-        5 a.txt\n/$ ")
 	s.want("ls nope", "ls nope\nls: nope: No such file or directory\n/$ ")
 	s.want("ls -x", "ls -x\na.txt\nbin/\n/$ ")
@@ -134,7 +136,7 @@ func TestShellLs(t *testing.T) {
 
 func TestShellLsLargeSize(t *testing.T) {
 	s := newOS(t, map[string]string{"big": strings.Repeat("a", 1234567)})
-	s.want("ls -l", "ls -l\n-  1234567 big\n/$ ")
+	s.want("ls -l", "ls -l\n-  1234567 big\nd        - bin/\n/$ ")
 }
 
 func TestShellCat(t *testing.T) {
@@ -419,9 +421,34 @@ func TestShellWithoutRoot(t *testing.T) {
 	}
 	var out bytes.Buffer
 	h := monitor.Attach(m.CPU, &out, monitor.WithStart(monitor.Shell))
-	h.Type("ls")
-	if !strings.Contains(out.String(), "ls: .: I/O error") {
-		t.Fatalf("out %q", out.String())
+	h.Keys("")
+	if got := out.String(); got != "no /bin/sh\n* " {
+		t.Fatalf("out %q", got)
+	}
+}
+
+func TestBrokenShellDropsToTheMonitor(t *testing.T) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bin", "sh.asm"), []byte("  BOGUS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fsys, err := osfs.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
+	var out bytes.Buffer
+	h := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell))
+	h.Keys("")
+	if got := out.String(); !strings.HasPrefix(got, "no /bin/sh: ") || !strings.HasSuffix(got, "\n* ") {
+		t.Fatalf("out %q", got)
 	}
 }
 
@@ -535,7 +562,7 @@ func TestShellClearResetsColorsToWhiteOnBlack(t *testing.T) {
 	if got := s.m.Text()[colorPlane]; got != 0xF0 {
 		t.Fatalf("prompt color $%02X, want $F0", got)
 	}
-	s.enter("ls")
+	s.enter("cd")
 	s.enter("")
 	if got := s.m.Text()[colorPlane+80]; got == 0xF0 {
 		t.Fatalf("later prompts stay white: $%02X", got)

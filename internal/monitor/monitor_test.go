@@ -13,6 +13,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 )
 
 func TestFillKeySetsBit7(t *testing.T) {
@@ -226,6 +227,7 @@ func TestWindowProgramKeyWaitHasNoCursor(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "k.asm"), []byte("* = $A000\n  JSR $FD0C\n  RTS\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	testroot.Install(t, root)
 	fsys, err := osfs.Open(root)
 	if err != nil {
 		t.Fatal(err)

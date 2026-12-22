@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 )
 
 // headlessSeams gives a test a real computer, a fast clock's worth of
@@ -207,6 +208,7 @@ func TestScreenshotUnwritablePath(t *testing.T) {
 func TestHeadlessSessionsDrawVisibleText(t *testing.T) {
 	headlessSeams(t, false)
 	root := t.TempDir()
+	testroot.Install(t, root)
 	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

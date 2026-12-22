@@ -14,7 +14,7 @@
 <tr><td>SYSEXEC · SYSLOAD</td><td>$D918 · $D927</td><td>load a program or path (6502 loader, ADR 0108)</td></tr>
 <tr><td>SYSSCREEN</td><td>$D91B</td><td>full screen or line input</td></tr>
 <tr><td>SYSREMOVE · SYSRENAME</td><td>$D92A · $D92D</td><td>remove or move one file</td></tr>
-<tr><td>SYSSTAT · SYSQUEUE</td><td>$D930 · $D933</td><td>file time; lines for the shell to run next</td></tr>
+<tr><td>SYSSTAT · SYSQUEUE · SYSCLEAR</td><td>$D930 · $D933 · $D936</td><td>file time; lines for the shell to run next; reset palette and screen</td></tr>
 </table>
 <div class="col grow" style="gap:28px">
 <div class="rise" style="--i:0"><p class="addr">ARGUMENTS</p><p class="body">Zero page $A0–$AF. ARGPTR at $AE points at the rest of the command line.</p></div>

@@ -2,11 +2,15 @@ package rom_test
 
 import (
 	"fmt"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 	"github.com/codemonkeyking/sixfiveohtwo/rom"
 )
 
@@ -70,6 +74,34 @@ func TestMonitorDoesNotCallTheShell(t *testing.T) {
 		f := strings.Fields(strings.Split(line, ";")[0])
 		if len(f) == 3 && f[0] == "SYSOPEN" || strings.Contains(strings.ToUpper(line), "JSR $D9") || strings.Contains(strings.ToUpper(line), "JMP $D9") {
 			t.Fatalf("monitor line %d reaches the shell: %s", n+1, line)
+		}
+	}
+}
+
+// The shell region is named in four places that must agree (ADR 0110): the
+// ROM's SHBASE and SHEND, osfs.ShellBase and osfs.ShellEnd, the origin of
+// examples/bin/sh.asm, and MAIN's end in go65.cfg.
+func TestShellRegionIsPinned(t *testing.T) {
+	shell, _ := rom.Shell()
+	for name, want := range map[string]int{"SHBASE": osfs.ShellBase, "SHEND": osfs.ShellEnd} {
+		m := regexp.MustCompile(`(?m)^` + name + `\s*= \$([0-9A-F]+)`).FindStringSubmatch(shell)
+		if m == nil {
+			t.Fatalf("%s is not defined", name)
+		}
+		if v, _ := strconv.ParseInt(m[1], 16, 32); int(v) != want {
+			t.Fatalf("%s = $%s, want $%04X", name, m[1], want)
+		}
+	}
+	for path, pat := range map[string]string{
+		"../examples/bin/sh.asm": `(?m)^\* = \$BB00`,
+		"../lib/go65/go65.cfg":   `__MAINTOP__:\s+type = weak, value = \$BB00`,
+	} {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(pat).Match(body) {
+			t.Fatalf("%s does not match %s", path, pat)
 		}
 	}
 }

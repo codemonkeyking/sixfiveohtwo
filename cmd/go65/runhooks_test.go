@@ -13,6 +13,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 )
 
 func TestRunHooksPaceAndFlush(t *testing.T) {
@@ -82,6 +83,7 @@ func TestShellProgramBreaksFromWindowInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
+	testroot.Install(t, root)
 	path := filepath.Join(root, "spin.asm")
 	if err := os.WriteFile(path, []byte("* = $A000\nspin:\n  JMP spin\n"), 0o644); err != nil {
 		t.Fatal(err)

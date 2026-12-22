@@ -42,7 +42,7 @@ func (s *osSession) snap() *snapshot {
 func TestLoaderPlacesMainBytesAndSegments(t *testing.T) {
 	main := []byte{0xa9, 0x2a, 0x60}
 	s := newOS(t, map[string]string{
-		"ov": ext(0x0a00, main, 0x0a00, []byte{0, 0x11, 0x22}, []byte{3, 0x33, 0x44, 0x55}, []byte{2, 0x66}),
+		"ov": ext(0x0a00, main, 0x0a00, []byte{0, 0x11, 0x22}, []byte{4, 0x33, 0x44, 0x55}, []byte{5, 0x66}),
 	})
 	if got := s.enter("mon ov"); !strings.HasSuffix(got, "mon ov\n$0A00\n* ") {
 		t.Fatalf("mon ov %q", got)
@@ -50,11 +50,11 @@ func TestLoaderPlacesMainBytesAndSegments(t *testing.T) {
 	if got := s.m.CPU.Memory[0x0a00:0x0a03]; string(got) != string(main) {
 		t.Fatalf("main % X", got)
 	}
-	if b := s.m.Bank(3); b[0] != 0x11 || b[1] != 0x22 || b[0xa000] != 0x66 {
-		t.Fatalf("bank 3 % X / %02X", b[0:2], b[0xa000])
+	if b := s.m.Bank(3); b[0] != 0x11 || b[1] != 0x22 {
+		t.Fatalf("bank 3 % X", b[0:2])
 	}
-	if b := s.m.Bank(2); b[0x8000] != 0x33 || b[0x8002] != 0x55 {
-		t.Fatalf("bank 2 % X", b[0x8000:0x8003])
+	if b := s.m.Bank(2); b[0x8000] != 0x33 || b[0x8002] != 0x55 || b[0xc000] != 0x66 {
+		t.Fatalf("bank 2 % X / %02X", b[0x8000:0x8003], b[0xc000])
 	}
 }
 
@@ -103,14 +103,14 @@ func TestLoaderPlainImagesOfEveryEdge(t *testing.T) {
 
 func TestLoaderRefusesBadSegments(t *testing.T) {
 	s := newOS(t, map[string]string{
-		"slot": ext(0x0a00, []byte{0x60}, 0x0a00, []byte{0, 0x11}, []byte{4, 0x22}),
-		"big":  "\xff\xff\x00\x0a\x01\x00\x00\x0a\x60\x01\x00\x01\x50", // segment 0 is $5001 bytes long
+		"slot": ext(0x0a00, []byte{0x60}, 0x0a00, []byte{0, 0x11}, []byte{6, 0x22}),
+		"big":  "\xff\xff\x00\x0a\x01\x00\x00\x0a\x60\x01\x00\x01\x40", // segment 0 is $4001 bytes long
 		"cut":  ext(0x0a00, []byte{0x60}, 0x0a00, []byte{0, 0x11, 0x22})[:14],
 		"fw":   ext(0x0a00, []byte{0x60}, 0x0a00, []byte{1, 0x77}) + "",
 		"ten":  ext(0x0a00, []byte{0x60}, 0x0a00, []byte{0, 0x11}, []byte{200, 0x22}),
 	})
 	for name, want := range map[string]string{
-		"slot": "overlay 4 has no slot in the store",
+		"slot": "overlay 6 has no slot in the store",
 		"big":  "overlay 0 is larger than its slot",
 		"cut":  "truncated image",
 		"ten":  "overlay 200 has no slot in the store",
@@ -137,7 +137,7 @@ func TestSourceWithOverlaysLoadsThroughTheLoader(t *testing.T) {
 	if m := s.m.CPU.Memory; m[0x0a00] != 0xa9 || m[0x0a01] != 0x2a || m[0x0a02] != 0x60 {
 		t.Fatalf("main % X", m[0x0a00:0x0a03])
 	}
-	if s.m.Bank(3)[0] != 0xa9 || s.m.Bank(3)[1] != 0x11 || s.m.Bank(2)[0x8001] != 0x44 {
+	if s.m.Bank(3)[0] != 0xa9 || s.m.Bank(3)[1] != 0x11 || s.m.Bank(3)[0xc001] != 0x44 {
 		t.Fatal("segments not placed")
 	}
 	s.enter("X")
@@ -183,5 +183,28 @@ func TestMonLoadSetsTheTitle(t *testing.T) {
 	s.enter("mon hi.asm")
 	if len(titles) == 0 || titles[len(titles)-1] != "hi" {
 		t.Fatalf("titles %v", titles)
+	}
+}
+
+func TestLoaderRefusesTheShellRegion(t *testing.T) {
+	s := newOS(t, map[string]string{
+		"inside": ext(0xbb00, []byte{0x60}, 0xbb00),
+		"tail":   ext(0xbaff, []byte{0x60, 0x60}, 0xbaff),
+		"below":  ext(0xbaff, []byte{0x60}, 0xbaff),
+	})
+	for name, want := range map[string]string{
+		"inside": "writes shell memory at $BB00",
+		"tail":   "writes shell memory at $BB00",
+	} {
+		before := s.snap()
+		if got := s.enter("mon " + name); !strings.Contains(got, "mon: "+name+": "+want+"\n") {
+			t.Fatalf("%s: %q", name, got)
+		}
+		if *s.snap() != *before {
+			t.Fatalf("%s changed memory", name)
+		}
+	}
+	if got := s.enter("mon below"); !strings.HasSuffix(got, "$BAFF\n* ") {
+		t.Fatalf("below %q", got)
 	}
 }

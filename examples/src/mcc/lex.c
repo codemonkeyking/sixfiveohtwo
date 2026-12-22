@@ -55,7 +55,7 @@
 #define T_GOTO   307
 #define T_ARROW  308
 
-#define IBLOCK   128
+#define IBLOCK   64
 #define MAXDEPTH 2 /* the source and one header */
 #define MAXLIBS  6
 #define LIBDIR   "/lib/mcc/"

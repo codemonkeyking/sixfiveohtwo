@@ -306,6 +306,12 @@ func TestExamplesLoadAt0800(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if filepath.Base(p) == "sh.asm" { // the resident shell loads at $BB00 (ADR 0110)
+			if origin != 0xBB00 {
+				t.Fatalf("%s origin %04X", p, origin)
+			}
+			continue
+		}
 		if origin != load.Program || load.Program != 0x0A00 {
 			t.Fatalf("%s origin %04X", p, origin)
 		}

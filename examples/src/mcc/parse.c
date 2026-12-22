@@ -421,7 +421,7 @@ static void call(const char* name)
             if (isagg(etype)) {
                 fail("unsupported: struct by value");
             }
-            pt = n < funcs[f].nparams ? fpt[n] : promote(etype);
+            pt = n < FNPARAMS(f) ? fpt[n] : promote(etype);
             convert(etype, pt);
             g_push(pt);
             bytes += pushsize(pt);
@@ -435,11 +435,11 @@ static void call(const char* name)
         }
     }
     expect(')', "')'");
-    if (funcs[f].variadic ? n < funcs[f].nparams : n != funcs[f].nparams) {
+    if (FVARIADIC(f) ? n < FNPARAMS(f) : n != FNPARAMS(f)) {
         fail2("wrong number of arguments to ", name);
     }
     g_call(name, bytes);
-    etype = funcs[f].rtype;
+    etype = FRTYPE(f);
     lvk = 0;
 }
 
@@ -513,7 +513,7 @@ static void primary(void)
                 lvv = (unsigned char)v;
             }
         } else if ((g = findenum(name)) >= 0) {
-            g_const((unsigned)evalue[g]);
+            g_const((unsigned)EVALUE(g));
             etype = TY_INT;
         } else {
             fail2("undeclared: ", name);
@@ -623,7 +623,7 @@ static void postfix(void)
                 fail2("no such member: ", tokname);
             }
             next();
-            g_addoff(moff[m]);
+            g_addoff(MOFF(m));
             lvk = 2;
             etype = mtype[m];
         } else if (tok == T_INC || tok == T_DEC) {
@@ -1056,7 +1056,7 @@ static void globaldef(const char* name, unsigned char t, unsigned char extrn)
             addglobal(name, t, 0);
             return;
         }
-        goff[addglobal(name, t, 1)] = (unsigned)bssoff + 1;
+        SETGOFF(addglobal(name, t, 1), (unsigned)bssoff + 1);
         bssoff += tbytes[t];
         datasize += tbytes[t];
     }
@@ -1553,7 +1553,7 @@ static void program(void)
         external();
     }
     for (i = 0; i < nglobs; ++i) {
-        if (!gdefined[i]) {
+        if (!(gdef[i >> 3] & (1 << (i & 7)))) {
             fail2("undefined: ", GNAME(i));
         }
     }

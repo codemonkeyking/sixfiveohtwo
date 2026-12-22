@@ -149,7 +149,7 @@ func TestShellMorePages(t *testing.T) {
 func TestShellRedirectAndPipe(t *testing.T) {
 	s := newOS(t, map[string]string{"a": "xyz", "long.txt": numbered(30), "bin/": ""})
 	s.want("ls bin > list.txt", "ls bin > list.txt\n/$ ")
-	if got := s.file("list.txt"); got != "" {
+	if got := s.file("list.txt"); got != "sh.asm\n" {
 		t.Fatalf("list.txt %q", got)
 	}
 	s.want("cat < a > b", "cat < a > b\n/$ ")

@@ -1,6 +1,6 @@
 # OS shell and syscalls
 
-`go65 -root dir` mounts the host directory `dir` as `/` and boots the shell in ROM at `$D900` instead of the monitor ([ADR 0065](adr/0065-lightweight-os.md)). `make run` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host.
+`go65 -root dir` mounts the host directory `dir` as `/` and boots the OS instead of the monitor: the syscalls are ROM at `$D900` ([ADR 0065](adr/0065-lightweight-os.md)) and the shell is `/bin/sh`, loaded at `$BB00` ([ADR 0110](adr/0110-shell-in-bin.md)). `make run` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host.
 
 ## Shell
 
@@ -66,6 +66,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSLOAD` | `$D927` | `PATHPTR` = a path (never `/bin`) | File loaded by the 6502 loader, `ENTRY`; error text in `IOBUF` |
 | `SYSREMOVE` | `$D92A` | `PATHPTR` | File removed; `EISDIR` for a directory |
 | `SYSRENAME` | `$D92D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
+| `SYSCLEAR` | `$D936` | | Palette and text page back to the boot defaults; the next prompt is white on black (the `clear` built-in uses it, ADR 0110) |
 
 Four handles can be open at once. Paths are absolute or relative to the current directory. The shell closes every handle and leaves full screen before each prompt.
 
@@ -97,8 +98,9 @@ Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7
 | `$0700`–`$07FF` | Reserved for the OS (vi keeps its path here) |
 | `$0800`–`$09FF` | I/O page (soft switches, `BANKSEL`, memory manager, standard I/O, file device, clock) |
 | `$0A00`–`$CFFF` | `/bin` programs (load at `$0A00`) |
-| `$7800`–`$C7FF` | The overlay window of a program with `.overlay` segments; the loader keeps the segments in aux banks 2 and 3 ([ADR 0091](adr/0091-mini-c-overlays.md)) |
-| `$D900`–`$EFFF` | Shell ROM |
+| `$7800`–`$B7FF` | The overlay window of a program with `.overlay` segments (16 KB); the loader keeps the segments in aux banks 2 and 3 ([ADR 0091](adr/0091-mini-c-overlays.md), [ADR 0110](adr/0110-shell-in-bin.md)) |
+| `$BB00`–`$C7FF` | The resident shell, `/bin/sh`; programs may not write it |
+| `$D900`–`$EFFF` | Syscall and loader ROM |
 
 ## vi
 
