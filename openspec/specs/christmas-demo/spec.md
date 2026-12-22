@@ -2,21 +2,24 @@
 
 ## Purpose
 
-Two C example programs for the holidays: one plays Christmas songs in two-part harmony, the other plays them under a hires Christmas tree with blinking lights and presents.
+Two C example programs for the holidays: one plays Christmas songs in two-part harmony, the other plays them under a hires Christmas tree with blinking lights and a train that carries presents.
 
 ## Requirements
 
-### Requirement: Carols plays five songs once
-`carols` MUST run from the OS shell as `/bin/carols.c`. It MUST play Jingle Bells, O Christmas Tree, Deck the Halls, We Wish You a Merry Christmas and Silent Night, in that order, print each title on the text page as its song starts, and return after the last one with both voices off.
+### Requirement: Carols plays a dozen songs once
+`carols` MUST run from the OS shell as `/bin/carols.c`. It MUST play each of these twelve songs once, print each title on the text page as its song starts, and return after the last one with both voices off: Jingle Bells; O Tannenbaum; Deck the Halls; We Wish You a Merry Christmas; Silent Night; O Come, All Ye Faithful; Joy to the World; Hark! The Herald Angels Sing; The First Noel; God Rest Ye Merry, Gentlemen; Good King Wenceslas; Angels We Have Heard on High.
 
 #### Scenario: Full program
 - **WHEN** I enter the shell command `carols` and press no key
-- **THEN** the five titles are on the text page in order
+- **THEN** each of the twelve titles is shown once, in the order the songs play
 - **AND** both voices end silent and the shell prompt returns
 
-#### Scenario: Jingle Bells opens the program
-- **WHEN** the sound of `carols` is recorded
-- **THEN** the first three melody notes have the same pitch, the third lasts twice as long as the first, and silence separates them
+### Requirement: The songs play in a random order
+Both programs MUST choose the order at random from the host's time when they start, so that runs at different times differ.
+
+#### Scenario: Runs a second apart
+- **WHEN** `carols` starts at 12 successive seconds
+- **THEN** the 12 orders all differ
 
 ### Requirement: Songs are in two-part harmony
 Every song MUST play its melody on voice 1 and a harmony part on voice 2. The two parts of a song MUST take the same number of ticks. Both voices MUST sound together, at different pitches, for at least half of each song.
@@ -30,16 +33,31 @@ Every song MUST play its melody on voice 1 and a harmony part on voice 2. The tw
 Each note MUST sound within 1% of its equal-tempered pitch (A4 = 440 Hz) at 1,023,000 Hz. Each note with the silence after it MUST take a whole number of 1/60 s ticks, give or take 2 ms. Notes that start on the same tick in both parts MUST start within 2 ms of each other.
 
 #### Scenario: Same tune in both programs
-- **WHEN** the first song is recorded from `carols` and from `xmas`
+- **WHEN** `carols` and the first round of `xmas` are recorded, both started at the same time of day
 - **THEN** both have the same pitches in the same order on each voice, and note lengths that differ by at most 4 ms
 
 ### Requirement: The tree scene
-`xmas` MUST run from the OS shell as `/bin/xmas.c`. It MUST switch to the bitmap and draw on hires page 1 a green tree of at least three tiers centered on column 160, a star on its top, a trunk, at least 12 lights on the tree, and at least three wrapped presents of different colors below the lowest tier. The whole scene MUST be drawn before its first frame is shown.
+`xmas` MUST run from the OS shell as `/bin/xmas.c`. It MUST switch to the bitmap and draw on hires page 1 a green tree of at least three tiers centered on column 160, with a star on its top, a trunk and at least 12 lights. The whole scene MUST be drawn before its first frame is shown.
 
 #### Scenario: First frame
 - **WHEN** `xmas` reaches its first frame
 - **THEN** `VIDMOD` is 1
-- **AND** the star, tier, trunk, light and present colors are each on the page, the star above the tiers and the presents below them
+- **AND** the star, tier, trunk and light colors are each on the page, the star above the tiers
+
+### Requirement: A greeting stands above the star
+`xmas` MUST write two centered lines in the hires font above the star: `Merry Christmas and Happy New Year,` and below it `Great Northern JJ`.
+
+#### Scenario: Reading the greeting
+- **WHEN** `xmas` reaches its first frame
+- **THEN** both lines read correctly and end above the star
+
+### Requirement: A train carries the presents
+Below the tree `xmas` MUST draw a train on a track, from left to right a steam locomotive with smoke above it, a tender, three flatcars and a red caboose. Every present MUST stand on a flatcar, every flatcar MUST carry at least one, and the presents MUST come in at least three colors.
+
+#### Scenario: Loaded flatcars
+- **WHEN** `xmas` reaches its first frame
+- **THEN** three flatcar decks are below the tree, each with presents on it and none elsewhere
+- **AND** the locomotive's red cab is left of the first deck and the caboose is right of the last
 
 ### Requirement: The lights blink
 The lights MUST be in at least three color groups that turn bright and dim at different times, each group changing at least once a second. Blinking MUST NOT change the pixels of the page.
@@ -51,11 +69,12 @@ The lights MUST be in at least three color groups that turn bright and dim at di
 - **AND** the hires page holds the same bytes as at the first frame
 
 ### Requirement: The music loops under the tree
-`xmas` MUST play the five songs in the order `carols` does and start again at the first after the last, until a key is pressed.
+`xmas` MUST play all twelve songs once a round, and start another round in a new random order after the last, until a key is pressed. A round MUST NOT open with the song that closed the one before.
 
 #### Scenario: Second time round
-- **WHEN** `xmas` runs past the end of Silent Night
-- **THEN** Jingle Bells starts again
+- **WHEN** `xmas` runs past its twelfth song
+- **THEN** all twelve play again in a different order
+- **AND** no song plays twice in a row
 
 ### Requirement: A key ends either program
 Any key MUST end either program within two ticks, also in the middle of a note. It MUST leave both voices off, the timer stopped, `KEYLAT` clear, `VIDMOD` 0 and text palette slots 0–15 as they were.

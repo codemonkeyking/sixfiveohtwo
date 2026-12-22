@@ -1,7 +1,8 @@
-/* carols.c: five Christmas songs in two-part harmony (ADR 0115).
+/* carols.c: a dozen Christmas songs in two-part harmony (ADR 0115).
  *
- * Run it from the OS shell as `carols`. It prints each title, plays the song
- * on the two sound voices, and returns after the last. Any key stops it. */
+ * Run it from the OS shell as `carols`. It plays every song once on the two
+ * sound voices, in an order that changes from run to run, and prints each
+ * title. Any key stops it. */
 
 #include <stdio.h>
 #include <go65.h>
@@ -28,9 +29,9 @@ static void play(void)
     unsigned char n, i;
 
     for (n = 0; n < SONGS; ++n) {
-        puts(songs[n].title);
+        puts(songs[order[n]].title);
         TMRSTAT = 0;    /* printing can outlast a tick: wait for a fresh one */
-        carol_start(n);
+        carol_start(order[n]);
         for (;;) {
             sleep_tick();
             if (carol_tick()) {
