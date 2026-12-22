@@ -11,6 +11,8 @@
 ; RAM: IOBUF $0400, CWDBUF $0500, ARGBUF $0600 (copy of the command line).
 
 YIELD    = $F7F0
+HEXHI    = $F7C0 ; the monitor's shared hex output (ADR 0109)
+HEXLO    = $F7C3
 COUT     = $FDED
 RDKCUR   = $D00F
 KTEXT    = $FFC0
@@ -627,6 +629,7 @@ b_mkdir:
   LDA WORDN
   CMP #2
   BCS mk_arg
+no_arg:
   JSR name0
   LDA #<m_miss
   LDX #>m_miss
@@ -876,11 +879,7 @@ b_rm:
   LDA WORDN
   CMP #2
   BCS rm_go
-  JSR name0
-  LDA #<m_miss
-  LDX #>m_miss
-  JSR puts
-  JMP prompt
+  JMP no_arg      ; the same missing-operand message as mkdir
 rm_go:
   LDX #1
 rm_loop:
@@ -1129,19 +1128,10 @@ mo_go:
 ; Print A as two hex digits.
 hexout:
   PHA
-  LSR A
-  LSR A
-  LSR A
-  LSR A
-  JSR hexdig
+  JSR HEXHI
+  JSR out
   PLA
-  AND #$0F
-hexdig:
-  CMP #10
-  BCC hd_num
-  ADC #6
-hd_num:
-  ADC #$30
+  JSR HEXLO
   JMP out
 
 ; clear: put palette slots 0-15 back to the default text colors and the hires
@@ -2619,22 +2609,13 @@ ld_hex:
   LDA LDT0
 ld_hb:
   PHA
-  LSR A
-  LSR A
-  LSR A
-  LSR A
-  JSR ld_hn
+  JSR HEXHI
+  JSR ld_put
   PLA
-  AND #$0F
-ld_hn:
-  CMP #$0A
-  BCC ld_hd
-  ADC #$06
-ld_hd:
-  ADC #$30
+  JSR HEXLO
 ld_put:
-  LDX LDNN
-  STA IOBUF,X
+  LDY LDNN
+  STA IOBUF,Y
   INC LDNN
   RTS
 

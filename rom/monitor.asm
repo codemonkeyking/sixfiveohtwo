@@ -799,20 +799,10 @@ rl_wrap:
 
 print_hex:
   PHA
-  LSR A
-  LSR A
-  LSR A
-  LSR A
-  JSR ph_nib
+  JSR hexhi
+  JSR COUT
   PLA
-ph_nib:
-  AND #$0F
-  CLC
-  ADC #$30
-  CMP #$3A
-  BCC ph_out
-  ADC #6
-ph_out:
+  JSR hexlo
   JMP COUT
 
 print_state:
@@ -993,6 +983,31 @@ c_rs:
   CPX #10
   BNE c_rs
   LDA $4F
+  RTS
+
+; Shared routines for the monitor extension, the shell and its loader at
+; fixed addresses (ADR 0109). They keep X and Y. HEXHI: A = a byte -> A = the
+; ASCII of its high nibble. HEXLO: A = a byte -> A = the ASCII of its low
+; nibble. HEXVAL: A = a character -> A = its hex value with carry clear, or
+; carry set when it is not a hex digit (lower case accepted). TOUPPER: A = a
+; character -> A = its upper case.
+* = $F7C0
+  JMP hexhi
+  JMP hexlo
+  JMP hexval
+  JMP toupper
+hexhi:
+  LSR A
+  LSR A
+  LSR A
+  LSR A
+hexlo:
+  AND #$0F
+  CMP #10
+  BCC hn_dig
+  ADC #6
+hn_dig:
+  ADC #$30
   RTS
 
 * = $F7F0
