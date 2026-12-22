@@ -10,10 +10,10 @@ import (
 
 // rmProgram removes gone.txt through SYSREMOVE and keeps ERRNO at $0380 (the shell owns $0300-$033F).
 const rmProgram = `
-SYSREMOVE = $DA2A
+SYSREMOVE = $D92A
 PATHLO = $A0
 PATHHI = $A1
-* = $0800
+* = $0A00
   LDA #<gone
   STA PATHLO
   LDA #>gone
@@ -176,7 +176,7 @@ func TestShellRedirectAndPipe(t *testing.T) {
 const unknownProgram = `
 OSREQ  = $93
 YIELD  = $F7F0
-* = $0800
+* = $0A00
   LDA #0
   STA $A6
   LDA #99

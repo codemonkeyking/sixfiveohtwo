@@ -219,7 +219,7 @@ func TestEditorRefusesOversizedFile(t *testing.T) {
 	if !strings.Contains(s.out.String(), "40000") || !strings.HasSuffix(s.out.String(), "/$ ") {
 		t.Fatalf("out %q", s.out.String())
 	}
-	if s.m.Banks[2][0x7fff] != 0 || cpu.Load(s.m.CPU, 0xd013) != 0 {
+	if s.m.Banks[2][0x7fff] != 0 || cpu.Load(s.m.CPU, 0x0813) != 0 {
 		t.Fatal("memory changed")
 	}
 }
@@ -566,7 +566,7 @@ func TestEditorKeepsMainRAM(t *testing.T) {
 	if s.m.CPU.Memory[0x3000] != 0xa9 || s.m.CPU.Memory[0x3001] != 0x42 || s.m.CPU.Memory[0x3002] != 0x60 {
 		t.Fatal("main RAM changed")
 	}
-	if cpu.Load(s.m.CPU, 0xd013) != 0 || cpu.Load(s.m.CPU, 0xd014) != 0 {
+	if cpu.Load(s.m.CPU, 0x0813) != 0 || cpu.Load(s.m.CPU, 0x0814) != 0 {
 		t.Fatal("RAMRD or RAMWRT left on")
 	}
 }

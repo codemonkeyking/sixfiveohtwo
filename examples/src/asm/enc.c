@@ -15,7 +15,7 @@
  *    directive.
  *  - .text takes the bytes between its quotes as they are, with no escapes.
  *  - The first .org or `* =` is the origin of the image; without one the
- *    program starts at $0800 (ADR 0067).
+ *    program starts at $0A00 (ADR 0067).
  * Where the host quietly writes something odd, asm reports an error: an
  * operand that does not fit its byte, a mode the mnemonic lacks, or a write
  * below an address already written.

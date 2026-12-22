@@ -12,22 +12,22 @@ import (
 
 func TestImmediateLDA(t *testing.T) {
 	c := cpu.New()
-	if _, err := assemble.Assemble(c, "* = $0800\nLDA #$42\n"); err != nil {
+	if _, err := assemble.Assemble(c, "* = $0A00\nLDA #$42\n"); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0800] != 0xa9 || c.Memory[0x0801] != 0x42 {
-		t.Fatalf("%02X %02X", c.Memory[0x0800], c.Memory[0x0801])
+	if c.Memory[0x0A00] != 0xa9 || c.Memory[0x0A01] != 0x42 {
+		t.Fatalf("%02X %02X", c.Memory[0x0A00], c.Memory[0x0A01])
 	}
 }
 
 func TestForwardLabel(t *testing.T) {
 	c := cpu.New()
-	src := "* = $0800\nBEQ done\nNOP\ndone: RTS\n"
+	src := "* = $0A00\nBEQ done\nNOP\ndone: RTS\n"
 	if _, err := assemble.Assemble(c, src); err != nil {
 		t.Fatal(err)
 	}
-	if c.Memory[0x0800] != 0xf0 || c.Memory[0x0801] != 0x01 {
-		t.Fatalf("%02X %02X", c.Memory[0x0800], c.Memory[0x0801])
+	if c.Memory[0x0A00] != 0xf0 || c.Memory[0x0A01] != 0x01 {
+		t.Fatalf("%02X %02X", c.Memory[0x0A00], c.Memory[0x0A01])
 	}
 }
 
@@ -77,7 +77,7 @@ func TestAssembleErrors(t *testing.T) {
 	if _, err := assemble.Assemble(c, ".macro x\nLDA #$01\n"); err == nil {
 		t.Fatal("endmacro")
 	}
-	if _, err := assemble.Assemble(c, "* = $0800\nBEQ far\n* = $0900\nfar: NOP\n"); err == nil {
+	if _, err := assemble.Assemble(c, "* = $0A00\nBEQ far\n* = $0B00\nfar: NOP\n"); err == nil {
 		t.Fatal("range")
 	}
 	if _, err := assemble.Assemble(c, "XYZ\n"); err == nil {
@@ -110,10 +110,10 @@ func TestAssembleErrors(t *testing.T) {
 	if _, err := assemble.Assemble(c, "* = $0700\nLDA A\n"); err == nil {
 		t.Fatal("acc")
 	}
-	if _, err := assemble.Assemble(c, "* = $0800\nLDA 10\nSTA $10,X\nLDX $10,Y\nASL $1234,X\n"); err != nil {
+	if _, err := assemble.Assemble(c, "* = $0A00\nLDA 10\nSTA $10,X\nLDX $10,Y\nASL $1234,X\n"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := assemble.Assemble(c, "* = $0900\nVALUE = 16\nLDA #VALUE+1\n"); err != nil {
+	if _, err := assemble.Assemble(c, "* = $0B00\nVALUE = 16\nLDA #VALUE+1\n"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := assemble.Assemble(c, "* = $0A00\nLDA $10+1\n"); err != nil {
@@ -174,7 +174,7 @@ func TestAssembleReturnsFirstOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if origin != 0x0800 {
+	if origin != 0x0A00 {
 		t.Fatalf("default origin %04X", origin)
 	}
 }
@@ -308,14 +308,14 @@ func TestAssembleRootedResolvesSlashPathsFromTheRoot(t *testing.T) {
 
 func TestCharacterLiterals(t *testing.T) {
 	c := cpu.New()
-	src := "* = $0800\nLDA #'H'\nCMP #';' ; note\nLDX #'\"'\nLDY #' '\n.byte 'a',',','''\n.text \"it's;\"\n"
+	src := "* = $0A00\nLDA #'H'\nCMP #';' ; note\nLDX #'\"'\nLDY #' '\n.byte 'a',',','''\n.text \"it's;\"\n"
 	if _, err := assemble.Assemble(c, src); err != nil {
 		t.Fatal(err)
 	}
 	want := []byte{0xa9, 0x48, 0xc9, 0x3b, 0xa2, 0x22, 0xa0, 0x20, 'a', ',', '\'', 'i', 't', '\'', 's', ';'}
 	for i, b := range want {
-		if c.Memory[0x0800+i] != b {
-			t.Fatalf("byte %d = %02X, want %02X", i, c.Memory[0x0800+i], b)
+		if c.Memory[0x0A00+i] != b {
+			t.Fatalf("byte %d = %02X, want %02X", i, c.Memory[0x0A00+i], b)
 		}
 	}
 }
@@ -323,11 +323,11 @@ func TestCharacterLiterals(t *testing.T) {
 func TestMalformedCharacterLiteralLeavesMemory(t *testing.T) {
 	for _, lit := range []string{"'HI'", "''", "'é'"} {
 		c := cpu.New()
-		_, err := assemble.Assemble(c, "* = $0800\nLDA #"+lit+"\n")
+		_, err := assemble.Assemble(c, "* = $0A00\nLDA #"+lit+"\n")
 		if err == nil || !strings.Contains(err.Error(), lit) {
 			t.Fatalf("%s: err = %v", lit, err)
 		}
-		if c.Memory[0x0800] != 0 {
+		if c.Memory[0x0A00] != 0 {
 			t.Fatalf("%s: memory changed", lit)
 		}
 	}

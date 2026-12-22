@@ -14,13 +14,13 @@ MONREQ = $93
 KSCROLL = $FFEA
 CURPTR = $90
 CURSAV = $92
-; Monitor extension jump table at $D100 (rom/monext.asm, ADR 0063/0064).
-DISLIST = $D100
-ASMLINE = $D103
-CLSCMD = $D106
-COLDCLR = $D109
-ASMCONT = $D10C
-RDKCUR = $D10F
+; Monitor extension jump table at $D000 (rom/monext.asm, ADR 0063/0064).
+DISLIST = $D000
+ASMLINE = $D003
+CLSCMD = $D006
+COLDCLR = $D009
+ASMCONT = $D00C
+RDKCUR = $D00F
 KTEXT = $FFC0
 
 * = $F000

@@ -45,15 +45,15 @@ func TestBankDeposits(t *testing.T) {
 	if s.m.Banks[2][0xffff] != 0x0f || s.m.Banks[2][0] != 0x10 || s.m.CPU.Memory[0] != 0 {
 		t.Fatalf("bank 3 %02X %02X main %02X", s.m.Banks[2][0xffff], s.m.Banks[2][0], s.m.CPU.Memory[0])
 	}
-	s.enter("0/900: A9 42")
-	if s.m.CPU.Memory[0x900] != 0xa9 || s.m.CPU.Memory[0x901] != 0x42 {
+	s.enter("0/A00: A9 42")
+	if s.m.CPU.Memory[0xa00] != 0xa9 || s.m.CPU.Memory[0xa01] != 0x42 {
 		t.Fatal("bank 0 deposit")
 	}
 	s.enter("0/F000: 00")
 	if got := s.enter("0/F000"); strings.Contains(got, "0/F000: 00") {
 		t.Fatalf("ROM written: %q", got)
 	}
-	if got := s.enter("0/900.901"); !strings.Contains(got, "0/0900: A9 42") {
+	if got := s.enter("0/A00.B01"); !strings.Contains(got, "0/0A00: A9 42") {
 		t.Fatalf("%q", got)
 	}
 }

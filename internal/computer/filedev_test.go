@@ -238,7 +238,7 @@ func TestFilePortStatWritesTime(t *testing.T) {
 }
 
 func TestFilePortIsDevice(t *testing.T) {
-	if !computer.IsDevice(computer.FileCmd) || !computer.IsDevice(computer.FileLast) || computer.IsDevice(0xd0d0) {
+	if !computer.IsDevice(computer.FileCmd) || !computer.IsDevice(computer.FileLast) || computer.IsDevice(0x08d0) {
 		t.Fatal("IsDevice")
 	}
 }

@@ -218,7 +218,7 @@ func TestHeadlessSessionsDrawVisibleText(t *testing.T) {
 		origArgs, origIn, origOut := getArgs, stdin, stdout
 		t.Cleanup(func() { getArgs, stdin, stdout = origArgs, origIn, origOut })
 		args := []string{"-headless", "-screenshot", l.screenshot}
-		input := "800.80F\n"
+		input := "A00.A0F\n"
 		if l.root != "" {
 			args = append(args, "-root", l.root)
 			input = "cat a.txt\n"

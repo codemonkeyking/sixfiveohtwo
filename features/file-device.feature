@@ -7,27 +7,27 @@ Feature: The file device
   Scenario: A program writes a file through the port
     Given I write the file "port.asm":
       """
-      * = $0800
+      * = $0A00
         LDA #<path
-        STA $D0C4
+        STA $08C4
         LDA #>path
-        STA $D0C5
+        STA $08C5
         LDA #1
-        STA $D0C3
+        STA $08C3
         LDA #1
-        STA $D0C0
+        STA $08C0
         LDA #<data
-        STA $D0C6
+        STA $08C6
         LDA #>data
-        STA $D0C7
+        STA $08C7
         LDA #2
-        STA $D0C8
+        STA $08C8
         LDA #0
-        STA $D0C9
+        STA $08C9
         LDA #3
-        STA $D0C0
+        STA $08C0
         LDA #4
-        STA $D0C0
+        STA $08C0
         RTS
       path:
         .byte $6F,$75,$74,$2E,$74,$78,$74,0

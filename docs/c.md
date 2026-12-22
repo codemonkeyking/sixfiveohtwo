@@ -27,7 +27,7 @@ A path ending in `.c` is compiled and run. A bare name looks for `/bin/name`, th
 | --- | --- |
 | `$00C0`–`$00FF` | cc65 runtime zero page (`sp`, `ptr1`…, `sreg`, …); reserved for C |
 | `$07FE`–`$07FF` | load address in the image file (`00 08`) |
-| `$0800`–… | startup, code, read-only data, data, BSS |
+| `$0A00`–… | startup, code, read-only data, data, BSS |
 | … – `$C7FF` | heap (`malloc`), from the end of BSS up |
 | `$C800`–`$CFFF` | C stack (2 KiB), down from `$CFFF` |
 
@@ -35,7 +35,7 @@ The linker fails a program that does not fit. Kernal scratch `$00`–`$09` and t
 
 ## Startup and exit
 
-The shell JSRs `$0800`. Startup zeroes BSS, sets the C stack, runs constructors, and calls `main(argc, argv)`. `argv[0]` is the command word, and `argv[1..]` are the words after it, split on spaces (at most 8). When `main` returns, or the program calls `exit`, destructors close every open file and the program RTSes to the shell. The exit status is ignored.
+The shell JSRs `$0A00`. Startup zeroes BSS, sets the C stack, runs constructors, and calls `main(argc, argv)`. `argv[0]` is the command word, and `argv[1..]` are the words after it, split on spaces (at most 8). When `main` returns, or the program calls `exit`, destructors close every open file and the program RTSes to the shell. The exit status is ignored.
 
 ## Console and files
 

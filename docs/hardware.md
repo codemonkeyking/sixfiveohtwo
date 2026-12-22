@@ -1,10 +1,10 @@
 # Hardware design
 
-How the machine could be built from real chips. This is a paper design for the **revised memory map** queued as backlog item 14: I/O page at `$0800`–`$09FF`, programs from `$0A00`, ROM from `$D000`. The simulator keeps the old map (I/O at `$D000`–`$D0FF`, ROM from `$D100`; [memory-map.md](memory-map.md)) until that item is built, and [Today and revised](#today-and-revised) lists the differences. The design checks that the map, the `BANKSEL` window and the memory manager ([ADR 0064](adr/0064-rom-above-d000.md), [ADR 0067](adr/0067-aux-video-banks.md), [ADR 0099](adr/0099-file-device.md)) are not hostile to hardware, before prebuilt ROM images and new I/O-page devices freeze them. The decisions are [ADR 0103](adr/0103-hardware-design.md) and [ADR 0104](adr/0104-hardware-design-follows-the-memory-map.md).
+How the machine could be built from real chips. This is a paper design for the memory map the simulator builds ([memory-map.md](memory-map.md)): I/O page at `$0800`–`$09FF`, programs from `$0A00`, ROM from `$D000` ([ADR 0105](adr/0105-io-page-low-and-rom-from-d000.md)). [Before and after](#before-and-after) lists what moved from the earlier map. The design checks that the map, the `BANKSEL` window and the memory manager ([ADR 0064](adr/0064-rom-above-d000.md), [ADR 0067](adr/0067-aux-video-banks.md), [ADR 0099](adr/0099-file-device.md)) are not hostile to hardware, before prebuilt ROM images and new I/O-page devices freeze them. The decisions are [ADR 0103](adr/0103-hardware-design.md) and [ADR 0104](adr/0104-hardware-design-follows-the-memory-map.md).
 
 **Keep this document in step with the memory map.** Any change to ROM, RAM, I/O-page or bank ranges updates it, and its slides, in the same change ([AGENTS.md](../AGENTS.md)).
 
-**Result: the revised map decodes with fewer terms than today's.** The findings are in [Findings](#findings).
+**Result: the revised map decodes with fewer terms than the earlier map.** The findings are in [Findings](#findings).
 
 ## Two boards
 
@@ -73,9 +73,9 @@ Video reads share the bank SRAM with the CPU window and the DMA engine, so main-
 
 ## I/O page slots
 
-The page is 512 bytes: 32 slots of 16 bytes. **Assumption (item 14 settles it):** registers keep their low bytes, so the lower 256 bytes are laid out as today's `$D0xx` page and the upper 256 bytes (`$0900`–`$09FF`, sixteen slots) are the extra room. Free slots, which new devices should take whole:
+The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** (ADR 0105), so the lower 256 bytes are laid out as the old `$D0xx` page and the upper 256 bytes (`$0900`–`$09FF`, sixteen slots) are the extra room. Free slots, which new devices should take whole:
 
-| Slot | Today | Planned |
+| Slot | Built | Planned |
 |---|---|---|
 | `$0800` | RAMRD, RAMWRT, status (`$0802`–`$081C`) | |
 | `$0820`, `$0830`, `$0840` | free | |
@@ -108,9 +108,9 @@ The page is 512 bytes: 32 slots of 16 bytes. **Assumption (item 14 settles it):*
 | Video DAC or resistor ladder, VGA connector | 1 |
 | Bridge microcontroller, SD slot, RTC, UART, PS/2 | 1 set |
 
-## Today and revised
+## Before and after
 
-| | Today | Revised (item 14) |
+| | Before (ADR 0064) | Built (ADR 0105) |
 |---|---|---|
 | I/O page | `$D000`–`$D0FF`, 256 bytes | `$0800`–`$09FF`, 512 bytes |
 | Programs | `$0800`–`$1FFF` and up | `$0A00`–`$1FFF` and up |
@@ -124,7 +124,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Assumption (item 14 settles it):*
 ## Findings
 
 1. **The revised map is cheaper to decode.** ROM select drops its "except the I/O page" term, and the I/O select is six inputs instead of eight. The `$2000`–`$9FFF` window is unchanged and still costs a two-bit decrement, not a chip.
-2. **Freeze the ROM layout after item 14.** One 16KiB part holds `$D000`–`$FFFF` as a single image. Prebuilt images should wait for the revision, since it moves the monitor extension and the OS shell.
+2. **Freeze the ROM layout now that the map is built.** One 16KiB part holds `$D000`–`$FFFF` as a single image. Prebuilt images can follow, since the revision that moved the monitor extension and the OS shell has landed.
 3. **Planned devices fit the I/O page.** Four free slots in the lower half take the timer, sound, joystick and serial devices, and the upper half is spare.
 4. **The memory manager stalls the CPU.** Keep "done before the next instruction"; do not add a busy flag. Cycle counts differ from the simulator by the stall. Its write gate must cover the I/O page as well as ROM.
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.

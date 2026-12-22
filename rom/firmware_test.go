@@ -40,7 +40,7 @@ func TestShellFitsBelowMonitor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if origin != 0xda00 {
+	if origin != 0xd900 {
 		t.Fatalf("origin $%04X", origin)
 	}
 	for addr := 0xf000; addr <= 0xffff; addr++ {
@@ -102,10 +102,10 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	x := usedBytes(t, source)
-	if !x[0xd100] {
-		t.Fatal("monitor extension does not start at $D100")
+	if !x[0xd000] {
+		t.Fatal("monitor extension does not start at $D000")
 	}
-	for addr := 0xd000; addr <= 0xd0ff; addr++ {
+	for addr := 0x0800; addr <= 0x09ff; addr++ {
 		if k[addr] || m[addr] || e[addr] || x[addr] {
 			t.Fatalf("firmware image in the I/O page at $%04X", addr)
 		}
@@ -114,8 +114,8 @@ func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 		if !x[addr] {
 			continue
 		}
-		if addr < 0xd100 || addr >= 0xda00 {
-			t.Fatalf("monitor extension outside $D100-$D9FF at $%04X", addr)
+		if addr < 0xd000 || addr >= 0xd900 {
+			t.Fatalf("monitor extension outside $D000-$D8FF at $%04X", addr)
 		}
 		if k[addr] || m[addr] || e[addr] {
 			t.Fatalf("monitor extension overlaps another image at $%04X", addr)

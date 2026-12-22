@@ -45,12 +45,12 @@ const (
 	ReqQueue = 31
 
 	// Shell is the OS shell's cold entry (rom/shell.asm).
-	Shell = 0xda1e
+	Shell = 0xd91e
 	// ShellAbort prints the reason in IOBUF and prompts again.
-	ShellAbort = 0xda21
+	ShellAbort = 0xd921
 	// ShellWarm prompts again; the monitor's X and Q land here when a root
 	// is mounted.
-	ShellWarm = 0xda24
+	ShellWarm = 0xd924
 
 	osPath   = 0xa0
 	osFD     = 0xa2

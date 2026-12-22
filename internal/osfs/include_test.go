@@ -37,7 +37,7 @@ func includeFixture(t *testing.T) (parent string, fsys *osfs.FS) {
 
 func loadAsm(t *testing.T, parent string, fsys *osfs.FS, include string) osfs.Errno {
 	t.Helper()
-	src := "* = $0800\n.include \"" + include + "\"\n  RTS\n"
+	src := "* = $0A00\n.include \"" + include + "\"\n  RTS\n"
 	if err := os.WriteFile(filepath.Join(parent, "root", "prog.asm"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -93,13 +93,13 @@ func TestIncludeFromTheRoot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(parent, "root", "lib", "hi.inc"), []byte("HIVAL = $41\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	src := "* = $0800\n.include \"/lib/hi.inc\"\n  LDA #HIVAL\n  RTS\n"
+	src := "* = $0A00\n.include \"/lib/hi.inc\"\n  LDA #HIVAL\n  RTS\n"
 	if err := os.WriteFile(filepath.Join(parent, "root", "a", "b", "run.asm"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c := cpu.New()
-	if _, e, msg := fsys.Load(c, "/a/b/run.asm"); e != osfs.OK || c.Memory[0x0801] != 0x41 {
-		t.Fatalf("root include %v %q $%02X", e, msg, c.Memory[0x0801])
+	if _, e, msg := fsys.Load(c, "/a/b/run.asm"); e != osfs.OK || c.Memory[0x0A01] != 0x41 {
+		t.Fatalf("root include %v %q $%02X", e, msg, c.Memory[0x0A01])
 	}
 }
 

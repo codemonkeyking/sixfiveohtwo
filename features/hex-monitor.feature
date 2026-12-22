@@ -2,103 +2,103 @@ Feature: Hex monitor
 
   Scenario: A range dump shows consecutive bytes
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $85 into memory $0802
-    And I poke $10 into memory $0803
-    And I poke $A9 into memory $0804
-    And I poke $00 into memory $0805
-    And I poke $A5 into memory $0806
-    And I poke $10 into memory $0807
-    When I enter the monitor command "800.807"
-    Then the monitor output is "$0800: A9 42 85 10 A9 00 A5 10"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $85 into memory $0A02
+    And I poke $10 into memory $0A03
+    And I poke $A9 into memory $0A04
+    And I poke $00 into memory $0A05
+    And I poke $A5 into memory $0A06
+    And I poke $10 into memory $0A07
+    When I enter the monitor command "A00.A07"
+    Then the monitor output is "$0A00: A9 42 85 10 A9 00 A5 10"
 
   Scenario: Deposit pokes bytes without running them
     Given a reset processor
-    When I enter the monitor command "800: A9 42"
-    Then memory $0800 is $A9
-    And memory $0801 is $42
+    When I enter the monitor command "A00: A9 42"
+    Then memory $0A00 is $A9
+    And memory $0A01 is $42
     And the accumulator is $00
     And the cycle total is 0
 
   Scenario: Immediate LDA without dollar
     Given a reset processor
-    When I enter the monitor command "800: LDA #01"
-    Then memory $0800 is $A9
-    And memory $0801 is $01
-    And the monitor output is "$0800: A9 01\n$0802: "
+    When I enter the monitor command "A00: LDA #01"
+    Then memory $0A00 is $A9
+    And memory $0A01 is $01
+    And the monitor output is "$0A00: A9 01\n$0A02: "
     And the accumulator is $00
     And the cycle total is 0
 
   Scenario: Immediate LDA with dollar
     Given a reset processor
-    When I enter the monitor command "800: LDA #$00"
-    Then memory $0800 is $A9
-    And memory $0801 is $00
-    And the monitor output is "$0800: A9 00\n$0802: "
+    When I enter the monitor command "A00: LDA #$00"
+    Then memory $0A00 is $A9
+    And memory $0A01 is $00
+    And the monitor output is "$0A00: A9 00\n$0A02: "
 
   Scenario: LDA #$42 opens the next address
     Given a reset processor
-    When I enter the monitor command "800: LDA #$42"
-    Then memory $0800 is $A9
-    And memory $0801 is $42
-    And the monitor output is "$0800: A9 42\n$0802: "
+    When I enter the monitor command "A00: LDA #$42"
+    Then memory $0A00 is $A9
+    And memory $0A01 is $42
+    And the monitor output is "$0A00: A9 42\n$0A02: "
 
   Scenario: The next line assembles at the continued address
     Given a reset processor
-    And the operator entered "800: LDA #$42"
+    And the operator entered "A00: LDA #$42"
     When I enter the monitor command "RTS"
-    Then memory $0802 is $60
-    And the monitor output is "$0802: 60\n$0803: "
+    Then memory $0A02 is $60
+    And the monitor output is "$0A02: 60\n$0A03: "
 
   Scenario: Return with no payload
     Given a reset processor
-    And the operator entered "800: LDA #$42"
+    And the operator entered "A00: LDA #$42"
     When the operator enters an empty line
-    Then memory $0802 is $00
+    Then memory $0A02 is $00
     And the monitor is at the * prompt
 
   Scenario: Mnemonic without an address
     Given a reset processor
     When I enter the monitor command "LDA #01"
     Then the monitor reports an error
-    And memory $0800 is $00
+    And memory $0A00 is $00
     And the accumulator is $00
 
   Scenario: Unknown mnemonic
     Given a reset processor
-    When I enter the monitor command "800: ZZZ"
+    When I enter the monitor command "A00: ZZZ"
     Then the monitor reports an error
-    And memory $0800 is $00
+    And memory $0A00 is $00
 
   Scenario: Zero-page and absolute forms
     Given a reset processor
-    And the operator entered "800: LDA 10"
+    And the operator entered "A00: LDA 10"
     When I enter the monitor command "LDA 1234"
-    Then memory $0800 is $A5
-    And memory $0801 is $10
-    And memory $0802 is $AD
-    And memory $0803 is $34
-    And memory $0804 is $12
+    Then memory $0A00 is $A5
+    And memory $0A01 is $10
+    And memory $0A02 is $AD
+    And memory $0A03 is $34
+    And memory $0A04 is $12
 
   Scenario: Branch to an address
     Given a reset processor
-    When I enter the monitor command "800: BNE 810"
-    Then memory $0800 is $D0
-    And memory $0801 is $0E
+    When I enter the monitor command "A00: BNE A10"
+    Then memory $0A00 is $D0
+    And memory $0A01 is $0E
 
   Scenario: Branch out of range
     Given a reset processor
-    When I enter the monitor command "800: BNE 900"
+    When I enter the monitor command "A00: BNE B00"
     Then the monitor reports an error
-    And memory $0800 is $00
+    And memory $0A00 is $00
 
   Scenario: Bad continue closes line-entry
     Given a reset processor
-    And the operator entered "800: LDA #$42"
+    And the operator entered "A00: LDA #$42"
     When I enter the monitor command "ZZZ"
     Then the monitor reports an error
-    And memory $0802 is $00
+    And memory $0A02 is $00
 
   Scenario: Deposit wraps the address space
     Given a reset processor
@@ -113,10 +113,10 @@ Feature: Hex monitor
 
   Scenario: GO runs a deposited load until RTS
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $60 into memory $0802
-    When I enter the monitor command "G 800"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $60 into memory $0A02
+    When I enter the monitor command "G A00"
     Then the accumulator is $42
     And the program counter is $0000
     And the monitor output is "A=$42 N=0 Z=0 PC=$0000 CYC=8"
@@ -124,11 +124,11 @@ Feature: Hex monitor
   Scenario: GO runs a deposited absolute load until RTS
     Given a reset processor
     And I poke $42 into memory $2000
-    And I poke $AD into memory $0800
-    And I poke $00 into memory $0801
-    And I poke $20 into memory $0802
-    And I poke $60 into memory $0803
-    When I enter the monitor command "G 800"
+    And I poke $AD into memory $0A00
+    And I poke $00 into memory $0A01
+    And I poke $20 into memory $0A02
+    And I poke $60 into memory $0A03
+    When I enter the monitor command "G A00"
     Then the accumulator is $42
     And the program counter is $0000
     And the cycle total is 10
@@ -138,33 +138,33 @@ Feature: Hex monitor
     And I poke $A9 into memory $2000
     And I poke $42 into memory $2001
     And I poke $60 into memory $2002
-    And I poke $20 into memory $0800
-    And I poke $00 into memory $0801
-    And I poke $20 into memory $0802
-    And I poke $60 into memory $0803
-    When I enter the monitor command "G 800"
+    And I poke $20 into memory $0A00
+    And I poke $00 into memory $0A01
+    And I poke $20 into memory $0A02
+    And I poke $60 into memory $0A03
+    When I enter the monitor command "G A00"
     Then the accumulator is $42
     And the program counter is $0000
 
   Scenario: GO returns to the monitor on BRK
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $00 into memory $0802
-    When I enter the monitor command "G 800"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $00 into memory $0A02
+    When I enter the monitor command "G A00"
     Then the accumulator is $42
-    And the program counter is $0803
+    And the program counter is $0A03
     And the cycle total is 9
     And the monitor reports "BRK stopped execution"
 
   Scenario: GO returns to the monitor on an unknown opcode
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $02 into memory $0802
-    When I enter the monitor command "G 800"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $02 into memory $0A02
+    When I enter the monitor command "G A00"
     Then the accumulator is $42
-    And the program counter is $0802
+    And the program counter is $0A02
     And the cycle total is 2
     And the monitor reports "unimplemented opcode $02"
 
@@ -183,20 +183,20 @@ Feature: Hex monitor
 
   Scenario: D lists one instruction
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    When I enter the monitor command "D 800"
-    Then the monitor output is "$0800: A9 42     LDA #$42"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    When I enter the monitor command "D A00"
+    Then the monitor output is "$0A00: A9 42     LDA #$42"
     And the accumulator is $00
     And the cycle total is 0
 
   Scenario: D lists a range of instructions
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $60 into memory $0802
-    When I enter the monitor command "D 800.802"
-    Then the monitor output is "$0800: A9 42     LDA #$42\n$0802: 60        RTS"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $60 into memory $0A02
+    When I enter the monitor command "D A00.A02"
+    Then the monitor output is "$0A00: A9 42     LDA #$42\n$0A02: 60        RTS"
 
   Scenario: A listing wraps the address space
     Given a reset processor
@@ -207,12 +207,12 @@ Feature: Hex monitor
 
   Scenario: D lists an unknown opcode as data
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $02 into memory $0802
-    And I poke $60 into memory $0803
-    When I enter the monitor command "D 800.803"
-    Then the monitor output is "$0800: A9 42     LDA #$42\n$0802: 02        .BYTE $02\n$0803: 60        RTS"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $02 into memory $0A02
+    And I poke $60 into memory $0A03
+    When I enter the monitor command "D A00.A03"
+    Then the monitor output is "$0A00: A9 42     LDA #$42\n$0A02: 02        .BYTE $02\n$0A03: 60        RTS"
     And the accumulator is $00
 
   Scenario: Incomplete D is rejected
@@ -224,32 +224,32 @@ Feature: Hex monitor
 
   Scenario: GO CMP then BEQ to RTS
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $C9 into memory $0802
-    And I poke $42 into memory $0803
-    And I poke $F0 into memory $0804
-    And I poke $02 into memory $0805
-    And I poke $A9 into memory $0806
-    And I poke $00 into memory $0807
-    And I poke $60 into memory $0808
-    When I enter the monitor command "G 800"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $C9 into memory $0A02
+    And I poke $42 into memory $0A03
+    And I poke $F0 into memory $0A04
+    And I poke $02 into memory $0A05
+    And I poke $A9 into memory $0A06
+    And I poke $00 into memory $0A07
+    And I poke $60 into memory $0A08
+    When I enter the monitor command "G A00"
     Then the accumulator is $42
     And the program counter is $0000
     And the cycle total is 13
 
   Scenario: GO BNE falls through to a second load
     Given a reset processor
-    And I poke $A9 into memory $0800
-    And I poke $42 into memory $0801
-    And I poke $C9 into memory $0802
-    And I poke $42 into memory $0803
-    And I poke $D0 into memory $0804
-    And I poke $02 into memory $0805
-    And I poke $A9 into memory $0806
-    And I poke $00 into memory $0807
-    And I poke $60 into memory $0808
-    When I enter the monitor command "G 800"
+    And I poke $A9 into memory $0A00
+    And I poke $42 into memory $0A01
+    And I poke $C9 into memory $0A02
+    And I poke $42 into memory $0A03
+    And I poke $D0 into memory $0A04
+    And I poke $02 into memory $0A05
+    And I poke $A9 into memory $0A06
+    And I poke $00 into memory $0A07
+    And I poke $60 into memory $0A08
+    When I enter the monitor command "G A00"
     Then the accumulator is $00
     And the program counter is $0000
     And the cycle total is 14
@@ -320,24 +320,24 @@ Feature: Hex monitor
     Given a reset processor
     And I poke $11 into bank 3 offset $0000
     And I poke $22 into bank 2 offset $0000
-    When I enter the monitor command "800: A9 03 8D 70 D0 20 F0 FF 60"
-    And I enter the monitor command "800G"
+    When I enter the monitor command "A00: A9 03 8D 70 08 20 F0 FF 60"
+    And I enter the monitor command "A00G"
     Then bank 2 offset $0000 is $11
     And bank 3 offset $0000 is $11
 
   Scenario: HCHAR draws a glyph on the hires page
     Given a reset processor
-    When I enter the monitor command "800: A9 07 85 1B A9 00 85 12 85 13 85 1D A9 41 A0 00 20 F3 FF 60"
-    And I enter the monitor command "800G"
+    When I enter the monitor command "A00: A9 07 85 1B A9 00 85 12 85 13 85 1D A9 41 A0 00 20 F3 FF 60"
+    And I enter the monitor command "A00G"
     Then bank 2 offset $0000 is $00
     And bank 2 offset $0002 is $07
     And bank 2 offset $0141 is $07
 
   Scenario: Bank 0 is main memory
     Given a reset processor
-    And I poke $A9 into memory $0800
-    When I enter the monitor command "0/800"
-    Then the monitor output is "0/0800: A9"
+    And I poke $A9 into memory $0A00
+    When I enter the monitor command "0/A00"
+    Then the monitor output is "0/0A00: A9"
 
   Scenario: A bad bank is rejected
     Given a reset processor

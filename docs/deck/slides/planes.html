@@ -9,7 +9,7 @@
 <div class="row" style="gap:32px;margin-top:32px">
 <div class="card hl grow rise" style="--i:3"><p class="addr">BANKS 2 AND 3 · GRAPH $FFC3</p><h3>Two 320×200 hires pages at 8 bpp</h3><p class="body">Pixel y×320+x is a palette index. PAGE2 picks the page shown; BANKSEL picks the page drawn. The shown page is blended over the other by palette alpha.</p></div>
 <div class="card grow rise" style="--i:5"><p class="addr">bank 1 · $F800–$FAFF</p><h3>8×8 hires font</h3><p class="body">96 glyphs, 8 row bytes each, drawn by HCHAR. It is RAM, so glyphs can change.</p></div>
-<div class="card grow rise" style="--i:4"><p class="addr">$D000–$D0FF</p><h3>Apple IIe-style soft switches</h3><p class="body">RAMRD $D002/$D003, RAMWRT $D004/$D005, PAGE2 $D054/$D055, BANKSEL $D070, memory manager $D080–$D08A, real-time clock $D0B0–$D0B7.</p></div>
+<div class="card grow rise" style="--i:4"><p class="addr">$0800–$09FF</p><h3>Apple IIe-style soft switches</h3><p class="body">RAMRD $0802/$0803, RAMWRT $0804/$0805, PAGE2 $0854/$0855, BANKSEL $0870, memory manager $0880–$088A, real-time clock $08B0–$08B7.</p></div>
 </div>
 <aside>The window shows glyph RAM colored through color RAM and the palette. Without a window the display device paints ANSI on the terminal.</aside>
 </section>

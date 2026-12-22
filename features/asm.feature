@@ -11,13 +11,13 @@ Feature: The 6502 assembler (ADR 0096)
   Scenario: Assemble hello
     Given I write the file "hello.asm":
       """
-      * = $0800
+      * = $0A00
       LDA #$42
       RTS
       """
     When I enter the shell command "asm hello.asm"
     Then the shell prompt is "/$ "
-    And the file "hello" holds the bytes "00 08 A9 42 60"
+    And the file "hello" holds the bytes "00 0A A9 42 60"
     And there is no file "hello.tmp"
 
   Scenario: The image of a mini-C program matches the host assembler and runs
@@ -32,7 +32,7 @@ Feature: The 6502 assembler (ADR 0096)
   Scenario: Every addressing mode, forward labels and low and high bytes
     Given I write the file "modes.asm":
       """
-      * = $0900
+      * = $0B00
       ZPAD = $20
       start:
         LDA #<table
@@ -69,7 +69,7 @@ Feature: The 6502 assembler (ADR 0096)
   Scenario: Character literals give the same image as the host assembler
     Given I write the file "chars.asm":
       """
-      * = $0900
+      * = $0B00
         LDA #'H'
         CMP #';' ; a comment
         LDX #'"'
@@ -96,7 +96,7 @@ Feature: The 6502 assembler (ADR 0096)
       """
     And I write the file "prog.asm":
       """
-      * = $0800
+      * = $0A00
       .include "/lib/more.asm"
         load2 1, 2
         STA SCREEN
@@ -104,15 +104,15 @@ Feature: The 6502 assembler (ADR 0096)
       """
     When I enter the shell command "asm prog.asm"
     Then the shell prompt is "/$ "
-    And the file "prog" holds the bytes "00 08 A9 01 A2 02 8D 00 04 60"
+    And the file "prog" holds the bytes "00 0A A9 01 A2 02 8D 00 04 60"
     And the image "prog" matches the host assembler on "prog.asm"
 
   Scenario: Zero fill, a later origin and a name with no origin
     Given I write the file "gap.asm":
       """
-      * = $0900
+      * = $0B00
       RTS
-      * = $0904
+      * = $0B04
       .byte 7
       """
     And I write the file "plain.asm":
@@ -121,8 +121,8 @@ Feature: The 6502 assembler (ADR 0096)
       """
     When I enter the shell command "asm gap.asm"
     And I enter the shell command "asm plain.asm"
-    Then the file "gap" holds the bytes "00 09 60 00 00 00 07"
-    And the file "plain" holds the bytes "00 08 60"
+    Then the file "gap" holds the bytes "00 0B 60 00 00 00 07"
+    And the file "plain" holds the bytes "00 0A 60"
 
   Scenario: Wrong extension and no argument
     When I enter the shell command "asm hello.c"
@@ -134,14 +134,14 @@ Feature: The 6502 assembler (ADR 0096)
   Scenario: An undefined label is reported and leaves the old image alone
     Given I write the file "bad.asm":
       """
-      * = $0800
+      * = $0A00
       NOP
       JMP nowhere
       """
-    And I write the file "bad" with the bytes "00 08 EA"
+    And I write the file "bad" with the bytes "00 0A EA"
     When I enter the shell command "asm bad.asm"
     Then the shell shows "bad.asm:3: undefined label: nowhere"
-    And the file "bad" holds the bytes "00 08 EA"
+    And the file "bad" holds the bytes "00 0A EA"
     And there is no file "bad.tmp"
 
   Scenario Outline: Errors name the line
@@ -154,13 +154,13 @@ Feature: The 6502 assembler (ADR 0096)
     Examples:
       | source                              | line | message                             |
       | NOP\nZZZ\n                          | 2    | unknown mnemonic: ZZZ               |
-      | BNE far\n.org $0900\nfar: NOP\n     | 1    | branch out of range: far            |
+      | BNE far\n.org $0B00\nfar: NOP\n     | 1    | branch out of range: far            |
       | LDA #$1FF\n                         | 1    | value does not fit a byte: $1FF     |
       | NOP\n.overlay 0\n                   | 2    | unsupported: .overlay               |
       | GO\n                                | 1    | unsupported: GO                     |
       | X = later\nlater:\n                 | 1    | invalid constant: X                 |
       | .macro m\nNOP\n                     | 2    | missing .endmacro                   |
-      | RTS\n.org $0800\nNOP\n              | 3    | origin moves backwards              |
+      | RTS\n.org $0A00\nNOP\n              | 3    | origin moves backwards              |
       | LDA #'HI'\n                        | 1    | undefined label: 'HI'               |
       | LDA #''\n                          | 1    | undefined label: ''                 |
 
@@ -266,11 +266,11 @@ Feature: The 6502 assembler (ADR 0096)
   Scenario: -o writes the image elsewhere
     Given I write the file "hello.asm":
       """
-      * = $0800
+      * = $0A00
       RTS
       """
     When I enter the shell command "asm -o out.img hello.asm"
-    Then the file "out.img" holds the bytes "00 08 60"
+    Then the file "out.img" holds the bytes "00 0A 60"
     And there is no file "hello"
     When I enter the shell command "asm -o"
     Then the shell shows "usage: asm [-o out] file.asm"

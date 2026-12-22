@@ -57,14 +57,14 @@ LINPTR   = $16
 OVALRX   = $18
 OVALRY   = $1A
 
-MMMAIN   = $D080
-MMOFF    = $D082
-MMBANK   = $D084
-MMLEN    = $D085
-MMCMD    = $D087
-MMFILL   = $D088
-MMDST    = $D089
-MMDBANK  = $D08B
+MMMAIN   = $0880
+MMOFF    = $0882
+MMBANK   = $0884
+MMLEN    = $0885
+MMCMD    = $0887
+MMFILL   = $0888
+MMDST    = $0889
+MMDBANK  = $088B
 
 .bss
 tmp1:   .res 1

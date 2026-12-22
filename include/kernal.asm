@@ -77,52 +77,52 @@ CURROW   = $25 ; 0-23 (CHROUT treats 24 as scroll then write on 23)
 PACKCOL  = $26 ; (fg << 4) | bg
 KEYLAT   = $27 ; $00 empty; else bit 7 set and key in bits 0-6
 VIDMOD   = $28 ; $00 text, $01 bitmap
-; Soft switches in the I/O page $D000-$D0FF (ADR 0064). $D100-$FFFF is ROM.
+; Soft switches in the I/O page $0800-$09FF (ADR 0105). $D000-$FFFF is ROM.
 ; Three aux banks hold video memory (ADR 0067): bank 1 the text bank, bank 2
 ; hires page 1, bank 3 hires page 2. RAMRD/RAMWRT turn on the $2000-$9FFF
 ; window onto the bank BANKSEL names; PAGE2 picks the hires page shown.
-RAMRDF   = $D002 ; RAMRD off (main)
-RAMRDO   = $D003 ; RAMRD on (window reads the BANKSEL bank)
-RAMWRF   = $D004 ; RAMWRT off
-RAMWRO   = $D005 ; RAMWRT on (window writes the BANKSEL bank)
-PAGE1SW  = $D054 ; PAGE2 off: show hires page 1 (bank 2)
-PAGE2SW  = $D055 ; PAGE2 on: show hires page 2 (bank 3)
-BANKSEL  = $D070 ; bits 1-0 window bank 1-3, bit 2 high 32KiB half; reset $02
+RAMRDF   = $0802 ; RAMRD off (main)
+RAMRDO   = $0803 ; RAMRD on (window reads the BANKSEL bank)
+RAMWRF   = $0804 ; RAMWRT off
+RAMWRO   = $0805 ; RAMWRT on (window writes the BANKSEL bank)
+PAGE1SW  = $0854 ; PAGE2 off: show hires page 1 (bank 2)
+PAGE2SW  = $0855 ; PAGE2 on: show hires page 2 (bank 3)
+BANKSEL  = $0870 ; bits 1-0 window bank 1-3, bit 2 high 32KiB half; reset $02
 ; Memory manager (ADR 0067): set the registers, then store a command at
 ; MMCMD; the host runs it before the next instruction. MMCMD reads back $00
 ; when it ran and $FF when it was refused (bank not 1-3, unknown command).
-MMMAIN   = $D080 ; main address lo, hi
-MMOFF    = $D082 ; bank offset lo, hi
-MMBANK   = $D084 ; bank 1-3
-MMLEN    = $D085 ; length lo, hi (0 moves nothing)
-MMCMD    = $D087 ; command, below
-MMFILL   = $D088 ; fill value
-MMDST    = $D089 ; move/copy destination offset lo, hi
-MMDBANK  = $D08B ; copy destination bank 1-3
+MMMAIN   = $0880 ; main address lo, hi
+MMOFF    = $0882 ; bank offset lo, hi
+MMBANK   = $0884 ; bank 1-3
+MMLEN    = $0885 ; length lo, hi (0 moves nothing)
+MMCMD    = $0887 ; command, below
+MMFILL   = $0888 ; fill value
+MMDST    = $0889 ; move/copy destination offset lo, hi
+MMDBANK  = $088B ; copy destination bank 1-3
 MMSTASH  = $00   ; main -> bank
-MMFETCH  = $01   ; bank -> main (never into $D000-$FFFF)
+MMFETCH  = $01   ; bank -> main (never into $0800-$09FF or $D000-$FFFF)
 MMFILLC  = $02   ; fill bank with MMFILL
 MMMOVE   = $03   ; bank MMOFF -> bank MMDST, overlap-safe
 ; Standard-I/O port (ADR 0068), served by the OS shell's mounted root.
 ; While output is redirected CHROUT and COUT write to the file; while input
 ; is redirected RDKEY reads from it ($04 at the end). Reads $00 otherwise.
-STDSTAT  = $D0A0 ; bit 7 output redirected, bit 6 input redirected, bit 0 hold
-STDPUT   = $D0A1 ; store: append a byte to the output file
-STDGET   = $D0A2 ; load: next input byte
+STDSTAT  = $08A0 ; bit 7 output redirected, bit 6 input redirected, bit 0 hold
+STDPUT   = $08A1 ; store: append a byte to the output file
+STDGET   = $08A2 ; load: next input byte
 STDOUT   = $80   ; STDSTAT bit: output goes to the file (hold off)
 STDIN    = $40   ; STDSTAT bit: input comes from the file (hold off)
 STDHOLD  = $01   ; store to STDSTAT: 1 reaches the real screen and keyboard
 ; Real-time clock (ADR 0075). Store any value to RTCSNAP to capture the host's
 ; local date and time; the fields below then hold that one instant, in binary.
 ; Read before the first store gives $00. The fields are read-only.
-RTCSNAP  = $D0B0 ; store: capture the time
-RTCYEARL = $D0B1 ; year lo
-RTCYEARH = $D0B2 ; year hi
-RTCMONTH = $D0B3 ; 1-12
-RTCDAY   = $D0B4 ; 1-31
-RTCHOUR  = $D0B5 ; 0-23
-RTCMIN   = $D0B6 ; 0-59
-RTCSEC   = $D0B7 ; 0-59
+RTCSNAP  = $08B0 ; store: capture the time
+RTCYEARL = $08B1 ; year lo
+RTCYEARH = $08B2 ; year hi
+RTCMONTH = $08B3 ; 1-12
+RTCDAY   = $08B4 ; 1-31
+RTCHOUR  = $08B5 ; 0-23
+RTCMIN   = $08B6 ; 0-59
+RTCSEC   = $08B7 ; 0-59
 MMCOPY   = $04   ; bank MMBANK MMOFF -> bank MMDBANK MMDST
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.

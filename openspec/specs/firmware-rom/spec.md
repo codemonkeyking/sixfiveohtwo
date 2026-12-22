@@ -7,18 +7,18 @@ The created computer's I/O page at `$D000`–`$D0FF`, read-only ROM from `$D100`
 ## Requirements
 
 ### Requirement: The I/O page holds the soft switches
-`$D000`–`$D0FF` MUST be the I/O page. Stores to `$D002`/`$D003` (RAMRD off/on), `$D004`/`$D005` (RAMWRT off/on), and `$D054`/`$D055` (PAGE2 off/on) MUST set those switches. Loads from `$D013`, `$D014`, and `$D01C` MUST return `$80` when RAMRD, RAMWRT, or PAGE2 is on and `$00` when it is off. Loads MUST NOT change a switch. Stores to other I/O-page addresses MUST change nothing. `$D070` holds `BANKSEL` and `$D080`–`$D08A` the memory manager. `$C000`–`$C0FF` MUST be ordinary RAM.
+`$0800`–`$09FF` MUST be the I/O page. Stores to `$0802`/`$0803` (RAMRD off/on), `$0804`/`$0805` (RAMWRT off/on), and `$0854`/`$0855` (PAGE2 off/on) MUST set those switches. Loads from `$0813`, `$0814`, and `$081C` MUST return `$80` when RAMRD, RAMWRT, or PAGE2 is on and `$00` when it is off. Loads MUST NOT change a switch. Stores to other I/O-page addresses MUST change nothing. Registers MUST keep the low byte they had at `$D000`: `$0870` holds `BANKSEL` and `$0880`–`$088B` the memory manager. `$C000`–`$C0FF` MUST be ordinary RAM.
 
 #### Scenario: RAMWRT through the I/O page
 - **GIVEN** a computer
-- **WHEN** a program stores to `$D005` and then stores `$AA` at `$2000`
+- **WHEN** a program stores to `$0805` and then stores `$AA` at `$2000`
 - **THEN** bank 2 offset 0 is `$AA`
-- **AND** a load from `$D014` returns `$80`
+- **AND** a load from `$0814` returns `$80`
 
 #### Scenario: Reading a switch does not flip it
 - **GIVEN** a computer with PAGE2 off
-- **WHEN** a program loads from `$D055`
-- **THEN** a load from `$D01C` returns `$00`
+- **WHEN** a program loads from `$0855`
+- **THEN** a load from `$081C` returns `$00`
 
 #### Scenario: $C000 is RAM
 - **GIVEN** a computer
@@ -27,7 +27,7 @@ The created computer's I/O page at `$D000`–`$D0FF`, read-only ROM from `$D100`
 - **AND** RAMWRT is still off
 
 ### Requirement: Processor stores into ROM are ignored
-On a created computer, a processor store to any address from `$D100` through `$FFFF` MUST leave memory unchanged and MUST otherwise complete like any store (cycles, flags, program counter). Stores below `$D000` MUST behave as before.
+On a created computer, a processor store to any address from `$D000` through `$FFFF` MUST leave memory unchanged and MUST otherwise complete like any store (cycles, flags, program counter). Stores below `$D000` MUST behave as before.
 
 #### Scenario: A program stores into the monitor
 - **GIVEN** a computer
@@ -39,38 +39,43 @@ On a created computer, a processor store to any address from `$D100` through `$F
 
 #### Scenario: A monitor deposit into ROM changes nothing
 - **GIVEN** a computer
-- **WHEN** the operator enters `D100: 00`
-- **THEN** memory `$D100` is unchanged
+- **WHEN** the operator enters `D000: 00`
+- **THEN** memory `$D000` is unchanged
 
 ### Requirement: The monitor extension sits at $D100
-Creating a computer MUST place the monitor extension (opcode tables, disassembler, one-line assembler, `CLS`) at `$D100` with its jump table there, below the OS shell at `$DA00`. No firmware image MUST occupy the I/O page `$D000`–`$D0FF`.
+Creating a computer MUST place the monitor extension (opcode tables, disassembler, one-line assembler, `CLS`) at `$D000` with its jump table there, below the OS shell at `$D900`. No firmware image MUST occupy the I/O page `$0800`–`$09FF`.
 
 #### Scenario: Extension above the I/O page
 - **WHEN** a computer is created
-- **THEN** memory `$D100` is a `JMP` opcode
-- **AND** no firmware byte lies in `$D000`–`$D0FF`
+- **THEN** memory `$D000` is a `JMP` opcode
+- **AND** no firmware byte lies in `$0800`–`$09FF`
 
 ### Requirement: go65 refuses files that write the I/O page or ROM
-`go65 file.asm` MUST fail with an error naming the first address from `$D000` through `$FFFF` that the file would write, MUST leave memory unchanged, and MUST NOT run anything.
+`go65 file.asm` MUST fail with an error naming the first address in `$0800`–`$09FF` or from `$D000` through `$FFFF` that the file would write, MUST leave memory unchanged, and MUST NOT run anything. `L`, `A`, and `RUN` MUST refuse the same addresses.
 
 #### Scenario: A file assembled at $F000
 - **WHEN** `go65` is given a file with origin `$F000`
 - **THEN** it exits with an error naming `$F000`
 - **AND** nothing ran
 
+#### Scenario: A file assembled in the I/O page
+- **WHEN** `go65` is given a file with origin `$0870`
+- **THEN** it exits with an error naming `$0870`
+- **AND** memory is unchanged
+
 ### Requirement: Firmware does not write ROM while it runs
-The kernal, the monitor, the monitor extension, and the OS shell MUST NOT store into `$D100`–`$FFFF` while they run. Their only stores into `$D000`–`$D0FF` MUST be to the soft-switch addresses. The ROM images are written only when the computer is created.
+The kernal, the monitor, the monitor extension, and the OS shell MUST NOT store into `$D000`–`$FFFF` while they run. Their only stores into `$0800`–`$09FF` MUST be to defined register addresses. The ROM images are written only when the computer is created.
 
 #### Scenario: A monitor session stores nothing into ROM
 - **GIVEN** a computer whose stores are recorded
 - **WHEN** the operator lists with `D`, assembles a line, runs `CLS`, uses every shell built-in, opens and quits `vi`, and a program calls CHROUT, SCROLL, CLS, SETPAL, and HPLOT
-- **THEN** no recorded store is at or above `$D100`
-- **AND** every recorded store in `$D000`–`$D0FF` is a soft-switch address
+- **THEN** no recorded store is at or above `$D000`
+- **AND** every recorded store in `$0800`–`$09FF` is a defined register address
 
 ### Requirement: The OS shell occupies the editor's former ROM
-Creating a computer MUST place the OS shell image at `$DA00`, starting with its syscall jump table and ending below `$F000`. There MUST be no firmware editor and no monitor `E` command.
+Creating a computer MUST place the OS shell image at `$D900`, starting with its syscall jump table and ending below `$F000`. There MUST be no firmware editor and no monitor `E` command.
 
 #### Scenario: Shell image placement
 - **WHEN** a computer is created
-- **THEN** memory `$DA00` is a `JMP` opcode
+- **THEN** memory `$D900` is a `JMP` opcode
 - **AND** the shell image ends below `$F000`

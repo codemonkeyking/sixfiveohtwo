@@ -52,7 +52,7 @@ func later(t *testing.T, p string) {
 
 func compiled(t *testing.T, image []byte) bool {
 	t.Helper()
-	return len(image) > 2 && image[0] == 0x00 && image[1] == 0x08
+	return len(image) > 2 && image[0] == 0x00 && image[1] == 0x0a
 }
 
 func TestCachedSecondRunSkipsCompiler(t *testing.T) {

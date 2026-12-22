@@ -76,7 +76,7 @@ type handle struct {
 // ProgramBase is the first address a loaded program may write. Below it
 // are the zero page, the stack, and the OS buffers (ADR 0067); the shell
 // refuses a load that would change them.
-const ProgramBase = 0x0800
+const ProgramBase = 0x0a00
 
 // FS is one mounted root and its open handles.
 type FS struct {

@@ -1,5 +1,5 @@
 ; ttt.asm — tic-tac-toe: human X, computer O. KRND picks who starts. Keys 1-9.
-; JMP start $0800, JMP move_o $0803, JMP finish $0806.
+; JMP start $0A00, JMP move_o $0A03, JMP finish $0A06.
 ; Board cells: EMPTY, MARK_X, MARK_O. Three-letter names cannot EQU.
 
 .include "../include/kernal.asm"
@@ -68,7 +68,7 @@ SCORE_Y = 1
   STA strhi
 .endmacro
 
-* = $0800
+* = $0A00
   JMP start
   JMP move_o
   JMP finish

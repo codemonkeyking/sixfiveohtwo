@@ -1,6 +1,6 @@
 ; rscroll.asm — fill 24 numbered rows, then RSCROLL so the page moves down.
 ;
-; Loads at $0800. Prints "ROW nn" on each row, BRK, RSCROLL three times,
+; Loads at $0A00. Prints "ROW nn" on each row, BRK, RSCROLL three times,
 ; then RDKEY.
 
 .include "../include/kernal.asm"
@@ -17,7 +17,7 @@ ASCII0 = $30
 
 TENS   = $10
 
-* = $0800
+* = $0A00
   LDA #PAGEINK
   STA PACKCOL
   JSR KCLS

@@ -1,6 +1,6 @@
 ; lorem.asm — fill 80x24 via WRAP with palette triples, then RDKEY.
 ;
-; Loads at $0800. Palettes are fg, bg, cycle (cycle is unused once WRAP
+; Loads at $0A00. Palettes are fg, bg, cycle (cycle is unused once WRAP
 ; prints a whole chunk). Each chunk word-wraps lorem from the current row.
 
 .include "../include/kernal.asm"
@@ -15,7 +15,7 @@ BGCOL    = $31
 CYCLE    = $32
 PALIDX   = $33
 
-* = $0800
+* = $0A00
   LDA #ZERO
   STA CURCOL
   STA CURROW

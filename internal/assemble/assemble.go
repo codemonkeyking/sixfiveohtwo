@@ -757,9 +757,9 @@ func assembleOverlays(c *cpu.CPU, source, dir, root string, allow func(abs strin
 	}
 	labels := map[string]int{}
 	pc := uint16(0)
-	// Default origin: programs start at $0800 (ADR 0067).
-	lastOrg := uint16(0x0800)
-	firstOrg := uint16(0x0800)
+	// Default origin: programs start at $0A00 (ADR 0067).
+	lastOrg := uint16(0x0a00)
+	firstOrg := uint16(0x0a00)
 	sawOrg := false
 	var goAddr *uint16
 	ov := newOverlayState()

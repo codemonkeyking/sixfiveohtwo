@@ -205,7 +205,7 @@ Feature: OS shell on a mounted root
 
   Scenario: A program cannot break the stage list
     Given the root has the sample program "echo"
-    And I write text "* = $0800\n  LDX #0\n  LDA #$FF\nsmash:\n  STA $0200,X\n  STA $0300,X\n  INX\n  BNE smash\n  LDX #10\nzero:\n  STA $50,X\n  DEX\n  BPL zero\n  RTS\n" to "bin/thrash.asm"
+    And I write text "* = $0A00\n  LDX #0\n  LDA #$FF\nsmash:\n  STA $0200,X\n  STA $0300,X\n  INX\n  BNE smash\n  LDX #10\nzero:\n  STA $50,X\n  DEX\n  BPL zero\n  RTS\n" to "bin/thrash.asm"
     And a mounted root
     When I enter the shell command "thrash | echo ok | echo done > out.txt"
     Then the file "out.txt" holds text "done\n"

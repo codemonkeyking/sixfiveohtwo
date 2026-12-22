@@ -6,11 +6,11 @@
 ; (ADR 0067). The arguments are on the soft stack: len at MCSP, off at
 ; MCSP+2, bank at MCSP+4 and main at MCSP+6.
 
-MCMMMAIN = $D080
-MCMMOFF  = $D082
-MCMMBANK = $D084
-MCMMLEN  = $D085
-MCMMCMD  = $D087
+MCMMMAIN = $0880
+MCMMOFF  = $0882
+MCMMBANK = $0884
+MCMMLEN  = $0885
+MCMMCMD  = $0887
 
 MCMM:
   LDY #$00
@@ -51,8 +51,8 @@ F_mm_fetch:
   BNE MCMM
 
 ; ---- file times and the shell's command queue (ADR 0095)
-MCSYSST = $DA30
-MCSYSQU = $DA33
+MCSYSST = $D930
+MCSYSQU = $D933
 
 ; int go65_stat(char* path, char* buf): the last argument (buf) is at MCSP, path at
 ; MCSP+2. The OS leaves the time at MCIOBUF; this copies its four bytes.

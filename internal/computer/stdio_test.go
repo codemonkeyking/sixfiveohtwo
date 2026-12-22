@@ -83,7 +83,7 @@ func TestStdPortPutAndGet(t *testing.T) {
 
 func TestStdPortLeavesMemoryManager(t *testing.T) {
 	m := newMachine(t)
-	if st := mmRun(m, 1, 0x0800, 0x0400, 1, 0, 0, computer.MMStash); st != computer.MMOK {
+	if st := mmRun(m, 1, 0x0A00, 0x0400, 1, 0, 0, computer.MMStash); st != computer.MMOK {
 		t.Fatalf("mm status %02X", st)
 	}
 }

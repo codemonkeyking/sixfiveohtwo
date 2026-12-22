@@ -4,9 +4,9 @@ Date: 2026-12-12
 
 ## Status
 
-Accepted
+Superseded by [ADR 0105](0105-io-page-low-and-rom-from-d000.md)
 
-The text page, color RAM, and palette moved into aux bank 1, and the program origin to `$0800`, in [ADR 0067](0067-aux-video-banks.md). The I/O page and read-only ROM from `$D100` stand.
+The text page, color RAM, and palette moved into aux bank 1, and the program origin to `$0800`, in [ADR 0067](0067-aux-video-banks.md). The I/O page and read-only ROM from `$D100` stood until ADR 0105 moved the I/O page to `$0800` and ROM to `$D000`.
 
 ## Context
 

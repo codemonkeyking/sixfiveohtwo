@@ -23,7 +23,7 @@ Feature: C programs in the OS shell (ADR 0071)
 
   Scenario: Assembly in /bin takes precedence over C
     Given the root has the file "bin/hi.c" from "examples/hello.c"
-    And I write text "* = $0800\n  LDA #$41\n  JMP $FDED\n" to "bin/hi.asm"
+    And I write text "* = $0A00\n  LDA #$41\n  JMP $FDED\n" to "bin/hi.asm"
     When I enter the shell command "hi"
     Then the shell shows "A"
     And the shell does not show "HELLO"

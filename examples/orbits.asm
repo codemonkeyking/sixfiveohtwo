@@ -175,7 +175,7 @@ TMP16   = $F6   ; scratch (2)
 RNDB    = $F8   ; smul15 rounding: 0 truncates, $40 rounds to nearest
 
 
-* = $0800
+* = $0A00
   JSR KGRAPH
   JSR loadpal
   LDA #CXLO

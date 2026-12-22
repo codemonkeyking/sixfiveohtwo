@@ -97,7 +97,7 @@ func TestFileCommandsAreRejected(t *testing.T) {
 	bin := s.write("in.bin", "\x00\xa0\xa9")
 	out := filepath.Join(s.dir, "out.bin")
 	before := s.m.CPU.Memory[0xa000]
-	for _, line := range []string{"A " + src, "RUN " + src, "L " + bin, "S 800.8FF " + out, "RUN", "L", "S"} {
+	for _, line := range []string{"A " + src, "RUN " + src, "L " + bin, "S A00.AFF " + out, "RUN", "L", "S"} {
 		if got := s.enter(line); !strings.Contains(got, "invalid command: "+line) {
 			t.Fatalf("%q: %q", line, got)
 		}

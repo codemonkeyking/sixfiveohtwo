@@ -8,7 +8,7 @@
 
 CHARCR   = $0D ; new line for KCOUT
 
-* = $0800
+* = $0A00
 echo:
   LDY #0
 ec_loop:

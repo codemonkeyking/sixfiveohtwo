@@ -21,7 +21,7 @@ func Monitor() (string, error) {
 	return string(b), nil
 }
 
-// Shell is the OS shell image at $DA00 with its syscall table (ADR 0065).
+// Shell is the OS shell image at $D900 with its syscall table (ADR 0065).
 func Shell() (string, error) {
 	b, err := FS.ReadFile("shell.asm")
 	if err != nil {
@@ -30,7 +30,7 @@ func Shell() (string, error) {
 	return string(b), nil
 }
 
-// MonExt is the monitor extension image at $D100 (ADR 0063, 0064).
+// MonExt is the monitor extension image at $D000 (ADR 0063, 0105).
 func MonExt() (string, error) {
 	b, err := FS.ReadFile("monext.asm")
 	if err != nil {

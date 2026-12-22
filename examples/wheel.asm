@@ -1,6 +1,6 @@
 ; wheel.asm — CLS, then SETPAL slot 0 through the visible spectrum until a key.
 ;
-; Loads at $0800. Packed color 0 fills the page. Each frame points PALPTR
+; Loads at $0A00. Packed color 0 fills the page. Each frame points PALPTR
 ; at the next 4-byte RGBA in wheel, JSRs KSETPAL, BRK, and stops on KEYLAT.
 ; The table runs violet to red like light from about 380 nm to 700 nm,
 ; then wraps back to violet.
@@ -14,7 +14,7 @@ RGBA    = 4
 
 HUEIDX  = $30
 
-* = $0800
+* = $0A00
   LDA #ZERO
   STA PACKCOL
   JSR KCLS

@@ -72,7 +72,7 @@ func TestRTCDefaultSourceAndNeighbors(t *testing.T) {
 	if cpu.Load(m.CPU, computer.RTCMonth) == 0 {
 		t.Fatal("month is zero with the host clock")
 	}
-	if cpu.Load(m.CPU, 0xd0b8) != 0 || !computer.IsDevice(computer.RTCSec) || computer.IsDevice(0xd0b8) {
+	if cpu.Load(m.CPU, 0x08b8) != 0 || !computer.IsDevice(computer.RTCSec) || computer.IsDevice(0x08b8) {
 		t.Fatal("neighbor or IsDevice")
 	}
 }

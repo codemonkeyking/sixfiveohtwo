@@ -10,7 +10,7 @@ Feature: Native build (ADR 0100)
   Scenario: An assembly program runs through run and cc
     Given I write the file "bin/hello.asm":
       """
-      * = $0800
+      * = $0A00
         LDA #$48
         JSR $FFD2
         RTS
@@ -19,18 +19,18 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "hello"
     Then the shell shows "H"
     And the shell shows "run /bin/hello.asm\nasm -o /bin/hello.img /bin/hello.asm\n/bin/hello.img"
-    And the file "bin/hello.img" holds the bytes "00 08 A9 48 20 D2 FF 60"
+    And the file "bin/hello.img" holds the bytes "00 0A A9 48 20 D2 FF 60"
     And there is no file "bin/hello"
 
   Scenario: An up-to-date image is not rebuilt and a stale one is
     Given I write the file "hello.asm":
       """
-      * = $0800
+      * = $0A00
         LDA #$41
         JSR $FFD2
         RTS
       """
-    And I write the file "hello.img" with the bytes "00 08 A9 42 20 D2 FF 60"
+    And I write the file "hello.img" with the bytes "00 0A A9 42 20 D2 FF 60"
     And the file "hello.asm" is 100 seconds old
     And the file "hello.img" is 10 seconds old
     And native build is on with the toolchain installed
@@ -69,7 +69,7 @@ Feature: Native build (ADR 0100)
   Scenario: Without the tools native build falls back to the host
     Given I write the file "hello.asm":
       """
-      * = $0800
+      * = $0A00
         LDA #$48
         JSR $FFD2
         RTS
@@ -95,21 +95,21 @@ Feature: Native build (ADR 0100)
   Scenario: cc names the image and reports bad usage
     Given I write the file "hello.asm":
       """
-      * = $0800
+      * = $0A00
         RTS
       """
     And native build is on with the toolchain installed
     When I enter the shell command "cc -o out.img hello.asm"
-    Then the file "out.img" holds the bytes "00 08 60"
+    Then the file "out.img" holds the bytes "00 0A 60"
     When I enter the shell command "cc hello.asm"
-    Then the file "a.out" holds the bytes "00 08 60"
+    Then the file "a.out" holds the bytes "00 0A 60"
     When I enter the shell command "cc -E hello.asm"
     Then the shell shows "usage: cc [-E] [-S] [-u] [-o out] file.c|file.asm"
 
   Scenario: A full build leaves a hand-written .asm beside the source alone
     Given I write the file "hi.asm":
       """
-      * = $0800
+      * = $0A00
         RTS
       """
     And I write the file "hi.c":
@@ -124,7 +124,7 @@ Feature: Native build (ADR 0100)
   Scenario: A tool image too large to load does not turn native build on
     Given I write the file "bin/hello.asm":
       """
-      * = $0800
+      * = $0A00
         LDA #$48
         JSR $FFD2
         RTS

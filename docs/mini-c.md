@@ -80,7 +80,7 @@ It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `
 
 ## How the output works
 
-The output starts with `.include "/lib/mcc/crt.asm"`, which loads at `$0800`, sets the soft stack, calls `F_main` and returns with RTS. It defines the helpers and these zero page names, all in `$C0`–`$CF` as for cc65 programs:
+The output starts with `.include "/lib/mcc/crt.asm"`, which loads at `$0A00`, sets the soft stack, calls `F_main` and returns with RTS. It defines the helpers and these zero page names, all in `$C0`–`$CF` as for cc65 programs:
 
 | Name | Address | Use |
 | --- | --- | --- |

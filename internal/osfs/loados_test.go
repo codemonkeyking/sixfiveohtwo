@@ -12,12 +12,12 @@ func TestLoadRefusesOSMemory(t *testing.T) {
 	f, _ := mount(t, map[string]string{
 		"zp.asm":    "* = $00A0\nRTS\n",
 		"line.asm":  "* = $0200\nRTS\n",
-		"edge.asm":  "* = $07FF\n.byte 1,2\n",
+		"edge.asm":  "* = $07FE\n.byte 1,2\n",
 		"zp.bin":    string([]byte{0x93, 0x00, 0x60}),
-		"wrap.bin":  string([]byte{0xff, 0x07, 1, 2}),
-		"ok.asm":    "* = $0800\nRTS\n",
-		"ok.bin":    string([]byte{0x00, 0x08, 0x60}),
-		"under.asm": "* = $0800\nRTS\n",
+		"wrap.bin":  string([]byte{0xfe, 0x07, 1, 2}),
+		"ok.asm":    "* = $0A00\nRTS\n",
+		"ok.bin":    string([]byte{0x00, 0x0a, 0x60}),
+		"under.asm": "* = $0A00\nRTS\n",
 	})
 	for _, name := range []string{"/zp.asm", "/line.asm", "/edge.asm", "/zp.bin", "/wrap.bin"} {
 		c := cpu.New()

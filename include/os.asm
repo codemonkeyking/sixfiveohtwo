@@ -4,24 +4,24 @@
 ; current directory inside the mounted root. Data moves through IOBUF.
 ; Emits no bytes.
 
-SYSOPEN  = $DA00 ; open PATHPTR with OMODE -> FD, SIZE, DFLAG
-SYSREAD  = $DA03 ; read up to 256 bytes from FD into IOBUF -> COUNT (0 at end)
-SYSWRITE = $DA06 ; write COUNT bytes from IOBUF to FD
-SYSCLOSE = $DA09 ; close FD ($FF closes every handle)
-SYSRDIR  = $DA0C ; next entry of directory FD: name in IOBUF, COUNT = name length (0 at end), DFLAG, SIZE
-SYSCHDIR = $DA0F ; change the current directory to PATHPTR
-SYSMKDIR = $DA12 ; make the directory PATHPTR
-SYSGETCWD = $DA15 ; current directory into CWDBUF, NUL-terminated
-SYSEXEC  = $DA18 ; load the /bin program or path at PATHPTR -> ENTRY; error text in IOBUF
-SYSSCREEN = $DA1B ; A nonzero: terminal full screen; A zero: line input
-SHELL    = $DA1E ; shell cold entry
-SHABORT  = $DA21 ; host-stopped program: print IOBUF, then prompt
-SHWARM   = $DA24 ; prompt again (the monitor's X returns here)
-SYSLOAD  = $DA27 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; error text in IOBUF
-SYSREMOVE = $DA2A ; remove the file PATHPTR (EISDIR for a directory)
-SYSRENAME = $DA2D ; move PATHPTR to the NUL-terminated path in IOBUF (into it when a directory)
-SYSSTAT  = $DA30 ; describe PATHPTR: SIZE, DFLAG, and its modification time in seconds as 4 bytes at IOBUF
-SYSQUEUE = $DA33 ; queue the NUL-terminated line at PATHPTR for the shell to run when the program returns
+SYSOPEN  = $D900 ; open PATHPTR with OMODE -> FD, SIZE, DFLAG
+SYSREAD  = $D903 ; read up to 256 bytes from FD into IOBUF -> COUNT (0 at end)
+SYSWRITE = $D906 ; write COUNT bytes from IOBUF to FD
+SYSCLOSE = $D909 ; close FD ($FF closes every handle)
+SYSRDIR  = $D90C ; next entry of directory FD: name in IOBUF, COUNT = name length (0 at end), DFLAG, SIZE
+SYSCHDIR = $D90F ; change the current directory to PATHPTR
+SYSMKDIR = $D912 ; make the directory PATHPTR
+SYSGETCWD = $D915 ; current directory into CWDBUF, NUL-terminated
+SYSEXEC  = $D918 ; load the /bin program or path at PATHPTR -> ENTRY; error text in IOBUF
+SYSSCREEN = $D91B ; A nonzero: terminal full screen; A zero: line input
+SHELL    = $D91E ; shell cold entry
+SHABORT  = $D921 ; host-stopped program: print IOBUF, then prompt
+SHWARM   = $D924 ; prompt again (the monitor's X returns here)
+SYSLOAD  = $D927 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; error text in IOBUF
+SYSREMOVE = $D92A ; remove the file PATHPTR (EISDIR for a directory)
+SYSRENAME = $D92D ; move PATHPTR to the NUL-terminated path in IOBUF (into it when a directory)
+SYSSTAT  = $D930 ; describe PATHPTR: SIZE, DFLAG, and its modification time in seconds as 4 bytes at IOBUF
+SYSQUEUE = $D933 ; queue the NUL-terminated line at PATHPTR for the shell to run when the program returns
 
 PATHPTR  = $A0 ; path pointer lo (hi at $A1)
 PATHPTRH = $A1
@@ -38,15 +38,15 @@ EXITST   = $AD ; exit status: nonzero stops the shell's queued lines
 ARGPTR   = $AE ; argument text after the command word, NUL-terminated (hi at $AF)
 ARGPTRH  = $AF
 
-FILECMD  = $D0C0 ; file device (ADR 0099): store a command here to run it
-FILEERR  = $D0C1 ; result: 0 or an error code
-FILEHND  = $D0C2 ; handle in and out
-FILEMOD  = $D0C3 ; open mode
-FILEPTH  = $D0C4 ; path pointer (2 bytes)
-FILEBUF  = $D0C6 ; buffer pointer (2 bytes)
-FILECNT  = $D0C8 ; byte count (2 bytes, at most 256)
-FILEDIR  = $D0CA ; result: $80 for a directory
-FILESIZ  = $D0CB ; result: size (3 bytes)
+FILECMD  = $08C0 ; file device (ADR 0099): store a command here to run it
+FILEERR  = $08C1 ; result: 0 or an error code
+FILEHND  = $08C2 ; handle in and out
+FILEMOD  = $08C3 ; open mode
+FILEPTH  = $08C4 ; path pointer (2 bytes)
+FILEBUF  = $08C6 ; buffer pointer (2 bytes)
+FILECNT  = $08C8 ; byte count (2 bytes, at most 256)
+FILEDIR  = $08CA ; result: $80 for a directory
+FILESIZ  = $08CB ; result: size (3 bytes)
 FOPEN    = 1 ; commands
 FREAD    = 2
 FWRITE   = 3

@@ -25,7 +25,7 @@ static char outpath[MAXPATH + 4];
 static char tmppath[MAXPATH + 8];
 static unsigned char pass;
 static unsigned pc;
-static unsigned origin = 0x0800;
+static unsigned origin = 0x0A00;
 static unsigned char sawOrg;
 static unsigned errline;
 static unsigned char errd;
@@ -60,7 +60,7 @@ static void runpass(const char* src)
     nmac = 0;
     mfill = 0;
     xm = 255;
-    pc = 0x0800;
+    pc = 0x0A00;
     while (progline()) {
         doline();
     }

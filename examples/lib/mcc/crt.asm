@@ -1,6 +1,6 @@
 ; crt.asm - mini-C startup, soft stack, and call helpers (ADR 0086).
 ;
-; The first include in every program mcc writes. It loads at $0800, sets the
+; The first include in every program mcc writes. It loads at $0A00, sets the
 ; soft stack, calls F_main, and returns to the shell with RTS.
 ;
 ; Calling convention. The soft stack grows down from $D000 and holds words and longs. The caller pushes the arguments left to right, loads A with their
@@ -38,21 +38,21 @@ MCCOUNH = $A5
 MCARGP  = $AE ; OS: the command line after the command word
 MCLINE  = $0600 ; OS: the typed line
 MCIOBUF = $0400
-MCSYSOP = $DA00
-MCSYSRD = $DA03
-MCSYSWR = $DA06
-MCSYSCL = $DA09
-MCSYSRM = $DA2A
-MCSYSRN = $DA2D
+MCSYSOP = $D900
+MCSYSRD = $D903
+MCSYSWR = $D906
+MCSYSCL = $D909
+MCSYSRM = $D92A
+MCSYSRN = $D92D
 MCOVBASE = $7800
 MCOVSIZE = $5000
-MCMMMAIN = $D080
-MCMMOFF = $D082
-MCMMBANK = $D084
-MCMMLEN = $D085
-MCMMCMD = $D087
+MCMMMAIN = $0880
+MCMMOFF = $0882
+MCMMBANK = $0884
+MCMMLEN = $0885
+MCMMCMD = $0887
 
-* = $0800
+* = $0A00
 MCSTART:
   TSX
   STX MCSAVSP
