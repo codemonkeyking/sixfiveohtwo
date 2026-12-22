@@ -32,6 +32,10 @@ SLASH  = $2F
 CURPTR = $90
 CURSAV = $92
 buffer = $0200
+HEXHI  = $F7C0 ; the monitor's shared hex routines (ADR 0109)
+HEXLO  = $F7C3
+HEXVAL = $F7C6
+TOUPPER = $F7C9
 LINLN  = $3B
 LINPS  = $3C
 ADRLO  = $29
@@ -106,20 +110,10 @@ mout:
 
 mhex:
   PHA
-  LSR A
-  LSR A
-  LSR A
-  LSR A
-  JSR mh_nib
+  JSR HEXHI
+  JSR mout
   PLA
-mh_nib:
-  AND #$0F
-  CLC
-  ADC #$30
-  CMP #$3A
-  BCC mh_out
-  ADC #6
-mh_out:
+  JSR HEXLO
   JMP mout
 
 mcr:
@@ -853,13 +847,7 @@ gm_lo:
   RTS
 
 upper:
-  CMP #$61
-  BCC up_out
-  CMP #$7B
-  BCS up_out
-  EOR #$20
-up_out:
-  RTS
+  JMP TOUPPER
 
 ; Next operand character, upper case, spaces skipped; A=0 (Z=1) at the end.
 ; IXPRV keeps where it started so a caller can put it back.
@@ -919,27 +907,7 @@ gn_bad:
   RTS
 
 hexv:
-  JSR upper
-  CMP #$30
-  BCC hx_no
-  CMP #$3A
-  BCC hx_dec
-  CMP #$41
-  BCC hx_no
-  CMP #$47
-  BCS hx_no
-  SEC
-  SBC #$37
-  CLC
-  RTS
-hx_dec:
-  SEC
-  SBC #$30
-  CLC
-  RTS
-hx_no:
-  SEC
-  RTS
+  JMP HEXVAL
 
 ; ---------------------------------------------------------------- tables
 

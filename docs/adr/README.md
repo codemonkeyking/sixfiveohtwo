@@ -112,3 +112,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0106](0106-shell-queue-in-bank-1.md) | The shell queue lives in text bank 1 | Accepted |
 | [0107](0107-bank-lines-in-6502.md) | Bank lines run in 6502 from free ROM | Accepted |
 | [0108](0108-image-loader-in-6502.md) | Images load through a 6502 loader and the file device | Accepted |
+| [0109](0109-shared-rom-routines.md) | Shared ROM routines live in the monitor at fixed addresses | Accepted |
