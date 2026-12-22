@@ -9,3 +9,5 @@
 
 - [x] 2.1 Add the thirteen PR requests from `design.md` to `docs/backlog.md`, in order.
 - [ ] 2.2 Run `/openspec-propose` once per backlog item, removing it from the backlog as its change is created.
+
+Archived with 2.2 open: nine of the thirteen are built. The other four (error texts in ROM, joystick and mouse port, serial or network port, prebuilt ROM images) are tracked in `docs/backlog.md`.
