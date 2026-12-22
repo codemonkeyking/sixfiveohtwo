@@ -177,7 +177,6 @@ type Host struct {
 	bank    func(n int) *[65536]byte
 	scratch *[65536]byte
 	port    Port
-	queue   []string // lines a program queued for the shell (ADR 0095)
 }
 
 func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
@@ -318,7 +317,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case ReqBank:
 			h.serviceBank(line)
 		default:
-			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqQueue {
+			if req >= ReqOpenFile && req <= ReqScreen || req == ReqLoad || req >= ReqRemove && req <= ReqStat {
 				h.serviceOS(req)
 			} else {
 				h.CPU.Memory[osErrno] = byte(osfs.ENOSYS)

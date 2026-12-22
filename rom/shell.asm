@@ -92,6 +92,17 @@ PLCUR    = $56
 PLLEN    = $57 ; memory-manager length ($57/$58)
 PLMMC    = $59
 PLSIZ    = $5A
+QHEAD    = $50 ; queue head slot, then count: the same $50-$55 scratch (ADR 0106)
+QCNT     = $51
+QOFFL    = $52 ; slot offset in bank 1 ($52/$53)
+QOFFH    = $53
+QLEN     = $55 ; bytes of the line being queued, with its NUL
+QMETAH   = $F5 ; bank 1 $F500 holds head and count; the 16 slots of 80 bytes are $F000-$F4FF
+QSLOTH   = $F0
+QMAX     = 16
+QMASK    = 15
+QSIZE    = 80
+EFBIG    = 27
 PLTAB    = $0300 ; stage table page, rebuilt from bank 1 $FC00 for every stage
 PLENT    = $0310 ; 16 entries of cmd, in, out offsets; paths follow from $0340
 EXITST   = $AD ; exit status: a program or the shell sets it nonzero on failure (ADR 0095)
@@ -176,9 +187,6 @@ sys_rename:
 sys_stat:
   LDA #12
   BNE filecall
-sys_queue:
-  LDA #31
-  BNE syscall
 sys_redir:
   LDA #27
   BNE syscall
@@ -265,6 +273,7 @@ fcdone:
 
 ; Cold entry: text mode, shell color, clear screen.
 shell:
+  JSR qdrop       ; start with an empty command queue
   JSR KTEXT
   LDA #SHCOL
   STA PACK
@@ -281,6 +290,7 @@ prompt:
   LDA #1
   STA OMODE
   JSR sys_stage   ; end this stage, closing its redirects
+  JSR qexit       ; a failing stage drops the queued lines
   JSR plhead
   INC PLTAB+1
   LDA PLTAB+1
@@ -298,8 +308,12 @@ pr_pdone:
 pr_plain:
   LDA #0
   STA OMODE
-  JSR sys_stage   ; end the program; COUNT = the next queued line's length
-  BCC pr_next
+  JSR sys_stage   ; end the program
+  BCS pr_serr
+  JSR qexit       ; a nonzero exit status drops the queue
+  JSR qpop        ; COUNT = the next queued line's length, DFLAG set
+  JMP pr_next
+pr_serr:
   JSR perr
   JMP prompt
 pr_next:
@@ -1928,6 +1942,160 @@ ps_ok:
   LDA #0
   STA COUNT+1
   STA DFLAG
+  CLC
+  RTS
+
+; Queue the line at PATHPTR for the shell (ADR 0106). The queue is 16 slots
+; of 80 bytes in bank 1; it fails with EFBIG when full or the line is over 79
+; bytes, and then changes nothing. Uses only $50-$55 and the memory manager.
+sys_queue:
+  LDY #0
+sq_len:
+  LDA (PATHPTR),Y
+  BEQ sq_got
+  INY
+  CPY #QSIZE
+  BCC sq_len
+  BCS sq_big
+sq_got:
+  CPY #0
+  BEQ sq_ok       ; an empty line queues nothing
+  INY
+  STY QLEN        ; the line and its NUL
+  JSR qget
+  LDA QCNT
+  CMP #QMAX
+  BCS sq_big
+  CLC
+  ADC QHEAD
+  AND #QMASK
+  JSR qoff
+  LDA PATHPTR
+  STA MMMAIN
+  LDA PATHPTR+1
+  STA MMMAIN+1
+  LDA QLEN
+  STA PLLEN
+  LDA #0
+  STA PLLEN+1
+  LDA #MMSTASH
+  LDX QOFFL
+  LDY QOFFH
+  JSR mmrun
+  INC QCNT
+  JSR qput
+sq_ok:
+  LDA #0
+  STA ERRNO
+  CLC
+  RTS
+sq_big:
+  LDA #EFBIG
+  STA ERRNO
+  SEC
+  RTS
+; The command queue (ADR 0106). QHEAD/QCNT are fetched from and stashed to
+; bank 1 $F500 around every change.
+qget:
+  LDA #MMFETCH
+  BNE qmeta
+qput:
+  LDA #MMSTASH
+qmeta:
+  LDX #QHEAD
+  STX MMMAIN
+  LDX #0
+  STX MMMAIN+1
+  STX PLLEN+1
+  LDX #2
+  STX PLLEN
+  LDY #QMETAH
+  JMP mmrun       ; X = 0 is the offset's low byte
+
+; Empty the queue.
+qdrop:
+  LDA #0
+  STA QHEAD
+  STA QCNT
+  JMP qput
+
+; A nonzero exit status ends the queue and is cleared.
+qexit:
+  LDA EXITST
+  BEQ qx_ret
+  LDA #0
+  STA EXITST
+  JMP qdrop
+qx_ret:
+  RTS
+
+; QOFFL/QOFFH = bank 1 address of slot A (0-15): $F000 + A*80.
+qoff:
+  ASL A
+  ASL A
+  ASL A
+  ASL A
+  TAX
+  STA QOFFL
+  LDA #0
+  STA QOFFH
+  ASL QOFFL
+  ROL QOFFH
+  ASL QOFFL
+  ROL QOFFH
+  TXA
+  CLC
+  ADC QOFFL
+  STA QOFFL
+  LDA QOFFH
+  ADC #QSLOTH
+  STA QOFFH
+  RTS
+
+; Hand the oldest queued line to the shell as if typed: LINE and COUNT hold
+; it and DFLAG is $80, so the shell echoes it and checks it for < > and |.
+; With nothing queued COUNT is 0. Carry is clear on return.
+qpop:
+  LDA #0
+  STA COUNT
+  STA COUNT+1
+  STA DFLAG
+  JSR qget
+  LDA QCNT
+  BEQ qp_end
+  LDA QHEAD
+  JSR qoff
+  LDA #<LINE
+  STA MMMAIN
+  LDA #>LINE
+  STA MMMAIN+1
+  LDA #QSIZE
+  STA PLLEN
+  LDA #0
+  STA PLLEN+1
+  LDA #MMFETCH
+  LDX QOFFL
+  LDY QOFFH
+  JSR mmrun
+  LDY #0
+qp_len:
+  LDA LINE,Y
+  BEQ qp_got
+  INY
+  CPY #QSIZE
+  BCC qp_len
+qp_got:
+  STY COUNT
+  LDA #$80
+  STA DFLAG
+  LDA QHEAD
+  CLC
+  ADC #1
+  AND #QMASK
+  STA QHEAD
+  DEC QCNT
+  JSR qput
+qp_end:
   CLC
   RTS
 

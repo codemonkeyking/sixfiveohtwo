@@ -19,7 +19,7 @@
 <div class="col grow" style="gap:28px">
 <div class="rise" style="--i:0"><p class="addr">ARGUMENTS</p><p class="body">Zero page $A0–$AF. ARGPTR at $AE points at the rest of the command line.</p></div>
 <div class="rise" style="--i:1"><p class="addr">ERRORS</p><p class="body">Carry set, code in A and ERRNO: ENOENT, EISDIR, EMFILE and seven more.</p></div>
-<div class="rise" style="--i:2"><p class="addr">UNDER THE HOOD</p><p class="body">File calls run on the file device at $08C0; exec, load, screen and queue still store a request at $93 and yield to the host.</p></div>
+<div class="rise" style="--i:2"><p class="addr">UNDER THE HOOD</p><p class="body">File calls run on the file device at $08C0; exec, load and screen still store a request at $93 and yield to the host.</p></div>
 </div>
 </div>
 <aside>Four handles can be open at once. A program returns to the prompt with RTS; BRK draws a frame and continues, so animated programs run until a key stops them.</aside>

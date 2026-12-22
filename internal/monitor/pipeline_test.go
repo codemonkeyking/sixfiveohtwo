@@ -38,17 +38,16 @@ func TestRedirectOpensAndReportsFiles(t *testing.T) {
 	}
 }
 
-func TestStageDoneInAPipelineKeepsTheQueue(t *testing.T) {
+func TestStageDoneInAPipelineClosesRedirects(t *testing.T) {
 	h, c := queueHost(t)
-	h.queue = []string{"echo later"}
 	c.Memory[osMode] = stagePipeOut
 	if e := h.serviceRedirect(); e != osfs.OK {
 		t.Fatalf("errno %d", e)
 	}
 	c.Memory[osMode] = 1
 	h.serviceOS(ReqStageDone)
-	if wordAt(c, osCount) != 0 || len(h.queue) != 1 {
-		t.Fatalf("count %d queue %v", wordAt(c, osCount), h.queue)
+	if wordAt(c, osCount) != 0 {
+		t.Fatalf("count %d", wordAt(c, osCount))
 	}
 }
 

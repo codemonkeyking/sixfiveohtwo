@@ -4,7 +4,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -23,65 +22,6 @@ func queueHost(t *testing.T) (*Host, *cpu.CPU) {
 	h := Attach(c, io.Discard, WithFS(fsys))
 	c.Memory[osPath], c.Memory[osPath+1] = 0x00, 0x03
 	return h, c
-}
-
-func queueLine(h *Host, c *cpu.CPU, line string) byte {
-	putPath(c, 0x0300, line)
-	h.serviceOS(ReqQueue)
-	return c.Memory[osErrno]
-}
-
-func TestQueueHandsLinesToTheShellInOrder(t *testing.T) {
-	h, c := queueHost(t)
-	for _, line := range []string{"echo one", "echo two"} {
-		if e := queueLine(h, c, line); e != 0 {
-			t.Fatalf("queue %q: errno %d", line, e)
-		}
-	}
-	for _, want := range []string{"echo one", "echo two"} {
-		h.serviceOS(ReqStageDone)
-		if got := cString(c, osLine); got != want || wordAt(c, osCount) != uint16(len(want)) || c.Memory[osDFlag] == 0 {
-			t.Fatalf("line %q count %d dflag %d, want %q", got, wordAt(c, osCount), c.Memory[osDFlag], want)
-		}
-	}
-	h.serviceOS(ReqStageDone)
-	if wordAt(c, osCount) != 0 || c.Memory[osDFlag] != 0 {
-		t.Fatalf("queue should be empty: count %d dflag %d", wordAt(c, osCount), c.Memory[osDFlag])
-	}
-}
-
-func TestQueueStopsAfterNonzeroExitStatus(t *testing.T) {
-	h, c := queueHost(t)
-	queueLine(h, c, "echo one")
-	queueLine(h, c, "echo two")
-	c.Memory[osExit] = 1
-	h.serviceOS(ReqStageDone)
-	if wordAt(c, osCount) != 0 || len(h.queue) != 0 || c.Memory[osExit] != 0 {
-		t.Fatalf("count %d queue %v exit %d", wordAt(c, osCount), h.queue, c.Memory[osExit])
-	}
-}
-
-func TestQueueRefusesALongLineAndAFullQueue(t *testing.T) {
-	h, c := queueHost(t)
-	if e := queueLine(h, c, strings.Repeat("x", maxQueuedLen+1)); e != byte(osfs.EFBIG) {
-		t.Fatalf("long line: errno %d", e)
-	}
-	for range maxQueued {
-		if e := queueLine(h, c, "a"); e != 0 {
-			t.Fatalf("errno %d", e)
-		}
-	}
-	if e := queueLine(h, c, "a"); e != byte(osfs.EFBIG) || len(h.queue) != maxQueued {
-		t.Fatalf("full queue: errno %d len %d", e, len(h.queue))
-	}
-}
-
-func TestQueueNeedsAMountedRoot(t *testing.T) {
-	c := cpu.New()
-	h := Attach(c, io.Discard)
-	if e := h.serviceQueue(); e != osfs.ENOSYS {
-		t.Fatalf("errno %d", e)
-	}
 }
 
 func TestStatPortReturnsTimeInBuffer(t *testing.T) {
@@ -103,5 +43,25 @@ func TestStatPortReturnsTimeInBuffer(t *testing.T) {
 	putPath(c, 0x0300, "nope")
 	if e := fileCmd(c, computer.FStat, 0x0300, osIOBuf); e != byte(osfs.ENOENT) {
 		t.Fatalf("missing: errno %d", e)
+	}
+}
+
+func TestPutBankWritesOverlayBytes(t *testing.T) {
+	c := cpu.New()
+	var bank [65536]byte
+	h := Attach(c, io.Discard, WithBanks(func(n int) *[65536]byte {
+		if n == 3 {
+			return &bank
+		}
+		return nil
+	}))
+	if !h.putBank(3, 0x10, []byte{1, 2}) || bank[0x10] != 1 || bank[0x11] != 2 {
+		t.Fatalf("bank bytes %v", bank[0x10:0x12])
+	}
+	if h.putBank(2, 0, []byte{1}) || h.putBank(3, 0xffff, []byte{1, 2}) {
+		t.Fatal("a missing bank or an overrun must fail")
+	}
+	if bare := Attach(c, io.Discard); bare.putBank(3, 0, []byte{1}) {
+		t.Fatal("no banks must fail")
 	}
 }

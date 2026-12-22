@@ -109,3 +109,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0103](0103-hardware-design.md) | A paper hardware design settles the memory map | Accepted |
 | [0104](0104-hardware-design-follows-the-memory-map.md) | The hardware design follows the memory map | Accepted |
 | [0105](0105-io-page-low-and-rom-from-d000.md) | I/O page low, programs from $0A00, and ROM from $D000 | Accepted |
+| [0106](0106-shell-queue-in-bank-1.md) | The shell queue lives in text bank 1 | Accepted |
