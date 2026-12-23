@@ -111,3 +111,20 @@ func TestNativeExecNeedsLoadableTools(t *testing.T) {
 		t.Fatalf("loadable image: e=%v", e)
 	}
 }
+
+// The startup screen is built by the host, as the shell is (ADR 0129).
+func TestNativeExecBuildsTheStartupScreenOnTheHost(t *testing.T) {
+	src := "* = $0B00\n  RTS\n"
+	f, _ := mount(t, withTools(map[string]string{"bin/splash.asm": src, "bin/hi.asm": src, "splash.asm": src}))
+	f.NativeBuild = true
+	for _, name := range []string{"splash", "/bin/splash.asm"} {
+		if entry, e, _ := f.Exec(cpu.New(), name); e != osfs.OK || entry != 0x0B00 {
+			t.Errorf("%s: entry=%04X e=%v", name, entry, e)
+		}
+	}
+	for _, name := range []string{"hi", "/splash.asm"} {
+		if _, e, _ := f.Exec(cpu.New(), name); e != osfs.EBUILD {
+			t.Errorf("%s: e=%v", name, e)
+		}
+	}
+}

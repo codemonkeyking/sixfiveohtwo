@@ -202,3 +202,12 @@ func TestShellProgramCallsDoneOnceWhenItEnds(t *testing.T) {
 	want("quick | quick", 5)
 	want("ls", 5)
 }
+
+// WithTyped types a line before any key of the session.
+func TestTypedLineRunsFirst(t *testing.T) {
+	s := newOS(t, map[string]string{"bin/one.asm": "* = $A000\n  INC $3000\n  RTS\n"}, monitor.WithTyped("one\r"))
+	if got := s.out.String(); got != "/$ one\n/$ " || s.m.CPU.Memory[0x3000] != 1 {
+		t.Fatalf("%q, ran %d times", got, s.m.CPU.Memory[0x3000])
+	}
+	s.want("one", "one\n/$ ")
+}
