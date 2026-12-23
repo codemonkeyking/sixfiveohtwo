@@ -126,4 +126,5 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0120](0120-turned-sprites.md) | Turned sprites are rendered to stored pictures | Accepted |
 | [0121](0121-c64-like-sound.md) | A C64-like sound device | Accepted |
 | [0122](0122-play-wav-files.md) | The sound device plays .wav files by itself | Accepted |
+| [0123](0123-mcc-kernal-bindings.md) | The kernal from mini-C | Accepted |
 | [0124](0124-names-of-any-length.md) | Assembler names have any length | Accepted |

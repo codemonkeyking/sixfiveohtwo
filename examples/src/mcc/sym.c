@@ -9,7 +9,7 @@
 #define MAXENUMS  64
 #define MAXTYPEDEFS 32
 #define MAXLABELS 16
-#define MAXPARAMS 8
+#define MAXPARAMS 9 /* fsig has room for 15 */
 
 /* A function costs two bytes: fsig holds nparams in bits 0-3, variadic in bit 4
  * and the overlay segment a defined function is in in bits 5-7 (ADR 0091), and

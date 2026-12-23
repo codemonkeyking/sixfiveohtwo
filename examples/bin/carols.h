@@ -687,28 +687,43 @@ static const struct song songs[SONGS] = {
     { "O Come, O Come, Emmanuel", 7, { eman1, eman2, eman3 } }
 };
 
-/* Each part's registers, waveform, and sustain level in the high four bits. */
-static volatile unsigned char* const voice[PARTS] = { &SNDCTL, &SNDCTL2, &SNDCTL3 };
-static const unsigned char stop[PARTS] = { MELODY, HARMONY, BASS };
-static const unsigned char held[PARTS] = { 0xA0, 0x70, 0xF0 };
-#define PERIOD  2       /* registers, counted from a voice's first */
-#define PERIODH 3
-#define SUSTAIN 5
+/* A voice's registers. */
+struct pipe {
+    unsigned char control, duty, period, periodh, attack, sustain;
+};
 
-static const unsigned char* part_at[PARTS];     /* next note of each part */
-static unsigned char part_note[PARTS];          /* the note it plays */
-static unsigned char part_left[PARTS];          /* ticks left in its note */
+/* What each part plays, and on which pipes. A pointer walks these, because mcc
+ * reaches a member through one three times faster than an array's element. */
+struct part {
+    const unsigned char* at;            /* the next note */
+    unsigned char left;                 /* ticks left in this one */
+    unsigned char note;
+    unsigned char bit;                  /* 1, 2 or 4 */
+    unsigned char stop;                 /* the waveform */
+    unsigned char held;                 /* sustain level, in the high four bits */
+    volatile struct pipe* pipe;
+    struct part* next;                  /* 0 after the last; see carol_open */
+};
+static struct part parts[PARTS] = {
+    { 0, 0, 0, 1, MELODY,  0xA0, (volatile struct pipe*)&SNDCTL, 0 },
+    { 0, 0, 0, 2, HARMONY, 0x70, (volatile struct pipe*)&SNDCTL2, 0 },
+    { 0, 0, 0, 4, BASS,    0xF0, (volatile struct pipe*)&SNDCTL3, 0 }
+};
 static unsigned char song_tempo;
 static unsigned char order[SONGS];              /* song numbers, shuffled */
+
+/* The locals here are ordinary ones, which are the fast kind for mcc, and cc65
+ * makes them static, its fast kind. cpp drops the pragma. */
+#pragma static-locals (push, on)
 
 /* Let every part fade slowly. */
 static void carol_release(void)
 {
-    static unsigned char i;
+    struct part* p;
 
-    for (i = 0; i < PARTS; ++i) {
-        voice[i][SUSTAIN] = held[i] | SLOW;
-        voice[i][0] = stop[i];
+    for (p = parts; p; p = p->next) {
+        p->pipe->sustain = p->held | SLOW;
+        p->pipe->control = p->stop;
     }
 }
 
@@ -716,7 +731,7 @@ static void carol_release(void)
  * 1. */
 static void carol_mix(unsigned char i)
 {
-    static unsigned char j, song;
+    unsigned char j, song;
 
     j = k_rnd() % (i + 1);
     song = order[i];
@@ -727,7 +742,7 @@ static void carol_mix(unsigned char i)
 /* Start the 60 Hz timer and shuffle the songs by the time of day. */
 static void carol_open(void)
 {
-    static unsigned char i;
+    unsigned char i;
 
     RTCSNAP = 0;
     RNDSEED = RTCHOUR * 3607u + RTCMIN * 60u + RTCSEC + 1;
@@ -739,6 +754,9 @@ static void carol_open(void)
     }
     for (i = SONGS - 1; i != 0; --i) {
         carol_mix(i);
+    }
+    for (i = 1; i < PARTS; ++i) {
+        parts[i - 1].next = &parts[i];
     }
     SNDDUTY = THIN;
     SNDAD = 0x42;       /* 38 ms up, 48 ms down: the pipe speaks */
@@ -764,75 +782,87 @@ static void carol_close(void)
 /* The song sounds from the next carol_tick(). */
 static void carol_start(unsigned char n)
 {
-    static unsigned char i;
+    const struct song* song;
+    struct part* p;
+    unsigned char i;
 
-    for (i = 0; i < PARTS; ++i) {
-        part_at[i] = songs[n].part[i];
-        part_left[i] = 1;
-        part_note[i] = RR;
+    song = &songs[n];
+    i = 0;
+    for (p = parts; p; p = p->next) {
+        p->at = song->part[i];
+        p->left = 1;
+        p->note = RR;
+        ++i;
     }
-    song_tempo = songs[n].tempo;
+    song_tempo = song->tempo;
 }
 
 /* Play one tick. Returns 1 when the song is over, with its last chord fading. */
 static unsigned char carol_tick(void)
 {
-    static unsigned char i, note, left, start[PARTS], width = THIN, narrow, turn;
-    static unsigned period;
-    static const unsigned char* at;
-    static volatile unsigned char* regs;
+    static unsigned char width = THIN, narrow, turn;
+    unsigned char note, left, length, begun;
+    unsigned period;
+    const unsigned char* at;
+    struct part* p;
+    volatile struct pipe* pipe;
 
-    for (i = 0; i < PARTS; ++i) {
-        start[i] = 0;
-        left = --part_left[i];
-        if (left > BREATH) {
+    begun = 0;
+    for (p = parts; p; p = p->next) {
+        left = --p->left;
+        if (left) {
+            if (left == BREATH) {
+                /* A pipe has one level, so a repeated note needs a breath. */
+                at = p->at;
+                note = *at;
+                if (note && note == p->note && at[1]) {
+                    pipe = p->pipe;
+                    pipe->sustain = p->held | QUICK;
+                    pipe->control = p->stop;
+                }
+            }
             continue;
         }
-        at = part_at[i];
-        note = at[0];
-        regs = voice[i];
-        if (left == BREATH) {
-            /* A pipe has one level, so a repeated note needs a breath. */
-            if (note == part_note[i] && note && at[1]) {
-                regs[SUSTAIN] = held[i] | QUICK;
-                regs[0] = stop[i];
+        at = p->at;
+        note = *at;
+        length = at[1];
+        if (!length) {
+            carol_release();
+            return 1;
+        }
+        p->at = at + 2;
+        p->left = length * song_tempo;
+        p->note = note;
+        pipe = p->pipe;
+        if (note) {
+            period = periods[note];
+            if (!p->next) {
+                period += period;       /* the pedal is last */
             }
-        } else if (left == 0) {
-            if (at[1] == 0) {
-                carol_release();
-                return 1;
-            }
-            part_left[i] = at[1] * song_tempo;
-            part_at[i] = at + 2;
-            part_note[i] = note;
-            if (note == RR) {
-                /* The pitch stays that of the note that fades. */
-                regs[SUSTAIN] = held[i] | SLOW;
-                regs[0] = stop[i];
-            } else {
-                period = periods[note];
-                if (i == 2) {
-                    period <<= 1;
-                }
-                regs[PERIOD] = period;
-                regs[PERIODH] = period >> 8;
-                start[i] = 1;
-            }
+            pipe->period = period;
+            pipe->periodh = period >> 8;
+            begun |= p->bit;
+        } else {
+            /* The pitch stays that of the note that fades. */
+            pipe->sustain = p->held | SLOW;
+            pipe->control = p->stop;
         }
     }
     /* Close each pipe, so that opening it starts an attack. These stores are
      * together, so notes on the same tick start together. */
-    if (start[0]) {
-        SNDCTL = MELODY;
-        SNDCTL = MELODY | SNDGATE;
-    }
-    if (start[1]) {
-        SNDCTL2 = HARMONY;
-        SNDCTL2 = HARMONY | SNDGATE;
-    }
-    if (start[2]) {
-        SNDCTL3 = BASS;
-        SNDCTL3 = BASS | SNDGATE;
+    if (begun) {
+        if (begun & 1) {
+            SNDCTL = MELODY;
+            SNDCTL = MELODY | SNDGATE;
+        }
+        if (begun & 2) {
+            SNDCTL2 = HARMONY;
+            SNDCTL2 = HARMONY | SNDGATE;
+        }
+        if (begun & 4) {
+            SNDCTL3 = BASS;
+            SNDCTL3 = BASS | SNDGATE;
+        }
     }
     if (++turn & 1) {
         if (narrow) {
@@ -844,5 +874,7 @@ static unsigned char carol_tick(void)
     }
     return 0;
 }
+
+#pragma static-locals (pop)
 
 #endif

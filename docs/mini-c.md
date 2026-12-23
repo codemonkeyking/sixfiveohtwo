@@ -28,6 +28,8 @@ answer: -8 x%
 - `#include "name.h"` is replaced by the text of `name.h`, read from the including file's directory, four files deep. `#include <name.h>` passes through for `mcc`. `#error` stops, `#line` sets the line and file, and `#pragma` is dropped.
 - Comments become a space, and every directive line becomes a blank line or a `#line N "file"` marker, so `mcc` reports errors against the original file and line.
 
+At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `go65.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 125 of the 256 macros.
+
 Limits: 256 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
 `cpp` is itself in the mini-C subset, so `mcc` can build it ([ADR 0094](adr/0094-compile-cpp-with-mcc.md)): `cpp bin/cpp.c > bin/cpp.i`, then `mcc bin/cpp.i`. The shell then runs `/bin/cpp.asm` instead of building `cpp.c` with cc65, and writes the same text.
@@ -74,7 +76,7 @@ Limits: 256 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives `mm_stash` and `mm_fetch` for aux banks 1–3. `main(int argc, char* argv[])` gets the command word and up to 8 arguments.
+`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives the kernal: every `k_` and `mm_` function of the cc65 header ([c.md](c.md#go65h)) but `go65_sys`, 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<go65sys.h>` has only `mm_stash`, `mm_fetch`, `go65_stat` and `go65_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 8 arguments.
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 
@@ -95,7 +97,11 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Limits
 
-15 characters per name, 32 variables in view, 250 functions and 250 globals per program, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
+15 characters per name, 32 variables in view, 210 functions and 210 globals per program, 9 parameters, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
+
+## Fast code
+
+`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. An ordinary local takes about 27 cycles to read and a global or `static` about 100. A struct member through a local pointer is about three times faster than an array element. `if (n)` is one step, where `if (n != 0)` pushes and compares. `examples/bin/carols.h` is written that way and plays from both compilers; its `#pragma static-locals` keeps the locals fast for cc65, and `cpp` drops it.
 
 ## Compiling itself
 

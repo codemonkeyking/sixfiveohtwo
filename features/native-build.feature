@@ -134,3 +134,12 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "hello"
     Then the shell shows "H"
     And there is no file "bin/hello.img"
+
+  Scenario: cc builds the carols player from its C source
+    Given the root has the file "carols.c" from "examples/bin/carols.c"
+    And the root has the file "carols.h" from "examples/bin/carols.h"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -o carols.img carols.c"
+    Then there is a file "carols.img"
+    And the shell does not show ".c:"
+    And the shell does not show ".h:"

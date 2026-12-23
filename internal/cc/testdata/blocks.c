@@ -2,7 +2,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef __CC65__
 #include <unistd.h>
+#endif
 #include <go65.h>
 
 #define MARK (*(volatile unsigned char*)0x0300)
@@ -18,7 +20,11 @@ int main(void)
     unsigned char keep = 7;
 
     MARK = 1;
+#ifdef __CC65__
     write(1, text, 74);
+#else
+    k_printn(text, 74);
+#endif
     MARK = 2;
     k_print("\nab\n");
     k_printn("cdef", 2);

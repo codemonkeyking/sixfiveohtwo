@@ -544,36 +544,26 @@ MCLOW:
 ; follows the JSR, so the helper takes it from the return address, and returns
 ; past it. MCZA and MCZB, the library's pointers, are free here.
 
-; MCIW leaves the word after the caller's caller's JSR in MCT0 and moves that
-; return address past it. It is called with JSR from a helper.
+; MCIW leaves the word after the caller's caller's JSR in MCAC and moves that
+; return address past it, in place on the stack. It is called with JSR from a
+; helper, so its own return address is on top. X is not kept.
 MCIW:
-  PLA
-  STA MCZB
-  PLA
-  STA MCZB+1
-  PLA
+  TSX
+  LDA $0103,X
   STA MCZA
-  PLA
+  CLC
+  ADC #$02
+  STA $0103,X
+  LDA $0104,X
   STA MCZA+1
+  ADC #$00
+  STA $0104,X
   LDY #$01
   LDA (MCZA),Y
-  STA MCT0
+  STA MCAC
   INY
   LDA (MCZA),Y
-  STA MCT0+1
-  CLC
-  LDA MCZA
-  ADC #$02
-  TAX
-  LDA MCZA+1
-  ADC #$00
-  PHA
-  TXA
-  PHA
-  LDA MCZB+1
-  PHA
-  LDA MCZB
-  PHA
+  STA MCACH
   RTS
 
 ; MCPZ, MCPO, MCPB push 0, 1, or the byte in A; MCPK pushes the inline word.
@@ -590,10 +580,6 @@ MCPB:
   JMP MCPUSH
 MCPK:
   JSR MCIW
-  LDA MCT0
-  STA MCAC
-  LDA MCT0+1
-  STA MCACH
   JMP MCPUSH
 
 ; MCKB sets MCAC to the byte in A; the MCxxB forms apply an operator to it.
@@ -620,12 +606,25 @@ MCLEB:
 MCGEB:
   JSR MCKB
   JMP MCGE
+; MCAC still holds the word that was just pushed, so these two leave it there.
 MCADDB:
-  JSR MCKB
-  JMP MCADD
+  CLC
+  ADC MCAC
+  STA MCAC
+  BCC MCPOP2
+  INC MCACH
+MCPOP2:
+  LDA #$02
+  JMP MCDROP
 MCSUBB:
-  JSR MCKB
-  JMP MCSUB
+  STA MCT0
+  SEC
+  LDA MCAC
+  SBC MCT0
+  STA MCAC
+  BCS MCPOP2
+  DEC MCACH
+  JMP MCPOP2
 MCMULB:
   JSR MCKB
   JMP MCMUL
@@ -639,17 +638,9 @@ MCORB:
 ; MCLDWG and MCLDBG load the word or byte at the inline address.
 MCLDWG:
   JSR MCIW
-  LDA MCT0
-  STA MCAC
-  LDA MCT0+1
-  STA MCACH
   JMP MCLDW
 MCLDBG:
   JSR MCIW
-  LDA MCT0
-  STA MCAC
-  LDA MCT0+1
-  STA MCACH
   JMP MCLDB
 
 ; MCLVW and MCLVB load a local word or byte at frame offset Y; MCSVW and MCSVB
@@ -681,20 +672,35 @@ MCSVB:
 
 ; MCJZ jumps to the inline address when MCAC is zero, MCJNZ when it is not.
 MCJZ:
-  JSR MCIW
   LDA MCAC
   ORA MCACH
   BNE MCJNO
 MCJGO:
   PLA
+  STA MCZA
   PLA
+  STA MCZA+1
+  LDY #$01
+  LDA (MCZA),Y
+  STA MCT0
+  INY
+  LDA (MCZA),Y
+  STA MCT0+1
   JMP (MCT0)
 MCJNZ:
-  JSR MCIW
   LDA MCAC
   ORA MCACH
   BNE MCJGO
+; MCJNO goes on after the inline address.
 MCJNO:
+  TSX
+  CLC
+  LDA $0101,X
+  ADC #$02
+  STA $0101,X
+  BCC MCJNO1
+  INC $0102,X
+MCJNO1:
   RTS
 
 ; MCADDS sets MCAC to the pushed int, doubled, plus MCAC: n + p for int *p.
@@ -789,15 +795,17 @@ MCUGE:
   JSR MCULT
   JMP MCLNOT
 
-; MCMUL is left * right, the low 16 bits (the same signed or unsigned).
+; MCMUL is left * right, the low 16 bits (the same signed or unsigned). It is
+; done when no bit of the right operand is left, so a small one is quick there.
 MCMUL:
   JSR MCPOPL
   LDA #$00
   STA MCT1
   STA MCT1+1
-  LDA #$10
-  STA MCT2
 MCMUL1:
+  LDA MCAC
+  ORA MCACH
+  BEQ MCMUL3
   LSR MCACH
   ROR MCAC
   BCC MCMUL2
@@ -811,8 +819,8 @@ MCMUL1:
 MCMUL2:
   ASL MCT0
   ROL MCT0+1
-  DEC MCT2
-  BNE MCMUL1
+  JMP MCMUL1
+MCMUL3:
   LDA MCT1
   STA MCAC
   LDA MCT1+1

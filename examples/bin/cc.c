@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65.h>
+#include <go65sys.h>
 
 #include "../src/cc/stages.c"
 

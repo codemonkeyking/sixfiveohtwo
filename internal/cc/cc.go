@@ -1,7 +1,7 @@
 // Package cc compiles C source into go65 load images with a cc65 toolchain
 // on the host (ADR 0071). The toolchain directory holds cc65's bin/ and
 // share/cc65/, plus go65/ with the go65 target's go65.lib, go65.cfg, and
-// include/go65.h that `make clib` installs.
+// include/go65.h and go65sys.h that `make clib` installs.
 package cc
 
 import (

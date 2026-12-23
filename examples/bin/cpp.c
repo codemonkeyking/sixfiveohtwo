@@ -4,9 +4,10 @@
  * compiles the result. It expands object-like and function-like macros
  * (with # and ##), evaluates #if, #ifdef, #ifndef, #elif, #else and #endif,
  * handles #undef, #line and #error, and inlines #include "name". A line
- * #include <name> passes through for mcc. Each file entered or left is
- * marked with a #line line, and every input line gives one output line, so
- * mcc's errors name the original file and line.
+ * #include <name.h> passes through for mcc, and then /lib/mcc/name.def, if
+ * there is one, is read for the header's macros (ADR 0123). Each file entered
+ * or left is marked with a #line line, and every input line gives one output
+ * line, so mcc's errors name the original file and line.
  *
  * It is written in the mini-C subset, so mcc can compile it. Macro names and
  * texts live in aux bank 2, through the memory manager. */
@@ -14,10 +15,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65.h>
+#include <go65sys.h>
 
 #define MAXFILES  4   /* the OS has four file handles */
 #define MAXPATH   72
+#define SYSDIR    "/lib/mcc/"
 #define MAXNAME   32  /* longest macro name, with the NUL */
 #define MACBANK   2
 #define MACREC    256 /* bytes in bank 2 per macro: MAXMAC of them fill it */
@@ -27,7 +29,7 @@
 #define OBJECT    255 /* a macro with no parameter list */
 #define MAXX      8   /* macros expanding inside one another */
 #define XSIZE     256
-#define POOLSIZE  2304 /* scratch for argument text; cpp built by mcc must fit below the resident shell (ADR 0110) */
+#define POOLSIZE  2240 /* scratch for argument text; cpp built by mcc must fit below the resident shell (ADR 0110) */
 #define IDMAX     64  /* longest name copied whole */
 #define MAXCOND   16
 #define LINESIZE  256
@@ -1628,6 +1630,8 @@ static void directive_line(void)
     FILE* f;
     unsigned char i;
     unsigned char slash;
+    unsigned char endq;
+    unsigned char stamp[4];
     unsigned save;
     int m;
 
@@ -1733,32 +1737,39 @@ static void directive_line(void)
                 putchar('\n');
                 --owe;
             }
-            return;
-        }
-        if (*p != '"') {
+            endq = '>';
+        } else if (*p == '"') {
+            endq = '"';
+        } else {
             fail("expected \"name\" or <name>");
         }
         ++p;
         q = p;
-        while (*q != 0 && *q != '"') {
+        while (*q != 0 && *q != endq) {
             ++q;
         }
-        if (*q != '"') {
+        if (*q != endq) {
             fail("missing terminating quote");
         }
         *q = 0;
-        if (nfiles == MAXFILES) {
-            fail("includes nest too deep");
-        }
         in = &fs[nfiles - 1];
-        if (strlen(in->dir) + strlen((char*)p) >= MAXPATH || strlen((char*)p) >= MAXPATH) {
+        i = (unsigned char)strlen((char*)p);
+        if (i + strlen(in->dir) + sizeof(SYSDIR) + 2 >= MAXPATH) {
             fail("include path too long");
         }
-        if (p[0] == '/') {
-            strcpy(path, (char*)p);
+        strcpy(path, endq == '>' ? SYSDIR : *p == '/' ? "" : in->dir);
+        strcat(path, (char*)p);
+        if (endq == '>') {
+            strcpy(path + strlen(path) - 1, "def");
+            if (go65_stat(path, stamp) != 0) {
+                return; /* a header with no macros */
+            }
+            p = (unsigned char*)path;
         } else {
-            strcpy(path, in->dir);
-            strcat(path, (char*)p);
+            newline();
+        }
+        if (nfiles == MAXFILES) {
+            fail("includes nest too deep");
         }
         f = fopen(path, "r");
         if (f == NULL) {
@@ -1779,7 +1790,6 @@ static void directive_line(void)
         in->len = 0;
         in->line = 1;
         ++nfiles;
-        newline();
         mark();
         bol = 1;
     } else if (strcmp(dname, "line") == 0) {

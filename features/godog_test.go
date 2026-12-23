@@ -624,7 +624,8 @@ func (w *world) miniC() error {
 		"src/mcc/const.c", "src/mcc/parse.c",
 		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
 		"lib/mcc/string.asm", "lib/mcc/string.h", "lib/mcc/stdlib.asm", "lib/mcc/stdlib.h",
-		"lib/mcc/go65.asm", "lib/mcc/go65.h",
+		"lib/mcc/go65.asm", "lib/mcc/go65.h", "lib/mcc/go65.def",
+		"lib/mcc/go65sys.asm", "lib/mcc/go65sys.h",
 	} {
 		if err := w.rootFile(f, "examples/"+f); err != nil {
 			return err
@@ -669,7 +670,8 @@ func (w *world) nativeBuild() error {
 	for _, f := range []string{
 		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
 		"lib/mcc/string.asm", "lib/mcc/string.h", "lib/mcc/stdlib.asm", "lib/mcc/stdlib.h",
-		"lib/mcc/go65.asm", "lib/mcc/go65.h",
+		"lib/mcc/go65.asm", "lib/mcc/go65.h", "lib/mcc/go65.def",
+		"lib/mcc/go65sys.asm", "lib/mcc/go65sys.h",
 	} {
 		if err := w.rootFile(f, "examples/"+f); err != nil {
 			return err

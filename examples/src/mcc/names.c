@@ -1,7 +1,7 @@
 /* names.c: the compiler's name tables, kept in aux bank 2 beside the macro
  * text (ADR 0090), so main memory holds only the numbers that go with them.
- * Each table is a row of slots at a fixed bank offset, 16 bytes a name (32
- * for globals, whose static locals are named function_name). A name comes
+ * Each table is a row of slots at a fixed bank offset, 16 bytes a name. A
+ * static local's global is named by its number, which no C name can be. A name comes
  * back into one of four buffers that are reused in turn, so a few may be in
  * use at once, as in strcmp(VNAME(i), name). */
 
@@ -12,15 +12,15 @@
 #define NM_ENUMS 0x3C00 /* 64 enum constants */
 #define NM_TDEFS 0x4000 /* 32 typedef names */
 #define NM_LABS  0x4200 /* 16 goto labels */
-#define NM_FUNCS 0x4B00 /* 256 functions */
-#define NM_PTYS  0x4300 /* 250 functions, 8 parameter types each, to 0x4AD0 (the room the macro names had) */
-#define NM_GLOBS 0x5B00 /* 250 globals, 32 bytes each, to 0x7A40: bank 2 from $8000 holds an overlay (ADR 0091) */
+#define NM_FUNCS 0x4B00 /* 210 functions */
+#define NM_PTYS  0x4300 /* 210 functions, 9 parameter types each, to 0x4A62 */
+#define NM_GLOBS 0x5B00 /* 210 globals, to 0x6820; bank 2 from $8000 holds an overlay (ADR 0091) */
 
-#define NM_GOFF  0x7A40 /* 250 globals, 2 bytes each, to 0x7C34: 1 + the offset after MCEND of a zeroed global, else 0 */
+#define NM_GOFF  0x7A40 /* 210 globals, 2 bytes each, to 0x7BE4: 1 + the offset after MCEND of a zeroed global, else 0 */
 #define NM_EVAL  0x7C40 /* 64 enum constants, 4 bytes each, to 0x7D40 */
 #define NM_MOFF  0x7D40 /* 96 members, 2 bytes each, to 0x7E00: the offset of a member */
 
-static char nmbuf[4][2 * MAXNAME];
+static char nmbuf[4][MAXNAME];
 static unsigned char nmnext;
 
 static void nmput(unsigned at, const char* name)
@@ -113,12 +113,12 @@ static void SETFNAME(unsigned i, const char* s)
 
 static char* GNAME(unsigned i)
 {
-    return nmget(NM_GLOBS + i * 32, 32);
+    return nmget(NM_GLOBS + i * 16, 16);
 }
 
 static void SETGNAME(unsigned i, const char* s)
 {
-    nmput(NM_GLOBS + i * 32, s);
+    nmput(NM_GLOBS + i * 16, s);
 }
 
 /* Two numbers a name keeps are in the bank as well, so mcc fits below the

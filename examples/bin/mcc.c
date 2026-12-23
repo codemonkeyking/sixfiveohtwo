@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65.h>
+#include <go65sys.h>
 
 #define MAXPATH 72
 #define MAXNAME 16
