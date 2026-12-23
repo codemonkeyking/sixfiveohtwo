@@ -1,3 +1,4 @@
+; PRINT $E400 PRINTN $E403 MCOPY $E406 MFILL $E409 (block entries, ADR 0116).
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
 ; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
@@ -16,6 +17,9 @@ MMCMD  = $0887
 MMFILL = $0888
 MMDST  = $0889
 MMDBANK = $088B
+; Rectangles (ADR 0116).
+MMROWS = $0860
+MMKEY  = $0865
 BANKSEL = $0870
 ; Standard-I/O port (ADR 0068): bit 7 of STDSTAT routes CHROUT/COUT to
 ; STDPUT, bit 6 routes RDKEY to STDGET.
@@ -28,78 +32,42 @@ chrout:
   BPL chrout_scr
   STA STDPUT
   RTS
+; CHROUT keeps X and Y.
 chrout_scr:
-  PHA
-  LDA $25
-  CMP #24
-  BCC chrout_go
-  JSR scroll
-  LDA #23
-  STA $25
-chrout_go:
-  LDA #0
-  STA $01
-  LDA $25
-  STA $00
-  ASL $00
-  ROL $01
-  ASL $00
-  ROL $01
-  ASL $00
-  ROL $01
-  ASL $00
-  ROL $01
-  LDA $00
-  STA $04
-  LDA $01
-  STA $05
-  ASL $00
-  ROL $01
-  ASL $00
-  ROL $01
-  CLC
-  LDA $00
-  ADC $04
-  STA $00
-  LDA $01
-  ADC $05
-  STA $01
-  CLC
-  LDA $00
-  ADC $24
-  STA $00
-  LDA $01
-  ADC #0
-  STA $01
-  PLA
   STA $02
+  STX $03
+  LDX $25
+  CPX #24
+  BCS chrout_sc
+chrout_go:
+  CLC
+  LDA rowlo,X
+  ADC $24
+  STA MMOFF
+  LDA rowhi,X
+  ADC #0
+  STA MMOFF+1
   LDA #1
   STA MMBANK
   STA MMLEN
+  LDX #$02
+  STX MMMAIN
   LDA #0
   STA MMLEN+1
   STA MMMAIN+1
-  LDA #$02
-  STA MMMAIN
-  LDA $00
-  STA MMOFF
-  CLC
-  LDA $01
-  ADC #$04
-  STA MMOFF+1
-  LDA #0
   STA MMCMD
-  LDA #$26
-  STA MMMAIN
+  LDX #$26
+  STX MMMAIN
   CLC
-  LDA $00
+  LDA MMOFF
   ADC #$80
   STA MMOFF
-  LDA $01
-  ADC #$0B
+  LDA MMOFF+1
+  ADC #$07
   STA MMOFF+1
   LDA #0
   STA MMCMD
+  LDX $03
   INC $24
   LDA $24
   CMP #80
@@ -109,6 +77,21 @@ chrout_go:
   INC $25
 chrout_out:
   RTS
+chrout_sc:
+  JSR scroll
+  LDX #23
+  STX $25
+  BNE chrout_go
+
+; Text bank offset of each row's first glyph. The colors are $0780 further.
+rowlo:
+  .byte $00, $50, $A0, $F0, $40, $90, $E0, $30
+  .byte $80, $D0, $20, $70, $C0, $10, $60, $B0
+  .byte $00, $50, $A0, $F0, $40, $90, $E0, $30
+rowhi:
+  .byte $04, $04, $04, $04, $05, $05, $05, $06
+  .byte $06, $06, $07, $07, $07, $08, $08, $08
+  .byte $09, $09, $09, $09, $0A, $0A, $0A, $0B
 
 ; mmop runs the 7-byte table entry at mmtab+X in bank 1: offset (2), length
 ; (2), destination (2), command. The caller sets MMFILL for a fill. X ends
@@ -370,45 +353,72 @@ wrap_needr:
   RTS
 
 
+; Write the word at $0E/$0F, $08 characters long, in runs that end at the last
+; column or column 79. A space that follows it and fits goes with it ($03 = 1).
 wrap_put:
-  LDY #0
-  LDA ($0E),Y
-  BNE wrap_put1
-  JMP wrap_out
-wrap_put1:
-  CMP #$0A
-  BNE wrap_put2
-  JMP wrap_next
-wrap_put2:
-  CMP #$20
-  BNE wrap_put3
-  JMP wrap_next
-wrap_put3:
+  LDA $08
+  BEQ wrap_next
   LDA $24
   CMP $11
   BEQ wrap_p1
   BCC wrap_p1
   JSR wrap_cr
-  LDA $25
-  CMP #24
-  BEQ wrap_rts
 wrap_p1:
   LDA $25
   CMP #24
-  BEQ wrap_rts
-  LDY #0
+  BEQ wrap_putr
+  JSR room
+  LDA $11
+  SEC
+  SBC $24
+  CLC
+  ADC #1
+  BEQ wrap_p2
+  CMP $02
+  BCS wrap_p2
+  STA $02
+wrap_p2:
+  LDY $08
+  CPY $02
+  BCS wrap_p3
   LDA ($0E),Y
-  JSR chrout
+  CMP #$20
+  BNE wrap_p4
+  INY
+  BNE wrap_p4
+wrap_p3:
+  LDY $02
+wrap_p4:
+  STY $02
+  LDX #0
+  SEC
+  LDA $08
+  SBC $02
+  BCS wrap_p5
+  LDA #0
+  INX
+wrap_p5:
+  STA $08
+  STX $03
+  JSR putrun
+  LDA $03
+  BNE wrap_word
   LDA $25
   CMP #24
-  BEQ wrap_rts
+  BEQ wrap_putr
   JSR wrap_fix
-  JSR wrap_adv
+  LDA $08
+  BNE wrap_put
+  JSR wrap_len
   JMP wrap_put
+wrap_putr:
+  RTS
+wrap_word:
+  JSR wrap_fix
+  JMP wrap_next
 
+; $08 = characters up to the next space, line feed or NUL, 255 at most.
 wrap_len:
-  LDA #0
-  STA $08
   LDY #0
 wrap_len1:
   LDA ($0E),Y
@@ -417,10 +427,11 @@ wrap_len1:
   BEQ wrap_lenr
   CMP #$20
   BEQ wrap_lenr
-  INC $08
   INY
   BNE wrap_len1
+  DEY
 wrap_lenr:
+  STY $08
   RTS
 
 wrap_adv:
@@ -1045,8 +1056,9 @@ udiv_cr:
 ; HCHAR: draw the glyph for A (outside $20-$7E draws as $7F) with its top
 ; left at X = $12/$13, Y = Y register on the BANKSEL hires bank. Ink pixels
 ; are $1B. Clear pixels are $1C when bit 7 of $1D is set, else left alone.
-; The 8x8 font is in bank 1 at $F800 (ADR 0073). Each pixel goes through
-; HPLOT, which clips; X >= 320 or Y >= 200 draws nothing. $12/$13 are kept.
+; The 8x8 font is in bank 1 at $F800 (ADR 0073). Each font row is
+; expanded into $00-$07 and drawn as a one-row rectangle clipped at column
+; 320; X >= 320 or Y >= 200 draws nothing. $12/$13 are kept.
 ; Clobbers A, X, Y, $00-$08, $1E-$22.
 * = $EF00
 hchar:
@@ -1069,73 +1081,19 @@ hch_bad:
 hch_ok:
   SEC
   SBC #$20
-  STA $06
-  LDA #0
-  STA $07
-  ASL $06
-  ROL $07
-  ASL $06
-  ROL $07
-  ASL $06
-  ROL $07
-  CLC
-  LDA $07
-  ADC #$F8
-  STA $07
-  LDA $12
+  STY $01
+  LDY #0
+  STY $22
+  ASL A
+  ASL A
+  ROL $22
+  ASL A
+  ROL $22
   STA $21
-  LDA $13
-  STA $22
-  LDA #8
-  STA $08
-hch_row:
-  LDA #1
-  STA MMBANK
-  STA MMLEN
-  LDA $06
-  STA MMOFF
-  LDA $07
-  STA MMOFF+1
-  LDA #$1E
-  STA MMMAIN
-  LDA #0
-  STA MMMAIN+1
-  STA MMLEN+1
-  LDA #1
-  STA MMCMD
-  LDA #8
-  STA $20
-hch_px:
-  ASL $1E
-  BCS hch_ink
-  BIT $1D
-  BPL hch_next
-  LDA $1C
-  JMP hch_put
-hch_ink:
-  LDA $1B
-hch_put:
-  LDY $1F
-  JSR hplot
-hch_next:
-  INC $12
-  BNE hch_c
-  INC $13
-hch_c:
-  DEC $20
-  BNE hch_px
-  LDA $21
-  STA $12
   LDA $22
-  STA $13
-  INC $06
-  BNE hch_y
-  INC $07
-hch_y:
-  INC $1F
-  DEC $08
-  BNE hch_row
-  RTS
+  ORA #$F8
+  STA $22
+  JMP hchar_in
 
 ; LINE: draw a line from (X0, Y0) to (X1, Y1) in color A on the BANKSEL hires
 ; bank. X0 = $12/$13, Y0 = the Y register, X1 = $14/$15, Y1 = $16. A line with
@@ -1369,3 +1327,321 @@ line_ydn:
 
 * = $FFF6
   JMP line
+
+; Block entries (ADR 0116): a second jump table, then the routines.
+* = $E400
+  JMP print
+
+* = $E403
+  JMP printn
+
+* = $E406
+  JMP mcopy
+
+* = $E409
+  JMP mfill
+
+; PRINT: write the NUL-terminated string at $0E/$0F as COUT would, except that
+; $0A is a new line too. Characters go out in runs, one stash and one fill
+; each. $0E/$0F ends at the NUL. The string is read from main memory, so keep
+; it outside $2000-$9FFF while RAMRD is on. Clobbers A, X, Y, $00-$09.
+print:
+  BIT STDSTAT
+  BMI print_red
+  JSR room
+  JSR scanrun
+  BEQ print_ctl
+  JSR putrun
+  JMP print
+print_ctl:
+  LDA ($0E),Y
+  BEQ print_rts
+  JSR putctl
+  JMP print
+print_red:
+  LDY #0
+print_rl:
+  LDA ($0E),Y
+  BEQ print_rts
+  STA STDPUT
+  JSR wrap_adv
+  JMP print_rl
+print_rts:
+  RTS
+
+; PRINTN: write the $14/$15 bytes at $0E/$0F the same way, NUL included.
+; Leaves $14/$15 zero and $0E/$0F after the last byte.
+printn:
+  LDA $14
+  ORA $15
+  BEQ print_rts
+  BIT STDSTAT
+  BMI printn_red
+  JSR room
+  LDA $15
+  BNE printn_s
+  LDA $14
+  CMP $02
+  BCS printn_s
+  STA $02
+printn_s:
+  JSR scanrun
+  BEQ printn_ctl
+  SEC
+  LDA $14
+  SBC $02
+  STA $14
+  BCS printn_r
+  DEC $15
+printn_r:
+  JSR putrun
+  JMP printn
+printn_ctl:
+  LDA ($0E),Y
+  JSR putctl
+printn_dec:
+  LDA $14
+  BNE printn_d1
+  DEC $15
+printn_d1:
+  DEC $14
+  JMP printn
+printn_red:
+  LDY #0
+  LDA ($0E),Y
+  STA STDPUT
+  JSR wrap_adv
+  JMP printn_dec
+
+; $02 = cells left in the row, or 1 when the column is past 79.
+room:
+  SEC
+  LDA #80
+  SBC $24
+  BEQ room_one
+  BCS room_ok
+room_one:
+  LDA #1
+room_ok:
+  STA $02
+  RTS
+
+; $02 = how many of the next $02 bytes come before a control character (below
+; $0E). Y = 0 and Z = 1 when there are none.
+scanrun:
+  LDY #0
+scan_l:
+  LDA ($0E),Y
+  CMP #$0E
+  BCC scan_e
+  INY
+  CPY $02
+  BNE scan_l
+scan_e:
+  STY $02
+  CPY #0
+  RTS
+
+; Write A with COUT, $0A as a new line, and step over it.
+putctl:
+  CMP #$0A
+  BNE putctl_c
+  LDA #$0D
+putctl_c:
+  JSR cout
+  JMP wrap_adv
+
+; Write the $02 bytes at $0E/$0F at the cursor and step over them. They must
+; fit in the row. While output is redirected they go to the file and the
+; cursor stays.
+putrun:
+  BIT STDSTAT
+  BMI putrun_red
+  LDX $25
+  CPX #24
+  BCC putrun_go
+  JSR scroll
+  LDX #23
+  STX $25
+putrun_go:
+  CLC
+  LDA rowlo,X
+  ADC $24
+  STA MMOFF
+  LDA rowhi,X
+  ADC #0
+  STA MMOFF+1
+  LDA $0E
+  STA MMMAIN
+  LDA $0F
+  STA MMMAIN+1
+  LDA $02
+  STA MMLEN
+  LDX #1
+  STX MMBANK
+  LDA #0
+  STA MMLEN+1
+  STA MMCMD
+  LDA $26
+  STA MMFILL
+  CLC
+  LDA MMOFF
+  ADC #$80
+  STA MMOFF
+  LDA MMOFF+1
+  ADC #$07
+  STA MMOFF+1
+  LDA #2
+  STA MMCMD
+  CLC
+  LDA $24
+  ADC $02
+  CMP #80
+  BCC putrun_col
+  LDA #0
+  INC $25
+putrun_col:
+  STA $24
+putrun_adv:
+  CLC
+  LDA $0E
+  ADC $02
+  STA $0E
+  BCC putrun_rts
+  INC $0F
+putrun_rts:
+  RTS
+putrun_red:
+  LDY #0
+putrun_rl:
+  LDA ($0E),Y
+  STA STDPUT
+  INY
+  CPY $02
+  BNE putrun_rl
+  BEQ putrun_adv
+
+; MCOPY: copy $14/$15 bytes from main $16/$17 to main $18/$19, overlap-safe.
+; MFILL: write A to $14/$15 bytes at main $18/$19. Both keep X, Y and their
+; arguments, and skip bytes aimed at the I/O page or ROM.
+mcopy:
+  LDA $16
+  STA MMMAIN
+  LDA $17
+  STA MMMAIN+1
+  LDA $18
+  STA MMDST
+  LDA $19
+  STA MMDST+1
+  JSR mainlen
+  LDA #5
+  STA MMCMD
+  RTS
+mfill:
+  STA MMFILL
+  LDA $18
+  STA MMMAIN
+  LDA $19
+  STA MMMAIN+1
+  JSR mainlen
+  LDA #6
+  STA MMCMD
+  RTS
+mainlen:
+  LDA $14
+  STA MMLEN
+  LDA $15
+  STA MMLEN+1
+  RTS
+
+; HCHAR's body: $01 = Y, below 200, and $21/$22 = the font row's offset in
+; bank 1. $20 = the width that fits.
+hchar_in:
+  JSR bitaddr
+  BCC hci_go
+  RTS
+hci_go:
+  LDA $02
+  STA MMDST
+  LDA $03
+  STA MMDST+1
+  LDX #8
+  LDA $13
+  BEQ hci_w
+  SEC
+  LDA #$40
+  SBC $12
+  CMP #8
+  BCS hci_w
+  TAX
+hci_w:
+  STX $20
+  SEC
+  LDA #200
+  SBC $01
+  CMP #8
+  BCC hci_h
+  LDA #8
+hci_h:
+  STA $08
+  LDA BANKSEL
+  AND #3
+  STA MMDBANK
+  LDA #1
+  STA MMROWS
+  LDA $1C
+  BIT $1D
+  BMI hci_c
+  LDA $1B
+  EOR #1
+hci_c:
+  STA $1F
+  STA MMKEY
+  LDA #$1E
+  STA MMMAIN
+  LDA #0
+  STA MMMAIN+1
+  STA MMLEN+1
+hci_row:
+  LDA $21
+  STA MMOFF
+  LDA $22
+  STA MMOFF+1
+  LDA #1
+  STA MMBANK
+  STA MMLEN
+  STA MMCMD
+  LDX #0
+hci_px:
+  LDA $1F
+  ASL $1E
+  BCC hci_st
+  LDA $1B
+hci_st:
+  STA $00,X
+  INX
+  CPX #8
+  BNE hci_px
+  LDA $20
+  STA MMLEN
+  LDA #0
+  STA MMOFF
+  STA MMOFF+1
+  STA MMBANK
+  LDA #8
+  BIT $1D
+  BPL hci_cmd
+  LDA #7
+hci_cmd:
+  STA MMCMD
+  INC $21
+  CLC
+  LDA MMDST
+  ADC #$40
+  STA MMDST
+  LDA MMDST+1
+  ADC #1
+  STA MMDST+1
+  DEC $08
+  BNE hci_row
+  RTS

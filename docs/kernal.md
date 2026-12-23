@@ -1,6 +1,6 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF2`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
@@ -38,6 +38,10 @@ Text-aware user programs load at `$0A00`. The text page and palette live in aux 
 | BCOPY | `$FFF0` | Copy the `BANKSEL` hires bank (2 or 3) over the other hires bank; anything else does nothing |
 | HCHAR | `$FFF3` | Draw the 8×8 glyph for A at (`$12`/`$13`, Y) on the `BANKSEL` hires bank, ink `$1B`, optional background `$1C` |
 | LINE | `$FFF6` | Draw a line in color A from (`$12`/`$13`, Y) to (`$14`/`$15`, `$16`) on the `BANKSEL` hires bank |
+| PRINT | `$E400` | Print the NUL-terminated string at `$0E`/`$0F` in blocks |
+| PRINTN | `$E403` | Print `$14`/`$15` bytes at `$0E`/`$0F` in blocks |
+| MCOPY | `$E406` | Copy `$14`/`$15` bytes from main `$16`/`$17` to main `$18`/`$19` |
+| MFILL | `$E409` | Store A in `$14`/`$15` bytes at main `$18`/`$19` |
 
 `$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, `$FFF0`, `$FFF3`, and `$FFF6` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). HCHAR's body is at `$EF00` and LINE's at `$EE00`. The rest of the bodies sit from `$F800` upward.
 
@@ -53,10 +57,16 @@ A host-side copy engine, like the C64 RAM Expansion Unit, that moves bytes betwe
 | `MMOFF` | `$0882`/`$0883` | bank offset (source for move) |
 | `MMBANK` | `$0884` | bank 1–3 |
 | `MMLEN` | `$0885`/`$0886` | byte count (0 does nothing) |
-| `MMCMD` | `$0887` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank, `MMCOPY` 4 copy to bank `MMDBANK`; reads `$00` done or `$FF` refused |
+| `MMCMD` | `$0887` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank, `MMCOPY` 4 copy to bank `MMDBANK`, `MMMAINM` 5 main `MMMAIN` → main `MMDST`, `MMMAINF` 6 fill main at `MMMAIN`, `MMRECT` 7 copy a rectangle, `MMRECTK` 8 the same without the color `MMKEY`; reads `$00` done or `$FF` refused |
 | `MMFILL` | `$0888` | fill byte |
 | `MMDST` | `$0889`/`$088A` | move and copy destination offset |
 | `MMDBANK` | `$088B` | copy destination bank 1–3 |
+| `MMROWS` | `$0860` | rectangle rows (0 does nothing) |
+| `MMSSTR` | `$0861`/`$0862` | added to the source offset after each row |
+| `MMDSTR` | `$0863`/`$0864` | added to the destination offset after each row |
+| `MMKEY` | `$0865` | the see-through color `MMRECTK` skips |
+
+A rectangle ([ADR 0116](adr/0116-block-copy-and-print.md)) is `MMROWS` rows of `MMLEN` bytes, from `MMOFF` in `MMBANK` to `MMDST` in `MMDBANK`. For these two commands `MMBANK` 0 is main memory. Use a stride of 320 on a hires page and the picture's width for a packed picture. Nothing is clipped: to draw at an edge, shorten the rows and move the offsets.
 
 Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank. Move is overlap-safe. Fetch drops bytes aimed at the I/O page `$0800`–`$09FF` or ROM `$D000`–`$FFFF`. A bank outside 1–3 (the destination too, for copy) or an unknown command changes nothing. Copy between two different banks is how BCOPY moves a 64,000-byte page. The registers keep their values after a command. `include/kernal.asm` names them, plus `TXGLYPH` `$0400`, `TXCOLOR` `$0B80`, and `TXPAL` `$1300` for the text bank offsets.
 
@@ -66,12 +76,12 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | --- | --- | --- |
 | `$0A`/`$0B` | palette pointer | Source for SETPAL, destination for GETPAL |
 | `$0C`/`$0D` | RND seed | 16-bit xorshift state; a zero seed becomes 1 |
-| `$0E`/`$0F` | WRAP pointer | NUL-terminated text for WRAP |
+| `$0E`/`$0F` | text pointer | Text for WRAP, PRINT and PRINTN |
 | `$10`/`$11` | WRAP margin / last column | Live WRAP state; SCROLL does not use these |
 | `$12`/`$13` | HPLOT/HLINE X | 16-bit column 0–319 |
-| `$14`/`$15` | HLINE length, LINE X1 | Byte count to copy; line end X |
-| `$16`/`$17` | HLINE source, LINE Y1 and color | Pointer on main to the pixel indexes; LINE end Y in `$16`, scratch color in `$17` |
-| `$18`/`$19` | FOVAL rx | Horizontal radius (8-bit in `$18`) |
+| `$14`/`$15` | HLINE length, block length, LINE X1 | Byte count to copy (also PRINTN, MCOPY, MFILL); line end X |
+| `$16`/`$17` | HLINE and MCOPY source, LINE Y1 and color | Pointer on main to the pixel indexes; LINE end Y in `$16`, scratch color in `$17` |
+| `$18`/`$19` | FOVAL rx, block destination | Horizontal radius (8-bit in `$18`); MCOPY and MFILL destination |
 | `$1A` | FOVAL ry | Vertical radius |
 | `$1B`/`$1C`/`$1D` | HCHAR ink, background, flags | Ink index, clear-pixel index, and bit 7 = paint clear pixels |
 | `$24` | column | 0–79 |
@@ -82,7 +92,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$00`/`$01` | UMUL/SMUL A | 16-bit factor; also general scratch |
 | `$02`/`$03` | UMUL/SMUL B | 16-bit factor |
 | `$04`–`$07` | product | 32-bit little-endian result |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, and FOVAL |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, and FOVAL |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -154,7 +164,7 @@ Copies a horizontal run of 8-bit palette indexes from main RAM onto the `BANKSEL
 
 ## HCHAR — `$FFF3`
 
-Draws the 8×8 glyph for A on the `BANKSEL` hires bank ([ADR 0073](adr/0073-hires-font.md)). The font is 96 glyphs in text bank 1 at `$F800`–`$FAFF`, 8 row bytes each, bit 7 leftmost, so a program can redefine a glyph. A character outside `$20`–`$7E` draws as `$7F`, which is blank. `$12`/`$13` is the left column and Y the top row. Ink pixels get `$1B`. Clear pixels get `$1C` when bit 7 of `$1D` is set and are left alone otherwise. Each pixel goes through HPLOT, so pixels off the page are skipped, and X ≥ 320 or Y ≥ 200 draws nothing.
+Draws the 8×8 glyph for A on the `BANKSEL` hires bank ([ADR 0073](adr/0073-hires-font.md)). The font is 96 glyphs in text bank 1 at `$F800`–`$FAFF`, 8 row bytes each, bit 7 leftmost, so a program can redefine a glyph. A character outside `$20`–`$7E` draws as `$7F`, which is blank. `$12`/`$13` is the left column and Y the top row. Ink pixels get `$1B`. Clear pixels get `$1C` when bit 7 of `$1D` is set and are left alone otherwise. Each font row is drawn as a one-row rectangle cut off at the page edge, and X ≥ 320 or Y ≥ 200 draws nothing.
 
 | | |
 | --- | --- |
@@ -192,6 +202,28 @@ LDY #0
 LDA #0
 JSR $FFCF
 ```
+
+## PRINT — `$E400`, PRINTN — `$E403`
+
+Print a string or a buffer from main memory ([ADR 0116](adr/0116-block-copy-and-print.md)). The page and cursor end up as if each byte had gone through COUT, but every run of plain characters is one glyph copy and one color fill, so a 74-character line takes about 1,600 cycles instead of 22,000. `$0A` starts a new line, as `$0D` does. PRINT stops at `$00`; PRINTN writes it as a glyph. While output is redirected the bytes go to the file.
+
+The text is found through the CPU but copied from main memory, so keep it outside `$2000`–`$9FFF` while RAMRD is on.
+
+| | |
+| --- | --- |
+| In | `$0E`/`$0F` text; for PRINTN, `$14`/`$15` byte count |
+| Out | `$0E`/`$0F` at the NUL, or after the last byte with `$14`/`$15` zero |
+| Clobbers | A, X, Y, `$00`–`$09` |
+
+## MCOPY — `$E406`, MFILL — `$E409`
+
+Copy or fill main memory with one memory-manager command. MCOPY is overlap-safe. Bytes aimed at the I/O page or ROM are dropped.
+
+| | |
+| --- | --- |
+| In | `$14`/`$15` byte count; `$18`/`$19` destination; MCOPY: `$16`/`$17` source; MFILL: A value |
+| Out | main memory written; the arguments, X and Y are kept |
+| Clobbers | A |
 
 ## CHROUT — `$FFD2` (COUT `$FDED`)
 

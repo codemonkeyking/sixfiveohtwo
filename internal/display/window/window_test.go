@@ -1,10 +1,12 @@
 package window
 
 import (
+	"image"
 	"image/color"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -152,5 +154,43 @@ func TestTitleNamesProgram(t *testing.T) {
 	s.SetTitle("hello")
 	if got := s.win.Title(); got != "sixfiveohtwo - hello" {
 		t.Fatalf("title %q", got)
+	}
+}
+
+// countingWindow counts the calls that lay the window out again.
+type countingWindow struct {
+	fyne.Window
+	contents, resizes int
+}
+
+func (w *countingWindow) SetContent(o fyne.CanvasObject) {
+	w.contents++
+	w.Window.SetContent(o)
+}
+
+func (w *countingWindow) Resize(size fyne.Size) {
+	w.resizes++
+	w.Window.Resize(size)
+}
+
+func TestPaintLaysOutOnlyWhenTheModeChanges(t *testing.T) {
+	a := test.NewApp()
+	defer a.Quit()
+	w := &countingWindow{Window: a.NewWindow("")}
+	s := &Screen{app: a, win: w, grid: widget.NewTextGrid(), raster: canvas.NewImageFromImage(nil), ready: make(chan struct{})}
+	close(s.ready)
+	first, second := image.NewRGBA(image.Rect(0, 0, 320, 200)), image.NewRGBA(image.Rect(0, 0, 320, 200))
+	s.PaintBitmap(first)
+	s.PaintBitmap(second)
+	if w.contents != 1 || w.resizes != 1 {
+		t.Fatalf("bitmap: %d contents, %d resizes", w.contents, w.resizes)
+	}
+	if w.Content() != s.raster || s.raster.Image != second {
+		t.Fatal("the second bitmap is not shown")
+	}
+	s.Paint(blankCells())
+	s.Paint(blankCells())
+	if w.contents != 2 || w.resizes != 2 || w.Content() != s.grid {
+		t.Fatalf("text: %d contents, %d resizes", w.contents, w.resizes)
 	}
 }

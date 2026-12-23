@@ -149,14 +149,13 @@ F_putchar:
 
 ; int puts(char* s): the string, then a new line.
 F_puts:
-  JSR MCSETCON
   LDY #$00
   LDA (MCSP),Y
-  STA MCT1
+  STA MCTXT
   INY
   LDA (MCSP),Y
-  STA MCT1+1
-  JSR MCPSTR
+  STA MCTXT+1
+  JSR MCPRINT
   LDA #$0D
   JSR MCOUT
   LDA #$00

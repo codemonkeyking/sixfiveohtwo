@@ -34,6 +34,13 @@ void __fastcall__ k_hchar(unsigned x, unsigned char y, char c);
  * drawn when an end is outside 0-319 by 0-199. */
 void __fastcall__ k_line(unsigned x0, unsigned char y0, unsigned x1, unsigned char y1, unsigned char color);
 void __fastcall__ k_wrap(const char* s, unsigned char x, unsigned char y, unsigned char lastcol);
+/* Block entries (ADR 0116). k_print and k_printn print as k_cout does, but in
+ * blocks, and '\n' starts a new line. k_printn prints len bytes, NUL included. */
+void __fastcall__ k_print(const char* s);
+void __fastcall__ k_printn(const void* buf, unsigned len);
+/* Copy (overlap-safe) and fill main memory in one step. */
+void __fastcall__ k_mcopy(void* dst, const void* src, unsigned len);
+void __fastcall__ k_mfill(void* dst, unsigned char value, unsigned len);
 void __fastcall__ k_foval(unsigned x, unsigned char y, unsigned char rx, unsigned char ry, unsigned char color);
 unsigned long __fastcall__ k_umul(unsigned a, unsigned b);
 long __fastcall__ k_smul(int a, int b);
@@ -104,6 +111,15 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define MMFILL   (*(volatile unsigned char*)0x0888)
 #define MMDST    (*(volatile unsigned*)0x0889)
 #define MMDBANK  (*(volatile unsigned char*)0x088B)
+/* Rectangles (ADR 0116): store MMRECT or MMRECTK to MMCMD. */
+#define MMROWS   (*(volatile unsigned char*)0x0860)
+#define MMSSTR   (*(volatile unsigned*)0x0861)
+#define MMDSTR   (*(volatile unsigned*)0x0863)
+#define MMKEY    (*(volatile unsigned char*)0x0865)
+#define MMMAINM  5      /* main MMMAIN to main MMDST */
+#define MMMAINF  6      /* fill main at MMMAIN */
+#define MMRECT   7      /* copy a rectangle */
+#define MMRECTK  8      /* the same, leaving out bytes equal to MMKEY */
 /* go65_stat writes the file's modification time to buf as 4 bytes, least
  * significant first, in seconds. It returns 0, or -1 when there is no such file. */
 int go65_stat(const char* path, unsigned char* buf);
@@ -115,6 +131,12 @@ unsigned char __fastcall__ mm_fetch(void* main, unsigned char bank, unsigned off
 unsigned char __fastcall__ mm_fill(unsigned char bank, unsigned off, unsigned len, unsigned char value);
 unsigned char __fastcall__ mm_move(unsigned char bank, unsigned src, unsigned dst, unsigned len);
 unsigned char __fastcall__ mm_copy(unsigned char bank, unsigned src, unsigned char dbank, unsigned dst, unsigned len);
+/* Copy rows of width bytes from off in bank to dst in dbank (1-3), adding
+ * stride and dstride after each row: 320 on a hires page. bank 0 is main
+ * memory, with off the address. mm_rectkey leaves out bytes equal to key, so
+ * the background shows there. Nothing is clipped. */
+unsigned char __fastcall__ mm_rect(unsigned char bank, unsigned off, unsigned stride, unsigned char dbank, unsigned dst, unsigned dstride, unsigned width, unsigned char rows);
+unsigned char __fastcall__ mm_rectkey(unsigned char bank, unsigned off, unsigned stride, unsigned char dbank, unsigned dst, unsigned dstride, unsigned width, unsigned char rows, unsigned char key);
 
 /* Text bank offsets in aux bank 1. */
 #define TXGLYPH  0x0400u

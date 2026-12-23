@@ -16,6 +16,10 @@ YIELD    = $F7F0
 HEXHI    = $F7C0 ; the monitor's shared hex output (ADR 0109)
 HEXLO    = $F7C3
 COUT     = $FDED
+KPRINT   = $E400 ; print the string at TXTPTR (ADR 0116)
+KPRINTN  = $E403 ; print LINLEN bytes at TXTPTR
+TXTPTR   = $0E
+LINLEN   = $14
 RDKCUR   = $D00F
 KTEXT    = $FFC0
 KCLS     = $FFE7
@@ -926,23 +930,15 @@ mw_erase:
 
 ; Print COUNT bytes of IOBUF, LF as a new line.
 pbuf:
-  LDY #0
-pb_loop:
+  LDA #<IOBUF
+  STA TXTPTR
+  LDA #>IOBUF
+  STA TXTPTR+1
+  LDA COUNT
+  STA LINLEN
   LDA COUNT+1
-  BNE pb_go
-  CPY COUNT
-  BEQ pb_done
-pb_go:
-  LDA IOBUF,Y
-  CMP #$0A
-  BNE pb_put
-  LDA #$0D
-pb_put:
-  JSR out
-  INY
-  BNE pb_loop
-pb_done:
-  RTS
+  STA LINLEN+1
+  JMP KPRINTN
 
 ; mon [path]: load the file at path (printing its load address) and enter
 ; the monitor without running it.
@@ -1157,15 +1153,15 @@ mt_skip:
 puts:
   STA PRLO
   STX PRHI
+; Keeps X.
 putpr:
-  LDY #0
-ps_loop:
-  LDA (PRLO),Y
-  BEQ ps_done
-  JSR out
-  INY
-  BNE ps_loop
-ps_done:
+  STX TEMPC
+  LDA PRLO
+  STA TXTPTR
+  LDA PRHI
+  STA TXTPTR+1
+  JSR KPRINT
+  LDX TEMPC
   RTS
 
 crout:

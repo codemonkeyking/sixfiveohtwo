@@ -19,6 +19,10 @@ const (
 	COUT    = 0xfded
 	RND     = 0xffe4
 	CHROUT  = 0xffd2
+	PRINT   = 0xe400 // prints the string at TextPtr (ADR 0116)
+	PRINTN  = 0xe403 // prints TextLen bytes at TextPtr
+	TextPtr = 0x0e
+	TextLen = 0x14
 	GOLimit = 1048576
 	// MonSlice bounds one run of the resident monitor between host checks,
 	// so a listing of any length never reaches HostLimit.
@@ -227,10 +231,35 @@ func (h *Host) hosted() computer.HostedOptions {
 			return h.takeKey()
 		},
 		Trace: func(state *cpu.CPU) {
-			if !h.full && (state.PC == COUT || state.PC == CHROUT) && !h.outRedirected() {
-				writeCout(h.Out, state.A)
+			switch state.PC {
+			case COUT, CHROUT, PRINT, PRINTN:
+				if !h.full && !h.outRedirected() {
+					h.mirror(state)
+				}
 			}
 		},
+	}
+}
+
+// mirror copies the text of the kernal print entry at PC to Out.
+func (h *Host) mirror(c *cpu.CPU) {
+	at := wordAt(c, TextPtr)
+	switch c.PC {
+	case PRINT:
+		for range len(c.Memory) {
+			if c.Memory[at] == 0 {
+				return
+			}
+			writeCout(h.Out, c.Memory[at])
+			at++
+		}
+	case PRINTN:
+		for range wordAt(c, TextLen) {
+			writeCout(h.Out, c.Memory[at])
+			at++
+		}
+	default:
+		writeCout(h.Out, c.A)
 	}
 }
 

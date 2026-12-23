@@ -1,7 +1,7 @@
 /* io.c: POSIX-style file I/O over the go65 OS syscalls (ADR 0071).
  *
  * cc65's stdio (fopen, fread, fprintf, ...) calls open, read, write, and
- * close. fds 0-2 are the console: output goes through COUT and input
+ * close. fds 0-2 are the console: output goes through PRINTN and input
  * through RDKEY, so the shell's < and > redirection applies. fds 3-6 are
  * the OS handles 0-3. SYSREAD always fills IOBUF with up to 256 bytes, so
  * each handle keeps those bytes until read() has taken them all. */
@@ -14,6 +14,7 @@
 unsigned char __fastcall__ go65_sys(unsigned entry);
 void __fastcall__ go65_cout(char c);
 char go65_rdkey(void);
+void __fastcall__ k_printn(const void* buf, unsigned len);
 void go65_closeall_link(void);
 
 #define SYSOPEN   0xD900u
@@ -235,9 +236,7 @@ int __fastcall__ write(int fd, const void* buf, unsigned count)
     unsigned char e;
 
     if (fd >= 0 && fd < CONSOLE) {
-        while (done < count) {
-            go65_cout(in[done++]);
-        }
+        k_printn(buf, count);
         return count;
     }
     h = handle(fd);

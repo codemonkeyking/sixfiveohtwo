@@ -137,9 +137,8 @@ func (s *Screen) tabDown(ev *fyne.KeyEvent) {
 func (s *Screen) Paint(page [][]display.Cell) {
 	<-s.ready
 	fyne.DoAndWait(func() {
-		s.win.SetContent(s.grid)
 		applyPage(s.grid, page)
-		s.win.Resize(pageSize())
+		s.show(s.grid, pageSize())
 	})
 }
 
@@ -165,9 +164,18 @@ func (s *Screen) PaintBitmap(img *image.RGBA) {
 	fyne.DoAndWait(func() {
 		s.raster.Image = img
 		s.raster.Refresh()
-		s.win.SetContent(s.raster)
-		s.win.Resize(fyne.NewSize(640, 400))
+		s.show(s.raster, fyne.NewSize(640, 400))
 	})
+}
+
+// show puts content in the window when the screen mode changes. Doing it for
+// every frame lays the window out and draws it again, too slow for 60 a second.
+func (s *Screen) show(content fyne.CanvasObject, size fyne.Size) {
+	if s.win.Content() == content {
+		return
+	}
+	s.win.SetContent(content)
+	s.win.Resize(size)
 }
 
 func (s *Screen) Enqueue(b byte) {
