@@ -18,6 +18,7 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 | `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it | `mon: path: No such file or directory`, loader errors |
 | `exit` | End the session | |
 | `sleep n` | `/bin/sleep`: wait `n` seconds (0–255) on the interval timer; keys typed meanwhile wait for the shell ([ADR 0113](adr/0113-interval-timer-and-irq.md)) | `usage: sleep seconds` |
+| `play file.wav` | `/bin/play`: play a PCM `.wav` file (8 or 16 bits, mono or stereo, 4,000 to 44,100 Hz) to its end; any key stops it ([ADR 0122](adr/0122-play-wav-files.md)) | `usage: play file.wav`, `play: file.wav: No such file or directory`, `Is a directory`, `Not a PCM WAV file of 8 or 16 bits, 4000 to 44100 Hz` |
 | a path, e.g. `./hi.asm` | Run that file | `path: No such file or directory`, `Is a directory`, loader errors |
 | other | Run `/bin/<name>` | `name: command not found`, loader errors |
 

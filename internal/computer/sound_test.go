@@ -1,6 +1,7 @@
 package computer_test
 
 import (
+	"io"
 	"slices"
 	"testing"
 
@@ -17,13 +18,22 @@ type soundStore struct {
 }
 
 // stores is a sink that keeps what it is told. A reset has register $FF.
-type stores []soundStore
-
-func (s *stores) Store(cycle uint64, reg uint8, value byte) {
-	*s = append(*s, soundStore{cycle, reg, value})
+type stores struct {
+	all   []soundStore
+	block []byte // the last one
+	file  io.ReadCloser
+	size  int64
 }
 
-func (s *stores) Reset(cycle uint64) { *s = append(*s, soundStore{cycle, 0xff, 0}) }
+func (s *stores) Store(cycle uint64, reg uint8, value byte) {
+	s.all = append(s.all, soundStore{cycle, reg, value})
+}
+
+func (s *stores) Reset(cycle uint64) { s.all = append(s.all, soundStore{cycle, 0xff, 0}) }
+
+func (s *stores) Queue(_ uint64, block []byte) { s.block = slices.Clone(block) }
+
+func (s *stores) File(_ uint64, file io.ReadCloser, size int64) { s.file, s.size = file, size }
 
 func TestSoundRegistersReadBack(t *testing.T) {
 	m := newMachine(t)
@@ -74,8 +84,8 @@ func TestTheOldSoundSlotIsFree(t *testing.T) {
 			t.Fatalf("$%04X reads %02X", a, v)
 		}
 	}
-	if len(got) != 0 {
-		t.Fatalf("%v", got)
+	if len(got.all) != 0 {
+		t.Fatalf("%v", got.all)
 	}
 }
 
@@ -91,9 +101,9 @@ func TestTheSinkHearsStoresAtTheirCycle(t *testing.T) {
 	m.CPU.Cycles = 300
 	cpu.Store(m.CPU, computer.SNDCtl, 0x41)
 	cpu.Store(m.CPU, computer.SNDCtl, 0x41) // the same again is heard too
-	want := stores{{100, 0x23, 9}, {200, 0x30, 7}, {300, 0, 0x41}, {300, 0, 0x41}}
-	if !slices.Equal(got, want) {
-		t.Fatalf("%v, want %v", got, want)
+	want := []soundStore{{100, 0x23, 9}, {200, 0x30, 7}, {300, 0, 0x41}, {300, 0, 0x41}}
+	if !slices.Equal(got.all, want) {
+		t.Fatalf("%v, want %v", got.all, want)
 	}
 }
 
@@ -107,8 +117,8 @@ func TestResetSound(t *testing.T) {
 	cpu.Store(m.CPU, computer.SNDCtl2, 0x41)
 	m.CPU.Cycles = 900
 	m.ResetSound()
-	if got[len(got)-1] != (soundStore{900, 0xff, 0}) {
-		t.Fatalf("%v", got)
+	if got.all[len(got.all)-1] != (soundStore{900, 0xff, 0}) {
+		t.Fatalf("%v", got.all)
 	}
 	for a := uint16(computer.SNDCtl); a <= computer.SNDLast; a++ {
 		if v, want := cpu.Load(m.CPU, a), sound.PowerOn()[a-computer.SNDCtl]; v != want {

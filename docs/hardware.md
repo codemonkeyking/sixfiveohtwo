@@ -93,11 +93,14 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | `$08E0` | free | joystick and mouse |
 | `$08F0` | free | serial |
 | `$0900`–`$0930` | sound, a slot for each voice and one shared | |
-| `$0940`–`$09F0` | free | spare, 12 slots |
+| `$0940` | sound, the sample channel | |
+| `$0950`–`$09F0` | free | spare, 11 slots |
 
 `/dev` entries (`/dev/null`, `/dev/zero` and the rest) are paths in the file device, not registers, so they take no slot. The timer ([ADR 0113](adr/0113-interval-timer-and-irq.md)) is a down counter in the FPGA, clocked by the CPU clock, with its registers at `$0890`–`$0899`. It drives the CPU's `IRQ` pin (open drain); the ROM holds `$EFA0` at `$FFFE`, and the handler there jumps through the timer's vector register. A store to `TMRHALT` drops `RDY` until the next tick, as the memory manager does for its commands.
 
 The sound device ([ADR 0121](adr/0121-c64-like-sound.md)) is a block in the FPGA: three phase accumulators, three envelope counters and one filter, stepped 352,800 times a second. At FPGA speed one multiplier, shared between the envelopes, the filter and the volume, does all of it in turn. The step a period stands for is a division, which the block works out after a store to a period register. The room (`SNDROOM`) is eight delay lines and three spreading stages, about 19,000 samples in all. That is some 38KiB at 16 bits, more than a small FPGA's block RAM, so it needs a share of an SRAM of its own or can be left out: programs sound the same, only drier. The result leaves on one pin as a delta-sigma bit stream, through an RC filter to a speaker or amplifier. It keeps sounding while the CPU waits, which the simulator does not. The ROM's beep at `$EFB0` is what a reset routine would call.
+
+The sample channel ([ADR 0122](adr/0122-play-wav-files.md)) is a queue of 8 KB, a down counter with 8 fractional bits for the sample period, and the shared multiplier for the level and the line between two samples. The queue is filled in two ways. A block from main memory comes through the memory manager's engine, which already reads that SRAM and holds `RDY` meanwhile, a cycle a byte. A file comes from the bridge microcontroller, which has the SD card and the file handles: `SMPFILE` tells it to keep the queue full from that file, over the link it shares with the FPGA, so the CPU and its bus take no part. The largest format is 176,400 bytes a second, and a full queue lasts 46 ms of it, so the bridge has to read the card ahead and serve file commands in between. The queue shares the SRAM the room needs.
 
 ## Parts
 
@@ -131,7 +134,7 @@ The sound device ([ADR 0121](adr/0121-c64-like-sound.md)) is a block in the FPGA
 
 1. **The revised map is cheaper to decode.** ROM select drops its "except the I/O page" term, and the I/O select is six inputs instead of eight. The `$2000`–`$9FFF` window is unchanged and still costs a two-bit decrement, not a chip.
 2. **Freeze the ROM layout now that the map is built.** One 16KiB part holds `$D000`–`$FFFF` as a single image. Prebuilt images can follow, since the revision that moved the monitor extension and the OS shell has landed.
-3. **Planned devices fit the I/O page.** The timer took one of the four free slots in the lower half; joystick and serial take two more, and `$08D0` is free again since sound moved to four slots in the upper half, where twelve are spare.
+3. **Planned devices fit the I/O page.** The timer took one of the four free slots in the lower half; joystick and serial take two more, and `$08D0` is free again since sound moved to five slots in the upper half, where eleven are spare.
 4. **The memory manager stalls the CPU.** Keep "done before the next instruction"; do not add a busy flag. Cycle counts differ from the simulator by the stall. Its write gate must cover the I/O page as well as ROM.
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.
 6. **Palette writes need a snoop.** Any future DMA command that writes bank 1 must go through the same write path as the CPU window.

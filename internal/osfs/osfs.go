@@ -72,6 +72,7 @@ type Entry struct {
 
 type handle struct {
 	file    *os.File
+	writes  bool // opened to write or append
 	dir     bool
 	entries []Entry
 	next    int
@@ -331,7 +332,7 @@ func (f *FS) OpenFile(p string, mode int) (int, Entry, Errno) {
 		_ = file.Close()
 		return 0, Entry{}, errno(err)
 	}
-	f.handles[slot] = &handle{file: file}
+	f.handles[slot] = &handle{file: file, writes: true}
 	return slot, Entry{Name: name, Size: info.Size()}, OK
 }
 
@@ -441,6 +442,31 @@ func (f *FS) CloseHandle(h int) Errno {
 		return errno(hd.file.Close())
 	}
 	return OK
+}
+
+// Take hands the file open for reading at h to the caller, who closes it, and
+// frees the handle. left is how many bytes are after its position.
+func (f *FS) Take(h int) (file *os.File, left int64, e Errno) {
+	hd, e := f.get(h)
+	if e != OK {
+		return nil, 0, e
+	}
+	if hd.dir {
+		return nil, 0, EISDIR
+	}
+	if hd.file == nil || hd.writes {
+		return nil, 0, EBADF
+	}
+	info, err := hd.file.Stat()
+	if err != nil {
+		return nil, 0, errno(err)
+	}
+	at, err := hd.file.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, 0, errno(err)
+	}
+	f.handles[h] = nil
+	return hd.file, max(info.Size()-at, 0), OK
 }
 
 // It also ends redirection and deletes every pipe file.

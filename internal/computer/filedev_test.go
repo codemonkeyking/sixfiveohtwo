@@ -1,6 +1,7 @@
 package computer_test
 
 import (
+	"io"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -15,6 +16,16 @@ type fakeFiles struct {
 	closed  bool
 	listed  bool
 	failErr int
+
+	take     io.ReadCloser // what handle 2 hands over
+	takeSize int64
+}
+
+func (f *fakeFiles) Take(h int) (io.ReadCloser, int64, int) {
+	if h != 2 {
+		return nil, 0, 9
+	}
+	return f.take, f.takeSize, 0
 }
 
 func (f *fakeFiles) note(s string) { f.calls = append(f.calls, s) }

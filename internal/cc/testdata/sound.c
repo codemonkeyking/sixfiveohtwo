@@ -15,5 +15,13 @@ int main(void) {
   SNDFLT = SNDLOW | 1;
   SNDVOL = 12;
   SNDROOM = 0xC6;
+  SMPVOL = 4;
+  SMPPER = 0x5CC8;
+  SMPPTR = (void *)0x3456;
+  SMPLEN = 0x0102;
+  SMPSIZE = 0x01020304UL;
+  SMPCTL = SMPRUN | SMP16;
+  SMPHND = k_wavplay("none.wav");  /* no root: OS_ENOSYS */
+  k_wavstop();
   return 0;
 }

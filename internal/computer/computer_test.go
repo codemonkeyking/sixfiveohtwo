@@ -1729,8 +1729,8 @@ func TestProtectedCoversIOPageAndROM(t *testing.T) {
 		t.Fatal("$0A00 program space flagged")
 	}
 	var a, b [65536]byte
-	b[0x0940] = 1
-	if addr, bad := computer.FirstFirmwareChange(&a, &b); !bad || addr != 0x0940 {
+	b[0x0950] = 1
+	if addr, bad := computer.FirstFirmwareChange(&a, &b); !bad || addr != 0x0950 {
 		t.Fatalf("I/O page change $%04X %v", addr, bad)
 	}
 }
@@ -1741,10 +1741,10 @@ func TestStoresInUnassignedIOPageAndROMAreIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	rom := m.CPU.Memory[0xd000]
-	cpu.Store(m.CPU, 0x0940, 0x55)
+	cpu.Store(m.CPU, 0x0950, 0x55)
 	cpu.Store(m.CPU, 0xd000, 0x55)
-	if m.CPU.Memory[0x0940] != 0 || m.CPU.Memory[0xd000] != rom {
-		t.Fatalf("$0940=%02X $D000=%02X", m.CPU.Memory[0x0940], m.CPU.Memory[0xd000])
+	if m.CPU.Memory[0x0950] != 0 || m.CPU.Memory[0xd000] != rom {
+		t.Fatalf("$0950=%02X $D000=%02X", m.CPU.Memory[0x0950], m.CPU.Memory[0xd000])
 	}
 	cpu.Store(m.CPU, 0x0a00, 0x55)
 	if m.CPU.Memory[0x0a00] != 0x55 {
