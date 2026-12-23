@@ -10,6 +10,10 @@ on:
     branches:
       - main
 
+# The jobs only read the repository.
+permissions:
+  contents: read
+
 # Fyne's GLFW driver (internal/display/window, imported by cmd/go65) is cgo and
 # builds both the X11 and Wayland backends on Linux, so the runner needs their
 # headers to compile anything that links the window. See ADR 0055.
@@ -125,9 +129,7 @@ jobs:
 
   godog:
     needs: changes
-    # Suspended until 2027-01-01 to save Actions minutes: remove `false &&` to
-    # re-enable. A skipped job reports success. Run `make bdd` locally.
-    if: false && needs.changes.outputs.bdd == 'true'
+    if: needs.changes.outputs.bdd == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

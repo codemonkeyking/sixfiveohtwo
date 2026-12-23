@@ -52,6 +52,14 @@ func TestLDAZeroSetsZ(t *testing.T) {
 }
 ```
 
+## Merging and the admin override
+
+The `main` ruleset on GitHub requires a pull request with passing checks. Repository admins can override it to merge a pull request. That override is for the human. **An agent must never use it without checking with the human first**, for that pull request, each time.
+
+- This covers `gh pr merge --admin`, the same merge through the API or the website, and any change to the ruleset or its bypass list.
+- A failing, missing or slow check is not a reason to override. Report it and ask.
+- Approval to commit, push, open a pull request, or merge one in the normal way is not approval to override.
+
 ## Architecture decision records
 
 Every architectural decision is an ADR in `docs/adr/`. The index is `docs/adr/README.md`. That index is the full list; update it in the same change as the record.
