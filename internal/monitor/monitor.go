@@ -166,6 +166,8 @@ type Host struct {
 	resetTimer func()
 	// advanceSound renders sound up to a cycle at each slice.
 	advanceSound func(cycles uint64)
+	// frame is told the cycle count when a screen is ready to be seen.
+	frame func(cycles uint64)
 	// limit ends the session once elapsed cycles reach it, unless 0.
 	limit, elapsed, counted uint64
 }
@@ -297,6 +299,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 			if (h.full || h.always) && h.Screen != nil {
 				h.Screen.Paint(h.CPU)
 			}
+			h.reportFrame()
 			k, ok := h.takeKey()
 			if !ok {
 				if !wait {

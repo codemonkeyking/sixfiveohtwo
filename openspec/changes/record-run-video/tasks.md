@@ -20,11 +20,11 @@ Write each test first and see it fail for the expected reason.
 
 ## 3. `-video` flag
 
-- [ ] 3.1 Test, then code: the monitor's frame callback fires at frame calls, timer halts and key waits with the cycle count, and not at other slices
-- [ ] 3.2 Tests with a fake recorder, then code: `-video` parses and is in the usage text; file runs and sessions advance the sound before presenting; the recorder is one more output in `listen`, beside `-wav` and the speaker; it closes after a program error, whose error comes first
-- [ ] 3.3 Test, then code: a recorder that cannot start fails before the program runs, with an error naming `-video`
-- [ ] 3.4 Test, then code: a headless `-video` run without a terminal never sleeps; a window run and a headless run without `-video` still pace
-- [ ] 3.5 Test: a program that changes the screen and starts a tone in the same tick has both within one frame (735 samples) of each other, and two runs give identical frames and samples
+- [x] 3.1 Test, then code: the monitor's frame callback fires at frame calls, timer halts and key waits with the cycle count, and not at other slices
+- [x] 3.2 Tests with a fake recorder, then code: `-video` parses and is in the usage text; file runs and sessions advance the sound before presenting; the recorder is one more output in `listen`, beside `-wav` and the speaker; it closes after a program error, whose error comes first
+- [x] 3.3 Test, then code: a recorder that cannot start fails before the program runs, with an error naming `-video`
+- [x] 3.4 Test, then code: a headless `-video` run without a terminal never sleeps; a window run and a headless run without `-video` still pace
+- [x] 3.5 Test: a program that changes the screen and starts a tone in the same tick has both within one frame (735 samples) of each other, and two runs give identical frames and samples
 
 ## 4. Docs and deck
 

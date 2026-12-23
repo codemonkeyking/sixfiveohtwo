@@ -5,11 +5,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
@@ -44,6 +46,8 @@ var (
 )
 
 var newComputer = computer.New
+
+var newClock = clock.New
 
 var getenv = os.Getenv
 
@@ -144,6 +148,9 @@ func sessionOptions(m *computer.Computer, hooks monitor.RunHooks) []monitor.Opti
 		opts = append(opts, monitor.WithCycleLimit(r.cycles))
 		if r.audio != nil {
 			opts = append(opts, monitor.WithSoundAdvance(r.audio.advance))
+			if r.audio.movie != nil {
+				opts = append(opts, monitor.WithFrame(r.audio.present))
+			}
 		}
 	}
 	return opts
@@ -185,6 +192,7 @@ type launch struct {
 	headless   bool
 	screenshot string
 	wav        string
+	video      string
 	cycles     uint64
 	// build is "host", "native", or "" for the default (ADR 0100).
 	build string
@@ -199,10 +207,11 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	headlessFlag := fs.Bool("headless", false, "run without a window (or set GO65_NO_WINDOW)")
 	screenshotFlag := fs.String("screenshot", "", "write the screen to this PNG file when the run ends")
 	wavFlag := fs.String("wav", "", "write the run's sound to this WAV file")
+	videoFlag := fs.String("video", "", "record the run's screen and sound to this MP4 file (needs ffmpeg)")
 	buildFlag := fs.String("build", "", "build .asm and .c programs with the host (host) or inside the machine (native); default host with -headless, else native")
 	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run or a -root session after about this many CPU cycles")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
@@ -217,7 +226,7 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	}
 	l := launch{
 		build: *buildFlag, files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag),
-		headless: *headlessFlag, screenshot: *screenshotFlag, wav: *wavFlag,
+		headless: *headlessFlag, screenshot: *screenshotFlag, wav: *wavFlag, video: *videoFlag,
 	}
 	cyclesSet := false
 	fs.Visit(func(f *flag.Flag) { cyclesSet = cyclesSet || f.Name == "cycles" })
@@ -331,11 +340,15 @@ func (l launch) openWindow() (textWindow, error) {
 	return openTextWindow()
 }
 
+// picture draws the machine's screen.
+func picture(m *computer.Computer) *image.RGBA {
+	return display.Snapshot(m.CPU.Memory[0x28], m.Text(), m.Shown(), m.Other())
+}
+
 // writeScreenshot saves the machine's screen as a PNG (ADR 0084).
 func writeScreenshot(path string, m *computer.Computer) error {
-	img := display.Snapshot(m.CPU.Memory[0x28], m.Text(), m.Shown(), m.Other())
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := png.Encode(&buf, picture(m)); err != nil {
 		return fmt.Errorf("-screenshot %s: %w", path, err)
 	}
 	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
@@ -365,20 +378,28 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 	if err != nil {
 		return err
 	}
-	clk := clock.New()
+	clk := newClock()
 	if hz != 0 {
 		if err := clk.SetHz(hz); err != nil {
 			return err
 		}
 	}
-	wav, err := createWAV(l.wav)
+	// Nobody watches a headless recording of piped input, so it goes as fast
+	// as it can. Its timing comes from the cycles.
+	if l.video != "" && l.noWindow() && !tty {
+		clk.Sleep = func(time.Duration) {}
+	}
+	rec, err := l.record()
 	if err != nil {
 		return err
 	}
-	// finish ends the sound and writes the screenshot; the run's error
+	// finish ends the recordings and writes the screenshot; the run's error
 	// comes first.
 	var snd *audio
 	finish := func(runErr error) error {
+		if snd == nil {
+			rec.abort()
+		}
 		if err := snd.close(machine.CPU.Cycles); err != nil && runErr == nil {
 			runErr = err
 		}
@@ -420,7 +441,7 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 				origin = fileOrigin
 			}
 		}
-		snd = listen(machine, clk.Hz, wav, win != nil)
+		snd = listen(machine, clk.Hz, rec, win != nil)
 		hosted := func() error {
 			return runHosted(machine.CPU, in, clk, screen, origin, win, l.cycles, snd)
 		}
@@ -447,7 +468,7 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 	if w, err := l.openWindow(); err == nil {
 		screen := newScreen(machine, out)
 		screen.Sink = w
-		snd = listen(machine, clk.Hz, wav, true)
+		snd = listen(machine, clk.Hz, rec, true)
 		hooks := &runHooks{clk: clk, screen: screen, audio: snd, cycles: l.cycles}
 		if iw, ok := w.(interrupter); ok {
 			iw.SetInterrupt(hooks.Interrupt)
@@ -472,7 +493,7 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 	if tty && mounted == nil {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
-	snd = listen(machine, clk.Hz, wav, false)
+	snd = listen(machine, clk.Hz, rec, false)
 	powerOn(machine, snd)
 	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1), audio: snd, cycles: l.cycles})
 	return finish(nil)
@@ -503,8 +524,10 @@ func runHosted(c *cpu.CPU, in io.Reader, clk *clock.Clock, screen *display.Devic
 			if screen != nil {
 				screen.Flush()
 			}
+			snd.present(c.Cycles)
+		} else {
+			snd.advance(c.Cycles)
 		}
-		snd.advance(c.Cycles)
 		if cycles != 0 && c.Cycles-first >= cycles {
 			return nil
 		}
