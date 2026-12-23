@@ -30,4 +30,4 @@ Write each task's test first and see it fail for the expected reason. Compare wh
 ## 5. Integration
 
 - [x] 5.1 Run `make test`, `make lint` and `make bdd`; all pass.
-- [ ] 5.2 Run `make spin`; the ship turns smoothly about its center in the window.
+- [x] 5.2 Run `make spin`; the ship turns smoothly about its center in the window.
