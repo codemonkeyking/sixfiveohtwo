@@ -28,9 +28,20 @@
 #include <go65.h>
 #include "carols.h"
 
+/* Ordinary locals are the fast kind for mcc, and cc65 makes them static, its
+ * fast kind (see carols.h). Those that keep a value from call to call say
+ * static. */
+#pragma static-locals (push, on)
+
 #define MMSTASH 0       /* MMCMD: main memory to a bank */
 #define MMFILLUP 2      /* MMCMD: fill in a bank */
 #define MMCOPY  4       /* MMCMD: bank to bank */
+#define BANKTX  1       /* the text bank, whose free part keeps pictures: */
+#define RODSAT  0x7800u /* the driver rods (TURNS), */
+#define BAREAT  0x9300u /* the drivers without them */
+#define HEMAT   0x9500u /* the hem of the curtain, */
+#define TEAMAT  0xA900u /* half the pictures of Santa's team, */
+#define TEAMAT2 0x3000u /* and the rest, where turned sprites would be */
 #define BANKP1  2       /* BANKSEL: hires page 1, shown */
 #define BANKP2  3       /* hires page 2, the clean copy */
 #define WIDTH   320u
@@ -69,7 +80,9 @@
 #define TINSEL  46      /* and the tinsel's two */
 
 #define COLORS  16
-static const unsigned char colors[COLORS][4] = {
+#define MORE    6       /* then those from STEEL up */
+#define CLOTHS  7       /* and the curtain's: reds, and two golds */
+static const unsigned char colors[COLORS + MORE + CLOTHS][4] = {
     {  10,  16,  48, 255 },     /* SKY */
     { 225, 235, 250, 255 },     /* SNOW */
     {  16, 110,  40, 255 },     /* GREEN */
@@ -85,7 +98,15 @@ static const unsigned char colors[COLORS][4] = {
     {  84,  92, 112, 255 },     /* IRON */
     { 188,  24,  30, 255 },     /* RED */
     {  10,  86,  44, 255 },     /* GLOOM */
-    { 134,  86,  44, 255 }      /* WOOD */
+    { 134,  86,  44, 255 },     /* WOOD */
+    { 158, 168, 188, 255 },     /* STEEL */
+    { 250, 250, 250, 255 },     /* NIGHT */
+    {  46,  54,  84, 255 },     /* ROCK */
+    { 206, 216, 238, 255 },     /* SNOWCAP */
+    { 124, 138, 178, 255 },     /* SHADED */
+    {  10,  34,  40, 255 },     /* FIR */
+    {  74,   2,  12, 255 }, { 108,   6,  18, 255 }, { 146,  12,  24, 255 }, { 184,  20,  32, 255 },
+    { 216,  34,  44, 255 }, { 250, 206,  84, 255 }, { 190, 134,  32, 255 }
 };
 
 /* Each group's dim and bright color. */
@@ -387,12 +408,12 @@ static const unsigned char hung[BALLS][4] = {
  * middle, and width. */
 #define BULB    5
 #define ANGLES  5
-static const unsigned char bulb[ANGLES][BULB][2] = {
-    { { 0, 1 }, { 1, 3 }, { 1, 3 }, { 1, 3 }, { 0, 1 } },   /* straight down */
-    { { 1, 2 }, { 1, 3 }, { 1, 3 }, { 0, 3 }, { 0, 2 } },   /* a little to the right */
-    { { 0, 2 }, { 1, 3 }, { 1, 3 }, { 2, 3 }, { 1, 2 } },   /* and to the left */
-    { { 2, 2 }, { 2, 3 }, { 1, 3 }, { 0, 2 }, { 0, 0 } },   /* far to the right */
-    { { 255, 2 }, { 0, 3 }, { 1, 3 }, { 1, 2 }, { 0, 0 } }  /* and to the left */
+static const unsigned char bulb[ANGLES][2 * BULB] = {
+    { 0, 1, 1, 3, 1, 3, 1, 3, 0, 1 },   /* straight down */
+    { 1, 2, 1, 3, 1, 3, 0, 3, 0, 2 },   /* a little to the right */
+    { 0, 2, 1, 3, 1, 3, 2, 3, 1, 2 },   /* and to the left */
+    { 2, 2, 2, 3, 1, 3, 0, 2, 0, 0 },   /* far to the right */
+    { 255, 2, 0, 3, 1, 3, 1, 2, 0, 0 }  /* and to the left */
 };
 
 /* Lights: middle column and row, group and angle. */
@@ -509,7 +530,7 @@ static const int spark[SPARKS][2] = {
 static const unsigned char rays[RAYS] = {
     24, 15, 10, 7, 5, 4, 4, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0
 };
-static const unsigned char core[COREROWS] = { 12, 7, 4, 3, 2, 2, 1, 1, 0, 0, 0 };
+static const unsigned char core[RAYS] = { 12, 7, 4, 3, 2, 2, 1, 1, 0, 0, 0 };
 
 /* Its glow swells and fades through these colors: halo, glow and rays. */
 #define PULSES  5
@@ -589,8 +610,8 @@ static void draw_tinsel(void)
 /* The string sags a little from each light to the next beside it. */
 static void draw_string(void)
 {
-    static unsigned char i, y, mid;
-    static const unsigned char* a;
+    unsigned char i, y, mid;
+    const unsigned char* a;
 
     for (i = 1; i < LAMPS; ++i) {
         a = lamp[i - 1];
@@ -606,11 +627,11 @@ static void draw_string(void)
 /* A bulb below its socket. */
 static void draw_lamp(const unsigned char* l)
 {
-    static unsigned char y, len;
-    static const unsigned char* row;
+    unsigned char y, len;
+    const unsigned char* row;
 
     k_hplot(l[0], l[1] - 3, BLACK);
-    row = bulb[l[3]][0];
+    row = bulb[l[3]];
     for (y = l[1] - 2; y != l[1] - 2 + BULB; ++y) {
         len = row[1];
         if (len) {
@@ -630,8 +651,9 @@ static void draw_boughs(unsigned char y, unsigned char half)
         0, 2, 1, 3, 0, 1, 4, 2, 0, 3, 1, 0, 2, 4, 1, 3,
         1, 0, 3, 2, 4, 0, 1, 2, 0, 4, 2, 1, 3, 0, 2, 1
     };
-    static unsigned char line[128], hang[128], shade[256];
-    static unsigned char i, dx, at, shift, band, end;
+    static unsigned char line[256], hang[256], shade[256];
+    static unsigned char band;
+    unsigned char i, dx, at, shift, end;
 
     if (shade[0] == 0) {
         i = 0;
@@ -673,7 +695,7 @@ static const unsigned char ridge[16] = { 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 static void draw_slope(unsigned char y, int left, int right, int peak, unsigned char snow)
 {
     static unsigned char line[256];
-    static unsigned char i, n, col, lean, crest;
+    unsigned char i, n, col, lean, crest;
 
     if (left < 0) {
         left = 0;
@@ -718,8 +740,8 @@ static void draw_mountains(void)
         5, 7, 5, 3, 4, 6, 4, 2, 3, 5, 6, 8, 5, 3, 4, 3
     };
     static unsigned char firs[FIRH][FIRW];
-    static unsigned char y, d, x;
-    static unsigned wide;
+    unsigned char y, d, x;
+    unsigned wide;
 
     for (y = HELENSY; y < GROUND; ++y) {
         d = y - HELENSY;
@@ -778,8 +800,8 @@ static void draw_tree(void)
 
 static void draw_box(const unsigned* b)
 {
-    static unsigned char rows;
-    static unsigned at;
+    unsigned char rows;
+    unsigned at;
 
     at = (b[1] + TRAINY) * WIDTH + b[0];
     MMBANK = BANKSEL;
@@ -810,7 +832,7 @@ static void draw_disk(const unsigned* d)
 /* Paper, a ribbon each way, and a bow of two loops. */
 static void draw_gift(const unsigned* g)
 {
-    static unsigned part[5];
+    unsigned part[5];
     unsigned char wide = (unsigned char)g[2], high = (unsigned char)g[3];
 
     draw_box(g);
@@ -867,7 +889,7 @@ static void draw_shine(void)
 static void pulse(unsigned char step)
 {
     static const unsigned char wave[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
-    static unsigned char i, at;
+    unsigned char i, at;
 
     at = wave[step & 7];
     for (i = 0; i < 3; ++i) {
@@ -878,7 +900,7 @@ static void pulse(unsigned char step)
 /* Let the garland, the tinsel and the star on the tree glitter. */
 static void sparkle(unsigned char step)
 {
-    static unsigned char i, on;
+    unsigned char i, on;
 
     on = step & 1;
     for (i = 0; i < 2; ++i) {
@@ -903,7 +925,7 @@ static void draw_track(void)
 }
 
 /* The driver rods. For each of TURNS places of the wheels there is a picture of
- * the drivers in main memory. One goes into the train's picture on page 2 as
+ * the drivers in bank 1. One goes into the train's picture on page 2 as
  * the train moves, so the train itself still moves as one rectangle. */
 #define TURNS   16
 #define ROLL    2       /* columns the train rolls from one to the next */
@@ -913,7 +935,7 @@ static void draw_track(void)
 #define RODH    11
 #define RODAT   ((RODY + TRAINY) * WIDTH + RODX)
 #define AXLE    186     /* row of the drivers' axles */
-static unsigned char rods[TURNS][RODH * RODW];
+#define RODSIZE (RODH * RODW)
 
 /* Where the crank pins are, right of and below the axles. They go round to the
  * left, as wheels that roll to the left do. */
@@ -922,29 +944,17 @@ static const signed char pin[TURNS][2] = {
     { -3,  0 }, { -3,  1 }, { -2,  2 }, { -1,  3 }, {  0,  3 }, {  1,  3 }, {  2,  2 }, {  3,  1 }
 };
 
-/* Copy the drivers from page 2 to main memory, which takes a command a row. */
-static void keep_drivers(unsigned char* to)
-{
-    static unsigned char i;
-    static unsigned at;
-
-    at = RODAT;
-    for (i = 0; i < RODH; ++i) {
-        mm_fetch(to, BANKP2, at, RODW);
-        to += RODW;
-        at += WIDTH;
-    }
-}
-
 /* One rod joins the pins of the three drivers. Another comes from the cylinder,
  * where it slides to and fro, and turns the middle one. */
 static void make_rods(void)
 {
-    static unsigned char i, x, y, bare[RODH * RODW];
+    unsigned char i, x, y;
+    unsigned at;
 
-    keep_drivers(bare);
+    mm_rect(BANKP2, RODAT, WIDTH, BANKTX, BAREAT, RODW, RODW, RODH);
+    at = RODSAT;
     for (i = 0; i < TURNS; ++i) {
-        mm_rect(0, (unsigned)bare, RODW, BANKP2, RODAT, WIDTH, RODW, RODH);
+        mm_rect(BANKTX, BAREAT, RODW, BANKP2, RODAT, WIDTH, RODW, RODH);
         x = 47 + pin[i][0];
         y = AXLE + TRAINY + pin[i][1];
         k_line(x - 15, AXLE - 2 + TRAINY, x, y, STEEL);
@@ -953,7 +963,8 @@ static void make_rods(void)
         k_hplot(x - 12, y, GOLD);
         k_hplot(x, y, GOLD);
         k_hplot(x + 12, y, GOLD);
-        keep_drivers(rods[i]);
+        mm_rect(BANKP2, RODAT, WIDTH, BANKTX, at, RODW, RODW, RODH);
+        at += RODSIZE;
     }
 }
 
@@ -981,19 +992,13 @@ static void draw_train(void)
  * its hem moves: a fringe of gold that hangs in swags. Its lower edge is at
  * row edge, or SHUT when it hides everything, or 0 when it is up. */
 #define A_CLOTH 0xF0
-#define FOLDS   5       /* reds */
-#define FRINGES (A_CLOTH + 6)   /* and two golds */
+#define FRINGES (A_CLOTH + 6)   /* the first of the golds */
 #define FOLDW   20      /* columns in a fold */
 #define SWAGW   40      /* and in a swag of the hem */
 #define HEMH    16
 #define SHUT    206
 #define PULL    2       /* rows a step */
 #define CLOSED  60      /* ticks before it lifts */
-static const unsigned char cloth[FOLDS + 2][4] = {
-    { 74, 2, 12, 255 }, { 108, 6, 18, 255 }, { 146, 12, 24, 255 }, { 184, 20, 32, 255 }, { 216, 34, 44, 255 },
-    { 250, 206, 84, 255 }, { 190, 134, 32, 255 }
-};
-static unsigned char hem[HEMH][WIDTH], folds[WIDTH];
 static unsigned char edge;
 
 static void make_curtain(void)
@@ -1001,31 +1006,25 @@ static void make_curtain(void)
     static const unsigned char fold[FOLDW] = {
         1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 1
     };
-    static unsigned char x, y, n, down;
-    static unsigned char* p;
+    static unsigned char line[SWAGW];
+    unsigned char x, y, n, down;
+    unsigned at, end;
 
-    n = 0;
-    for (x = 0; x < SWAGW; ++x) {
-        down = x < SWAGW / 2 ? x : SWAGW - 1 - x;
-        down = down > 13 ? HEMH : HEMH - 5 + down / 3;      /* the swag's lower edge */
-        p = &hem[0][x];
-        for (y = 0; y < down; ++y) {
-            *p = y >= down - 4 ? FRINGES + ((x ^ (y == down - 4)) & 1) : A_CLOTH + fold[n];
-            p += WIDTH;
-        }
-        if (++n == FOLDW) {
-            n = 0;
-        }
-    }
-    /* The other swags are the same. */
+    at = HEMAT;
     for (y = 0; y < HEMH; ++y) {
-        p = hem[y];
-        for (x = 1; x < WIDTH / SWAGW; ++x) {
-            memcpy(p + SWAGW, p, SWAGW);
-            p += SWAGW;
+        n = 0;
+        for (x = 0; x < SWAGW; ++x) {
+            down = x < SWAGW / 2 ? x : SWAGW - 1 - x;
+            down = down > 13 ? HEMH : HEMH - 5 + down / 3;  /* the swag's lower edge */
+            line[x] = y >= down ? 0 : y >= down - 4 ? FRINGES + ((x ^ (y == down - 4)) & 1) : A_CLOTH + fold[n];
+            if (++n == FOLDW) {
+                n = 0;
+            }
+        }
+        for (end = at + WIDTH; at != end; at += SWAGW) {    /* the swags are the same */
+            mm_stash(line, BANKTX, at, SWAGW);
         }
     }
-    memcpy(folds, hem[0], WIDTH);
 }
 
 /* The train's left column, below 0 as it leaves. It starts at the right edge
@@ -1050,8 +1049,8 @@ static unsigned char steady;
  * what the curtain leaves open. */
 static void show_train(void)
 {
-    static unsigned char top;
-    static unsigned from, to, len;
+    unsigned char top;
+    unsigned from, to, len;
 
     from = to = BAND * WIDTH;
     if (train < 0) {
@@ -1083,7 +1082,7 @@ static void show_train(void)
  * drawn after it. */
 static void show_scene(unsigned char from, unsigned char to)
 {
-    static unsigned char last;
+    unsigned char last;
 
     last = to < BAND ? to : BAND;
     if (from < last) {
@@ -1108,7 +1107,7 @@ static void show_scene(unsigned char from, unsigned char to)
  * below the hem, and the hem. */
 static void hang(unsigned char to)
 {
-    static unsigned char top, skip, rows, last;
+    unsigned char top, skip, rows, last;
 
     last = to > edge ? to : edge;
     if (last > ROWS) {
@@ -1118,7 +1117,7 @@ static void hang(unsigned char to)
     top = to > HEMH ? to - HEMH : 0;
     if (top != 0) {
         rows = top > 2 * PULL ? 2 * PULL : top;
-        mm_rect(0, (unsigned)folds, 0, BANKP1, (top - rows) * WIDTH, WIDTH, WIDTH, rows);
+        mm_rect(BANKTX, HEMAT, 0, BANKP1, (top - rows) * WIDTH, WIDTH, WIDTH, rows);
     }
     show_scene(top, last);
     if (last > BAND) {
@@ -1129,23 +1128,23 @@ static void hang(unsigned char to)
     }
     skip = to < HEMH ? HEMH - to : 0;
     rows = (to > ROWS ? ROWS : to) - top;
-    mm_rectkey(0, (unsigned)hem[skip], WIDTH, BANKP1, top * WIDTH, WIDTH, WIDTH, rows, 0);
+    mm_rectkey(BANKTX, HEMAT + skip * WIDTH, WIDTH, BANKP1, top * WIDTH, WIDTH, WIDTH, rows, 0);
 }
 
 /* Put the rods where the wheels have them in the train's picture. */
 static void set_rods(void)
 {
-    static unsigned char n;
+    unsigned char n;
 
     n = (unsigned)(-train >> 1) & (TURNS - 1);
-    mm_rect(0, (unsigned)rods[n], RODW, BANKP2, RODAT, WIDTH, RODW, RODH);
+    mm_rect(BANKTX, RODSAT + n * RODSIZE, RODW, BANKP2, RODAT, WIDTH, RODW, RODH);
 }
 
 /* Move a column left when it is time, and come back on the right once out of
  * sight. */
 static void move_train(void)
 {
-    static unsigned old;
+    unsigned old;
 
     if (!steady) {
         gain += train > 0 ? HASTE : RUSH;
@@ -1177,6 +1176,7 @@ static unsigned char finale, falling;
  * while the train drives on, rising, growing and going gray until they are
  * gone. They stay below the shooting stars and above the train. */
 #define PUFFS   5
+#define STEAMS  6       /* steps in the life of a puff of the whistle's steam, one a step */
 #define AGES    15      /* steps in a puff's life */
 #define APART   3       /* steps between puffs, AGES / PUFFS */
 #define CHIMNEY 13      /* left column of a new puff on the train */
@@ -1184,9 +1184,14 @@ static unsigned char finale, falling;
 #define PUFFW   16
 #define RISE    2       /* rows a step */
 #define HIGHEST (PUFFTOP - RISE * (AGES - 1))
-static int puff_x[PUFFS];
-static unsigned char puff_on[PUFFS];
-static unsigned char puff_age[PUFFS] = { 0, 3, 6, 9, 12 };
+/* Every puff is APART steps older than the next, so one age does for all. */
+struct puff {
+    int x;
+    unsigned char on;
+};
+static struct puff puffs[PUFFS];
+static unsigned char eldest = PUFFS - 1;        /* its number, */
+static unsigned char eldest_age = AGES - APART; /* and age */
 
 /* The whistle blows steam while it is heard in the recording. These are the
  * ticks from the start of whistle.wav to the start and end of each blast; the
@@ -1209,27 +1214,25 @@ static unsigned char blowing;           /* the whistle has steam */
 #define JETAT   (BAND * WIDTH + JETX)
 #define THIN1   (A_SMOKE + 0x11)
 #define WISP    (A_SMOKE + 3)
-static const unsigned char jet[3][JETH][JETW] = {
-    { { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW }, { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW },
-      { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW }, { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW },
-      { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW }, { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW },
-      { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW }, { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW },
-      { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW } },
-    { { THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW }, { SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1 },
-      { SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1 }, { THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW },
-      { SNOW, THIN1, WISP, WISP, WISP, WISP, THIN1, SNOW }, { SNOW, SNOW, THIN1, WISP, WISP, WISP, THIN1, SNOW },
-      { SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW }, { SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW },
-      { SNOW, SNOW, SNOW, WISP, WISP, SNOW, SNOW, SNOW } },
-    { { SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1 }, { THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW },
-      { THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW }, { SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1 },
-      { SNOW, THIN1, WISP, WISP, WISP, WISP, THIN1, SNOW }, { SNOW, THIN1, WISP, WISP, WISP, THIN1, SNOW, SNOW },
-      { SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW }, { SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW },
-      { SNOW, SNOW, SNOW, WISP, WISP, SNOW, SNOW, SNOW } }
+static const unsigned char jet[3][JETH * JETW] = {
+    { SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW,
+      SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW,
+      SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW,
+      SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW,
+      SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW, SNOW },
+    { THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW, SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1,
+      SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW,
+      SNOW, THIN1, WISP, WISP, WISP, WISP, THIN1, SNOW, SNOW, SNOW, THIN1, WISP, WISP, WISP, THIN1, SNOW,
+      SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW, SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW,
+      SNOW, SNOW, SNOW, WISP, WISP, SNOW, SNOW, SNOW },
+    { SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW,
+      THIN1, WISP, WISP, WISP, WISP, WISP, THIN1, SNOW, SNOW, THIN1, WISP, WISP, WISP, WISP, WISP, THIN1,
+      SNOW, THIN1, WISP, WISP, WISP, WISP, THIN1, SNOW, SNOW, THIN1, WISP, WISP, WISP, THIN1, SNOW, SNOW,
+      SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW, SNOW, SNOW, THIN1, WISP, WISP, THIN1, SNOW, SNOW,
+      SNOW, SNOW, SNOW, WISP, WISP, SNOW, SNOW, SNOW }
 };
-#define STEAMS  6       /* steps in the life of a puff of it, one a step */
 #define SHOOT   5       /* rows a step */
-static int steam_x[STEAMS];
-static unsigned char steam_on[STEAMS];
+static struct puff steam[STEAMS];
 static unsigned char steam_now;         /* the newest */
 
 /* The picture at each age. */
@@ -1238,37 +1241,26 @@ static const unsigned char grown[AGES] = {
     PUFF + 2, PUFF + 2, PUFF + 3, PUFF + 3, PUFF + 3, PUFF + 3, PUFF + 3
 };
 
-/* Put back the scene behind all the smoke, as one rectangle. */
-static int left, right;
+/* The columns that the smoke on the page covers, from left up to right. */
+static int left = WIDTH, right;
 
-/* Stretch the rectangle over a puff. */
+/* Stretch those columns over a puff. */
 static void cover(int x)
 {
     if (x < left) {
         left = x;
     }
-    if (x > right - PUFFW) {
-        right = x + PUFFW;
+    x += PUFFW;
+    if (x > right) {
+        right = x;
     }
 }
 
+/* Put back the scene behind all the smoke, as one rectangle. */
 static void clear_smoke(void)
 {
-    static unsigned char n;
-    static unsigned at;
+    unsigned at;
 
-    left = WIDTH;
-    right = 0;
-    for (n = 0; n < PUFFS; ++n) {
-        if (puff_on[n]) {
-            cover(puff_x[n]);
-        }
-    }
-    for (n = 0; n < STEAMS; ++n) {
-        if (steam_on[n]) {
-            cover(steam_x[n]);
-        }
-    }
     if (left < 0) {
         left = 0;
     }
@@ -1279,6 +1271,8 @@ static void clear_smoke(void)
         at = HIGHEST * WIDTH + left;
         mm_rect(BANKP2, at, WIDTH, BANKP1, at, WIDTH, right - left, BAND - HIGHEST);
     }
+    left = WIDTH;
+    right = 0;
 }
 
 /* Is the whistle heard now? */
@@ -1299,7 +1293,8 @@ static unsigned char whistling(void)
  * while it blows. Only until the music starts. */
 static void blow(void)
 {
-    static unsigned char i, n, on;
+    unsigned char i, y, on;
+    struct puff* p;
 
     on = whistling();
     if (on || blowing) {
@@ -1310,15 +1305,21 @@ static void blow(void)
     if (++steam_now == STEAMS) {
         steam_now = 0;
     }
-    steam_x[steam_now] = train + JETX + 4 - PUFFW / 2;
-    steam_on[steam_now] = on;
+    p = &steam[steam_now];
+    p->x = train + JETX + 4 - PUFFW / 2;
+    p->on = on;
     /* From old to young, as with the smoke. */
-    n = steam_now;
-    for (i = STEAMS; i != 0; --i) {
-        n = n == STEAMS - 1 ? 0 : n + 1;
-        if (steam_on[n]) {
-            k_sprdraw(PUFF + (i - 1) / 2, steam_x[n], PUFFTOP - SHOOT * (i - 1), i > 4 ? A_SMOKE + 0x10 : A_SMOKE);
+    y = PUFFTOP - SHOOT * (STEAMS - 1);
+    for (i = STEAMS; i; --i) {
+        ++p;
+        if (p == steam + STEAMS) {
+            p = steam;
         }
+        if (p->on) {
+            k_sprdraw(PUFF + ((i - 1) >> 1), p->x, y, i > 4 ? A_SMOKE + 0x10 : A_SMOKE);
+            cover(p->x);
+        }
+        y += SHOOT;
     }
 }
 
@@ -1326,27 +1327,37 @@ static void blow(void)
  * the chimney is off the page. */
 static void move_smoke(void)
 {
-    static unsigned char n, i, age, oldest;
+    unsigned char i, age, y, attr;
+    struct puff* p;
 
     clear_smoke();
-    for (n = 0; n < PUFFS; ++n) {
-        if (++puff_age[n] == AGES) {
-            puff_age[n] = 0;
-            puff_x[n] = train + CHIMNEY;
-            puff_on[n] = !falling && puff_x[n] > -PUFFW && puff_x[n] < (int)WIDTH;
+    p = &puffs[eldest];
+    if (++eldest_age == AGES) {
+        eldest_age = AGES - APART;
+        p->x = train + CHIMNEY;
+        p->on = !falling && p->x > -PUFFW && p->x < (int)WIDTH;
+        if (eldest == 0) {
+            eldest = PUFFS;
         }
-        if (puff_age[n] >= AGES - APART) {
-            oldest = n;
-        }
+        --eldest;
+        p = &puffs[eldest];
     }
     /* From old to young, so the bright ones are in front. */
-    n = oldest;
-    for (i = 0; i < PUFFS; ++i) {
-        if (puff_on[n]) {
-            age = puff_age[n];
-            k_sprdraw(grown[age], puff_x[n], PUFFTOP - RISE * age, A_SMOKE + ((age / APART) << 4));
+    age = eldest_age;
+    y = PUFFTOP - RISE * age;
+    attr = A_SMOKE + ((GRAYS - 1) << 4);
+    for (i = PUFFS; i; --i) {
+        if (p->on) {
+            k_sprdraw(grown[age], p->x, y, attr);
+            cover(p->x);
         }
-        n = n == 0 ? PUFFS - 1 : n - 1;
+        if (p == puffs) {
+            p = puffs + PUFFS;
+        }
+        --p;
+        age -= APART;
+        y += RISE * APART;
+        attr -= 0x10;
     }
     if (wait) {
         blow();
@@ -1361,17 +1372,29 @@ static void move_smoke(void)
 #define MMFETCH 1       /* MMCMD: a bank to main memory */
 #define NOWHERE 0xFFFF
 #define SKYTOP  22      /* first row below the greeting and Santa */
-static int star_x[SPARKS], star_y[SPARKS];
-static unsigned star_at[SPARKS];        /* where it shows, or NOWHERE */
+struct star {
+    int x, y;                           /* from the pole, in 1/FINE */
+    unsigned at;                        /* where it shows, or NOWHERE */
+    unsigned char column, row;          /* its pixel from the pole, as a byte */
+};
+static struct star stars[SPARKS];
+static unsigned rowat[GROUND];          /* where each row of the sky starts */
+
+/* The bytes of a star. The high byte of an int is the int over 256, and quicker
+ * to read than eight shifts are to do. */
+#define XLOW    0
+#define XHIGH   1
+#define YLOW    2
+#define YHIGH   3
 static unsigned char dot;
 
-/* Change a pixel of a page from one color to another. Returns 0 when it has
- * neither the one nor a change to make. */
-static unsigned char recolor(unsigned char bank, unsigned at, unsigned char from, unsigned char to)
+/* Change a pixel from one color to another on page 2, and on page 1 if it shows
+ * there. Returns 0 when page 2 has another color there. */
+static unsigned char recolor(unsigned at, unsigned char from, unsigned char to)
 {
     MMMAIN = (unsigned)&dot;
     MMOFF = at;
-    MMBANK = bank;
+    MMBANK = BANKP2;
     MMLEN = 1;
     MMCMD = MMFETCH;
     if (dot != from) {
@@ -1379,49 +1402,75 @@ static unsigned char recolor(unsigned char bank, unsigned at, unsigned char from
     }
     dot = to;
     MMCMD = MMSTASH;
+    MMBANK = BANKP1;
+    MMCMD = MMFETCH;
+    if (dot == from) {
+        dot = to;
+        MMCMD = MMSTASH;
+    }
     return 1;
 }
 
-static void show_star(unsigned char n)
+static void show_star(struct star* p)
 {
-    static int x, y;
-    static unsigned at;
+    signed char* part = (signed char*)p;
+    signed char x = part[XHIGH], y = part[YHIGH];       /* over 256 */
+    unsigned char column, row;
+    unsigned at;
 
-    x = POLEX + (star_x[n] >> 7);
-    y = POLEY + (star_y[n] >> 7);
-    at = NOWHERE;
-    if (x >= 0 && x < (int)WIDTH && y >= SKYTOP && y < GROUND) {
-        at = (unsigned)y * WIDTH + x;
-        if (at == star_at[n]) {
-            return;
+    /* Over 128 it is a pixel. Most steps are shorter than one. */
+    column = x;
+    column += column;
+    if (part[XLOW] < 0) {
+        ++column;
+    }
+    row = y;
+    row += row;
+    if (part[YLOW] < 0) {
+        ++row;
+    }
+    if (column == p->column && row == p->row) {
+        return;
+    }
+    p->column = column;
+    p->row = row;
+    if (p->at != NOWHERE) {
+        recolor(p->at, NIGHT, SKY);
+        p->at = NOWHERE;
+    }
+    if (y >= (SKYTOP - POLEY) / 2 && y <= (GROUND - 1 - POLEY) / 2 && x >= -POLEX / 2 && x < POLEX / 2) {
+        row += POLEY;
+        at = rowat[row] + POLEX;
+        at += x;
+        at += x;
+        if (part[XLOW] < 0) {
+            ++at;
+        }
+        if (recolor(at, SKY, NIGHT)) {
+            p->at = at;
         }
     }
-    if (star_at[n] != NOWHERE) {
-        recolor(BANKP2, star_at[n], NIGHT, SKY);
-        recolor(BANKP1, star_at[n], NIGHT, SKY);
-    }
-    if (at != NOWHERE) {
-        if (recolor(BANKP2, at, SKY, NIGHT)) {
-            recolor(BANKP1, at, SKY, NIGHT);
-        } else {
-            at = NOWHERE;
-        }
-    }
-    star_at[n] = at;
 }
 
 static void turn_sky(void)
 {
-    static unsigned char n, i;
+    static struct star* next = stars;
+    struct star* p;
+    signed char* part;
+    unsigned char i;
 
-    for (i = 0; i < 3; ++i) {
-        star_x[n] += star_y[n] >> 8;
-        star_y[n] -= star_x[n] >> 8;
-        show_star(n);
-        if (++n == SPARKS) {
-            n = 0;
+    p = next;
+    for (i = 3; i; --i) {
+        part = (signed char*)p;
+        p->x += part[YHIGH];
+        p->y -= part[XHIGH];
+        show_star(p);
+        ++p;
+        if (p == stars + SPARKS) {
+            p = stars;
         }
     }
+    next = p;
 }
 
 /* Shooting stars: one picture, its head at the bottom left and its tail
@@ -1468,7 +1517,7 @@ static void draw_tail(void)
 /* Its brightness: it flares up, and burns out at the end. */
 static void burn(unsigned char fade)
 {
-    static unsigned char i;
+    unsigned char i;
 
     for (i = 0; i < 4; ++i) {
         k_setpal(METEOR + i, meteor[fade][i]);
@@ -1477,7 +1526,7 @@ static void burn(unsigned char fade)
 
 static void move_meteor(void)
 {
-    static const unsigned char* f;
+    const unsigned char* f;
 
     if (dark != 0) {
         if (finale) {
@@ -1511,11 +1560,15 @@ static void move_meteor(void)
 
 /* Santa flies across the greeting, now and then and from either side, both by
  * chance. He stays above the star on the tree, in rows that nothing else moves
- * in. One copy from page 2 erases the whole team, and then it is drawn again.
- * To fly to the left its sprites are mirrored and lined up the other way. */
+ * in. One copy from page 2 erases the whole team, and another draws it from one
+ * of BEATS pictures. They are made in the last steps before a flight, one a
+ * step, for the side it comes from: to fly to the left the sprites are mirrored
+ * and lined up the other way. */
 #define TEAM    6       /* sprites: the sleigh's two, and four reindeer */
 #define TEAMW   (TEAM * 16)
 #define TEAMH   22      /* rows, with the ups and downs of the flight */
+#define BEATS   16
+#define TEAMSIZE (TEAMW * TEAMH)
 #define FLIGHT  2       /* columns a step, 30 steps a second */
 #define SOON    90      /* steps to the first flight, at least */
 #define REST    300     /* steps from one flight to the next, at least; the */
@@ -1532,62 +1585,85 @@ static void plan_santa(unsigned rest, unsigned char chance)
     santa = leftward ? (int)WIDTH : -TEAMW;
 }
 
+/* Where the picture for a beat is. */
+static unsigned team_at(unsigned char beat)
+{
+    if (beat < BEATS / 2) {
+        return TEAMAT + beat * TEAMSIZE;
+    }
+    return TEAMAT2 + (beat - BEATS / 2) * TEAMSIZE;
+}
+
+/* Draw the team on page 2, where it flies, keep the picture, and put the scene
+ * back from page 1, where the team is not. */
+static void picture_team(unsigned char beat)
+{
+    static const unsigned char sway[BEATS] = { 1, 1, 2, 3, 4, 5, 5, 6, 6, 5, 5, 4, 3, 2, 1, 1 };
+    unsigned char i, y, flip;
+    unsigned to;
+    int x, ahead;
+
+    to = team_at(beat);
+    mm_fill(BANKP2, 0, TEAMH * WIDTH, 0);
+    BANKSEL = BANKP2;
+    /* From the back of the sleigh to Rudolph. Each reindeer is a little ahead of
+     * the one behind, also up and down. */
+    x = leftward ? TEAMW - 16 : 0;
+    ahead = leftward ? -16 : 16;
+    flip = leftward ? SPRFLIPH : 0;
+    y = sway[beat];
+    k_sprdraw(SLEIGH, x, y, A_SANTA + flip);
+    x += ahead;
+    k_sprdraw(SLEIGH + 1, x, y, A_SANTA + flip);
+    for (i = TEAM - 2; i; --i) {
+        ++beat;
+        x += ahead;
+        k_sprdraw(beat & 1 ? DEER : DEER + 1, x, sway[beat & (BEATS - 1)], (i == 1 ? A_LEAD : A_DEER) + flip);
+    }
+    BANKSEL = BANKP1;
+    mm_rect(BANKP2, 0, WIDTH, BANKTX, to, TEAMW, TEAMW, TEAMH);
+    mm_rect(BANKP1, 0, WIDTH, BANKP2, 0, WIDTH, WIDTH, TEAMH);
+}
+
 static void move_santa(void)
 {
-    static const unsigned char sway[16] = { 1, 1, 2, 3, 4, 5, 5, 6, 6, 5, 5, 4, 3, 2, 1, 1 };
-    static unsigned char i, step, beat, picture, attr;
-    static unsigned from, len;
-    static int x;
+    static unsigned char step;
+    static unsigned from, len;          /* the columns of the page he covers */
+    unsigned skip;
 
     if (resting != 0) {
         if (finale) {
             return;
         }
         --resting;
-        return;
-    }
-    if (santa < 0) {
-        from = 0;
-        len = TEAMW + santa;
-    } else {
-        from = santa;
-        len = WIDTH - santa;
-        if (len > TEAMW) {
-            len = TEAMW;
+        if (resting < BEATS) {
+            picture_team(resting);
         }
+        return;
     }
     if (len != 0) {
         mm_rect(BANKP2, from, WIDTH, BANKP1, from, WIDTH, len, TEAMH);
+        len = 0;
     }
-    if (leftward) {
-        santa -= FLIGHT;
-        x = santa + TEAMW - 16;
-    } else {
-        santa += FLIGHT;
-        x = santa;
-    }
+    santa += leftward ? -FLIGHT : FLIGHT;
     if (santa <= -TEAMW || santa >= (int)WIDTH) {
         plan_santa(REST, CHANCE);
         return;
     }
     ++step;
-    beat = step >> 2;
-    /* From the back of the sleigh to Rudolph. Each reindeer is a little ahead of
-     * the one behind, also up and down. */
-    for (i = 0; i < TEAM; ++i) {
-        if (i < 2) {
-            picture = SLEIGH + i;
-            attr = A_SANTA;
-        } else {
-            picture = DEER + ((beat + i) & 1);
-            attr = i == TEAM - 1 ? A_LEAD : A_DEER;
+    skip = 0;
+    len = TEAMW;
+    if (santa < 0) {
+        from = 0;
+        skip = -santa;
+        len -= skip;
+    } else {
+        from = santa;
+        if (from > WIDTH - TEAMW) {
+            len = WIDTH - from;
         }
-        if (leftward) {
-            attr |= SPRFLIPH;
-        }
-        k_sprdraw(picture, x, sway[(beat + (i < 2 ? 0 : i - 1)) & 15], attr);
-        x += leftward ? -16 : 16;
     }
+    mm_rectkey(BANKTX, team_at((step >> 2) & (BEATS - 1)) + skip, TEAMW, BANKP1, from, WIDTH, len, TEAMH, 0);
 }
 
 /* Light the groups for a step: each is bright for two steps and dim for two,
@@ -1601,21 +1677,10 @@ static void blink(unsigned char step)
     }
 }
 
-/* The colors from STEEL up. */
-#define MORE    6
-static const unsigned char more[MORE][4] = {
-    { 158, 168, 188, 255 },     /* STEEL */
-    { 250, 250, 250, 255 },     /* NIGHT */
-    {  46,  54,  84, 255 },     /* ROCK */
-    { 206, 216, 238, 255 },     /* SNOWCAP */
-    { 124, 138, 178, 255 },     /* SHADED */
-    {  10,  34,  40, 255 }      /* FIR */
-};
-
 /* Load the sprites and the colors of their palette rows. */
 static void load_sprites(void)
 {
-    static unsigned char i, j, rgba[4];
+    unsigned char i, j, rgba[4];
 
     for (i = 0; i < PICTURES; ++i) {
         k_sprput(i, art[i]);
@@ -1643,12 +1708,13 @@ static void load_sprites(void)
 static void draw(void)
 {
     unsigned char i;
+    unsigned at;
 
-    for (i = 0; i < FOLDS + 2; ++i) {
-        k_setpal(A_CLOTH + 1 + i, cloth[i]);
+    for (i = 0; i < CLOTHS; ++i) {
+        k_setpal(A_CLOTH + 1 + i, colors[COLORS + MORE + i]);
     }
     make_curtain();
-    mm_rect(0, (unsigned)folds, 0, BANKP1, 0, WIDTH, WIDTH, ROWS);
+    mm_rect(BANKTX, HEMAT, 0, BANKP1, 0, WIDTH, WIDTH, ROWS);
     hang(SHUT);
     k_graph();
     k_frame();
@@ -1657,9 +1723,8 @@ static void draw(void)
     }
     k_setpal(CORE, colors[WHITE - SKY]);
     for (i = 0; i < MORE; ++i) {
-        k_setpal(STEEL + i, more[i]);
+        k_setpal(STEEL + i, colors[COLORS + i]);
     }
-    memset(star_at, 0xFF, sizeof star_at);
     blink(0);
     pulse(0);
     sparkle(0);
@@ -1675,10 +1740,17 @@ static void draw(void)
     draw_tree();
     draw_track();
     draw_train();
+    at = 0;
+    for (i = 0; i < GROUND; ++i) {
+        rowat[i] = at;
+        at += WIDTH;
+    }
     for (i = 0; i < SPARKS; ++i) {
-        star_x[i] = spark[i][0] * FINE;
-        star_y[i] = spark[i][1] * FINE;
-        show_star(i);
+        stars[i].x = spark[i][0] * FINE;
+        stars[i].y = spark[i][1] * FINE;
+        stars[i].at = NOWHERE;
+        stars[i].row = 128;             /* no star is there, so it is drawn */
+        show_star(&stars[i]);
     }
     set_rods();
 }
@@ -1771,3 +1843,5 @@ int main(void)
     k_text();
     return 0;
 }
+
+#pragma static-locals (pop)

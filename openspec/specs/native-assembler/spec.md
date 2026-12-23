@@ -19,7 +19,7 @@
 - **THEN** `asm` prints a usage line and writes no file
 
 ### Requirement: The image matches the host assembler
-For any source without `.overlay` or `GO`, the image `asm` writes MUST hold the same origin and bytes as the host assembler produces for the same source and includes, with no output byte differing.
+For any source without `GO`, the image `asm` writes MUST hold the same origin and bytes as the host assembler produces for the same source and includes, with no output byte differing. A source with `.overlay` sections MUST become the extended image (ADR 0108) with the same segments.
 
 #### Scenario: Program written by mcc
 - **GIVEN** the `.asm` that `mcc` wrote for each sample in `examples/`
@@ -53,10 +53,15 @@ On the first error `asm` MUST print `file:line: message` (the included file's ow
 - **THEN** `asm` prints `bad.asm:3: undefined label: nowhere`
 - **AND** the file `bad` is not created or changed
 
-#### Scenario: Overlay refused
-- **GIVEN** a source with `.overlay 0`
+#### Scenario: An overlay without a slot
+- **GIVEN** a source with `.overlay 6`
 - **WHEN** `asm` assembles it
-- **THEN** `asm` prints `file:line: unsupported: .overlay` and writes nothing
+- **THEN** `asm` prints `file:line: an overlay is 0 to 5: .overlay 6` and writes nothing
+
+#### Scenario: Main bytes in the window
+- **GIVEN** a source with an overlay whose main bytes go past `$7800`
+- **WHEN** `asm` assembles it
+- **THEN** `asm` says that the program passes the overlay window and writes nothing
 
 ### Requirement: Native build replaces the host assembler for a command
 After `asm bin/name.asm` writes `bin/name`, entering `name` at the shell MUST run that image instead of assembling `bin/name.asm`.

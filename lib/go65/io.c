@@ -3,8 +3,9 @@
  * cc65's stdio (fopen, fread, fprintf, ...) calls open, read, write, and
  * close. fds 0-2 are the console: output goes through PRINTN and input
  * through RDKEY, so the shell's < and > redirection applies. fds 3-6 are
- * the OS handles 0-3. SYSREAD always fills IOBUF with up to 256 bytes, so
- * each handle keeps those bytes until read() has taken them all. */
+ * the OS handles 0-3. Reads go to the file device itself (ADR 0099), which puts
+ * just the bytes asked for in the caller's buffer, so no handle needs a buffer
+ * of its own. */
 
 #include <errno.h>
 #include <fcntl.h>
@@ -33,6 +34,14 @@ void go65_closeall_link(void);
 #define IOBUF   ((char*)0x0400)
 #define STDSTAT (*(volatile unsigned char*)0x08A0)
 
+/* The file device: 256 bytes at most for each command. */
+#define FILECMD (*(volatile unsigned char*)0x08C0)
+#define FILEERR (*(volatile unsigned char*)0x08C1)
+#define FILEHND (*(volatile unsigned char*)0x08C2)
+#define FILEBUF (*(char* volatile*)0x08C6)
+#define FILECNT (*(volatile unsigned*)0x08C8)
+#define FREAD   2
+
 #define STDIN_REDIRECTED 0x40
 #define STDHOLD 0x01
 
@@ -51,9 +60,6 @@ void go65_closeall_link(void);
 #define OS_ENOSYS  38
 
 static unsigned char isopen[HANDLES];
-static char rbuf[HANDLES][256];
-static unsigned rlen[HANDLES];
-static unsigned rpos[HANDLES];
 
 static char line[LINEMAX + 1];
 static unsigned char llen;
@@ -102,8 +108,6 @@ int open(const char* name, int flags, ...)
         return _mappederrno(e);
     }
     isopen[FD] = 1;
-    rlen[FD] = 0;
-    rpos[FD] = 0;
     return FD + CONSOLE;
 }
 
@@ -202,25 +206,19 @@ int __fastcall__ read(int fd, void* buf, unsigned count)
         return _mappederrno(OS_EBADF);
     }
     while (done < count) {
-        if (rpos[h] == rlen[h]) {
-            FD = h;
-            e = go65_sys(SYSREAD);
-            if (e != 0) {
-                return _mappederrno(e);
-            }
-            rlen[h] = COUNT;
-            rpos[h] = 0;
-            if (rlen[h] == 0) {
-                break;
-            }
-            memcpy(rbuf[h], IOBUF, rlen[h]);
+        n = count - done;
+        FILEHND = h;
+        FILEBUF = out + done;
+        FILECNT = n > 256 ? 256 : n;
+        FILECMD = FREAD;
+        e = FILEERR;
+        if (e != 0) {
+            return _mappederrno(e);
         }
-        n = rlen[h] - rpos[h];
-        if (n > count - done) {
-            n = count - done;
+        n = FILECNT;
+        if (n == 0) {
+            break;
         }
-        memcpy(out + done, rbuf[h] + rpos[h], n);
-        rpos[h] += n;
         done += n;
     }
     _oserror = 0;

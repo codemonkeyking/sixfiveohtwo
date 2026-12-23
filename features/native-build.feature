@@ -104,7 +104,7 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "cc hello.asm"
     Then the file "a.out" holds the bytes "00 0A 60"
     When I enter the shell command "cc -E hello.asm"
-    Then the shell shows "usage: cc [-E] [-S] [-u] [-o out] file.c|file.asm"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-overlay] [-o out] file.c|file.asm"
 
   Scenario: A full build leaves a hand-written .asm beside the source alone
     Given I write the file "hi.asm":
@@ -161,3 +161,13 @@ Feature: Native build (ADR 0100)
     Then the shell shows "Hello, World!"
     When I enter the shell command "run2 /hello.c"
     Then the shell shows "Hello, World!"
+
+  Scenario: cc -overlay builds the compiler from its own source
+    Given the root has the compiler source under "stage"
+    And the root has the file "hello.c" from "examples/mcc/hello.c"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -overlay -o /bin/mcc2 stage/bin/mcc.c"
+    And I enter the shell command "mcc hello.c"
+    And I enter the shell command "mv hello.asm hello.cc65.asm"
+    And I enter the shell command "mcc2 hello.c"
+    Then the file "hello.asm" is the same as "hello.cc65.asm"

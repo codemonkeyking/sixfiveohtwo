@@ -60,10 +60,10 @@ static const char* opname(unsigned char lv, int t)
 static long ccast(unsigned char t, long v)
 {
     if (tbytes[t] == 1) {
-        return tsigned[t] ? (long)(signed char)v : (long)(unsigned char)v;
+        return tflag[t] ? (long)(signed char)v : (long)(unsigned char)v;
     }
     if (tbytes[t] == 2) {
-        return tsigned[t] ? (long)(int)v : (long)(unsigned)v;
+        return tflag[t] ? (long)(int)v : (long)(unsigned)v;
     }
     return v;
 }

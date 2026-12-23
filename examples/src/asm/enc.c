@@ -24,7 +24,7 @@
  * semicolon), "Macros and includes" (macros, relative and root includes),
  * "Zero fill, a later origin and a name with no origin", the error outline,
  * and the outlines that compare each example and mini-C sample with the host.
- * Host behaviors dropped on purpose: .overlay and GO (no image can hold them),
+ * Host behaviors dropped on purpose: GO (no image can hold it),
  * and the host's habit of putting code before the first origin at address 0. */
 
 #define M_IMP 0
@@ -47,7 +47,6 @@
 static char* expr;
 static char opnd[MAXLINE];
 static char vbuf[MAXLINE];
-static long outpc;
 
 static int hexv(char c)
 {
@@ -170,9 +169,82 @@ static unsigned bytevalue(const char* text)
     return v;
 }
 
+/* Overlay segments (ADR 0091): what follows `.overlay n` is assembled for the
+ * window and kept apart, and `.overlay` alone, or an origin, goes back to main
+ * memory. In pass 2 each segment collects in a file of its own, beside the
+ * image, because main memory has no room for them. finish adds them to it. */
+#define OVBASE  0x7800
+#define OVEND   0xB800
+#define SEGS    6             /* slots in aux memory (ADR 0110) */
+#define NOSEG   255
+
+static unsigned char seg = NOSEG;
+static unsigned char segseen;    /* a bit for each segment there is */
+static unsigned char segmade;    /* and for each whose file was begun */
+static unsigned mainpc;
+static unsigned segpc[SEGS];
+static FILE* segf;
+
+/* segname names the file of segment n in tmppath: prog.tm0 for prog.tmp. */
+static void segname(unsigned char n)
+{
+    char c;
+
+    c = 'p';
+    if (n != NOSEG) {
+        c = (char)('0' + n);
+    }
+    tmppath[strlen(tmppath) - 1] = c;
+}
+
+/* leaveseg goes back to main memory. */
+static void leaveseg(void)
+{
+    if (seg != NOSEG) {
+        segpc[seg] = pc;
+        pc = mainpc;
+        seg = NOSEG;
+        if (segf != NULL) {
+            fclose(segf);
+            segf = NULL;
+        }
+    }
+}
+
+static void enterseg(unsigned n)
+{
+    unsigned char bit;
+
+    if (n >= SEGS) {
+        die("an overlay is 0 to 5: ", line);
+    }
+    bit = (unsigned char)(1 << n);
+    mainpc = pc;
+    seg = (unsigned char)n;
+    segseen |= bit;
+    pc = segpc[n];
+    if (pass == 2) {
+        segname(seg);
+        segf = fopen(tmppath, (segmade & bit) ? "a" : "w");
+        segmade |= bit;
+        segname(NOSEG);
+        if (segf == NULL) {
+            die("cannot write an overlay's file", "");
+        }
+    }
+}
+
 /* put writes one byte of the image at pc, filling a gap with zero bytes. */
 static void put(unsigned char b)
 {
+    if (pass == 2 && seg != NOSEG) {
+        if (pc >= OVEND) {
+            die("the overlay exceeds the window", "");
+        }
+        fputc(b, segf);
+        ++pc;
+        return;
+    }
     if (pass == 2) {
         if ((long)pc < outpc) {
             die("origin moves backwards", "");
@@ -520,7 +592,18 @@ static void doline(void)
     char* p;
 
     if (startci(line, ".overlay")) {
-        die("unsupported: ", ".overlay");
+        leaveseg();
+        p = line + 8;
+        while (isws(*p)) {
+            ++p;
+        }
+        if (*p != 0) {
+            if (!value(p, &v)) {
+                die("invalid overlay: ", line);
+            }
+            enterseg(v);
+        }
+        return;
     }
     if (startci(line, "GO")) {
         die("unsupported: ", "GO");
@@ -534,6 +617,7 @@ static void doline(void)
             sawOrg = 1;
             origin = v;
         }
+        leaveseg();
         pc = v;
         return;
     }

@@ -67,11 +67,16 @@ Feature: The mini-C preprocessor (ADR 0093)
     And the file "t.i" contains "wish1[]"
     And the file "t.i" contains "jolly3 }"
 
-  Scenario: 256 long macros keep their texts apart
-    Given I write a C file of 256 macros of 200 characters to "t.c"
+  Scenario: 512 long macros keep their texts apart
+    Given I write a C file of 512 macros of 200 characters to "t.c"
     When I enter the shell command "cpp t.c > t.i"
     Then the shell does not show "t.c:"
-    And the file "t.i" expands all 256 macros of 200 characters
+    And the file "t.i" expands all 512 macros of 200 characters
+
+  Scenario: One macro too many
+    Given I write a C file of 513 macros of 20 characters to "t.c"
+    When I enter the shell command "cpp t.c > t.i"
+    Then the shell shows "t.c:513: too many macros"
 
   Scenario: A macro text over the limit is an error
     Given I write a C file of 1 macros of 230 characters to "t.c"

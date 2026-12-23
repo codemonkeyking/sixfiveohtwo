@@ -6,6 +6,10 @@
  * over prog only when the whole assembly succeeds, so a failed run leaves the
  * old image as it was. `prog` then runs as a command when it is in /bin.
  *
+ * A source with .overlay sections becomes an extended image (ADR 0108): $FFFF,
+ * the origin, the length and the start of the main bytes, those bytes, and then
+ * the segments.
+ *
  * Two passes read the source: the first sizes every line and defines the
  * labels, the second writes the bytes. Labels live in aux banks 2 and 3. The
  * pieces are in ../src/asm/. */
@@ -21,6 +25,7 @@
 #define BUFN 64
 
 static FILE* outf;
+static long outpc;
 static char outpath[MAXPATH + 4];
 static char tmppath[MAXPATH + 8];
 static unsigned char pass;
@@ -37,9 +42,65 @@ static void die(const char* msg, const char* arg);
 #include "../src/asm/read.c"
 #include "../src/asm/enc.c"
 
+/* dropsegs removes the segments' files. */
+static void dropsegs(void)
+{
+    unsigned char n;
+
+    for (n = 0; n < SEGS; ++n) {
+        if (segmade & (1 << n)) {
+            segname(n);
+            remove(tmppath);
+        }
+    }
+    segname(NOSEG);
+}
+
+static void word(unsigned v)
+{
+    fputc((int)(v & 0xFF), outf);
+    fputc((int)(v >> 8), outf);
+}
+
+/* addsegs writes the segments after the main bytes. */
+static void addsegs(void)
+{
+    static unsigned char buf[128];
+    unsigned char n;
+    unsigned got;
+
+    got = 0;
+    for (n = 0; n < SEGS; ++n) {
+        got += (segseen >> n) & 1;
+    }
+    fputc((int)got, outf);
+    for (n = 0; n < SEGS; ++n) {
+        if (segseen & (1 << n)) {
+            fputc(n, outf);
+            word(segpc[n] - OVBASE);
+            segname(n);
+            segf = fopen(tmppath, "r");
+            segname(NOSEG);
+            if (segf == NULL) {
+                die("cannot read an overlay's file", "");
+            }
+            while ((got = fread(buf, 1, sizeof(buf), segf)) > 0) {
+                fwrite(buf, 1, got, outf);
+            }
+            fclose(segf);
+            segf = NULL;
+        }
+    }
+    dropsegs();
+}
+
 /* die prints file:line: message and ends the run with nothing written. */
 static void die(const char* msg, const char* arg)
 {
+    if (segf != NULL) {
+        fclose(segf);
+    }
+    dropsegs();
     if (outf != NULL) {
         fclose(outf);
         remove(tmppath);
@@ -55,6 +116,11 @@ static void die(const char* msg, const char* arg)
 /* runpass reads the whole source once. */
 static void runpass(const char* src)
 {
+    unsigned char n;
+
+    for (n = 0; n < SEGS; ++n) {
+        segpc[n] = OVBASE;
+    }
     depth = 0;
     pushsrc(src, src);
     nmac = 0;
@@ -68,6 +134,7 @@ static void runpass(const char* src)
         fclose(srcf[depth - 1]);
         --depth;
     }
+    leaveseg();
 }
 
 int main(int argc, char* argv[])
@@ -75,6 +142,7 @@ int main(int argc, char* argv[])
     char* src;
     char* out;
     unsigned n;
+    unsigned end;
 
     out = NULL;
     src = NULL;
@@ -115,12 +183,27 @@ int main(int argc, char* argv[])
         printf("asm: cannot write %s\n", tmppath);
         return 1;
     }
-    fputc((int)(origin & 0xFF), outf);
-    fputc((int)(origin >> 8), outf);
+    end = pc;
+    if (segseen) {
+        if (end > OVBASE) {
+            die("the program passes the overlay window at $7800", "");
+        }
+        word(0xFFFFu);
+        word(origin);
+        word(end - origin);
+    }
+    word(origin);
     outpc = origin;
     pass = 2;
     sawOrg = 0;
     runpass(src);
+    if (segseen) {
+        while (outpc < (long)end) {
+            fputc(0, outf);
+            ++outpc;
+        }
+        addsegs();
+    }
     fclose(outf);
     outf = NULL;
     if (rename(tmppath, outpath) != 0) {

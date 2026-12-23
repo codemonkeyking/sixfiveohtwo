@@ -5,9 +5,8 @@
  * back into one of four buffers that are reused in turn, so a few may be in
  * use at once, as in strcmp(VNAME(i), name). */
 
-#define NMBANK   2
 #define NM_VARS  0x3000 /* 32 locals and parameters */
-#define NM_TAGS  0x3200 /* 64 struct and union tags */
+#define NM_TAGS  0x6820 /* a tag for each of 160 types, to 0x7220 */
 #define NM_MEMS  0x3600 /* 96 members */
 #define NM_ENUMS 0x3C00 /* 64 enum constants */
 #define NM_TDEFS 0x4000 /* 32 typedef names */
@@ -16,6 +15,7 @@
 #define NM_PTYS  0x4300 /* 210 functions, 9 parameter types each, to 0x4A62 */
 #define NM_GLOBS 0x5B00 /* 210 globals, to 0x6820; bank 2 from $8000 holds an overlay (ADR 0091) */
 
+#define NM_TCNT  0x7220 /* 160 types, 2 bytes each, to 0x7360: the length of an array */
 #define NM_GOFF  0x7A40 /* 210 globals, 2 bytes each, to 0x7BE4: 1 + the offset after MCEND of a zeroed global, else 0 */
 #define NM_EVAL  0x7C40 /* 64 enum constants, 4 bytes each, to 0x7D40 */
 #define NM_MOFF  0x7D40 /* 96 members, 2 bytes each, to 0x7E00: the offset of a member */
@@ -25,25 +25,21 @@ static unsigned char nmnext;
 
 static void nmput(unsigned at, const char* name)
 {
-    if (mm_stash(name, NMBANK, at, strlen(name) + 1) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    bankput(name, at, strlen(name) + 1);
 }
 
-static char* nmget(unsigned at, unsigned char size)
+static char* nmget(unsigned at)
 {
     char* b = nmbuf[nmnext];
 
     nmnext = (unsigned char)((nmnext + 1) & 3);
-    if (mm_fetch(b, NMBANK, at, size) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    bankget(b, at, MAXNAME);
     return b;
 }
 
 static char* VNAME(unsigned i)
 {
-    return nmget(NM_VARS + i * 16, 16);
+    return nmget(NM_VARS + i * 16);
 }
 
 static void SETVNAME(unsigned i, const char* s)
@@ -53,7 +49,7 @@ static void SETVNAME(unsigned i, const char* s)
 
 static char* TTAG(unsigned i)
 {
-    return nmget(NM_TAGS + i * 16, 16);
+    return nmget(NM_TAGS + i * 16);
 }
 
 static void SETTTAG(unsigned i, const char* s)
@@ -63,7 +59,7 @@ static void SETTTAG(unsigned i, const char* s)
 
 static char* MNAME(unsigned i)
 {
-    return nmget(NM_MEMS + i * 16, 16);
+    return nmget(NM_MEMS + i * 16);
 }
 
 static void SETMNAME(unsigned i, const char* s)
@@ -73,7 +69,7 @@ static void SETMNAME(unsigned i, const char* s)
 
 static char* ENAME(unsigned i)
 {
-    return nmget(NM_ENUMS + i * 16, 16);
+    return nmget(NM_ENUMS + i * 16);
 }
 
 static void SETENAME(unsigned i, const char* s)
@@ -83,7 +79,7 @@ static void SETENAME(unsigned i, const char* s)
 
 static char* TDNAME(unsigned i)
 {
-    return nmget(NM_TDEFS + i * 16, 16);
+    return nmget(NM_TDEFS + i * 16);
 }
 
 static void SETTDNAME(unsigned i, const char* s)
@@ -93,7 +89,7 @@ static void SETTDNAME(unsigned i, const char* s)
 
 static char* LNAME(unsigned i)
 {
-    return nmget(NM_LABS + i * 16, 16);
+    return nmget(NM_LABS + i * 16);
 }
 
 static void SETLNAME(unsigned i, const char* s)
@@ -103,7 +99,7 @@ static void SETLNAME(unsigned i, const char* s)
 
 static char* FNAME(unsigned i)
 {
-    return nmget(NM_FUNCS + i * 16, 16);
+    return nmget(NM_FUNCS + i * 16);
 }
 
 static void SETFNAME(unsigned i, const char* s)
@@ -113,7 +109,7 @@ static void SETFNAME(unsigned i, const char* s)
 
 static char* GNAME(unsigned i)
 {
-    return nmget(NM_GLOBS + i * 16, 16);
+    return nmget(NM_GLOBS + i * 16);
 }
 
 static void SETGNAME(unsigned i, const char* s)
@@ -121,55 +117,61 @@ static void SETGNAME(unsigned i, const char* s)
     nmput(NM_GLOBS + i * 16, s);
 }
 
-/* Two numbers a name keeps are in the bank as well, so mcc fits below the
+/* The numbers a name keeps are in the bank as well, so mcc fits below the
  * resident shell (ADR 0110). */
-static unsigned GOFF(unsigned i)
+static unsigned nmword(unsigned at)
 {
     unsigned v;
 
-    if (mm_fetch(&v, NMBANK, NM_GOFF + i * 2, 2) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    bankget(&v, at, 2);
     return v;
+}
+
+static void setnmword(unsigned at, unsigned v)
+{
+    bankput(&v, at, 2);
+}
+
+static unsigned GOFF(unsigned i)
+{
+    return nmword(NM_GOFF + i * 2);
 }
 
 static void SETGOFF(unsigned i, unsigned v)
 {
-    if (mm_stash(&v, NMBANK, NM_GOFF + i * 2, 2) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    setnmword(NM_GOFF + i * 2, v);
 }
 
 static long EVALUE(unsigned i)
 {
     long v;
 
-    if (mm_fetch(&v, NMBANK, NM_EVAL + i * 4, 4) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    bankget(&v, NM_EVAL + i * 4, 4);
     return v;
 }
 
 static void SETEVALUE(unsigned i, long v)
 {
-    if (mm_stash(&v, NMBANK, NM_EVAL + i * 4, 4) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    bankput(&v, NM_EVAL + i * 4, 4);
 }
 
 static unsigned MOFF(unsigned i)
 {
-    unsigned v;
-
-    if (mm_fetch(&v, NMBANK, NM_MOFF + i * 2, 2) != 0) {
-        fail("cannot use aux bank 2");
-    }
-    return v;
+    return nmword(NM_MOFF + i * 2);
 }
 
 static void SETMOFF(unsigned i, unsigned v)
 {
-    if (mm_stash(&v, NMBANK, NM_MOFF + i * 2, 2) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    setnmword(NM_MOFF + i * 2, v);
+}
+
+/* TCOUNT is the length of the array type i. */
+static unsigned TCOUNT(unsigned i)
+{
+    return nmword(NM_TCNT + i * 2);
+}
+
+static void SETTCOUNT(unsigned i, unsigned v)
+{
+    setnmword(NM_TCNT + i * 2, v);
 }

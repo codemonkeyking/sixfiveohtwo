@@ -707,6 +707,7 @@ func (s *show) voices() (v voices) {
 // The build that cc makes inside the machine plays the first song as the cc65
 // build does, tick for tick, and is never a tick late (ADR 0123).
 func TestCarolsBuiltByMcc(t *testing.T) {
+	t.Parallel()
 	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", "carols.c"))
 	if err != nil {
 		t.Fatal(err)

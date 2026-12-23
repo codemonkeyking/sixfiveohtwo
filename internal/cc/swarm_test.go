@@ -91,6 +91,7 @@ func (s *swarm) count(lo, hi byte) (n, left int) {
 func (s *swarm) scoreArea() [320 * 12]byte { return [320 * 12]byte(s.m.Banks[1][:320*12]) }
 
 func TestSwarmSteersAndShoots(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, swarmSteersAndShoots, "..", "..", "examples", "bin", "swarm.c")
 }
 
@@ -151,6 +152,7 @@ func swarmSteersAndShoots(t *testing.T, image []byte) {
 
 // TestSwarmKeepsTime checks that every frame of play lasts swarmFrame cycles.
 func TestSwarmKeepsTime(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, swarmKeepsTime, "..", "..", "examples", "bin", "swarm.c")
 }
 
@@ -174,6 +176,7 @@ func swarmKeepsTime(t *testing.T, image []byte) {
 
 // TestSwarmEndsAndStartsAgain leaves the ship alone until the game is lost.
 func TestSwarmEndsAndStartsAgain(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, swarmEndsAndStartsAgain, "..", "..", "examples", "bin", "swarm.c")
 }
 
@@ -209,6 +212,7 @@ func swarmEndsAndStartsAgain(t *testing.T, image []byte) {
 
 // TestSwarmClearsAWave shoots everything: a cleared wave brings a new one.
 func TestSwarmClearsAWave(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, swarmClearsAWave, "..", "..", "examples", "bin", "swarm.c")
 }
 

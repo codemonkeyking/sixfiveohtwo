@@ -105,6 +105,7 @@ func TestCompileMissingSource(t *testing.T) {
 }
 
 func TestKWaitSpendsCyclesAndKeepsLocals(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, kWaitSpendsCyclesAndKeepsLocals, "testdata", "wait.c")
 }
 
@@ -157,6 +158,7 @@ func TestCompileClockFits(t *testing.T) {
 }
 
 func TestKHcharDrawsAndRTCReads(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, kHcharDrawsAndRTCReads, "testdata", "hchar.c")
 }
 
@@ -188,6 +190,7 @@ func kHcharDrawsAndRTCReads(t *testing.T, image []byte) {
 }
 
 func TestSoundNamesBuild(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, soundNamesBuild, "testdata", "sound.c")
 }
 
@@ -217,6 +220,7 @@ func soundNamesBuild(t *testing.T, image []byte) {
 }
 
 func TestBlockBindings(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, blockBindings, "testdata", "blocks.c")
 }
 
@@ -266,6 +270,7 @@ func blockBindings(t *testing.T, image []byte) {
 }
 
 func TestShapeBindings(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, shapeBindings, "testdata", "shapes.c")
 }
 
@@ -303,6 +308,7 @@ func shapeBindings(t *testing.T, image []byte) {
 }
 
 func TestSpriteBindings(t *testing.T) {
+	t.Parallel()
 	bothBuilds(t, spriteBindings, "testdata", "sprites.c")
 }
 
@@ -337,7 +343,10 @@ func spriteBindings(t *testing.T, image []byte) {
 	}
 }
 
-func TestCallBindings(t *testing.T) { bothBuilds(t, callBindings, "testdata", "calls.c") }
+func TestCallBindings(t *testing.T) {
+	t.Parallel()
+	bothBuilds(t, callBindings, "testdata", "calls.c")
+}
 
 func callBindings(t *testing.T, image []byte) {
 	m, err := computer.New()

@@ -128,3 +128,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0122](0122-play-wav-files.md) | The sound device plays .wav files by itself | Accepted |
 | [0123](0123-mcc-kernal-bindings.md) | The kernal from mini-C | Accepted |
 | [0124](0124-names-of-any-length.md) | Assembler names have any length | Accepted |
+| [0125](0125-mini-c-builds-everything.md) | Mini-C builds the largest programs | Accepted |

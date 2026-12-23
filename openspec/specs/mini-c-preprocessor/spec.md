@@ -15,7 +15,7 @@ TBD - created by archiving change add-mini-c-preprocessor. Update Purpose after 
 - **THEN** the screen shows `hello`
 
 ### Requirement: Object-like macros
-`#define NAME text` MUST replace each later `NAME` token with `text` until `#undef NAME` or the end of the source. The text MAY name other macros, which MUST be replaced in turn, and a macro MUST NOT be replaced inside its own text. A macro defined twice with different text MUST be an error. Names inside string and character literals MUST NOT be replaced. `cpp` MUST hold 256 macros of 200 characters each, and a text too long to hold MUST be an error.
+`#define NAME text` MUST replace each later `NAME` token with `text` until `#undef NAME` or the end of the source. The text MAY name other macros, which MUST be replaced in turn, and a macro MUST NOT be replaced inside its own text. A macro defined twice with different text MUST be an error. Names inside string and character literals MUST NOT be replaced. `cpp` MUST hold 512 macros of 200 characters each, and a text too long to hold MUST be an error.
 
 #### Scenario: Nested macros
 - **GIVEN** `#define BASE 256` and `#define TOP (BASE + 1)`
@@ -28,7 +28,7 @@ TBD - created by archiving change add-mini-c-preprocessor. Update Purpose after 
 - **THEN** the string is `"N"`
 
 #### Scenario: Long macros
-- **GIVEN** 256 macros of 200 characters each
+- **GIVEN** 512 macros of 200 characters each
 - **WHEN** a source that uses each of them is preprocessed
 - **THEN** each use is replaced by its own macro's text
 

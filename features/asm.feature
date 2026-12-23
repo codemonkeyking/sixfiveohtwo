@@ -29,6 +29,49 @@ Feature: The 6502 assembler (ADR 0096)
     When I enter the shell command "./hello"
     Then the shell shows "Hello, World!"
 
+  Scenario: Overlay sections become segments of the image
+    Given I write the file "parts.asm":
+      """
+      * = $0A00
+        JSR one
+        .overlay 1
+      one:
+        LDA #<two
+        JMP two
+        .overlay 0
+      two:
+        RTS
+        .overlay
+      data:
+        .byte $11, $22
+        .overlay 1
+      three:
+        LDA data
+        RTS
+        * = $0A08
+        .byte $33
+      """
+    When I enter the shell command "asm parts.asm"
+    Then the file "parts" holds the bytes "FF FF 00 0A 09 00 00 0A 20 00 78 11 22 00 00 00 33 02 00 01 00 60 01 09 00 A9 00 4C 00 78 AD 03 0A 60"
+    And the image "parts" matches the host assembler on "parts.asm"
+    And there is no file "parts.tm0"
+    And there is no file "parts.tm1"
+
+  Scenario: A program split over overlays runs from its image
+    Given the root has the mini-C compiler
+    And the root has the file "many.c" from "examples/mcc/many.c"
+    When I enter the shell command "mcc -overlay -segsize 2000 many.c"
+    And I enter the shell command "asm many.asm"
+    Then the image "many" matches the host assembler on "many.asm"
+    When I enter the shell command "./many"
+    Then the shell shows "sum 11175"
+
+  Scenario: Main bytes that reach the overlay window are an error
+    Given I write text "* = $7700\n.overlay 0\nNOP\n.overlay\n* = $7801\nNOP\n" to "far.asm"
+    When I enter the shell command "asm far.asm"
+    Then the shell shows "the program passes the overlay window at $7800"
+    And there is no file "far"
+
   Scenario: Short names that are not instructions
     Given I write the file "short.asm":
       """
@@ -173,7 +216,7 @@ Feature: The 6502 assembler (ADR 0096)
       | NOP\nZZZ\n                          | 2    | unknown mnemonic: ZZZ               |
       | BNE far\n.org $0B00\nfar: NOP\n     | 1    | branch out of range: far            |
       | LDA #$1FF\n                         | 1    | value does not fit a byte: $1FF     |
-      | NOP\n.overlay 0\n                   | 2    | unsupported: .overlay               |
+      | NOP\n.overlay 6\n                   | 2    | an overlay is 0 to 5: .overlay 6    |
       | GO\n                                | 1    | unsupported: GO                     |
       | NOP\nLda = 5\n                      | 2    | a name cannot be an instruction: Lda |
       | X = later\nlater:\n                 | 1    | invalid constant: X                 |

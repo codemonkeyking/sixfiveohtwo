@@ -10,7 +10,6 @@
         .export _k_getcol, _k_setpal, _k_getpal, _k_rnd, _k_rdkey
         .export _k_wait, _k_hplot, _k_hline, _k_hchar, _k_line, _k_wrap, _k_foval, _k_frame
         .export _k_umul, _k_smul, _k_udiv, _k_sdiv, _k_usqrt
-        .export _mm_stash, _mm_fetch, _mm_fill, _mm_move, _mm_copy
 
         .import popa, popax
         .importzp sreg, ptr1
@@ -56,15 +55,6 @@ LINEY1   = $16
 LINPTR   = $16
 OVALRX   = $18
 OVALRY   = $1A
-
-MMMAIN   = $0880
-MMOFF    = $0882
-MMBANK   = $0884
-MMLEN    = $0885
-MMCMD    = $0887
-MMFILL   = $0888
-MMDST    = $0889
-MMDBANK  = $088B
 
 .bss
 tmp1:   .res 1
@@ -316,84 +306,6 @@ _k_usqrt:
         lda     MULA
         ldx     MULA+1
         rts
-
-; Memory manager (ADR 0067). Each returns MMCMD after the command: 0 done,
-; $FF refused.
-;
-; unsigned char __fastcall__ mm_stash (const void* main, unsigned char bank, unsigned off, unsigned len);
-; unsigned char __fastcall__ mm_fetch (void* main, unsigned char bank, unsigned off, unsigned len);
-_mm_stash:
-        ldy     #0
-        beq     mmxfer
-_mm_fetch:
-        ldy     #1
-mmxfer:
-        sty     tmp1
-        sta     MMLEN
-        stx     MMLEN+1
-        jsr     popax
-        sta     MMOFF
-        stx     MMOFF+1
-        jsr     popa
-        sta     MMBANK
-        jsr     popax
-        sta     MMMAIN
-        stx     MMMAIN+1
-mmrun:
-        lda     tmp1
-        sta     MMCMD
-        lda     MMCMD
-        ldx     #0
-        rts
-
-; unsigned char __fastcall__ mm_fill (unsigned char bank, unsigned off, unsigned len, unsigned char value);
-_mm_fill:
-        sta     MMFILL
-        jsr     popax
-        sta     MMLEN
-        stx     MMLEN+1
-        jsr     popax
-        sta     MMOFF
-        stx     MMOFF+1
-        jsr     popa
-        sta     MMBANK
-        lda     #2
-        sta     tmp1
-        bne     mmrun
-
-; unsigned char __fastcall__ mm_move (unsigned char bank, unsigned src, unsigned dst, unsigned len);
-_mm_move:
-        sta     MMLEN
-        stx     MMLEN+1
-        jsr     popax
-        sta     MMDST
-        stx     MMDST+1
-        jsr     popax
-        sta     MMOFF
-        stx     MMOFF+1
-        jsr     popa
-        sta     MMBANK
-        lda     #3
-        sta     tmp1
-        bne     mmrun
-
-; unsigned char __fastcall__ mm_copy (unsigned char bank, unsigned src, unsigned char dbank, unsigned dst, unsigned len);
-_mm_copy:
-        sta     MMLEN
-        stx     MMLEN+1
-        jsr     popax
-        sta     MMDST
-        stx     MMDST+1
-        jsr     popa
-        sta     MMDBANK
-        jsr     popax
-        sta     MMOFF
-        stx     MMOFF+1
-        jsr     popa
-        sta     MMBANK
-        lda     #4
-        sta     tmp1
-        bne     mmrun
 
 .bss
 remptr: .res 2
