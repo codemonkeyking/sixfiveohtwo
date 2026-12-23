@@ -1,6 +1,7 @@
 package computer_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -104,7 +105,7 @@ func TestMemoryManagerRefuses(t *testing.T) {
 	if st := mmRun(m, 0, 0, 0, 4, 0, 0x99, computer.MMFillC); st != computer.MMRefus {
 		t.Fatalf("bank 0 status %02X", st)
 	}
-	if st := mmRun(m, 2, 0, 0, 4, 0, 0x99, 5); st != computer.MMRefus || m.Banks[1][0] != 0 {
+	if st := mmRun(m, 2, 0, 0, 4, 0, 0x99, 9); st != computer.MMRefus || m.Banks[1][0] != 0 {
 		t.Fatal("bad command")
 	}
 }
@@ -352,5 +353,215 @@ func TestMemoryManagerFetchNotifiesStoreHook(t *testing.T) {
 	// the register stores that set up the command are at $D0xx, not $28
 	if hits != 1 || m.CPU.Memory[0x28] != 0x55 {
 		t.Fatalf("hook calls at $28: %d, $28=%02X", hits, m.CPU.Memory[0x28])
+	}
+}
+
+func TestRectangleRegistersReadBack(t *testing.T) {
+	m := newMachine(t)
+	for addr := uint16(computer.MMRows); addr <= computer.MMKey; addr++ {
+		cpu.Store(m.CPU, addr, byte(addr)+1)
+	}
+	for addr := uint16(computer.MMRows); addr <= computer.MMKey; addr++ {
+		if got := cpu.Load(m.CPU, addr); got != byte(addr)+1 {
+			t.Fatalf("$%04X reads %02X", addr, got)
+		}
+		if !computer.IsDevice(addr) {
+			t.Fatalf("$%04X is not a device", addr)
+		}
+	}
+	if computer.IsDevice(computer.MMKey + 1) {
+		t.Fatal("$0866 is a device")
+	}
+}
+
+func TestMainMoveKeepsOverlap(t *testing.T) {
+	for _, dst := range []uint16{0x3001, 0x2fff} {
+		m := newMachine(t)
+		copy(m.CPU.Memory[0x3000:], []byte{1, 2, 3, 4})
+		before := m.CPU.Cycles
+		if st := mmRun(m, 0, 0x3000, 0, 4, dst, 0, computer.MMMainMove); st != computer.MMOK {
+			t.Fatalf("status %02X", st)
+		}
+		if got := m.CPU.Memory[dst : dst+4]; !bytes.Equal(got, []byte{1, 2, 3, 4}) {
+			t.Fatalf("to $%04X: %v", dst, got)
+		}
+		if m.CPU.Cycles != before {
+			t.Fatal("the move added cycles")
+		}
+	}
+}
+
+func TestMainMoveAndFillWrapAndDropProtectedBytes(t *testing.T) {
+	m := newMachine(t)
+	mem := &m.CPU.Memory
+	copy(mem[0x3000:], []byte{1, 2, 3})
+	rom := *mem
+	mmRun(m, 0, 0x3000, 0, 3, 0xffff, 0, computer.MMMainMove)
+	if mem[0xffff] != rom[0xffff] || mem[0] != 2 || mem[1] != 3 {
+		t.Fatal("move past the end")
+	}
+	cpu.Store(m.CPU, computer.MMFill, 0)
+	mmRun(m, 9, 0x07ff, 0, 0x0202, 0, 0x55, computer.MMMainFill)
+	if mem[0x07ff] != 0x55 || mem[0x0a00] != 0x55 || mem[0x0a01] != rom[0x0a01] {
+		t.Fatal("fill ends")
+	}
+	if cpu.Load(m.CPU, computer.BankSel) != 2 || !bytes.Equal(mem[0x0800:0x0a00], rom[0x0800:0x0a00]) {
+		t.Fatal("fill wrote the I/O page")
+	}
+	mmRun(m, 9, 0xcfff, 0, 2, 0, 0x55, computer.MMMainFill)
+	if mem[0xcfff] != 0x55 || mem[0xd000] != rom[0xd000] {
+		t.Fatal("fill at the ROM edge")
+	}
+	mmRun(m, 0, 0x4000, 0, 0, 0, 0x55, computer.MMMainFill)
+	if mem[0x4000] != 0 {
+		t.Fatal("length 0 wrote")
+	}
+}
+
+func TestMainFillReportsStores(t *testing.T) {
+	m := newMachine(t)
+	n := 0
+	m.CPU.OnStore = func(addr uint16, _ byte) {
+		if addr >= 0x3000 && addr < 0x3010 {
+			n++
+		}
+	}
+	mmRun(m, 0, 0x3000, 0, 16, 0, 1, computer.MMMainFill)
+	if n != 16 {
+		t.Fatalf("%d stores seen", n)
+	}
+}
+
+type rect struct {
+	bank         byte
+	off          uint16
+	dbank        byte
+	dst          uint16
+	width        uint16
+	rows         byte
+	sstep, dstep uint16
+	key          byte
+}
+
+func mmRect(m *computer.Computer, r rect, cmd byte) byte {
+	c := m.CPU
+	cpu.Store(c, computer.MMDBank, r.dbank)
+	cpu.Store(c, computer.MMRows, r.rows)
+	cpu.Store(c, computer.MMSStr, byte(r.sstep))
+	cpu.Store(c, computer.MMSStr+1, byte(r.sstep>>8))
+	cpu.Store(c, computer.MMDStr, byte(r.dstep))
+	cpu.Store(c, computer.MMDStr+1, byte(r.dstep>>8))
+	cpu.Store(c, computer.MMKey, r.key)
+	return mmRun(m, r.bank, 0, r.off, r.width, r.dst, 0, cmd)
+}
+
+func TestRectangleBetweenPages(t *testing.T) {
+	m := newMachine(t)
+	want := m.Banks[1]
+	for y := range 16 {
+		for x := range 16 {
+			v := byte(y*16 + x)
+			m.Banks[2][y*320+x] = v
+			want[(y+10)*320+x+20] = v
+		}
+	}
+	before := m.CPU.Cycles
+	if st := mmRect(m, rect{3, 0, 2, 10*320 + 20, 16, 16, 320, 320, 0}, computer.MMRect); st != computer.MMOK {
+		t.Fatalf("status %02X", st)
+	}
+	if m.Banks[1] != want {
+		t.Fatal("page 1 differs")
+	}
+	if m.CPU.Cycles != before {
+		t.Fatal("the rectangle added cycles")
+	}
+}
+
+func TestRectangleFromMainWithKey(t *testing.T) {
+	m := newMachine(t)
+	for i := range m.Banks[1] {
+		m.Banks[1][i] = 0x11
+	}
+	copy(m.CPU.Memory[0x3000:], []byte{5, 0, 5, 0, 6, 0})
+	r := rect{0, 0x3000, 2, 0, 3, 2, 3, 320, 0}
+	mmRect(m, r, computer.MMRectKey)
+	if !bytes.Equal(m.Banks[1][:3], []byte{5, 0x11, 5}) || !bytes.Equal(m.Banks[1][320:323], []byte{0x11, 6, 0x11}) {
+		t.Fatalf("keyed %v %v", m.Banks[1][:3], m.Banks[1][320:323])
+	}
+	mmRect(m, r, computer.MMRect)
+	if !bytes.Equal(m.Banks[1][:3], []byte{5, 0, 5}) || !bytes.Equal(m.Banks[1][320:323], []byte{0, 6, 0}) {
+		t.Fatal("unkeyed")
+	}
+}
+
+func TestRectangleOverlapKeepsSource(t *testing.T) {
+	m := newMachine(t)
+	for y := range 4 {
+		for x := range 4 {
+			m.Banks[1][y*320+x] = byte(y*4 + x + 1)
+		}
+	}
+	mmRect(m, rect{2, 0, 2, 321, 4, 4, 320, 320, 0}, computer.MMRect)
+	for y := range 4 {
+		for x := range 4 {
+			if got := m.Banks[1][321+y*320+x]; got != byte(y*4+x+1) {
+				t.Fatalf("row %d column %d is %d", y, x, got)
+			}
+		}
+	}
+}
+
+func TestRectangleEmptyAndRefused(t *testing.T) {
+	m := newMachine(t)
+	m.Banks[2][0] = 9
+	dirty := 0
+	m.OnVideo = func() { dirty++ }
+	for _, r := range []rect{{3, 0, 2, 0, 0, 4, 320, 320, 0}, {3, 0, 2, 0, 4, 0, 320, 320, 0}} {
+		if st := mmRect(m, r, computer.MMRect); st != computer.MMOK {
+			t.Fatalf("empty status %02X", st)
+		}
+	}
+	for _, r := range []rect{{3, 0, 0, 0, 4, 4, 320, 320, 0}, {3, 0, 4, 0, 4, 4, 320, 320, 0}, {4, 0, 2, 0, 4, 4, 320, 320, 0}} {
+		for _, cmd := range []byte{computer.MMRect, computer.MMRectKey} {
+			if st := mmRect(m, r, cmd); st != computer.MMRefus {
+				t.Fatalf("%+v status %02X", r, st)
+			}
+		}
+	}
+	if m.Banks[1][0] != 0 || dirty != 0 {
+		t.Fatal("something was written")
+	}
+	mmRect(m, rect{3, 0, 2, 0, 1, 1, 0, 0, 0}, computer.MMRect)
+	mmRect(m, rect{3, 0, 1, 0x2000, 1, 1, 0, 0, 0}, computer.MMRect)
+	mmRect(m, rect{3, 0, 1, 0x0300, 1, 2, 0, 0x0100, 0}, computer.MMRect) // second row is on the page
+	if dirty != 2 {
+		t.Fatalf("repainted %d times, want 2", dirty)
+	}
+}
+
+func TestIncludeNamesTheBlockCommands(t *testing.T) {
+	c := runTimed(t, `
+  LDA #1
+  STA MMROWS
+  LDA #3
+  STA MMSSTR
+  LDA #0
+  STA MMSSTRH
+  STA MMDSTR
+  STA MMDSTRH
+  LDA #$77
+  STA MMKEY
+  LDA #MMMAINM
+  STA $3000
+  LDA #MMMAINF
+  STA $3001
+  LDA #MMRECT
+  STA $3002
+  LDA #MMRECTK
+  STA $3003
+  BRK
+`)
+	if !bytes.Equal(c.Memory[0x3000:0x3004], []byte{5, 6, 7, 8}) || cpu.Load(c, computer.MMKey) != 0x77 || cpu.Load(c, computer.MMRows) != 1 || cpu.Load(c, computer.MMSStr) != 3 {
+		t.Fatal("names do not match the registers")
 	}
 }

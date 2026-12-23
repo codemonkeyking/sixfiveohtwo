@@ -76,3 +76,42 @@ func TestSyncSkipsWhenHostIsBehind(t *testing.T) {
 		t.Fatal("expected no catch-up sleep")
 	}
 }
+
+func TestSyncCatchesUpAShortLag(t *testing.T) {
+	c, slept := lagging(t, clock.MaxLag/2)
+	c.Sync(1000)
+	if *slept != 0 {
+		t.Fatalf("slept %s while catching up", *slept)
+	}
+	// The lag is kept: a frame that is half as long still does not wait.
+	c.Sync(1000 + uint64(clock.MaxLag/4/time.Microsecond))
+	if *slept != 0 {
+		t.Fatalf("slept %s, so the lag was dropped", *slept)
+	}
+}
+
+func TestSyncDropsALongLag(t *testing.T) {
+	c, slept := lagging(t, 2*clock.MaxLag)
+	c.Sync(1000)
+	if *slept != 0 {
+		t.Fatalf("slept %s while behind", *slept)
+	}
+	c.Sync(21000)
+	if *slept < 5*time.Millisecond || *slept > 20*time.Millisecond {
+		t.Fatalf("slept %s for the next 20 ms frame", *slept)
+	}
+}
+
+// lagging returns a 1 MHz clock whose host is behind by lag.
+func lagging(t *testing.T, lag time.Duration) (*clock.Clock, *time.Duration) {
+	t.Helper()
+	c := clock.New()
+	if err := c.SetHz(1_000_000); err != nil {
+		t.Fatal(err)
+	}
+	slept := new(time.Duration)
+	c.Sleep = func(d time.Duration) { *slept = d }
+	c.Start(0)
+	time.Sleep(lag)
+	return c, slept
+}

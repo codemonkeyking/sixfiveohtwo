@@ -218,3 +218,56 @@ func TestSoundNamesBuild(t *testing.T) {
 		t.Fatal("voice 2 registers not set")
 	}
 }
+
+func TestBlockBindings(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("testdata", "blocks.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.CPU
+	var marks []uint64
+	c.OnStore = func(addr uint16, _ byte) {
+		if addr == 0x0300 {
+			marks = append(marks, uint64(c.Cycles))
+		}
+	}
+	copy(c.Memory[0x0A00:], image[2:])
+	c.PC = 0x0700
+	cpu.CallFromMemory(c, 0x0A00, cpu.RunOptions{Limit: 20000000})
+	if c.Memory[0x0301] != 1 {
+		t.Fatalf("stopped early at $%04X with A=%02X", c.PC, c.A)
+	}
+	if len(marks) != 2 {
+		t.Fatalf("%d marks", len(marks))
+	}
+	took := marks[1] - marks[0]
+	t.Logf("write of 74 characters: %d cycles", took)
+	if took > 3000 {
+		t.Errorf("write took %d cycles, want at most 3000", took)
+	}
+	page := m.Text()[0x0400:]
+	for row, want := range []string{"the quick brown", "ab", "cd12", "end"} {
+		if got := string(page[row*80 : row*80+len(want)]); got != want {
+			t.Errorf("row %d is %q, want %q", row, got, want)
+		}
+	}
+	for y := range 16 {
+		for x := range 16 {
+			want := byte(3)
+			if x == y {
+				want = 5
+			}
+			if a, b := m.Banks[1][(y+10)*320+x+20], m.Banks[2][y*320+x]; a != want || b != want {
+				t.Fatalf("column %d row %d: %d and %d, want %d", x, y, a, b, want)
+			}
+		}
+	}
+}

@@ -24,6 +24,8 @@ MCT4    = $CC
 MCT5    = $CD
 MCT6    = $CE
 MCOUT   = $FDED ; kernal COUT
+MCPRINT = $E400 ; kernal PRINT: the string at MCTXT
+MCTXT   = $0E
 ; The library routines (string.asm, stdio.asm, ...) keep their own pointers in
 ; $D0-$D7, which cc65 programs also own but the OS never uses (ADR 0090).
 MCZA    = $D0

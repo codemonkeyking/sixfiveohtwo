@@ -8,8 +8,10 @@
  *
  * Hires page 2 is never shown. It holds a clean copy of the scene, and in the
  * rows of the track the whole train on plain snow. The train moves by copying
- * those rows to page 1 a column further left, and a puff of smoke is erased by
- * copying the scene back over it. */
+ * those rows to page 1 as one rectangle, a column further left, and a puff of
+ * smoke is erased by copying the scene back over it. Shooting stars are drawn
+ * over the sky with a see-through copy and erased the same way. The Christmas
+ * star shines by palette, as the lights do. */
 
 #include <string.h>
 #include <go65.h>
@@ -46,6 +48,11 @@
 #define SMOKE   30
 #define WOOD    31      /* flatcar decks and ties */
 #define LIGHTS  32      /* one slot a group */
+#define METEOR  36      /* four shades, head to tail */
+#define HALO    40      /* the Christmas star: outer glow, */
+#define GLOW    41      /* inner glow, */
+#define RAY     42
+#define CORE    43      /* and white middle */
 
 #define COLORS  16
 static const unsigned char colors[COLORS][4] = {
@@ -181,6 +188,29 @@ static const unsigned spark[SPARKS][2] = {
     { 298, 126 }, { 216,  92 }, { 310,  52 }
 };
 
+/* The Christmas star: middle column and row, and half the width of each row
+ * from the middle, of the rays and of the white in them. The ray that points
+ * down is DOWN rows longer than the one that points up. */
+#define SHINEX  290
+#define SHINEY  52
+#define RAYS    23
+#define COREROWS 11
+#define DOWN    8
+static const unsigned char rays[RAYS] = {
+    24, 15, 10, 7, 5, 4, 4, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0
+};
+static const unsigned char core[COREROWS] = { 12, 7, 4, 3, 2, 2, 1, 1, 0, 0, 0 };
+
+/* Its glow swells and fades through these colors: halo, glow and rays. */
+#define PULSES  5
+static const unsigned char shine[PULSES][3][4] = {
+    { { 18, 26,  62, 255 }, { 34, 46,  88, 255 }, { 176, 190, 226, 255 } },
+    { { 21, 30,  70, 255 }, { 44, 57, 102, 255 }, { 196, 208, 236, 255 } },
+    { { 25, 35,  79, 255 }, { 56, 70, 118, 255 }, { 216, 226, 244, 255 } },
+    { { 29, 41,  88, 255 }, { 69, 84, 136, 255 }, { 236, 242, 250, 255 } },
+    { { 33, 47,  98, 255 }, { 82, 99, 154, 255 }, { 252, 253, 255, 255 } }
+};
+
 /* Fill len pixels from column x of row y. */
 static void bar(unsigned x, unsigned char y, unsigned char len, unsigned char color)
 {
@@ -243,6 +273,7 @@ static void draw_box(const unsigned* b)
     }
 }
 
+/* A disk with its middle TRAINY rows below d[1]. */
 static void draw_disk(const unsigned* d)
 {
     unsigned char r = (unsigned char)d[2];
@@ -283,6 +314,48 @@ static void draw_gift(const unsigned* g)
     draw_box(part);
 }
 
+/* The Christmas star: a halo, a glow, four long rays, four short ones and the
+ * white middle. */
+static void draw_shine(void)
+{
+    static const unsigned halo[4] = { SHINEX, SHINEY - TRAINY, 16, HALO };
+    static const unsigned glow[4] = { SHINEX, SHINEY - TRAINY, 10, GLOW };
+    unsigned char i, half;
+
+    draw_disk(halo);
+    draw_disk(glow);
+    for (i = 3; i < 10; ++i) {
+        k_hplot(SHINEX - i, SHINEY - i, RAY);
+        k_hplot(SHINEX + i, SHINEY - i, RAY);
+        k_hplot(SHINEX - i, SHINEY + i, RAY);
+        k_hplot(SHINEX + i, SHINEY + i, RAY);
+    }
+    for (i = 0; i < RAYS + DOWN; ++i) {
+        half = i < RAYS ? rays[i] : 0;
+        if (i < RAYS) {
+            bar(SHINEX - half, SHINEY - i, 2 * half + 1, RAY);
+        }
+        bar(SHINEX - half, SHINEY + i, 2 * half + 1, RAY);
+    }
+    for (i = 0; i < COREROWS; ++i) {
+        half = core[i];
+        bar(SHINEX - half, SHINEY - i, 2 * half + 1, CORE);
+        bar(SHINEX - half, SHINEY + i, 2 * half + 1, CORE);
+    }
+}
+
+/* Set the glow for a step: up through the colors, then down again. */
+static void pulse(unsigned char step)
+{
+    static const unsigned char wave[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
+    static unsigned char i, at;
+
+    at = wave[step & 7];
+    for (i = 0; i < 3; ++i) {
+        k_setpal(HALO + i, shine[at][i]);
+    }
+}
+
 /* Rail and ties, below the rows the train covers. */
 static void draw_track(void)
 {
@@ -321,7 +394,6 @@ static int train = TRAINX;      /* the train's left column, below 0 as it leaves
 static void show_train(void)
 {
     static unsigned from, to, len;
-    static unsigned char row;
 
     from = to = BAND * WIDTH;
     if (train < 0) {
@@ -337,16 +409,7 @@ static void show_train(void)
     if (len == 0) {
         return;
     }
-    MMBANK = BANKP2;
-    MMDBANK = BANKP1;
-    MMLEN = len;
-    for (row = BANDROWS; row != 0; --row) {
-        MMOFF = from;
-        MMDST = to;
-        MMCMD = MMCOPY;
-        from += WIDTH;
-        to += WIDTH;
-    }
+    mm_rect(BANKP2, from, WIDTH, BANKP1, to, WIDTH, len, BANDROWS);
 }
 
 /* Move a column left, and come back on the right once out of sight. */
@@ -441,6 +504,88 @@ static void start_puffs(void)
     }
 }
 
+/* Shooting stars: one picture, its head at the bottom left and its tail
+ * thinning out behind it, that crosses the sky in turn from each of these
+ * places: left column, top row, steps, and steps of dark sky before it. They
+ * keep clear of the greeting, the tree, the Christmas star and the smoke. */
+#define TAILW   36
+#define TAILH   17
+#define FALLX   5       /* columns and rows a step */
+#define FALLY   2
+#define FLIGHTS 6
+#define FADES   3
+static const unsigned char flight[FLIGHTS][4] = {
+    {  82, 24, 14,  60 }, { 232, 23, 10,  90 }, {  70, 60, 12,  25 },
+    { 246, 66,  9, 110 }, {  84, 44, 13,  75 }, { 226, 34,  9,  20 }
+};
+static const unsigned char meteor[FADES][4][4] = {
+    { { 110, 118, 146, 255 }, {  78,  88, 122, 255 }, {  48,  58,  94, 255 }, {  24,  32,  66, 255 } },
+    { { 190, 198, 220, 255 }, { 132, 144, 182, 255 }, {  76,  88, 130, 255 }, {  34,  43,  82, 255 } },
+    { { 255, 255, 255, 255 }, { 190, 204, 240, 255 }, { 110, 124, 172, 255 }, {  46,  56, 100, 255 } }
+};
+static unsigned char tail[TAILW * TAILH];       /* 0 is see-through */
+static unsigned sky_at;                         /* where the star is on the page */
+static unsigned char fly, left_to_fly, dark = 45;
+
+static void draw_tail(void)
+{
+    unsigned char x, shade;
+    unsigned char* p;
+
+    for (x = 0; x < TAILW; ++x) {
+        shade = METEOR + (x < 4 ? 0 : x < 12 ? 1 : x < 23 ? 2 : 3);
+        p = tail + (unsigned)(TAILH - 2 - x * 2 / 5) * TAILW + x;
+        *p = shade;
+        if (x < 12) {
+            *(p - TAILW) = shade;       /* thicker near the head */
+        }
+        if (x == 1 || x == 2) {
+            *(p + TAILW) = shade;
+        }
+    }
+}
+
+/* Its brightness: it flares up, and burns out at the end. */
+static void burn(unsigned char fade)
+{
+    static unsigned char i;
+
+    for (i = 0; i < 4; ++i) {
+        k_setpal(METEOR + i, meteor[fade][i]);
+    }
+}
+
+static void move_meteor(void)
+{
+    static const unsigned char* f;
+
+    if (dark != 0) {
+        if (--dark != 0) {
+            return;
+        }
+        f = flight[fly];
+        sky_at = f[1] * WIDTH + f[0];
+        left_to_fly = f[2];
+        burn(1);
+    } else {
+        mm_rect(BANKP2, sky_at, WIDTH, BANKP1, sky_at, WIDTH, TAILW, TAILH);
+        if (--left_to_fly == 0) {
+            if (++fly == FLIGHTS) {
+                fly = 0;
+            }
+            dark = flight[fly][3];
+            return;
+        }
+        sky_at += FALLY * WIDTH - FALLX;
+        if (left_to_fly < 3) {
+            burn(left_to_fly - 1);
+        } else {
+            burn(2);
+        }
+    }
+    mm_rectkey(0, (unsigned)tail, TAILW, BANKP1, sky_at, WIDTH, TAILW, TAILH, 0);
+}
+
 /* Light the groups for a step: each is bright for two steps and dim for two,
  * one step behind the group before it. */
 static void blink(unsigned char step)
@@ -459,13 +604,17 @@ static void draw(void)
     for (i = 0; i < COLORS; ++i) {
         k_setpal(SKY + i, colors[i]);
     }
+    k_setpal(CORE, colors[WHITE - SKY]);
     blink(0);
+    pulse(0);
+    draw_tail();
     BANKSEL = BANKP1;
     mm_fill(BANKP1, 0, GROUND * WIDTH, SKY);
     mm_fill(BANKP1, GROUND * WIDTH, (ROWS - GROUND) * WIDTH, SNOW);
     for (i = 0; i < SPARKS; ++i) {
         k_hplot(spark[i][0], (unsigned char)spark[i][1], WHITE);
     }
+    draw_shine();
     greet(2, "Merry Christmas and Happy New Year,", WHITE);
     greet(12, "Great Northern JJ", GOLD);
     draw_tree();
@@ -502,9 +651,14 @@ int main(void)
             ticks = 0;
             blink(++step);
         }
-        /* The train and the smoke take turns, so neither delays a tick. */
+        /* The sky and the train take turns with the smoke, so neither delays
+         * a tick. */
         if (++turn & 1) {
             move_train();
+            move_meteor();
+            if ((turn & 7) == 1) {
+                pulse(turn >> 3);
+            }
         } else {
             move_puff((turn >> 1) % PUFFS);
         }

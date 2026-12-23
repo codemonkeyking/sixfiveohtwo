@@ -7,6 +7,12 @@ import (
 
 const DefaultHz = 1_023_000
 
+// MaxLag is how far behind real time a program may fall and still catch up.
+// It has to stay under the speaker's spare queue (200 ms): a program that
+// catches up further fills the queue and then runs in bursts, one for each
+// block of samples the sound device takes.
+const MaxLag = 100 * time.Millisecond
+
 type Clock struct {
 	Hz    int
 	Sleep func(time.Duration)
@@ -31,6 +37,9 @@ func (c *Clock) Start(cycles uint64) {
 	c.start = time.Now()
 }
 
+// Sync sleeps until real time reaches cycles. A program that is late runs on
+// without waiting until it catches up, unless it is more than MaxLag late:
+// then it goes on at the normal pace from here.
 func (c *Clock) Sync(cycles uint64) {
 	if c.Hz <= 0 {
 		return
@@ -39,6 +48,9 @@ func (c *Clock) Sync(cycles uint64) {
 	want := time.Duration(float64(elapsed) / float64(c.Hz) * float64(time.Second))
 	got := time.Since(c.start)
 	if want <= got {
+		if got-want > MaxLag {
+			c.Start(cycles)
+		}
 		return
 	}
 	sleep := c.Sleep

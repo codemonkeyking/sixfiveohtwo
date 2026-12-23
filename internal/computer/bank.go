@@ -221,7 +221,7 @@ func IsSwitch(addr uint16) bool {
 // IsDevice reports whether addr is a memory-manager, timer, sound,
 // standard-I/O, file, or clock register.
 func IsDevice(addr uint16) bool {
-	return addr >= MMBase && addr <= MMLast || addr >= TMRCtl && addr <= TMRLast || addr >= SNDCtl && addr <= SNDLast || addr == StdStat || addr == StdPut || addr >= RTCSnap && addr <= RTCLast || addr >= FileBase && addr <= FileLast
+	return addr >= MMBase && addr <= MMLast || addr >= MMRows && addr <= MMKey || addr >= TMRCtl && addr <= TMRLast || addr >= SNDCtl && addr <= SNDLast || addr == StdStat || addr == StdPut || addr >= RTCSnap && addr <= RTCLast || addr >= FileBase && addr <= FileLast
 }
 
 // Protected reports whether addr is in the I/O page ($0800-$09FF) or ROM

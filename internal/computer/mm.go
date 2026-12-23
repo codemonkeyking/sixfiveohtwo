@@ -22,16 +22,33 @@ const (
 	MMFillC = 0x02 // fill bank
 	MMMove  = 0x03 // move within the bank
 	MMCopy  = 0x04 // bank MMBank at MMOff -> bank MMDBank at MMDst
+
+	// Block commands and their registers (ADR 0116). A rectangle is MMRows
+	// rows of MMLen bytes; bank 0 as its source is main memory.
+	MMMainMove = 0x05 // main MMMain -> main MMDst
+	MMMainFill = 0x06 // fill main at MMMain
+	MMRect     = 0x07 // MMBank at MMOff -> MMDBank at MMDst, by rows
+	MMRectKey  = 0x08 // the same, leaving out bytes equal to MMKey
+
+	MMRows = 0x0860 // row count
+	MMSStr = 0x0861 // source stride, low then high
+	MMDStr = 0x0863 // destination stride, low then high
+	MMKey  = 0x0865 // the byte MMRectKey leaves out
+
 	MMOK    = 0x00
 	MMRefus = 0xff
 )
 
 type memoryManager struct {
 	regs   [MMLast - MMBase + 1]byte
+	rect   [MMKey - MMRows + 1]byte
 	status byte
 }
 
 func (mm *memoryManager) load(addr uint16) (byte, bool) {
+	if addr >= MMRows && addr <= MMKey {
+		return mm.rect[addr-MMRows], true
+	}
 	if addr < MMBase || addr > MMLast {
 		return 0, false
 	}
@@ -46,6 +63,10 @@ func (mm *memoryManager) word(addr uint16) int {
 }
 
 func (mm *memoryManager) store(m *Computer, addr uint16, value byte) {
+	if addr >= MMRows && addr <= MMKey {
+		mm.rect[addr-MMRows] = value
+		return
+	}
 	if addr < MMBase || addr > MMLast {
 		return
 	}
@@ -57,6 +78,13 @@ func (mm *memoryManager) store(m *Computer, addr uint16, value byte) {
 
 // run carries out command cmd and returns the status byte.
 func (mm *memoryManager) run(m *Computer, cmd byte) byte {
+	switch cmd {
+	case MMMainMove, MMMainFill:
+		mm.runMain(m, cmd)
+		return MMOK
+	case MMRect, MMRectKey:
+		return mm.runRect(m, cmd == MMRectKey)
+	}
 	bank := m.Bank(int(mm.regs[MMBank-MMBase]))
 	if bank == nil || cmd > MMCopy {
 		return MMRefus
@@ -78,12 +106,7 @@ func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 	case MMFetch:
 		for i := 0; i < n; i++ {
 			at := (main + i) & 0xffff
-			if !Protected(uint16(at)) {
-				mem[at] = bank[(off+i)&0xffff]
-				if m.CPU.OnStore != nil {
-					m.CPU.OnStore(uint16(at), mem[at])
-				}
-			}
+			m.storeMain(uint16(at), bank[(off+i)&0xffff])
 		}
 	case MMFillC:
 		fill := mm.regs[MMFill-MMBase]
@@ -105,6 +128,75 @@ func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 		target = int(mm.regs[MMDBank-MMBase])
 	}
 	if n > 0 && cmd != MMFetch && m.OnVideo != nil && m.touchesVideo(target, off, n) {
+		m.OnVideo()
+	}
+	return MMOK
+}
+
+// storeMain writes one main byte for the memory manager. Bytes aimed at the
+// I/O page or ROM are dropped.
+func (m *Computer) storeMain(at uint16, value byte) {
+	if Protected(at) {
+		return
+	}
+	m.CPU.Memory[at] = value
+	if m.CPU.OnStore != nil {
+		m.CPU.OnStore(at, value)
+	}
+}
+
+// runMain moves or fills main memory. It does not use the bank registers.
+func (mm *memoryManager) runMain(m *Computer, cmd byte) {
+	from, to := mm.word(MMMain), mm.word(MMDst)
+	data := make([]byte, mm.word(MMLen))
+	if cmd == MMMainFill {
+		to = from
+	}
+	for i := range data {
+		if cmd == MMMainFill {
+			data[i] = mm.regs[MMFill-MMBase]
+		} else {
+			data[i] = m.CPU.Memory[(from+i)&0xffff]
+		}
+	}
+	for i, b := range data {
+		m.storeMain(uint16((to+i)&0xffff), b)
+	}
+}
+
+// runRect copies a rectangle, through a buffer so an overlap keeps its source.
+func (mm *memoryManager) runRect(m *Computer, keyed bool) byte {
+	source := int(mm.regs[MMBank-MMBase])
+	target := int(mm.regs[MMDBank-MMBase])
+	from, to := m.Bank(source), m.Bank(target)
+	if source == 0 {
+		from = &m.CPU.Memory
+	}
+	if from == nil || to == nil {
+		return MMRefus
+	}
+	rows, width := int(mm.rect[0]), mm.word(MMLen)
+	off, dst := mm.word(MMOff), mm.word(MMDst)
+	sstep := int(mm.rect[MMSStr-MMRows]) | int(mm.rect[MMSStr+1-MMRows])<<8
+	dstep := int(mm.rect[MMDStr-MMRows]) | int(mm.rect[MMDStr+1-MMRows])<<8
+	key := mm.rect[MMKey-MMRows]
+	data := make([]byte, 0, rows*width)
+	for y := range rows {
+		for x := range width {
+			data = append(data, from[(off+y*sstep+x)&0xffff])
+		}
+	}
+	video := false
+	for y := range rows {
+		at := (dst + y*dstep) & 0xffff
+		for x, b := range data[y*width : (y+1)*width] {
+			if !keyed || b != key {
+				to[(at+x)&0xffff] = b
+			}
+		}
+		video = video || width > 0 && m.touchesVideo(target, at, width)
+	}
+	if video && m.OnVideo != nil {
 		m.OnVideo()
 	}
 	return MMOK

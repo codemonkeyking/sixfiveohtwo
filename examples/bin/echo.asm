@@ -10,19 +10,10 @@ CHARCR   = $0D ; new line for KCOUT
 
 * = $0A00
 echo:
-  LDY #0
-ec_loop:
-  LDA (ARGPTR),Y
-  BEQ ec_done
-  TAX
-  TYA
-  PHA
-  TXA
-  JSR KCOUT     ; KCOUT does not keep Y
-  PLA
-  TAY
-  INY
-  BNE ec_loop
-ec_done:
+  LDA ARGPTR
+  STA TXTPTR
+  LDA ARGPTRH
+  STA TXTPTRH
+  JSR KPRINT
   LDA #CHARCR
   JMP KCOUT

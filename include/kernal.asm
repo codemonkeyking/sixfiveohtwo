@@ -39,8 +39,16 @@ KBCOPY   = $FFF0 ; copy the BANKSEL hires bank (2 or 3) over the other one
 KHCHAR   = $FFF3 ; draw glyph A at BITX, Y on the BANKSEL bank; HCHINK, HCHBACK, HCHFLAG
 KLINE    = $FFF6 ; line in color A from (BITX, Y) to (LINEX1, LINEY1) on the BANKSEL bank
 
+; Block entries (ADR 0116), a second jump table. PRINT and PRINTN write as
+; KCOUT does, but take $0A as a new line too, and clobber A, X, Y and SCRATCH.
+; They read main memory: keep the text outside $2000-$9FFF while RAMRD is on.
+KPRINT   = $E400 ; print the NUL-terminated string at TXTPTR
+KPRINTN  = $E403 ; print LINLEN bytes at TXTPTR, NUL included
+KMCOPY   = $E406 ; copy LINLEN bytes from main LINPTR to main BLKDST, overlap-safe
+KMFILL   = $E409 ; store A in LINLEN bytes at main BLKDST
+
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
-SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, FOVAL
+SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, FOVAL
 MULALO   = $00 ; UMUL/SMUL factor A lo
 MULAHI   = $01
 MULBLO   = $02
@@ -53,16 +61,18 @@ PALPTR   = $0A ; lo; PALPTRH is the hi byte of the SETPAL/GETPAL pointer
 PALPTRH  = $0B
 RNDSEED  = $0C ; lo; RNDSEEDH is hi; a zero seed becomes 1
 RNDSEEDH = $0D
-TXTPTR   = $0E ; lo; WRAP string pointer
+TXTPTR   = $0E ; lo; WRAP, PRINT and PRINTN text pointer
 TXTPTRH  = $0F
 WRAPMG   = $10 ; WRAP left margin (SCROLL clobbers $00-$09, not these)
 WRAPLT   = $11 ; WRAP last column while WRAP runs
 BITX     = $12 ; HPLOT/HLINE X lo
 BITXH    = $13
-LINLEN   = $14 ; HLINE count lo
+LINLEN   = $14 ; HLINE, PRINTN, MCOPY and MFILL count lo
 LINLENH  = $15
-LINPTR   = $16 ; HLINE source lo (main)
+LINPTR   = $16 ; HLINE and MCOPY source lo (main)
 LINPTRH  = $17
+BLKDST   = $18 ; MCOPY and MFILL destination lo (shares OVALRX)
+BLKDSTH  = $19
 OVALRX   = $18 ; FOVAL horizontal radius lo
 OVALRXH  = $19
 OVALRY   = $1A ; FOVAL vertical radius
@@ -103,6 +113,18 @@ MMSTASH  = $00   ; main -> bank
 MMFETCH  = $01   ; bank -> main (never into $0800-$09FF or $D000-$FFFF)
 MMFILLC  = $02   ; fill bank with MMFILL
 MMMOVE   = $03   ; bank MMOFF -> bank MMDST, overlap-safe
+MMMAINM  = $05   ; main MMMAIN -> main MMDST, overlap-safe (not into I/O or ROM)
+MMMAINF  = $06   ; fill main at MMMAIN with MMFILL (not into I/O or ROM)
+MMRECT   = $07   ; MMROWS rows of MMLEN bytes, MMBANK MMOFF -> MMDBANK MMDST
+MMRECTK  = $08   ; the same, leaving out bytes equal to MMKEY
+; Rectangle registers (ADR 0116). MMBANK 0 reads main memory at MMOFF. The
+; strides are added to the two offsets after each row (320 on a hires page).
+MMROWS   = $0860 ; rows (0 copies nothing)
+MMSSTR   = $0861 ; source stride lo
+MMSSTRH  = $0862
+MMDSTR   = $0863 ; destination stride lo
+MMDSTRH  = $0864
+MMKEY    = $0865 ; the see-through color of MMRECTK
 ; Standard-I/O port (ADR 0068), served by the OS shell's mounted root.
 ; While output is redirected CHROUT and COUT write to the file; while input
 ; is redirected RDKEY reads from it ($04 at the end). Reads $00 otherwise.

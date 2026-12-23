@@ -54,11 +54,12 @@ flowchart LR
 
 ## Memory manager
 
-The twelve registers at page offsets `$80`–`$8B` (`$0880`–`$088B`, a 16-byte slot) and the five commands become a DMA engine in the FPGA: three 16-bit address counters (main, source offset, destination offset), a 16-bit length counter, bank registers, and a direction flag so `move` stays overlap-safe (count down when the destination is above the source).
+The twelve registers at page offsets `$80`–`$8B` (`$0880`–`$088B`, a 16-byte slot) and its commands become a DMA engine in the FPGA: three 16-bit address counters (main, source offset, destination offset), a 16-bit length counter, bank registers, and a direction flag so `move` stays overlap-safe (count down when the destination is above the source).
 
 - **At once, no added cycles.** The simulator adds none; hardware cannot. After the store to `MMCMD` (`$0887`), the FPGA drops `RDY`. A 6502 ignores `RDY` on write cycles, and the store is the last cycle of its instruction, so the CPU stalls at the next opcode fetch. The engine takes the memory buses through a mux. Software sees the same thing as in the simulator (the command is done before the next instruction) and only the wall clock differs, so no busy flag is needed.
 - **Speed.** Fill writes one byte per cycle. Stash and fetch use both SRAMs at once, one byte per cycle. Move and bank-to-bank copy read and write the same chip, two cycles per byte: a 64000-byte page copy is 128k cycles, about 0.13 s at 1 MHz and 10 ms at 14 MHz.
-- **Refusals.** `MMBANK` and `MMDBANK` outside 1–3, and unknown commands, set the result `$FF` and start nothing. Fetch must not write ROM or the I/O page, so the engine gates its write strobe on main addresses at or above `$D000` and in `$0800`–`$09FF`. The revised map puts the I/O page inside RAM, so the gate has two ranges where today's has one (two comparators in the FPGA). It matters: a stray write there would set a soft switch or start another command.
+- **Main memory and rectangles** ([ADR 0116](adr/0116-block-copy-and-print.md)). Commands 5 and 6 move and fill main memory, 7 and 8 copy a rectangle, and 8 leaves out one color. Six more registers sit in the slot at page offset `$60` (`$0860`–`$0865`): `MMROWS`, `MMSSTR`, `MMDSTR` and `MMKEY`. The engine gains an 8-bit row counter, two 16-bit stride adders that step the row addresses, and a byte comparator that holds off the write strobe when the byte equals `MMKEY`. A main move takes two cycles a byte, as does a rectangle within the bank SRAM (from main memory, one), and a skipped byte costs as much as a written one. Overlapping rectangles are defined only for equal strides, so the engine can start at the last byte and count down, as `move` does.
+- **Refusals.** `MMBANK` and `MMDBANK` outside 1–3, and unknown commands, set the result `$FF` and start nothing. For rectangles, `MMBANK` 0 is main memory and is allowed. Fetch, main move and main fill must not write ROM or the I/O page, so the engine gates its write strobe on main addresses at or above `$D000` and in `$0800`–`$09FF`. The revised map puts the I/O page inside RAM, so the gate has two ranges where today's has one (two comparators in the FPGA). It matters: a stray write there would set a soft switch or start another command.
 - Offsets wrap at 16 bits within the bank and main addresses at 16 bits: free with 16-bit counters.
 
 ## Video RAM
@@ -80,7 +81,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | `$0800` | RAMRD, RAMWRT, status (`$0802`–`$081C`) | |
 | `$0820`, `$0830`, `$0840` | free | |
 | `$0850` | PAGE2 `$0854`/`$0855` | |
-| `$0860` | free | |
+| `$0860` | memory manager rectangles `$0860`–`$0865` | |
 | `$0870` | BANKSEL | |
 | `$0880` | memory manager `$0880`–`$088B` | |
 | `$0890` | interval timer `$0890`–`$0899` | |

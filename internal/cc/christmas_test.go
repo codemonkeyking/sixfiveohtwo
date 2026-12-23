@@ -414,9 +414,16 @@ const (
 	slotSmoke  = 30
 	slotWood   = 31
 	slotLight  = 32 // and the next three
+	slotMeteor = 36 // head to tail, and the next three
+	slotShine  = 40 // the Christmas star, outer glow to middle, and the next three
+	slotSky    = 16
+	slotWhite  = 26
 	giftColors = 3
 	lights     = 4
+	shades     = 4
 )
+
+func isMeteor(v byte) bool { return v >= slotMeteor && v < slotMeteor+shades }
 
 // rows returns the first and last row that holds a slot, and its middle
 // column.
@@ -632,10 +639,13 @@ const (
 )
 
 // differs describes the first pixel outside the train's rows that changed,
-// other than where smoke is or was.
+// other than where smoke is or was, or a shooting star is in the open sky.
 func differs(before, after []byte) string {
 	for i := range before {
 		if y := i / 320; y >= bandTop && y <= bandBottom {
+			continue
+		}
+		if isMeteor(after[i]) && (before[i] == slotSky || before[i] == slotWhite) {
 			continue
 		}
 		if before[i] != after[i] && before[i] != slotSmoke && after[i] != slotSmoke {
@@ -738,17 +748,28 @@ func TestXmasShufflesEachRoundInTime(t *testing.T) {
 			}
 		}
 	}
-	last := s.CPU.Cycles
+	// Each pass wakes at a tick and must be done before the next one.
+	var woke uint64
+	s.CPU.OnStore = func(addr uint16, _ byte) {
+		if addr == computer.TMRStat {
+			woke = uint64(s.CPU.Cycles)
+		}
+	}
+	ticks := cpu.Load(s.CPU, computer.TMRCnt)
 	for len(s.ear.voices[0]) < 2*total+1 {
 		if !s.frame(t) {
 			t.Fatal("ended")
 		}
-		// Each pass wakes at a tick, so frames are one tick apart.
-		if d := s.CPU.Cycles - last; d > jiffy*3/2 {
+		if d := uint64(s.CPU.Cycles) - woke; d >= jiffy {
 			t.Fatalf("a pass took %d cycles after note %d", d, len(s.ear.voices[0]))
 		}
-		last = s.CPU.Cycles
+		now := cpu.Load(s.CPU, computer.TMRCnt)
+		if now != ticks+1 {
+			t.Fatalf("tick %d followed tick %d after note %d", now, ticks, len(s.ear.voices[0]))
+		}
+		ticks = now
 	}
+	s.CPU.OnStore = nil
 	one, melody, harmony := round(t, s.ear.voices[0], s.ear.voices[1])
 	two, _, _ := round(t, melody, harmony)
 	if slices.Equal(one, two) || one[len(one)-1] == two[0] {
@@ -798,3 +819,155 @@ func TestXmasNeverRepeatsASongAcrossRounds(t *testing.T) {
 }
 
 func TestAKeyQuitsXmas(t *testing.T) { quits(t, "xmas.c") }
+
+const (
+	trainWide  = 292 // the picture's columns on page 2
+	trainStart = 10  // its left column at the first frame
+)
+
+// Each step moves the train with one memory-manager command, and the page is
+// the one a copy for each row would leave.
+func TestXmasTrainMovesWithOneCommand(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.ready(t)
+	band := func(bank int) []byte { return s.Bank(bank)[bandTop*320 : (bandBottom+1)*320] }
+	picture, want := slices.Clone(band(computer.Hires2)), slices.Clone(band(computer.Hires1))
+	commands := 0
+	s.CPU.OnStore = func(addr uint16, cmd byte) {
+		if addr == computer.MMCmd && cmd >= computer.MMCopy {
+			dst := int(cpu.Load(s.CPU, computer.MMDst)) | int(cpu.Load(s.CPU, computer.MMDst+1))<<8
+			if y := dst / 320; y >= bandTop && y <= bandBottom && cpu.Load(s.CPU, computer.MMDBank) == computer.Hires1 {
+				commands++
+			}
+		}
+	}
+	left, offLeft, offRight := trainStart, false, false
+	for f := range 60 * 25 {
+		before := commands
+		s.frame(t)
+		page := band(computer.Hires1)
+		if f%2 == 0 { // the smoke's turn
+			if commands != before || !slices.Equal(page, want) {
+				t.Fatalf("frame %d: the train's rows changed", f)
+			}
+			continue
+		}
+		if left--; left < -trainWide {
+			left = 320
+		}
+		moves := 1
+		if left == 320 || left == -trainWide {
+			moves = 0 // all of it is off the page
+		}
+		if commands != before+moves {
+			t.Fatalf("frame %d: %d commands, want %d", f, commands-before, moves)
+		}
+		offLeft, offRight = offLeft || left < 0, offRight || left+trainWide > 320 && left < 320
+		for i := range want {
+			if x := i%320 - left; x >= 0 && x < trainWide {
+				want[i] = picture[i-i%320+x]
+			}
+		}
+		if !slices.Equal(page, want) {
+			t.Fatalf("frame %d: the page is wrong with the train at column %d", f, left)
+		}
+	}
+	if !offLeft || !offRight {
+		t.Fatal("the train did not cross both edges")
+	}
+}
+
+// Shooting stars cross the sky on both sides of the tree, a streak at a time,
+// down and to the left, and leave the sky as it was.
+func TestXmasShootingStars(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.ready(t)
+	first := slices.Clone(s.Bank(computer.Hires1)[:320*200])
+	type streak struct{ fromX, fromY, toX, toY, frames int }
+	var seen []streak
+	flying := false
+	for f := range 60 * 60 {
+		s.frame(t)
+		page := s.Bank(computer.Hires1)[:320*200]
+		x, y, lit := 320, 0, 0
+		for i, v := range page[:bandTop*320] {
+			if isMeteor(v) {
+				lit++
+				x, y = min(x, i%320), max(y, i/320)
+			}
+		}
+		if d := differs(first, page); d != "" {
+			t.Fatalf("frame %d: %s", f, d)
+		}
+		switch {
+		case lit == 0:
+			flying = false
+		case !flying:
+			flying = true
+			seen = append(seen, streak{x, y, x, y, 1})
+		default:
+			m := &seen[len(seen)-1]
+			if x > m.toX || y < m.toY {
+				t.Fatalf("frame %d: the head went from %d,%d to %d,%d", f, m.toX, m.toY, x, y)
+			}
+			m.toX, m.toY = x, y
+			m.frames++
+		}
+	}
+	if len(seen) < 8 || len(seen) > 30 {
+		t.Fatalf("%d shooting stars in a minute", len(seen))
+	}
+	left, right := 0, 0
+	for _, m := range seen[:len(seen)-1] {
+		if m.fromX < 160 {
+			left++
+		} else {
+			right++
+		}
+		if m.fromX-m.toX < 30 || m.toY-m.fromY < 10 || m.frames > 60 {
+			t.Errorf("a shooting star went from %d,%d to %d,%d in %d frames", m.fromX, m.fromY, m.toX, m.toY, m.frames)
+		}
+	}
+	if left == 0 || right == 0 {
+		t.Fatalf("%d left and %d right of the tree", left, right)
+	}
+}
+
+// The Christmas star has a white middle in a glow that swells and fades.
+func TestXmasChristmasStarShines(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.ready(t)
+	page := s.Bank(computer.Hires1)
+	top, bottom, middle := s.rows(t, slotShine+2) // the rays
+	coreTop, coreBottom, coreMiddle := s.rows(t, slotShine+3)
+	if middle != coreMiddle || coreTop <= top || coreBottom >= bottom || bottom-top < 40 {
+		t.Fatalf("rays %d-%d (col %d), middle %d-%d (col %d)", top, bottom, middle, coreTop, coreBottom, coreMiddle)
+	}
+	tree, _, _ := s.rows(t, slotGreen)
+	if row := (coreTop + coreBottom) / 2; top < 20 || row > tree+30 || page[row*320+middle] != slotShine+3 {
+		t.Fatalf("the middle is at row %d", row)
+	}
+	level := func(slot int) int {
+		c := s.Text()[0x1300+4*slot:]
+		return int(c[0]) + int(c[1]) + int(c[2])
+	}
+	sky := level(slotSky)
+	low, high, changes, last := 1000, 0, 0, level(slotShine+1)
+	for range 60 * 6 {
+		s.frame(t)
+		if level(slotShine+3) < 740 {
+			t.Fatal("the middle is not white")
+		}
+		glow := level(slotShine + 1)
+		if glow <= sky || level(slotShine) <= sky || level(slotShine) >= glow {
+			t.Fatalf("glow %d and %d on a sky of %d", level(slotShine), glow, sky)
+		}
+		if glow != last {
+			changes++
+		}
+		low, high, last = min(low, glow), max(high, glow), glow
+	}
+	if high-low < 60 || changes < 12 {
+		t.Fatalf("the glow goes from %d to %d in %d changes", low, high, changes)
+	}
+}
