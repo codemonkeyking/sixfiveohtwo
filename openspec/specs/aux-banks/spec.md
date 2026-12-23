@@ -7,12 +7,16 @@ Three 64KiB aux banks beside main memory: bank 1 for text glyphs, colors, the pa
 ## Requirements
 
 ### Requirement: Three aux banks hold video memory
-A created computer MUST have three 64KiB aux banks besides main memory. Bank 1, the text bank, MUST hold the glyphs at `$0400`–`$0B7F`, the colors at `$0B80`–`$12FF`, and the palette at `$1300`–`$16FF`; no other part of bank 1 is reserved for unimplemented features, and `$FC00`–`$FFFF` MUST belong to the OS shell. Bank 2 MUST hold hires page 1 and bank 3 MUST hold hires page 2, each a 320×200 picture at offsets 0–63999.
+A created computer MUST have three 64KiB aux banks besides main memory. Bank 1, the text bank, MUST hold the glyphs at `$0400`–`$0B7F`, the colors at `$0B80`–`$12FF`, the palette at `$1300`–`$16FF`, and 32 sprites at `$2000`–`$2FFF`; no other part of bank 1 is reserved for unimplemented features, and `$FC00`–`$FFFF` MUST belong to the OS shell. Bank 2 MUST hold hires page 1 and bank 3 MUST hold hires page 2, each a 320×200 picture at offsets 0–63999.
 
 #### Scenario: The default palette is in the text bank
 - **WHEN** a computer is created
 - **THEN** text bank `$1300`–`$16FF` holds the default palette
 - **AND** main memory `$1300`–`$16FF` is `$00`
+
+#### Scenario: Sprites start empty
+- **WHEN** a computer is created
+- **THEN** text bank `$2000`–`$2FFF` is all `$00`
 
 ### Requirement: BANKSEL picks the window bank and half
 `BANKSEL` at `$D070` MUST choose what the `$2000`–`$9FFF` window reaches while RAMRD or RAMWRT is on. Bits 1–0 MUST name the bank (1, 2, or 3) and bit 2 MUST pick the half: clear for offsets 0–32767, set for 32768–65535. Window address `$2000 + n` MUST reach offset `n` of the low half or `32768 + n` of the high half. A value whose bank bits are 0 MUST leave the window on main. After create, `BANKSEL` MUST be `$02`.
