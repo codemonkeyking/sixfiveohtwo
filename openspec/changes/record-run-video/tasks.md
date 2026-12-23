@@ -28,11 +28,11 @@ Write each test first and see it fail for the expected reason.
 
 ## 4. Docs and deck
 
-- [ ] 4.1 Write ADR 0117 (ffmpeg as an optional host program, samples as the clock, `-cycles` for sessions) and add it to `docs/adr/README.md` and the `AGENTS.md` list
-- [ ] 4.2 Document `-video`, ffmpeg from `mise install`, and `-cycles` with `-root` in `README.md` and `docs/os.md`, with the `xmas` command and the real-time clock note
-- [ ] 4.3 Update the ADR count on `glance` and "just landed" on `next`; republish the changed slides to the deck artifact and check them there
+- [x] 4.1 Write ADR 0117 (ffmpeg as an optional host program, samples as the clock, `-cycles` for sessions) and add it to `docs/adr/README.md` and the `AGENTS.md` list
+- [x] 4.2 Document `-video`, ffmpeg from `mise install`, and `-cycles` with `-root` in `README.md` and `docs/os.md`, with the `xmas` command and the real-time clock note
+- [x] 4.3 Update the ADR count on `glance` and "just landed" on `next`; republish the changed slides to the deck artifact and check them there
 
 ## 5. Integration
 
-- [ ] 5.1 With the ffmpeg from `mise.toml`, record `xmas` headless with `-cycles` and check that it plays with picture and sound in step
-- [ ] 5.2 `make test`, `make lint` and `make bdd` pass
+- [x] 5.1 With the ffmpeg from `mise.toml`, record `xmas` headless with `-cycles` and check that it plays with picture and sound in step
+- [x] 5.2 `make test`, `make lint` and `make bdd` pass
