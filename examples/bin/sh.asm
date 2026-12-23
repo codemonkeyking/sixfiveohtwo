@@ -53,7 +53,6 @@ DIGC     = $46
 TEMPA    = $47
 TEMPB    = $48
 TEMPC    = $49
-JVEC     = $4A ; built-in jump vector ($4A/$4B)
 SAVEY    = $4C
 CLRNOW   = $4D ; $F0 with CLRCHK $0F: the next prompt is white on black
 CLRCHK   = $4E
@@ -80,6 +79,9 @@ PLCUR    = $56
 PLLEN    = $57 ; memory-manager length ($57/$58)
 PLMMC    = $59
 PLSIZ    = $5A
+COLN     = $50 ; ls: names in the slots, and the longest; SYSCOLS uses $50-$55
+COLW     = $51
+COLMAX   = 38 ; longest name that leaves room for two columns
 QHEAD    = $50 ; queue head slot, then count: the same $50-$55 scratch (ADR 0106)
 QCNT     = $51
 QOFFL    = $52 ; slot offset in bank 1 ($52/$53)
@@ -249,10 +251,10 @@ d_hit:
   ASL A
   TAX
   LDA btab,X
-  STA JVEC
+  STA ENTRY
   LDA btab+1,X
-  STA JVEC+1
-  JMP (JVEC)
+  STA ENTRY+1
+  BNE d_jsr       ; a built-in returns with RTS, as a program does
 
 ; Not built in: load /bin/<word 0> and JSR it with ARGPTR at the rest of
 ; the line.
@@ -294,6 +296,7 @@ d_noarg:
   STA ARGPTR
   LDA #0
   STA EXITST
+d_jsr:
   JSR d_call
   JMP prompt
 d_call:
@@ -474,10 +477,8 @@ cd_arg:
   JSR setpath
 cd_go:
   JSR sys_chdir
-  BCC cd_ok
-  JSR fail
-cd_ok:
-  JMP prompt
+  BCS failj
+  RTS
 
 ; mkdir dir
 b_mkdir:
@@ -488,16 +489,13 @@ no_arg:
   JSR name0
   LDA #<m_miss
   LDX #>m_miss
-  JSR puts
-  JMP prompt
+  JMP puts
 mk_arg:
   LDX #1
   JSR setpath
   JSR sys_mkdir
-  BCC mk_ok
-  JSR fail
-mk_ok:
-  JMP prompt
+  BCS failj
+  RTS
 
 ; ls [-l] [path]
 b_ls:
@@ -532,8 +530,8 @@ ls_open:
   STA OMODE
   JSR sys_open
   BCC ls_ok
-  JSR fail
-  JMP prompt
+failj:
+  JMP fail
 ls_ok:
   LDA FD
   STA INFD
@@ -543,23 +541,74 @@ ls_ok:
   STA PRLO
   LDA PATHPTR+1
   STA PRHI
-  JSR entry
-  JMP prompt
+  JMP entry
+; A directory on the screen goes in columns (ADR 0127): stash every name in
+; bank 1, then let the ROM lay them out. A name too long for two columns, or
+; one more than there are slots, starts again with a name a line.
 ls_dir:
-  LDA INFD
-  STA FD
-  JSR sys_rdir
-  BCS ls_end
-  LDA COUNT
+  LDA LONGF
+  BNE ls_line
+  BIT STDSTAT
+  BMI ls_line
+  STA COLN
+  STA COLW
+ls_name:
+  JSR ls_read
+  BEQ ls_cols
+  TAY
+  CPY #COLMAX+1
+  BCS ls_again
+  BIT DFLAG
+  BPL ls_nul
+  LDA #$2F
+  STA IOBUF,Y
+  INY
+ls_nul:
+  LDA #0
+  STA IOBUF,Y
+  CPY #COLMAX+1
+  BCS ls_again
+  CPY COLW
+  BCC ls_stash
+  STY COLW
+ls_stash:
+  LDA COLN
+  CMP #255
+  BEQ ls_again
+  JSR SYSSLOT
+  LDA #MMSTASH
+  STA MMCMD
+  INC COLN
+  BNE ls_name
+ls_cols:
+  LDA COLN
+  BEQ ls_end
+  JMP SYSCOLS
+ls_again:
+  JSR sys_open
+  BCS failj
+  LDA FD
+  STA INFD
+ls_line:
+  JSR ls_read
   BEQ ls_end
   LDA #<IOBUF
   STA PRLO
   LDA #>IOBUF
   STA PRHI
   JSR entry
-  JMP ls_dir
+  JMP ls_line
+
+; Next entry of the directory INFD: A = its name's length, 0 and Z at the end.
+ls_read:
+  LDA INFD
+  STA FD
+  JSR sys_rdir
+  LDA #0
+  BCS ls_end
+  LDA COUNT
 ls_end:
-  JMP prompt
+  RTS
 
 ; Print one listing line for the name at PRLO/PRHI with DFLAG and SIZE.
 entry:
@@ -665,7 +714,7 @@ ca_loop:
   STX CATI
   CPX WORDN
   BCC ca_open
-  JMP prompt
+  RTS
 ca_open:
   JSR setpath
   LDA #0
@@ -727,7 +776,7 @@ ca_pipe:
   JSR out
   JMP ca_pipe
 ca_end:
-  JMP prompt
+  RTS
 
 ; rm file...: remove each file; report the ones that fail.
 b_rm:
@@ -748,7 +797,7 @@ rm_next:
   INX
   CPX WORDN
   BCC rm_loop
-  JMP prompt
+  RTS
 
 ; mv src dst: move src to dst, or into dst when it is a directory. The
 ; destination path goes to IOBUF for SYSRENAME.
@@ -767,8 +816,7 @@ mv_err:
   JSR name0
   LDA TEMPA
   LDX TEMPB
-  JSR puts
-  JMP prompt
+  JMP puts
 mv_go:
   LDX #2
   JSR wordptr
@@ -781,10 +829,8 @@ mv_copy:
   LDX #1
   JSR setpath
   JSR sys_rename
-  BCC mv_ok
-  JSR fail
-mv_ok:
-  JMP prompt
+  BCS failk
+  RTS
 
 ; more [file]: print the file, or standard input until $04, pausing with
 ; --More-- after 23 rows unless output is redirected. Space shows a page,
@@ -805,8 +851,8 @@ b_more:
   STA OMODE
   JSR sys_open
   BCC mr_open
-  JSR fail
-  JMP prompt
+failk:
+  JMP fail
 mr_open:
   LDA FD
   STA INFD
@@ -841,7 +887,7 @@ mr_done:
   STA FD
   JSR sys_close
 mr_end:
-  JMP prompt
+  RTS
 
 ; Next byte in A, LF as CR; carry set at the end.
 mr_get:
@@ -959,8 +1005,7 @@ b_mon:
   JSR puts
   LDA #<IOBUF
   LDX #>IOBUF
-  JSR puts
-  JMP prompt
+  JMP puts
 mo_ok:
   LDA #$24
   JSR out
@@ -990,15 +1035,14 @@ b_clear:
   BMI cl_done
   JSR SYSCLEAR
 cl_done:
-  JMP prompt
+  RTS
 
 ; exit ends the session (request 23). The monitor's X and Q (request 4)
 ; come back to the prompt instead while a root is mounted.
 b_exit:
   LDA #23
   STA OSREQ
-  JSR YIELD
-  JMP prompt
+  JMP YIELD
 
 ; Read a line into LINE with the cursor; length in SHLEN. Return ends it
 ; (carry clear, new line printed); Ctrl+D on an empty line returns carry

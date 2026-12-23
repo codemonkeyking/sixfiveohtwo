@@ -32,6 +32,34 @@ Feature: OS shell on a mounted root
     And I enter the shell command "ls -l"
     Then the shell shows "-        5 a.txt\nd        - bin/"
 
+  Scenario: ls prints names in columns, in order down each
+    Given a mounted root
+    When I enter the shell command "mkdir d"
+    And I write text "x" to "d/a-long-name-of-26-letters1"
+    And I write text "x" to "d/a-long-name-of-26-letters2"
+    And I write text "x" to "d/a-long-name-of-26-letters3"
+    And I enter the shell command "ls d"
+    Then the shell shows "ls d\na-long-name-of-26-letters1  a-long-name-of-26-letters3\na-long-name-of-26-letters2\n/$ "
+
+  Scenario: ls prints a name a line when one is too long for two columns
+    Given a mounted root
+    When I enter the shell command "mkdir d"
+    And I write text "x" to "d/a"
+    And I write text "x" to "d/b23456789012345678901234567890123456789"
+    And I write text "x" to "d/c"
+    And I enter the shell command "ls d"
+    Then the shell shows "ls d\na\nb23456789012345678901234567890123456789\nc\n/$ "
+
+  Scenario: ls into a file or a pipe prints a name a line
+    Given a mounted root
+    When I enter the shell command "mkdir d"
+    And I write text "x" to "d/a"
+    And I write text "x" to "d/b"
+    And I enter the shell command "ls d > list.txt"
+    Then the file "list.txt" holds text "a\nb\n"
+    When I enter the shell command "ls d | cat"
+    Then the shell shows "ls d | cat\na\nb\n/$ "
+
   Scenario: cat prints files in order
     Given I write text "1\n" to "a"
     And I write text "2\n" to "b"
@@ -172,7 +200,7 @@ Feature: OS shell on a mounted root
     When I enter the shell command "ls"
     And I enter the shell command "clear > out.txt"
     Then the file "out.txt" holds text ""
-    And screen row 1 is "alpha"
+    And screen row 1 is "alpha  bin/"
 
   Scenario: A bad redirect stops the command
     Given a mounted root
@@ -187,7 +215,7 @@ Feature: OS shell on a mounted root
     When I enter the shell command "cat a | cat | cat > b"
     Then the file "b" holds text "xyz"
     When I enter the shell command "ls"
-    Then the shell shows "a\nb\nbin/\n/$ "
+    Then the shell shows "a     b     bin/\n/$ "
 
   Scenario: Piped output pages through more
     Given I write text "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n" to "long.txt"

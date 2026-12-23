@@ -2,6 +2,7 @@
 ; SPRPUT $EDF7 SPRPLOT $EDFA SPRDRAW $EDFD (sprites, ADR 0119).
 ; TRNDRAW $EDF1 SPRTURN $EDF4 (turned sprites, ADR 0120).
 ; PRINT $E400 PRINTN $E403 MCOPY $E406 MFILL $E409 (block entries, ADR 0116).
+; COLUMNS $FC20 SLOT $FCD8 (ls in columns, ADR 0127).
 ; WAVPLAY $EA73 WAVSTOP $EA76 (.wav and MP3 files, ADR 0122, 0126; the body is at $F69F).
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
@@ -676,6 +677,79 @@ cout_bsx:
   PLA
   RTS
 
+; COLUMNS (ADR 0127): print the names in the slots of bank 1 (see SLOT) in
+; equal columns, in order down each. In: $50 = how many (1-255), $51 = length
+; of the longest (1-38). As many columns as fit 79 characters, two spaces
+; between them: 81 / ($51 + 2). A row of 80 would leave a blank row after its
+; new line. Each name passes through $0400. PRINT and
+; COUT are called at their entries, where the host copies output. Clobbers A, X, Y, $00-$09,
+; $0E/$0F, $51-$55.
+* = $FC20
+columns:
+  INC $51
+  INC $51         ; width of a column
+  LDX #0
+  LDA #81
+  SEC
+col_n:
+  INX
+  SBC $51
+  BCS col_n
+  DEX
+  STX $55         ; columns
+  LDX #0
+  LDA $50
+col_r:
+  INX
+  SEC
+  SBC $55
+  BEQ col_rok
+  BCS col_r
+col_rok:
+  STX $52         ; rows
+  LDA #0
+  STA $53
+col_row:
+  LDA #0
+  STA $55         ; where the column starts
+  LDA $53
+col_cell:
+  STA $54         ; the name's number
+  JSR slot
+  LDA #1
+  STA MMCMD
+  LDA #0
+  STA $0E
+  LDA #4
+  STA $0F
+  JSR $E400
+  CLC
+  LDA $54
+  ADC $52
+  BCS col_eol
+  CMP $50
+  BCS col_eol
+  STA $54
+  LDA $55
+  ADC $51
+  STA $55
+col_pad:
+  LDA #$20
+  JSR $FDED
+  LDA $24
+  CMP $55
+  BCC col_pad
+  LDA $54
+  BCS col_cell
+col_eol:
+  LDA #$0D
+  JSR $FDED
+  INC $53
+  LDA $53
+  CMP $52
+  BCC col_row
+  RTS
+
 * = $FCA8
 ; WAIT: A = jiffies; returns after A * 17050 cycles (1/60 s at 1,023,000 Hz).
 ; A = 0 returns at once. X, Y, and $00-$FF are kept; A is $00 on return.
@@ -715,6 +789,29 @@ wait_p:
   PLA
 wait_z:
   LDA #0
+  RTS
+
+; SLOT (ADR 0127): point the memory manager at main $0400 and at slot A (0-254)
+; of bank 1, 64 bytes at $7800 + A * 64. Then store 0 (stash) or 1 (fetch) to
+; MMCMD. Clobbers A and X.
+* = $FCD8
+slot:
+  LDX #0
+  STX MMMAIN
+  STX MMOFF
+  STX MMLEN+1
+  LSR A
+  ROR MMOFF
+  LSR A
+  ROR MMOFF       ; carry clear
+  ADC #$78
+  STA MMOFF+1
+  LDA #4
+  STA MMMAIN+1
+  LDA #1
+  STA MMBANK
+  LDA #64
+  STA MMLEN
   RTS
 
 * = $FD0C
