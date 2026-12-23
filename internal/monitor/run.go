@@ -67,6 +67,18 @@ func WithSoundAdvance(advance func(cycles uint64)) Option {
 	return func(h *Host) { h.advanceSound = advance }
 }
 
+// WithFrame is told the cycle count each time a screen is ready to be seen:
+// at a program's BRK, a timer halt, and a key wait.
+func WithFrame(frame func(cycles uint64)) Option {
+	return func(h *Host) { h.frame = frame }
+}
+
+func (h *Host) reportFrame() {
+	if h.frame != nil {
+		h.frame(h.CPU.Cycles)
+	}
+}
+
 // limitSlice is how often, in instructions, a session with a cycle limit
 // checks it.
 const limitSlice = 10000
@@ -103,6 +115,7 @@ func (h *Host) showFrame() {
 	if (h.full || h.always) && h.Screen != nil {
 		h.Screen.Paint(c)
 	}
+	h.reportFrame()
 }
 
 // halted shows a frame at a timer halt. It takes no key; only an interrupt
