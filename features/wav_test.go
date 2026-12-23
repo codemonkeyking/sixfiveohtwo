@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/soundtest"
 )
@@ -69,6 +71,14 @@ func (w *world) stopped(ms int) error {
 	}
 	if got := last * 1000 / sound.Rate; got > ms {
 		return fmt.Errorf("sounds for %d ms", got)
+	}
+	return nil
+}
+
+// recording checks whether a .wav file plays.
+func (w *world) recording(state string) error {
+	if busy := cpu.Load(w.machine.CPU, computer.SMPCtl)&0x80 != 0; busy != (state == "playing") {
+		return fmt.Errorf("a recording plays: %v", busy)
 	}
 	return nil
 }

@@ -1,4 +1,4 @@
-/* carols.h: a dozen Christmas songs for organ, and the player that carols.c
+/* carols.h: twenty Christmas songs for organ, and the player that carols.c
  * and xmas.c share (ADR 0115, ADR 0121).
  *
  * The timer ticks 60 times a second. Call carol_open() once, carol_start(n)
@@ -20,7 +20,7 @@
 
 #define JIFFY   17050   /* cycles in a tick, 1/60 s */
 #define PARTS   3
-#define SONGS   12
+#define SONGS   20
 
 /* The stops. The filter takes the edge off all of them. */
 #define MELODY  SNDPUL  /* a principal, whose pulse width sways a little */
@@ -451,6 +451,219 @@ static const unsigned char angel3[] = {
     END
 };
 
+/* Away in a Manger: James R. Murray, 1887. F major. */
+static const unsigned char manger1[] = {
+    C5,Q, C5,QD, AS4,E, A4,Q, A4,Q, G4,Q, F4,Q, F4,Q, E4,Q, D4,Q, C4,H, C4,Q,
+    C4,QD, D4,E, C4,Q, C4,Q, G4,Q, E4,Q, D4,Q, C4,Q, F4,Q, A4,H, C5,Q, C5,QD,
+    AS4,E, A4,Q, A4,Q, G4,Q, F4,Q, F4,Q, E4,Q, D4,Q, C4,H, C4,Q, AS4,QD,
+    A4,E, G4,Q, A4,Q, G4,Q, F4,Q, G4,Q, D4,Q, E4,Q, F4,H,
+    END
+};
+static const unsigned char manger2[] = {
+    A4,Q, A4,QD, F4,E, F4,Q, F4,Q, C4,Q, C4,Q, AS3,Q, AS3,Q, AS3,Q, A3,H,
+    A3,Q, G3,QD, G3,E, G3,Q, G3,Q, C4,Q, C4,Q, A3,Q, A3,Q, C4,Q, F4,H, F4,Q,
+    F4,QD, F4,E, F4,Q, F4,Q, C4,Q, C4,Q, AS3,Q, AS3,Q, AS3,Q, A3,H, A3,Q,
+    E4,QD, E4,E, E4,Q, F4,Q, C4,Q, C4,Q, C4,Q, G3,Q, C4,Q, C4,H,
+    END
+};
+static const unsigned char manger3[] = {
+    F3,W, F3,HD, AS3,HD, F3,HD, C3,HD, C3,HD, F3,HD, F3,HD, F3,HD, F3,HD,
+    AS3,HD, F3,HD, C3,HD, F3,HD, C3,HD, F3,H,
+    END
+};
+
+/* What Child Is This:
+ * Greensleeves: English traditional tune, 1580. E minor. */
+static const unsigned char child1[] = {
+    E4,Q, G4,H, A4,Q, B4,QD, C5,E, B4,Q, A4,H, FS4,Q, D4,QD, E4,E, FS4,Q,
+    G4,H, E4,Q, E4,QD, DS4,E, E4,Q, FS4,H, DS4,Q, B3,H, E4,Q, G4,H, A4,Q,
+    B4,QD, C5,E, B4,Q, A4,H, FS4,Q, D4,QD, E4,E, FS4,Q, G4,QD, FS4,E, E4,Q,
+    DS4,QD, CS4,E, DS4,Q, E4,HD, E4,HD, D5,HD, D5,QD, CS5,E, B4,Q, A4,H,
+    FS4,Q, D4,QD, E4,E, FS4,Q, G4,H, E4,Q, E4,QD, DS4,E, E4,Q, FS4,H, DS4,Q,
+    B3,HD, D5,HD, D5,QD, CS5,E, B4,Q, A4,H, FS4,Q, D4,QD, E4,E, FS4,Q, G4,QD,
+    FS4,E, E4,Q, DS4,QD, CS4,E, DS4,Q, E4,H,
+    END
+};
+static const unsigned char child2[] = {
+    B3,Q, E4,H, E4,Q, G4,QD, G4,E, G4,Q, FS4,H, D4,Q, A3,QD, A3,E, D4,Q,
+    E4,H, B3,Q, C4,QD, C4,E, C4,Q, B3,H, B3,Q, FS3,H, B3,Q, E4,H, E4,Q,
+    G4,QD, G4,E, G4,Q, FS4,H, D4,Q, A3,QD, A3,E, D4,Q, E4,QD, B3,E, B3,Q,
+    B3,QD, FS3,E, B3,Q, B3,HD, B3,HD, G4,HD, G4,QD, G4,E, G4,Q, FS4,H, D4,Q,
+    A3,QD, A3,E, D4,Q, E4,H, B3,Q, C4,QD, C4,E, C4,Q, B3,H, B3,Q, FS3,HD,
+    G4,HD, G4,QD, G4,E, G4,Q, FS4,H, D4,Q, A3,QD, A3,E, D4,Q, E4,QD, B3,E,
+    B3,Q, B3,QD, FS3,E, B3,Q, B3,H,
+    END
+};
+static const unsigned char child3[] = {
+    E3,W, E3,HD, D3,HD, D3,HD, E3,HD, C3,HD, B3,HD, B3,H, E3,W, E3,HD, D3,HD,
+    D3,HD, E3,HD, B3,HD, E3,HD, E3,HD, G3,HD, G3,HD, D3,HD, D3,HD, E3,HD,
+    C3,HD, B3,HD, B3,HD, G3,HD, G3,HD, D3,HD, D3,HD, E3,HD, B3,HD, E3,H,
+    END
+};
+
+/* We Three Kings: John Henry Hopkins Jr., 1857. E minor and G major. */
+static const unsigned char kings1[] = {
+    B4,Q, A4,E, G4,Q, E4,E, FS4,E, G4,E, FS4,E, E4,QD, B4,Q, A4,E, G4,Q,
+    E4,E, FS4,E, G4,E, FS4,E, E4,QD, G4,Q, G4,E, A4,Q, A4,E, B4,Q, B4,E,
+    D5,E, C5,E, B4,E, A4,E, B4,E, A4,E, G4,Q, FS4,E, E4,HD, FS4,HD, G4,Q,
+    G4,E, G4,Q, D4,E, G4,Q, E4,E, G4,QD, G4,Q, G4,E, G4,Q, D4,E, G4,Q, E4,E,
+    G4,QD, G4,Q, G4,E, A4,Q, B4,E, C5,Q, B4,E, A4,Q, B4,E, G4,Q, G4,E, G4,Q,
+    D4,E, G4,Q, E4,E, G4,QD,
+    END
+};
+static const unsigned char kings2[] = {
+    G4,Q, E4,E, E4,Q, B3,E, DS4,E, DS4,E, DS4,E, B3,QD, E4,Q, E4,E, E4,Q,
+    B3,E, DS4,E, DS4,E, DS4,E, B3,QD, D4,Q, D4,E, FS4,Q, FS4,E, G4,Q, G4,E,
+    G4,E, G4,E, G4,E, E4,E, E4,E, E4,E, DS4,Q, DS4,E, B3,HD, D4,HD, D4,Q,
+    D4,E, D4,Q, B3,E, C4,Q, C4,E, D4,QD, D4,Q, D4,E, D4,Q, B3,E, C4,Q, C4,E,
+    D4,QD, D4,Q, D4,E, FS4,Q, FS4,E, G4,Q, G4,E, FS4,Q, FS4,E, D4,Q, D4,E,
+    D4,Q, B3,E, C4,Q, C4,E, D4,QD,
+    END
+};
+static const unsigned char kings3[] = {
+    E3,HD, B3,QD, E3,QD, E3,HD, B3,QD, E3,QD, G3,QD, D3,QD, G3,HD, A3,QD,
+    B3,QD, E3,HD, D3,HD, G3,HD, C3,QD, G3,QD, G3,HD, C3,QD, G3,HD, D3,QD,
+    C3,QD, D3,QD, G3,HD, C3,QD, G3,QD,
+    END
+};
+
+/* The Holly and the Ivy:
+ * English traditional, as Cecil Sharp collected it. G major. */
+static const unsigned char holly1[] = {
+    G4,E, G4,E, G4,E, G4,Q, E5,Q, D5,Q, B4,QD, G4,E, G4,E, G4,E, G4,Q, E5,Q,
+    D5,H, D5,E, C5,E, B4,E, A4,E, G4,Q, B4,E, B4,E, E4,Q, D4,Q, G4,E, A4,E,
+    B4,E, C5,E, B4,Q, A4,Q, G4,10, G4,E, G4,E, G4,E, G4,Q, E5,Q, D5,Q, B4,QD,
+    G4,E, G4,E, G4,E, G4,Q, E5,Q, D5,H, D5,E, C5,E, B4,E, A4,E, G4,Q, B4,E,
+    B4,E, E4,Q, D4,Q, G4,E, A4,E, B4,E, C5,E, B4,Q, A4,Q, G4,10,
+    END
+};
+static const unsigned char holly2[] = {
+    D4,E, D4,E, D4,E, D4,Q, C5,Q, B4,Q, G4,QD, D4,E, D4,E, D4,E, D4,Q, C5,Q,
+    B4,H, B4,E, G4,E, G4,E, D4,E, D4,Q, G4,E, G4,E, C4,Q, B3,Q, D4,E, D4,E,
+    G4,E, G4,E, G4,Q, FS4,Q, D4,10, D4,E, D4,E, D4,E, D4,Q, C5,Q, B4,Q,
+    G4,QD, D4,E, D4,E, D4,E, D4,Q, C5,Q, B4,H, B4,E, G4,E, G4,E, D4,E, D4,Q,
+    G4,E, G4,E, C4,Q, B3,Q, D4,E, D4,E, G4,E, G4,E, G4,Q, FS4,Q, D4,10,
+    END
+};
+static const unsigned char holly3[] = {
+    G3,10, C3,Q, G3,HD, G3,H, C3,Q, G3,HD, G3,HD, C3,Q, G3,H, G3,H, D3,Q,
+    G3,HD, G3,H, C3,Q, G3,HD, G3,H, C3,Q, G3,HD, G3,HD, C3,Q, G3,H, G3,H,
+    D3,Q, G3,10,
+    END
+};
+
+/* Ding Dong Merrily on High:
+ * the Branle de l'Official, in print by 1589. G major. */
+static const unsigned char ding1[] = {
+    G4,Q, G4,Q, A4,E, G4,E, FS4,E, E4,E, D4,HD, D4,Q, E4,Q, G4,Q, G4,Q,
+    FS4,Q, G4,H, G4,H, G4,Q, G4,Q, A4,E, G4,E, FS4,E, E4,E, D4,HD, D4,Q,
+    E4,Q, G4,Q, G4,Q, FS4,Q, G4,H, G4,H, D5,QD, C5,E, B4,E, C5,E, D5,E, B4,E,
+    C5,QD, B4,E, A4,E, B4,E, C5,E, A4,E, B4,QD, A4,E, G4,E, A4,E, B4,E, G4,E,
+    A4,QD, G4,E, FS4,E, G4,E, A4,E, FS4,E, G4,QD, FS4,E, E4,E, FS4,E, G4,E,
+    E4,E, FS4,QD, E4,E, D4,Q, D4,Q, E4,Q, G4,Q, G4,Q, FS4,Q, G4,H, G4,H,
+    D5,QD, C5,E, B4,E, C5,E, D5,E, B4,E, C5,QD, B4,E, A4,E, B4,E, C5,E, A4,E,
+    B4,QD, A4,E, G4,E, A4,E, B4,E, G4,E, A4,QD, G4,E, FS4,E, G4,E, A4,E,
+    FS4,E, G4,QD, FS4,E, E4,E, FS4,E, G4,E, E4,E, FS4,QD, E4,E, D4,Q, D4,Q,
+    E4,Q, G4,Q, G4,Q, FS4,Q, G4,H, G4,H,
+    END
+};
+static const unsigned char ding2[] = {
+    D4,Q, D4,Q, D4,E, D4,E, D4,E, B3,E, A3,HD, A3,Q, C4,Q, C4,Q, D4,Q, D4,Q,
+    D4,H, D4,H, D4,Q, D4,Q, D4,E, D4,E, D4,E, B3,E, A3,HD, A3,Q, C4,Q, C4,Q,
+    D4,Q, D4,Q, D4,H, D4,H, G4,QD, G4,E, G4,E, G4,E, G4,E, G4,E, A4,QD, E4,E,
+    E4,E, E4,E, E4,E, E4,E, G4,QD, D4,E, D4,E, D4,E, D4,E, D4,E, D4,QD, D4,E,
+    D4,E, D4,E, D4,E, D4,E, E4,QD, B3,E, B3,E, B3,E, B3,E, B3,E, D4,QD, A3,E,
+    A3,Q, A3,Q, C4,Q, C4,Q, D4,Q, D4,Q, D4,H, D4,H, G4,QD, G4,E, G4,E, G4,E,
+    G4,E, G4,E, A4,QD, E4,E, E4,E, E4,E, E4,E, E4,E, G4,QD, D4,E, D4,E, D4,E,
+    D4,E, D4,E, D4,QD, D4,E, D4,E, D4,E, D4,E, D4,E, E4,QD, B3,E, B3,E, B3,E,
+    B3,E, B3,E, D4,QD, A3,E, A3,Q, A3,Q, C4,Q, C4,Q, D4,Q, D4,Q, D4,H, D4,H,
+    END
+};
+static const unsigned char ding3[] = {
+    G3,W, D3,W, C3,H, D3,H, G3,W, G3,W, D3,W, C3,H, D3,H, G3,W, G3,W, A3,W,
+    G3,W, D3,W, E3,W, D3,W, C3,H, D3,H, G3,W, G3,W, A3,W, G3,W, D3,W, E3,W,
+    D3,W, C3,H, D3,H, G3,W,
+    END
+};
+
+/* Good Christian Men, Rejoice:
+ * In dulci jubilo: German, 14th century. F major. */
+static const unsigned char dulci1[] = {
+    F4,E, F4,Q, F4,E, A4,Q, AS4,E, C5,Q, D5,E, C5,Q, C5,E, F4,Q, F4,E, A4,Q,
+    AS4,E, C5,Q, D5,E, C5,QD, C5,Q, D5,E, C5,Q, AS4,E, A4,QD, F4,Q, F4,E,
+    G4,Q, G4,E, A4,Q, G4,E, F4,Q, G4,E, A4,Q, A4,E, C5,Q, D5,E, C5,Q, AS4,E,
+    A4,QD, F4,Q, F4,E, G4,Q, G4,E, A4,Q, G4,E, F4,Q, G4,E, A4,QD, D4,Q, D4,E,
+    E4,Q, E4,E, F4,QD, C5,QD, A4,Q, A4,E, G4,Q, G4,E, F4,10,
+    END
+};
+static const unsigned char dulci2[] = {
+    C4,E, C4,Q, C4,E, F4,Q, F4,E, A4,Q, A4,E, A4,Q, A4,E, C4,Q, C4,E, F4,Q,
+    F4,E, A4,Q, A4,E, A4,QD, A4,Q, A4,E, A4,Q, F4,E, F4,QD, C4,Q, C4,E, E4,Q,
+    E4,E, E4,Q, E4,E, C4,Q, C4,E, F4,Q, F4,E, A4,Q, A4,E, A4,Q, F4,E, F4,QD,
+    C4,Q, C4,E, E4,Q, E4,E, E4,Q, E4,E, C4,Q, C4,E, C4,QD, AS3,Q, AS3,E,
+    C4,Q, C4,E, C4,QD, F4,QD, F4,Q, F4,E, E4,Q, E4,E, C4,10,
+    END
+};
+static const unsigned char dulci3[] = {
+    F3,14, F3,HD, F3,HD, F3,HD, F3,HD, F3,HD, C3,HD, F3,HD, F3,HD, F3,HD,
+    C3,HD, F3,HD, AS3,QD, C3,QD, F3,HD, F3,QD, C3,QD, F3,10,
+    END
+};
+
+/* Jolly Old Saint Nicholas: American, 19th century. G major. */
+static const unsigned char jolly1[] = {
+    B4,E, B4,E, B4,E, B4,E, A4,E, A4,E, A4,Q, G4,E, G4,E, G4,E, G4,E, B4,H,
+    E4,E, E4,E, E4,E, E4,E, D4,E, D4,E, G4,Q, A4,E, G4,E, A4,E, B4,E, A4,H,
+    B4,E, B4,E, B4,E, B4,E, A4,E, A4,E, A4,Q, G4,E, G4,E, G4,E, G4,E, B4,H,
+    E4,E, E4,E, E4,E, E4,E, D4,E, D4,E, G4,Q, A4,E, G4,E, A4,E, B4,E, G4,H,
+    B4,E, B4,E, B4,E, B4,E, A4,E, A4,E, A4,Q, G4,E, G4,E, G4,E, G4,E, B4,H,
+    E4,E, E4,E, E4,E, E4,E, D4,E, D4,E, G4,Q, A4,E, G4,E, A4,E, B4,E, A4,H,
+    B4,E, B4,E, B4,E, B4,E, A4,E, A4,E, A4,Q, G4,E, G4,E, G4,E, G4,E, B4,H,
+    E4,E, E4,E, E4,E, E4,E, D4,E, D4,E, G4,Q, A4,E, G4,E, A4,E, B4,E, G4,H,
+    END
+};
+static const unsigned char jolly2[] = {
+    G4,E, G4,E, G4,E, G4,E, FS4,E, FS4,E, FS4,Q, E4,E, E4,E, E4,E, E4,E,
+    G4,H, C4,E, C4,E, C4,E, C4,E, B3,E, B3,E, D4,Q, D4,E, D4,E, FS4,E, FS4,E,
+    FS4,H, G4,E, G4,E, G4,E, G4,E, FS4,E, FS4,E, FS4,Q, E4,E, E4,E, E4,E,
+    E4,E, G4,H, C4,E, C4,E, C4,E, C4,E, B3,E, B3,E, D4,Q, D4,E, D4,E, FS4,E,
+    FS4,E, D4,H, G4,E, G4,E, G4,E, G4,E, FS4,E, FS4,E, FS4,Q, E4,E, E4,E,
+    E4,E, E4,E, G4,H, C4,E, C4,E, C4,E, C4,E, B3,E, B3,E, D4,Q, D4,E, D4,E,
+    FS4,E, FS4,E, FS4,H, G4,E, G4,E, G4,E, G4,E, FS4,E, FS4,E, FS4,Q, E4,E,
+    E4,E, E4,E, E4,E, G4,H, C4,E, C4,E, C4,E, C4,E, B3,E, B3,E, D4,Q, D4,E,
+    D4,E, FS4,E, FS4,E, D4,H,
+    END
+};
+static const unsigned char jolly3[] = {
+    G3,H, D3,H, E3,H, G3,H, C3,H, G3,H, D3,W, G3,H, D3,H, E3,H, G3,H, C3,H,
+    G3,H, D3,H, G3,H, G3,H, D3,H, E3,H, G3,H, C3,H, G3,H, D3,W, G3,H, D3,H,
+    E3,H, G3,H, C3,H, G3,H, D3,H, G3,H,
+    END
+};
+
+/* O Come, O Come, Emmanuel: Veni Emmanuel: French, 15th century. E minor. */
+static const unsigned char eman1[] = {
+    E4,Q, G4,Q, B4,Q, B4,Q, B4,Q, A4,E, C5,E, B4,E, A4,E, G4,H, A4,Q, B4,Q,
+    G4,Q, E4,Q, G4,Q, A4,E, FS4,E, E4,E, D4,E, E4,HD, A4,Q, A4,Q, E4,Q, E4,Q,
+    FS4,Q, G4,E, FS4,E, E4,Q, D4,HD, G4,Q, A4,Q, B4,Q, B4,Q, B4,Q, A4,E,
+    C5,E, B4,E, A4,E, G4,H, D5,Q, D5,HD, B4,Q, B4,HD, B4,Q, A4,E, C5,E, B4,E,
+    A4,E, G4,H, A4,Q, B4,Q, G4,Q, E4,Q, G4,Q, A4,E, FS4,E, E4,E, D4,E, E4,HD,
+    END
+};
+static const unsigned char eman2[] = {
+    B3,Q, E4,Q, G4,Q, G4,Q, G4,Q, E4,E, A4,E, G4,E, D4,E, D4,H, E4,Q, G4,Q,
+    D4,Q, B3,Q, E4,Q, D4,E, D4,E, A3,E, A3,E, B3,HD, E4,Q, E4,Q, C4,Q, C4,Q,
+    D4,Q, D4,E, D4,E, A3,Q, A3,HD, D4,Q, D4,Q, G4,Q, G4,Q, G4,Q, E4,E, A4,E,
+    G4,E, D4,E, D4,H, G4,Q, G4,HD, G4,Q, G4,HD, G4,Q, E4,E, A4,E, G4,E, D4,E,
+    D4,H, E4,Q, G4,Q, D4,Q, B3,Q, E4,Q, D4,E, D4,E, A3,E, A3,E, B3,HD,
+    END
+};
+static const unsigned char eman3[] = {
+    E3,20, A3,Q, G3,HD, A3,Q, G3,H, E3,H, D3,H, E3,HD, A3,W, D3,24, G3,20,
+    A3,Q, G3,HD, G3,W, E3,20, A3,Q, G3,HD, A3,Q, G3,H, E3,H, D3,H, E3,HD,
+    END
+};
+
 static const struct song songs[SONGS] = {
     { "Jingle Bells", 5, { jingle1, jingle2, jingle3 } },
     { "O Tannenbaum", 8, { tree1, tree2, tree3 } },
@@ -463,7 +676,15 @@ static const struct song songs[SONGS] = {
     { "The First Noel", 8, { noel1, noel2, noel3 } },
     { "God Rest Ye Merry, Gentlemen", 6, { rest1, rest2, rest3 } },
     { "Good King Wenceslas", 6, { king1, king2, king3 } },
-    { "Angels We Have Heard on High", 6, { angel1, angel2, angel3 } }
+    { "Angels We Have Heard on High", 6, { angel1, angel2, angel3 } },
+    { "Away in a Manger", 8, { manger1, manger2, manger3 } },
+    { "What Child Is This?", 7, { child1, child2, child3 } },
+    { "We Three Kings", 7, { kings1, kings2, kings3 } },
+    { "The Holly and the Ivy", 7, { holly1, holly2, holly3 } },
+    { "Ding Dong Merrily on High", 6, { ding1, ding2, ding3 } },
+    { "Good Christian Men, Rejoice", 6, { dulci1, dulci2, dulci3 } },
+    { "Jolly Old Saint Nicholas", 6, { jolly1, jolly2, jolly3 } },
+    { "O Come, O Come, Emmanuel", 7, { eman1, eman2, eman3 } }
 };
 
 /* Each part's registers, waveform, and sustain level in the high four bits. */
@@ -491,24 +712,16 @@ static void carol_release(void)
     }
 }
 
-/* One step of putting the songs in a new random order. Call it with i from
- * SONGS - 1 down to 1; all the steps at once take longer than a tick. A round
- * never opens with the song that closed the one before. */
+/* One step of putting the songs in a random order, for i from SONGS - 1 down to
+ * 1. */
 static void carol_mix(unsigned char i)
 {
-    static unsigned char j, song, last;
+    static unsigned char j, song;
 
-    if (i == SONGS - 1) {
-        last = order[SONGS - 1];
-    }
     j = k_rnd() % (i + 1);
     song = order[i];
     order[i] = order[j];
     order[j] = song;
-    if (i == 1 && order[0] == last) {
-        order[0] = order[SONGS - 1];
-        order[SONGS - 1] = last;
-    }
 }
 
 /* Start the 60 Hz timer and shuffle the songs by the time of day. */

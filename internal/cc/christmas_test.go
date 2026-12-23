@@ -1,8 +1,12 @@
 package cc_test
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
+	"io"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -104,6 +108,58 @@ var carols = []carol{
 		G4:6 C4:2 C4:8  F4:4 G4:4 A4:4 A#4:4  A4:8 G4:8
 		C5:8 D5:2 C5:2 A#4:2 A4:2  A#4:8 C5:2 A#4:2 A4:2 G4:2  A4:8 A#4:2 A4:2 G4:2 F4:2
 		G4:6 C4:2 C4:8  F4:4 G4:4 A4:4 A#4:4  A4:8 G4:8  F4:16`},
+	{"Away in a Manger", 8, `
+		C5:4 C5:6 A#4:2 A4:4 A4:4 G4:4 F4:4 F4:4 E4:4 D4:4 C4:8 C4:4 C4:6 D4:2
+		C4:4 C4:4 G4:4 E4:4 D4:4 C4:4 F4:4 A4:8 C5:4 C5:6 A#4:2 A4:4 A4:4 G4:4
+		F4:4 F4:4 E4:4 D4:4 C4:8 C4:4 A#4:6 A4:2 G4:4 A4:4 G4:4 F4:4 G4:4 D4:4
+		E4:4 F4:8`},
+	{"What Child Is This?", 7, `
+		E4:4 G4:8 A4:4 B4:6 C5:2 B4:4 A4:8 F#4:4 D4:6 E4:2 F#4:4 G4:8 E4:4 E4:6
+		D#4:2 E4:4 F#4:8 D#4:4 B3:8 E4:4 G4:8 A4:4 B4:6 C5:2 B4:4 A4:8 F#4:4 D4:6
+		E4:2 F#4:4 G4:6 F#4:2 E4:4 D#4:6 C#4:2 D#4:4 E4:12 E4:12 D5:12 D5:6 C#5:2 B4:4
+		A4:8 F#4:4 D4:6 E4:2 F#4:4 G4:8 E4:4 E4:6 D#4:2 E4:4 F#4:8 D#4:4 B3:12 D5:12
+		D5:6 C#5:2 B4:4 A4:8 F#4:4 D4:6 E4:2 F#4:4 G4:6 F#4:2 E4:4 D#4:6 C#4:2 D#4:4
+		E4:8`},
+	{"We Three Kings", 7, `
+		B4:4 A4:2 G4:4 E4:2 F#4:2 G4:2 F#4:2 E4:6 B4:4 A4:2 G4:4 E4:2 F#4:2 G4:2
+		F#4:2 E4:6 G4:4 G4:2 A4:4 A4:2 B4:4 B4:2 D5:2 C5:2 B4:2 A4:2 B4:2 A4:2
+		G4:4 F#4:2 E4:12 F#4:12 G4:4 G4:2 G4:4 D4:2 G4:4 E4:2 G4:6 G4:4 G4:2 G4:4
+		D4:2 G4:4 E4:2 G4:6 G4:4 G4:2 A4:4 B4:2 C5:4 B4:2 A4:4 B4:2 G4:4 G4:2
+		G4:4 D4:2 G4:4 E4:2 G4:6`},
+	{"The Holly and the Ivy", 7, `
+		G4:2 G4:2 G4:2 G4:4 E5:4 D5:4 B4:6 G4:2 G4:2 G4:2 G4:4 E5:4 D5:8 D5:2
+		C5:2 B4:2 A4:2 G4:4 B4:2 B4:2 E4:4 D4:4 G4:2 A4:2 B4:2 C5:2 B4:4 A4:4
+		G4:10 G4:2 G4:2 G4:2 G4:4 E5:4 D5:4 B4:6 G4:2 G4:2 G4:2 G4:4 E5:4 D5:8
+		D5:2 C5:2 B4:2 A4:2 G4:4 B4:2 B4:2 E4:4 D4:4 G4:2 A4:2 B4:2 C5:2 B4:4
+		A4:4 G4:10`},
+	{"Ding Dong Merrily on High", 6, `
+		G4:4 G4:4 A4:2 G4:2 F#4:2 E4:2 D4:12 D4:4 E4:4 G4:4 G4:4 F#4:4 G4:8 G4:8
+		G4:4 G4:4 A4:2 G4:2 F#4:2 E4:2 D4:12 D4:4 E4:4 G4:4 G4:4 F#4:4 G4:8 G4:8
+		D5:6 C5:2 B4:2 C5:2 D5:2 B4:2 C5:6 B4:2 A4:2 B4:2 C5:2 A4:2 B4:6 A4:2
+		G4:2 A4:2 B4:2 G4:2 A4:6 G4:2 F#4:2 G4:2 A4:2 F#4:2 G4:6 F#4:2 E4:2 F#4:2
+		G4:2 E4:2 F#4:6 E4:2 D4:4 D4:4 E4:4 G4:4 G4:4 F#4:4 G4:8 G4:8 D5:6 C5:2
+		B4:2 C5:2 D5:2 B4:2 C5:6 B4:2 A4:2 B4:2 C5:2 A4:2 B4:6 A4:2 G4:2 A4:2
+		B4:2 G4:2 A4:6 G4:2 F#4:2 G4:2 A4:2 F#4:2 G4:6 F#4:2 E4:2 F#4:2 G4:2 E4:2
+		F#4:6 E4:2 D4:4 D4:4 E4:4 G4:4 G4:4 F#4:4 G4:8 G4:8`},
+	{"Good Christian Men, Rejoice", 6, `
+		F4:2 F4:4 F4:2 A4:4 A#4:2 C5:4 D5:2 C5:4 C5:2 F4:4 F4:2 A4:4 A#4:2 C5:4
+		D5:2 C5:6 C5:4 D5:2 C5:4 A#4:2 A4:6 F4:4 F4:2 G4:4 G4:2 A4:4 G4:2 F4:4
+		G4:2 A4:4 A4:2 C5:4 D5:2 C5:4 A#4:2 A4:6 F4:4 F4:2 G4:4 G4:2 A4:4 G4:2
+		F4:4 G4:2 A4:6 D4:4 D4:2 E4:4 E4:2 F4:6 C5:6 A4:4 A4:2 G4:4 G4:2 F4:10`},
+	{"Jolly Old Saint Nicholas", 6, `
+		B4:2 B4:2 B4:2 B4:2 A4:2 A4:2 A4:4 G4:2 G4:2 G4:2 G4:2 B4:8 E4:2 E4:2
+		E4:2 E4:2 D4:2 D4:2 G4:4 A4:2 G4:2 A4:2 B4:2 A4:8 B4:2 B4:2 B4:2 B4:2
+		A4:2 A4:2 A4:4 G4:2 G4:2 G4:2 G4:2 B4:8 E4:2 E4:2 E4:2 E4:2 D4:2 D4:2
+		G4:4 A4:2 G4:2 A4:2 B4:2 G4:8 B4:2 B4:2 B4:2 B4:2 A4:2 A4:2 A4:4 G4:2
+		G4:2 G4:2 G4:2 B4:8 E4:2 E4:2 E4:2 E4:2 D4:2 D4:2 G4:4 A4:2 G4:2 A4:2
+		B4:2 A4:8 B4:2 B4:2 B4:2 B4:2 A4:2 A4:2 A4:4 G4:2 G4:2 G4:2 G4:2 B4:8
+		E4:2 E4:2 E4:2 E4:2 D4:2 D4:2 G4:4 A4:2 G4:2 A4:2 B4:2 G4:8`},
+	{"O Come, O Come, Emmanuel", 7, `
+		E4:4 G4:4 B4:4 B4:4 B4:4 A4:2 C5:2 B4:2 A4:2 G4:8 A4:4 B4:4 G4:4 E4:4
+		G4:4 A4:2 F#4:2 E4:2 D4:2 E4:12 A4:4 A4:4 E4:4 E4:4 F#4:4 G4:2 F#4:2 E4:4
+		D4:12 G4:4 A4:4 B4:4 B4:4 B4:4 A4:2 C5:2 B4:2 A4:2 G4:8 D5:4 D5:12 B4:4
+		B4:12 B4:4 A4:2 C5:2 B4:2 A4:2 G4:8 A4:4 B4:4 G4:4 E4:4 G4:4 A4:2 F#4:2
+		E4:2 D4:2 E4:12`},
 }
 
 type written struct {
@@ -256,12 +312,27 @@ func (s *show) frame(t *testing.T) bool {
 	}
 }
 
-// ready runs a program that has not shown a frame yet to its first one.
+// ready runs a program to the first frame of its show, when the timer runs.
 func (s *show) ready(t *testing.T) {
 	t.Helper()
-	if s.result.Stop != "brk" && !s.frame(t) {
-		t.Fatal("no frame")
+	for s.result.Stop != "brk" || cpu.Load(s.CPU, computer.TMRCtl) == 0 {
+		if !s.frame(t) {
+			t.Fatal("ended before its first frame")
+		}
 	}
+}
+
+// open runs until the curtain is up.
+func (s *show) open(t *testing.T) {
+	t.Helper()
+	s.ready(t)
+	for range 60 * 6 {
+		if !slices.ContainsFunc(s.Bank(computer.Hires1)[:320*200], isCurtain) {
+			return
+		}
+		s.frame(t)
+	}
+	t.Fatal("the curtain is not up after 6 s")
 }
 
 func near(got, want uint64) bool { return got+slack > want && got < want+slack }
@@ -371,7 +442,7 @@ func round(t *testing.T, melody, harmony []soundtest.Note) (order []string, m, h
 }
 
 func TestCarolsPlaysEverySongOnceInHarmony(t *testing.T) {
-	if len(carols) != 12 {
+	if len(carols) != 20 {
 		t.Fatalf("%d carols", len(carols))
 	}
 	s := startShow(t, "carols.c")
@@ -533,8 +604,8 @@ func TestCarolsFillACathedral(t *testing.T) {
 	// The pipes have let go 1.5 s after the last note; the room rings on.
 	notes := s.ear.Notes[0]
 	last := notes[len(notes)-1].End
-	if p := s.ear.all.peak(last+150*jiffy, last+156*jiffy); p < sound.Amplitude/100 {
-		t.Fatalf("the room is at %d 2.5 s after the last note", p)
+	if p := s.ear.all.peak(last+120*jiffy, last+126*jiffy); p < sound.Amplitude/100 {
+		t.Fatalf("the room is at %d 2 s after the last note", p)
 	}
 	loudest := s.ear.all.peak(s.start, s.CPU.Cycles)
 	t.Logf("the loudest sample is %d of %d", loudest, math.MaxInt16)
@@ -614,23 +685,50 @@ const (
 	slotGreen  = 18
 	slotEdge   = 19
 	slotTrunk  = 20
-	slotStar   = 21
-	slotGift   = 22 // and the next two
+	slotTip    = 21  // the light green of the boughs
+	slotDeep   = 30  // and the dark one
+	slotSteel  = 100 // the driver rods
+	slotNight  = 101 // the stars in the sky
+	slotDeer   = 192 // reindeer, then Rudolph's and the sleigh's palette rows
+	slotCloth  = 240 // the curtain's palette row
+	slotRock   = 102 // the mountains, then their snow in the light and in the shade
+	slotGift   = 22  // and the next two
+	slotBlack  = 27
 	slotIron   = 28
 	slotRed    = 29
-	slotSmoke  = 30
 	slotWood   = 31
-	slotLight  = 32 // and the next three
-	slotMeteor = 36 // head to tail, and the next three
-	slotShine  = 40 // the Christmas star, outer glow to middle, and the next three
+	slotLight  = 32  // and the next three
+	slotMeteor = 36  // head to tail, and the next three
+	slotShine  = 40  // the Christmas star, outer glow to middle, and the next three
+	slotBeads  = 44  // the garland's two, then the tinsel's two
+	slotBall   = 48  // three palette rows of ornaments
+	slotStar   = 98  // the middle color of palette row 6
+	slotSmoke  = 112 // five palette rows, young to old
 	slotSky    = 16
 	slotWhite  = 26
 	giftColors = 3
 	lights     = 4
 	shades     = 4
+	balls      = 3
+	grays      = 5
 )
 
 func isMeteor(v byte) bool { return v >= slotMeteor && v < slotMeteor+shades }
+
+func isSmoke(v byte) bool { return v >= slotSmoke && v < slotSmoke+16*grays }
+
+func isGreen(v byte) bool {
+	return v == slotGreen || v == slotEdge || v == slotTip || v == slotDeep
+}
+
+func isCurtain(v byte) bool { return v > slotCloth && v < slotCloth+8 }
+
+func isSanta(v byte) bool { return v >= slotDeer && v < slotDeer+48 }
+
+// isDecor tells garland, tinsel and ornaments.
+func isDecor(v byte) bool {
+	return v >= slotBeads && v < slotBeads+4 || v >= slotBall && v < slotBall+16*balls
+}
 
 // rows returns the first and last row that holds a slot, and its middle
 // column.
@@ -677,7 +775,7 @@ func (s *show) blobs() int {
 	return n
 }
 
-func TestXmasDrawsTheTreeBeforeItsFirstFrame(t *testing.T) {
+func TestXmasSetsTheSceneBehindTheCurtain(t *testing.T) {
 	s := startShow(t, "xmas.c")
 	for s.result.Stop == "halt" {
 		s.result = computer.RunHosted(s.CPU, caller, hosted)
@@ -687,23 +785,36 @@ func TestXmasDrawsTheTreeBeforeItsFirstFrame(t *testing.T) {
 	}
 	took := s.CPU.Cycles - s.start
 	t.Logf("first frame after %.2f s", float64(took)/hz)
-	if took > 5*hz {
+	if took > hz {
 		t.Fatalf("%d cycles to the first frame", took)
 	}
 	if s.CPU.Memory[0x28] != 1 {
 		t.Fatal("not in bitmap mode")
 	}
+	if i := slices.IndexFunc(s.Bank(computer.Hires1)[:320*200], func(v byte) bool { return !isCurtain(v) }); i >= 0 {
+		t.Fatalf("the curtain does not cover column %d, row %d", i%320, i/320)
+	}
+	s.ready(t)
+	if took := s.CPU.Cycles - s.start; took > 6*hz {
+		t.Fatalf("%d cycles to set the scene", took)
+	}
+	s.open(t)
 	starTop, _, starMiddle := s.rows(t, slotStar)
-	treeTop, treeBottom, treeMiddle := s.rows(t, slotGreen)
+	treeTop, treeBottom, _ := s.rows(t, slotGreen)
+	_, edgeBottom, treeMiddle := s.rows(t, slotEdge)
 	trunkTop, _, _ := s.rows(t, slotTrunk)
 	if starTop >= treeTop || starMiddle != 160 || treeMiddle != 160 || trunkTop <= treeBottom {
 		t.Fatalf("star %d (col %d), tree %d-%d (col %d), trunk %d", starTop, starMiddle, treeTop, treeBottom, treeMiddle, trunkTop)
 	}
-	_, edgeBottom, _ := s.rows(t, slotEdge)
-	for g := range giftColors {
-		if top, _, _ := s.rows(t, byte(slotGift+g)); top <= max(treeBottom, edgeBottom) {
-			t.Fatalf("gift %d starts at row %d, the tree ends at %d", g, top, max(treeBottom, edgeBottom))
+	// The locomotive and its tender are on the page, and the cars are not.
+	for y := bandTop; y <= bandBottom; y++ {
+		row, picture := s.Bank(computer.Hires1)[y*320:], s.Bank(computer.Hires2)[y*320:]
+		if !slices.Equal(row[trainStart:320], picture[:320-trainStart]) {
+			t.Fatalf("row %d does not show the front of the train at column %d", y, trainStart)
 		}
+	}
+	if red := s.runs(178, slotRed, 10); len(red) != 1 || len(s.runs(186, slotWood, 1)) != 0 {
+		t.Fatalf("cabs at %v, or a flatcar", red)
 	}
 	if n := s.blobs(); n < 12 {
 		t.Fatalf("%d lights", n)
@@ -713,7 +824,7 @@ func TestXmasDrawsTheTreeBeforeItsFirstFrame(t *testing.T) {
 	for y := treeTop; y <= edgeBottom; y++ {
 		width := 0
 		for x := range 320 {
-			if v := page[y*320+x]; v == slotGreen || v == slotEdge || v >= slotLight && v < slotLight+lights {
+			if v := page[y*320+x]; isGreen(v) || v >= slotLight && v < slotLight+lights || isDecor(v) || v == slotBlack {
 				width++
 			}
 		}
@@ -776,7 +887,7 @@ func (s *show) runs(y int, slot byte, wide int) (out [][2]int) {
 // The train runs left to right: locomotive, tender, three flatcars, caboose.
 func TestXmasTrainCarriesTheGifts(t *testing.T) {
 	s := startShow(t, "xmas.c")
-	s.ready(t)
+	s.arrive(t)
 	page := s.Bank(computer.Hires1)
 	_, treeBottom, _ := s.rows(t, slotEdge)
 	deck, _, _ := s.rows(t, slotWood)
@@ -815,16 +926,17 @@ func TestXmasTrainCarriesTheGifts(t *testing.T) {
 	if red(0, cars[0][0]) < 100 || red(cars[2][1]+1, 320) < 300 || red(cars[0][0], cars[2][1]) != 0 {
 		t.Fatal("no red cab at the front or no red caboose at the back")
 	}
-	_, smokeBottom, smokeMiddle := s.rows(t, slotSmoke)
 	ironTop, _, _ := s.rows(t, slotIron)
-	if smokeBottom >= ironTop || smokeMiddle >= cars[0][0] {
-		t.Fatalf("smoke ends at row %d, column %d", smokeBottom, smokeMiddle)
+	for i, v := range page[:320*200] {
+		if isSmoke(v) && (i/320 >= ironTop || i%320 >= cars[0][0]) {
+			t.Fatalf("smoke at row %d, column %d", i/320, i%320)
+		}
 	}
 }
 
 func TestXmasGreetsAboveTheStar(t *testing.T) {
 	s := startShow(t, "xmas.c")
-	s.ready(t)
+	s.open(t)
 	star, _, _ := s.rows(t, slotStar)
 	for _, line := range []struct {
 		top  int
@@ -852,10 +964,14 @@ func differs(before, after []byte) string {
 		if y := i / 320; y >= bandTop && y <= bandBottom {
 			continue
 		}
-		if isMeteor(after[i]) && (before[i] == slotSky || before[i] == slotWhite) {
+		if isSanta(before[i]) || isSanta(after[i]) {
 			continue
 		}
-		if before[i] != after[i] && before[i] != slotSmoke && after[i] != slotSmoke {
+		sky := func(v byte) bool { return v == slotSky || v == slotNight }
+		if sky(before[i]) && (sky(after[i]) || isMeteor(after[i])) {
+			continue
+		}
+		if before[i] != after[i] && !isSmoke(before[i]) && !isSmoke(after[i]) {
 			return fmt.Sprintf("column %d, row %d went from %d to %d", i%320, i/320, before[i], after[i])
 		}
 	}
@@ -866,10 +982,15 @@ func differs(before, after []byte) string {
 // place again, and nothing it or its smoke covered is left changed.
 func TestXmasTrainDrivesRoundAndRound(t *testing.T) {
 	s := startShow(t, "xmas.c")
-	s.ready(t)
+	s.open(t)
+	scene := slices.Clone(s.Bank(computer.Hires1)[:320*200])
+	for range 60 * 75 {
+		s.frame(t)
+	}
+	s.arrive(t)
 	screen := func() []byte { return s.Bank(computer.Hires1)[:320*200] }
 	band := func() []byte { return screen()[bandTop*320 : (bandBottom+1)*320] }
-	first, station := slices.Clone(screen()), slices.Clone(band())
+	station := slices.Clone(band())
 	deck, _, _ := s.rows(t, slotWood)
 	start := s.runs(deck, slotWood, 30)[0][0]
 
@@ -883,7 +1004,7 @@ func TestXmasTrainDrivesRoundAndRound(t *testing.T) {
 	for f := range 60 * 60 {
 		s.frame(t)
 		if f%10 == 0 {
-			if d := differs(first, screen()); d != "" {
+			if d := differs(scene, screen()); d != "" {
 				t.Fatalf("frame %d: %s", f, d)
 			}
 		}
@@ -902,7 +1023,7 @@ func TestXmasTrainDrivesRoundAndRound(t *testing.T) {
 
 func TestXmasLightsBlinkByPalette(t *testing.T) {
 	s := startShow(t, "xmas.c")
-	s.ready(t)
+	s.open(t)
 	page := slices.Clone(s.Bank(computer.Hires1)[:320*200])
 	pal := func(from, n int) []byte { return slices.Clone(s.Text()[0x1300+4*from : 0x1300+4*(from+n)]) }
 	textColors := pal(0, 16)
@@ -944,17 +1065,9 @@ func TestXmasLightsBlinkByPalette(t *testing.T) {
 	}
 }
 
-func TestXmasShufflesEachRoundInTime(t *testing.T) {
+func TestXmasPlaysEverySongInTimeAndEnds(t *testing.T) {
 	s := startShow(t, "xmas.c")
 	s.ready(t)
-	total := 0
-	for _, c := range carols {
-		for _, w := range c.score(t) {
-			if w.hz != 0 {
-				total++
-			}
-		}
-	}
 	// Each pass wakes at a tick and must be done before the next one.
 	var woke uint64
 	s.CPU.OnStore = func(addr uint16, _ byte) {
@@ -962,25 +1075,60 @@ func TestXmasShufflesEachRoundInTime(t *testing.T) {
 			woke = uint64(s.CPU.Cycles)
 		}
 	}
-	ticks := cpu.Load(s.CPU, computer.TMRCnt)
-	for len(s.ear.Notes[0]) < 2*total+1 {
-		if !s.frame(t) {
-			t.Fatal("ended")
+	// lower is the last row that the curtain covers from side to side.
+	lower := func() int {
+		page := s.Bank(computer.Hires1)
+		for y := range 200 {
+			if slices.ContainsFunc(page[y*320:y*320+320], func(v byte) bool { return !isCurtain(v) }) {
+				return y - 1
+			}
 		}
-		if d := uint64(s.CPU.Cycles) - woke; d >= jiffy {
+		return 199
+	}
+	slowest := uint64(0)
+	edge, falls, shut, shutAt, vidmod := lower(), false, 0, uint64(0), byte(0)
+	s.frame(t)
+	ticks := cpu.Load(s.CPU, computer.TMRCnt)
+	for s.frame(t) {
+		d := uint64(s.CPU.Cycles) - woke
+		if d >= jiffy {
 			t.Fatalf("a pass took %d cycles after note %d", d, len(s.ear.Notes[0]))
 		}
+		slowest = max(slowest, d)
 		now := cpu.Load(s.CPU, computer.TMRCnt)
 		if now != ticks+1 {
 			t.Fatalf("tick %d followed tick %d after note %d", now, ticks, len(s.ear.Notes[0]))
 		}
-		ticks = now
+		ticks, vidmod = now, s.CPU.Memory[0x28]
+		was := edge
+		edge = lower()
+		if edge > was {
+			if !falls && s.ear.On[0] {
+				t.Fatal("the curtain comes down during a song")
+			}
+			falls = true
+		}
+		if falls && edge < was {
+			t.Fatalf("the curtain goes from row %d back to %d", was, edge)
+		}
+		if edge == 199 && falls {
+			if shut++; shutAt == 0 {
+				shutAt = s.CPU.Cycles
+			}
+		}
 	}
 	s.CPU.OnStore = nil
-	one, melody, harmony := round(t, s.ear.Notes[0], s.ear.Notes[1])
-	two, _, _ := round(t, melody, harmony)
-	if slices.Equal(one, two) || one[len(one)-1] == two[0] {
-		t.Fatalf("rounds %q and %q", one, two)
+	t.Logf("the slowest pass took %d cycles, the show %.1f minutes", slowest, float64(s.CPU.Cycles-s.start)/hz/60)
+	if vidmod != 1 || s.CPU.Memory[0x28] != 0 {
+		t.Errorf("VIDMOD %d at the end, then %d", vidmod, s.CPU.Memory[0x28])
+	}
+	notes := s.ear.Notes[0]
+	if after := float64(shutAt-notes[len(notes)-1].End) / hz; shut < 20 || after < 2 || after > 5 {
+		t.Errorf("shut %.1f s after the last note, for %d frames", after, shut)
+	}
+	_, melody, harmony := round(t, notes, s.ear.Notes[1])
+	if len(melody) != 0 || len(harmony) != 0 {
+		t.Fatalf("%d and %d notes too many", len(melody), len(harmony))
 	}
 
 	// At the same time of day carols plays the same songs the same way.
@@ -997,49 +1145,92 @@ func TestXmasShufflesEachRoundInTime(t *testing.T) {
 	}
 }
 
-// A round never opens with the song that closed the one before.
-func TestXmasNeverRepeatsASongAcrossRounds(t *testing.T) {
-	for i := range 24 {
-		t.Run(fmt.Sprintf("minute %d", i), func(t *testing.T) {
-			t.Parallel()
-			s := startShowAt(t, "xmas.c", evening.Add(time.Duration(i)*time.Minute))
-			s.ready(t)
-			var order []string
-			var from int
-			for len(order) < len(carols)+1 {
-				if !s.frame(t) {
-					t.Fatal("ended")
-				}
-				// Half a second of silence is the pause between songs.
-				v := s.ear.Notes[0]
-				if s.ear.On[0] || len(v) == from || s.CPU.Cycles-v[len(v)-1].End < 35*jiffy {
-					continue
-				}
-				order = append(order, nextCarol(t, v[from:]).title)
-				from = len(v)
+// The curtain rises straight up as the train is about to start, with its
+// fringe along its lower edge.
+func TestXmasCurtainRises(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.ready(t)
+	first := s.CPU.Cycles
+	low := func() int { // the lowest row with any of it
+		page := s.Bank(computer.Hires1)[:320*200]
+		for i := len(page) - 1; i >= 0; i-- {
+			if isCurtain(page[i]) {
+				return i / 320
 			}
-			if order[len(carols)-1] == order[len(carols)] {
-				t.Fatalf("%q twice in a row", order[len(carols)])
+		}
+		return -1
+	}
+	began, up, gold := 0.0, 0.0, 0
+	for last := low(); up == 0; {
+		s.frame(t)
+		at := float64(s.CPU.Cycles-first) / hz
+		if at > 8 {
+			t.Fatal("not up after 8 s")
+		}
+		now := low()
+		if now > last || last-now > 6 && last < 199 {
+			t.Fatalf("%.1f s: its edge goes from row %d to %d", at, last, now)
+		}
+		if now < 199 && began == 0 {
+			began = at
+		}
+		if now < 0 {
+			up = at
+		} else if now < 199 && now > 10 {
+			for _, v := range s.Bank(computer.Hires1)[now*320 : now*320+320] {
+				if v >= slotCloth+6 {
+					gold++
+				}
 			}
-		})
+		}
+		last = now
+	}
+	t.Logf("the curtain rises from %.1f to %.1f s", began, up)
+	if began < 0.5 || began > 2.5 || up-began < 2 || up > 6 || gold < 500 {
+		t.Fatalf("rises from %.1f to %.1f s, %d pixels of gold", began, up, gold)
 	}
 }
 
 func TestAKeyQuitsXmas(t *testing.T) { quits(t, "xmas.c") }
 
+// A train's picture on page 2.
 const (
-	trainWide  = 292 // the picture's columns on page 2
-	trainStart = 10  // its left column at the first frame
+	trainWide  = 292 // columns
+	trainFront = 7   // of the locomotive's front in the picture
+	trainStart = 214 // the picture's column at the first frame
 )
 
-// Each step moves the train with one memory-manager command, and the page is
-// the one a copy for each row would leave.
-func TestXmasTrainMovesWithOneCommand(t *testing.T) {
+// arrive runs until the whole train is on the page, well inside both edges.
+func (s *show) arrive(t *testing.T) {
+	t.Helper()
+	s.open(t)
+	picture := s.Bank(computer.Hires2)[bandTop*320:]
+	for range 60 * 90 {
+		page := s.Bank(computer.Hires1)[bandTop*320:]
+		there := true
+		for y := range bandBottom - bandTop + 1 {
+			there = there && slices.Equal(page[y*320+14:y*320+14+trainWide], picture[y*320:y*320+trainWide])
+		}
+		if there {
+			return
+		}
+		s.frame(t)
+	}
+	t.Fatal("the train did not arrive in 90 s")
+}
+
+// The train starts from a stop with its locomotive and tender in view, gains speed all the way,
+// and has the locomotive at the left edge after a minute. From its second pass
+// on it keeps one speed. Each step is one column and one memory-manager
+// command, and the page is the one a copy for each row would leave.
+func TestXmasTrainPullsInSlowly(t *testing.T) {
 	s := startShow(t, "xmas.c")
 	s.ready(t)
+	start := s.CPU.Cycles
+	s.open(t)
 	band := func(bank int) []byte { return s.Bank(bank)[bandTop*320 : (bandBottom+1)*320] }
-	picture, want := slices.Clone(band(computer.Hires2)), slices.Clone(band(computer.Hires1))
-	commands := 0
+	want := slices.Clone(band(computer.Hires1))
+	commands, minute := 0, false
 	s.CPU.OnStore = func(addr uint16, cmd byte) {
 		if addr == computer.MMCmd && cmd >= computer.MMCopy {
 			dst := int(cpu.Load(s.CPU, computer.MMDst)) | int(cpu.Load(s.CPU, computer.MMDst+1))<<8
@@ -1048,39 +1239,809 @@ func TestXmasTrainMovesWithOneCommand(t *testing.T) {
 			}
 		}
 	}
-	left, offLeft, offRight := trainStart, false, false
-	for f := range 60 * 25 {
+	left := trainStart
+	moved := make([]int, 130) // columns in each second
+	again := 0                // the second of the second pass's first column
+	for {
+		second := int((s.CPU.Cycles - start) / (60 * jiffy))
+		if second >= len(moved) {
+			break
+		}
+		if second == 60 && !minute {
+			minute = true
+			if front := left + trainFront; front < -10 || front > 10 {
+				t.Errorf("the locomotive is at column %d after a minute", front)
+			}
+		}
 		before := commands
 		s.frame(t)
 		page := band(computer.Hires1)
-		if f%2 == 0 { // the smoke's turn
-			if commands != before || !slices.Equal(page, want) {
-				t.Fatalf("frame %d: the train's rows changed", f)
+		if commands == before {
+			if !slices.Equal(page, want) {
+				t.Fatalf("second %d: the train's rows changed without a command", second)
 			}
+			// The two places where all of it is off the page need no copy.
 			continue
 		}
-		if left--; left < -trainWide {
-			left = 320
+		if commands != before+1 {
+			t.Fatalf("second %d: %d commands in a step", second, commands-before)
 		}
-		moves := 1
-		if left == 320 || left == -trainWide {
-			moves = 0 // all of it is off the page
+		if left--; left <= -trainWide {
+			left = 319
+			if again == 0 {
+				again = second
+			}
 		}
-		if commands != before+moves {
-			t.Fatalf("frame %d: %d commands, want %d", f, commands-before, moves)
-		}
-		offLeft, offRight = offLeft || left < 0, offRight || left+trainWide > 320 && left < 320
+		moved[second]++
+		picture := band(computer.Hires2)
 		for i := range want {
 			if x := i%320 - left; x >= 0 && x < trainWide {
 				want[i] = picture[i-i%320+x]
 			}
 		}
 		if !slices.Equal(page, want) {
-			t.Fatalf("frame %d: the page is wrong with the train at column %d", f, left)
+			t.Fatalf("second %d: the page is wrong with the train at column %d", second, left)
 		}
 	}
-	if !offLeft || !offRight {
-		t.Fatal("the train did not cross both edges")
+	t.Logf("columns a second: %v, second pass at %d", moved, again)
+	sum := func(from, to int) (n int) {
+		for _, v := range moved[from:to] {
+			n += v
+		}
+		return n
+	}
+	for from := 10; from < 70; from += 10 {
+		if a, b := sum(from-10, from), sum(from, from+10); b <= a {
+			t.Errorf("%d columns in the 10 s from %d, %d in the 10 before", b, from, a)
+		}
+	}
+	if a, b := sum(28, 30), sum(58, 60); b-a <= a {
+		t.Errorf("2 s cover %d columns after half a minute and %d after a minute", a, b)
+	}
+	for i := 1; i < again; i++ {
+		if moved[i] < moved[i-1]-1 {
+			t.Errorf("slows down from %d to %d columns at second %d", moved[i-1], moved[i], i)
+		}
+	}
+	if again < 65 || again > 80 {
+		t.Fatalf("the second pass starts after %d s", again)
+	}
+	if moved[again-1] < 30 {
+		t.Errorf("leaves at %d columns a second", moved[again-1])
+	}
+	if n := sum(0, 10); n < 3 {
+		t.Errorf("%d columns in the first 10 s", n)
+	}
+	for i := again + 1; i < len(moved); i++ {
+		if moved[i] < 28 || moved[i] > 31 { // a pass has two steps off the page
+			t.Errorf("%d columns in second %d", moved[i], i)
+		}
+	}
+}
+
+// The tree wears a garland and tinsel on every tier and balls in three colors,
+// all on the tree, and every light shows.
+func TestXmasTreeIsDecorated(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	page := s.Bank(computer.Hires1)[:320*200]
+	half := func(y int) int {
+		h := -1
+		for _, tier := range [][3]int{{100, 150, 22}, {64, 112, 10}, {40, 76, 2}} {
+			if y >= tier[0] && y <= tier[1] {
+				h = max(h, tier[2]+(y-tier[0])*5/8)
+			}
+		}
+		return h
+	}
+	balls := [balls]int{}
+	for i, v := range page {
+		if !isDecor(v) {
+			continue
+		}
+		if x, y := i%320, i/320; x < 160-half(y) || x > 160+half(y) {
+			t.Fatalf("a decoration at column %d, row %d is not on the tree", x, y)
+		}
+		if v >= slotBall && (v-slotBall)%16 == 4 { // the pixel at its hook
+			balls[(v-slotBall)/16]++
+		}
+	}
+	if balls[0]+balls[1]+balls[2] < 8 || slices.Contains(balls[:], 0) {
+		t.Errorf("balls by color: %v", balls)
+	}
+	for _, tier := range [][2]int{{40, 63}, {77, 99}, {113, 150}} { // rows only one tier has
+		left, right, tinsel := false, false, 0
+		for y := tier[0]; y <= tier[1]; y++ {
+			row := page[y*320 : y*320+320]
+			left = left || row[160-half(y)]&^1 == slotBeads
+			right = right || row[160+half(y)]&^1 == slotBeads
+			for _, v := range row {
+				if v&^1 == slotBeads+2 {
+					tinsel++
+				}
+			}
+		}
+		if !left || !right {
+			t.Errorf("no garland from side to side in rows %d-%d", tier[0], tier[1])
+		}
+	}
+	for _, bottom := range []int{76, 112, 150} {
+		n := 0
+		for _, v := range page[(bottom-4)*320 : (bottom+1)*320] {
+			if v&^1 == slotBeads+2 {
+				n++
+			}
+		}
+		if n < 10 {
+			t.Errorf("%d pixels of tinsel above row %d", n, bottom)
+		}
+	}
+}
+
+// The lights are small, longer than they are wide, whole, and hang at different
+// angles.
+func TestXmasLightsHangFromAString(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	page := slices.Clone(s.Bank(computer.Hires1)[:320*200])
+	angles, n := map[int]int{}, 0
+	for i, v := range page {
+		if v < slotLight || v >= slotLight+lights {
+			continue
+		}
+		var xs, ys []float64
+		for todo := []int{i}; len(todo) > 0; {
+			p := todo[len(todo)-1]
+			todo = todo[:len(todo)-1]
+			if page[p] != v {
+				continue
+			}
+			page[p] = 0
+			xs, ys = append(xs, float64(p%320)), append(ys, float64(p/320))
+			todo = append(todo, p-1, p+1, p-320, p+320)
+		}
+		n++
+		if len(xs) < 8 || len(xs) > 14 {
+			t.Errorf("a light at column %d, row %d has %d pixels", i%320, i/320, len(xs))
+		}
+		// The axes of its shape.
+		var mx, my, xx, yy, xy float64
+		for k := range xs {
+			mx, my = mx+xs[k]/float64(len(xs)), my+ys[k]/float64(len(xs))
+		}
+		for k := range xs {
+			dx, dy := xs[k]-mx, ys[k]-my
+			xx, yy, xy = xx+dx*dx, yy+dy*dy, xy+dx*dy
+		}
+		d := math.Hypot(xx-yy, 2*xy)
+		if long, wide := xx+yy+d, xx+yy-d; long < 1.8*wide {
+			t.Errorf("a light at column %d, row %d is round", i%320, i/320)
+		}
+		angles[int(math.Round(math.Atan2(2*xy, xx-yy)*90/math.Pi))]++
+	}
+	if n != 20 || len(angles) < 5 {
+		t.Fatalf("%d lights at %d angles: %v", n, len(angles), angles)
+	}
+}
+
+// The boughs have two more greens, a light one and a dark one, in every part of
+// the tree, in patches that are neither single dots nor whole rows.
+func TestXmasBoughsHaveThreeGreens(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	page := s.Bank(computer.Hires1)[:320*200]
+	for from := 45; from < 145; from += 20 {
+		n := map[byte]int{}
+		total := 0
+		for y := from; y < from+20; y++ {
+			for _, v := range page[y*320 : y*320+320] {
+				if isGreen(v) && v != slotEdge {
+					n[v]++
+					total++
+				}
+			}
+			for _, slot := range []byte{slotTip, slotDeep} {
+				if run := s.runs(y, slot, 1); len(run) > 0 {
+					for _, c := range run {
+						if c[1]-c[0] > 14 {
+							t.Fatalf("row %d: green %d fills columns %v", y, slot, c)
+						}
+					}
+				}
+			}
+		}
+		for _, slot := range []byte{slotTip, slotDeep} {
+			if share := n[slot] * 100 / total; share < 10 || share > 40 {
+				t.Errorf("rows %d-%d: green %d is %d%% of the boughs", from, from+19, slot, share)
+			}
+		}
+		if n[slotGreen]*100/total < 35 {
+			t.Errorf("rows %d-%d: the main green is %d%%", from, from+19, n[slotGreen]*100/total)
+		}
+	}
+}
+
+// The rod along the drivers goes round with the wheels, as fast as they roll
+// and to the left, and nothing else in the train's picture changes.
+func TestXmasDriverRodsTurn(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	picture := func() []byte { return s.Bank(computer.Hires2)[bandTop*320 : (bandBottom+1)*320] }
+	column := func() int { // of the first driver's tire on the page's picture
+		for x := range 320 {
+			if s.Bank(computer.Hires1)[(bandTop+20)*320+x] == slotRed {
+				return x
+			}
+		}
+		return -1
+	}
+	for range 60 * 80 {
+		s.frame(t)
+	}
+	// The rod is the longest run of steel.
+	rod := func() (left, row int) {
+		long := 0
+		for y := range bandBottom - bandTop + 1 {
+			n := 0
+			for x := range trainWide {
+				if picture()[y*320+x] != slotSteel {
+					n = 0
+					continue
+				}
+				if n++; n > long {
+					long, left, row = n, x-n+1, y
+				}
+			}
+		}
+		if long < 24 {
+			t.Fatalf("the rod is %d columns long", long)
+		}
+		return left, row
+	}
+	base := slices.Clone(picture())
+	type at struct{ x, y int }
+	var way []at
+	steps, last := 0, column()
+	for steps < 64 {
+		s.frame(t)
+		if now := column(); now == last {
+			continue
+		} else {
+			last = now
+		}
+		steps++
+		x, y := rod()
+		if p := (at{x, y}); len(way) == 0 || way[len(way)-1] != p {
+			way = append(way, p)
+		}
+		for i, v := range picture() {
+			if x, y := i%320, i/320; v != base[i] && (x < 27 || x > 66 || y < 26 || y > 37) {
+				t.Fatalf("the picture changed at column %d, row %d", x, y)
+			}
+		}
+	}
+	if len(way) < 24 || len(way) > 34 {
+		t.Fatalf("%d places in 64 columns: %v", len(way), way)
+	}
+	seen := map[at]bool{}
+	turn := 0
+	for i, p := range way {
+		seen[p] = true
+		if i >= 2 {
+			a, b := way[i-2], way[i-1]
+			turn += (b.x-a.x)*(p.y-b.y) - (b.y-a.y)*(p.x-b.x)
+		}
+	}
+	if len(seen) < 12 || turn >= 0 { // rows count down, so to the left is negative
+		t.Fatalf("%d places, turn %d: %v", len(seen), turn, way)
+	}
+}
+
+// Mt. St. Helens stands left of the tree, wide and flat with a crater, and Mt.
+// Hood right of it, with a sharp peak. Both have snow on top and rock below.
+func TestXmasHasMountains(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	page := s.Bank(computer.Hires1)
+	mountain := func(v byte) bool { return v >= slotRock && v < slotRock+3 }
+	for _, m := range []struct {
+		name          string
+		from, to      int
+		narrow, broad int // of the top five rows
+		crater        bool
+	}{{"Mt. St. Helens", 0, 120, 16, 40, true}, {"Mt. Hood", 200, 320, 1, 14, false}} {
+		top, snow, rock, snowRows, rockRows := -1, 0, 0, 0, 0
+		for y := range 154 {
+			for x := m.from; x < m.to; x++ {
+				v := page[y*320+x]
+				if !mountain(v) {
+					continue
+				}
+				if top < 0 {
+					top = y
+				}
+				if v == slotRock {
+					rock, rockRows = rock+1, rockRows+y
+				} else {
+					snow, snowRows = snow+1, snowRows+y
+				}
+			}
+		}
+		if top < 102 || top > 125 || snow < 300 || rock < 300 || snowRows/snow >= rockRows/rock {
+			t.Fatalf("%s: top %d, %d pixels of snow and %d of rock", m.name, top, snow, rock)
+		}
+		first, last, gaps := -1, -1, 0
+		for x := m.from; x < m.to; x++ {
+			if mountain(page[(top+4)*320+x]) {
+				if first < 0 {
+					first = x
+				}
+				last = x
+			}
+		}
+		for x := first; x <= last; x++ {
+			if !mountain(page[(top+1)*320+x]) {
+				gaps++
+			}
+		}
+		if wide := last - first + 1; wide < m.narrow || wide > m.broad {
+			t.Errorf("%s is %d columns wide at the top", m.name, wide)
+		}
+		if notch := mountain(page[top*320+first+4]) && gaps > 4; m.crater && !notch {
+			t.Errorf("%s has no crater", m.name)
+		}
+	}
+}
+
+// flight is one of Santa's, in frames.
+type flight struct {
+	from, to  int
+	leftward  bool
+	recording bool // while it plays
+}
+
+// Santa's sleigh and four reindeer, Rudolph first, fly in front of the
+// greeting, above the star on the tree, and leave it as it was. They come from
+// either side, at times that differ from run to run, also while the recording
+// plays.
+func TestXmasSantaFliesPastTheGreeting(t *testing.T) {
+	const minutes = 5
+	runs := make([][]flight, 4)
+	t.Run("runs", func(t *testing.T) {
+		for r := range runs {
+			t.Run(fmt.Sprint(r), func(t *testing.T) {
+				t.Parallel()
+				runs[r] = watchSanta(t, evening.Add(time.Duration(r)*37*time.Second), minutes)
+			})
+		}
+	})
+	left, right, recorded := 0, 0, 0
+	starts := map[int]bool{}
+	for r, flights := range runs {
+		t.Logf("run %d: %v", r, flights)
+		if len(flights) < 3 {
+			t.Fatalf("run %d: %d flights in %d minutes", r, len(flights), minutes)
+		}
+		before, gaps := 0, map[int]bool{}
+		for _, f := range flights {
+			if f.leftward {
+				left++
+			} else {
+				right++
+			}
+			if f.recording {
+				recorded++
+			}
+			if f.from-before > 90*60 {
+				t.Errorf("run %d: no Santa for %d s", r, (f.from-before)/60)
+			}
+			gaps[(f.from-before)/60] = true
+			before = f.to
+		}
+		if len(gaps) < 3 {
+			t.Errorf("run %d: Santa keeps a timetable: %v", r, flights)
+		}
+		starts[flights[0].from] = true
+	}
+	if left < 4 || right < 4 || recorded == 0 || len(starts) < 3 {
+		t.Fatalf("%d to the left, %d to the right, %d with the recording, %d different starts", left, right, recorded, len(starts))
+	}
+}
+
+// watchSanta checks every frame of a run and returns the flights.
+func watchSanta(t *testing.T, at time.Time, minutes int) (flights []flight) {
+	b := soundtest.WAV{Rate: 8000}.Tone(440, 0.1, 8000*60).Bytes()
+	s := startShowAt(t, "xmas.c", at, func(s *show) { s.SetFileDev(&disc{path: whistle, data: b}) })
+	s.open(t)
+	const last = 21 // row
+	first := slices.Clone(s.Bank(computer.Hires1)[:(last+1)*320])
+	flying, covered, gallop := false, 0, map[int]bool{}
+	var now flight
+	edge := 0
+	for f := range 60 * 60 * minutes {
+		s.frame(t)
+		page := s.Bank(computer.Hires1)[:320*200]
+		if i := slices.IndexFunc(page[(last+1)*320:], isSanta); i >= 0 {
+			t.Fatalf("frame %d: Santa in row %d", f, last+1+i/320)
+		}
+		low, high, noses, rudolph, legs := 320, -1, 0, -1, 0
+		for i, v := range page[:(last+1)*320] {
+			if !isSanta(v) {
+				if v != first[i] {
+					t.Fatalf("frame %d: column %d, row %d is %d after Santa, not %d", f, i%320, i/320, v, first[i])
+				}
+				continue
+			}
+			low, high = min(low, i%320), max(high, i%320)
+			if first[i] == slotWhite {
+				covered++
+			}
+			switch v {
+			case slotDeer + 5:
+				noses++
+			case slotDeer + 16 + 5:
+				rudolph = i % 320
+			case slotDeer + 1:
+				legs = legs*31 + i%320 - low
+			}
+		}
+		if high < 0 {
+			if flying {
+				now.to = f
+				if secs := float64(f-now.from) / 60; secs < 5 || secs > 15 {
+					t.Errorf("a flight of %.1f s", secs)
+				}
+				flights = append(flights, now)
+			}
+			flying = false
+			continue
+		}
+		if !flying {
+			flying = true
+			now = flight{from: f, leftward: high == 319, recording: cpu.Load(s.CPU, computer.SMPCtl)&0x80 != 0}
+			if low != 0 && high != 319 || high-low > 10 {
+				t.Fatalf("frame %d: appears at columns %d-%d", f, low, high)
+			}
+			edge = low
+			continue
+		}
+		if now.leftward && low > edge || !now.leftward && low < edge {
+			t.Fatalf("frame %d: turns back from column %d to %d", f, edge, low)
+		}
+		edge = low
+		if low > 0 && high < 319 {
+			gallop[legs] = true
+			lead := high
+			if now.leftward {
+				lead = low
+			}
+			if noses != 3 || rudolph != lead || high-low < 80 {
+				t.Fatalf("frame %d: %d noses, Rudolph at %d of %d-%d", f, noses, rudolph, low, high)
+			}
+		}
+	}
+	if covered == 0 || len(gallop) < 2 {
+		t.Fatalf("%d pixels of the greeting covered, %d gaits", covered, len(gallop))
+	}
+	return flights
+}
+
+// The garland, the tinsel and the star change color, not pixels.
+func TestXmasDecorationsGlitter(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	page := slices.Clone(s.Bank(computer.Hires1)[:320*200])
+	seen := map[int]map[[4]byte]bool{}
+	for f := range 61 {
+		for _, slot := range []int{slotBeads, slotBeads + 1, slotBeads + 2, slotBeads + 3, slotStar} {
+			if seen[slot] == nil {
+				seen[slot] = map[[4]byte]bool{}
+			}
+			seen[slot][[4]byte(s.Text()[0x1300+4*slot:])] = true
+		}
+		s.frame(t)
+		if d := differs(page, s.Bank(computer.Hires1)[:320*200]); d != "" {
+			t.Fatalf("frame %d: %s", f, d)
+		}
+	}
+	for slot, colors := range seen {
+		if len(colors) < 2 {
+			t.Errorf("slot %d keeps its color", slot)
+		}
+	}
+}
+
+// Smoke is gray, darker the higher it is, and cut off at the edges.
+func TestXmasSmokeTurnsGray(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	level := func(slot int) int {
+		c := s.Text()[0x1300+4*slot:]
+		if d := max(c[0], c[1], c[2]) - min(c[0], c[1], c[2]); d > 16 {
+			t.Fatalf("slot %d is not a gray: %v", slot, c[:3])
+		}
+		return int(c[0]) + int(c[1]) + int(c[2])
+	}
+	for g := 1; g < grays; g++ {
+		for shade := 1; shade <= 3; shade++ {
+			if level(slotSmoke+16*g+shade) >= level(slotSmoke+16*(g-1)+shade) {
+				t.Fatalf("gray %d is not darker than the one before", g)
+			}
+		}
+	}
+	if level(slotSmoke+2) < 600 {
+		t.Fatal("new smoke is not nearly white")
+	}
+	for range 60 * 75 {
+		s.frame(t)
+	}
+	used, trails, cutLeft, cutRight := map[int]bool{}, 0, false, false
+	for f := range 60 * 40 {
+		s.frame(t)
+		page := s.Bank(computer.Hires1)
+		var rows, n [grays]int
+		low, high := 320, -1
+		for i, v := range page[:320*200] {
+			if !isSmoke(v) {
+				continue
+			}
+			g := int(v-slotSmoke) / 16
+			used[g] = true
+			rows[g] += i / 320
+			n[g]++
+			low, high = min(low, i%320), max(high, i%320)
+			if y := i / 320; y >= bandTop || y < 102 {
+				t.Fatalf("frame %d: smoke in row %d", f, y)
+			}
+		}
+		if high < 0 {
+			continue
+		}
+		cutLeft, cutRight = cutLeft || low == 0, cutRight || high == 319
+		if high-low > 90 {
+			t.Fatalf("frame %d: smoke from column %d to %d", f, low, high)
+		}
+		if low < 100 || high > 220 {
+			continue
+		}
+		shown, last := 0, 200
+		for g := range grays {
+			if n[g] == 0 {
+				continue
+			}
+			shown++
+			if row := rows[g] / n[g]; row >= last {
+				t.Fatalf("frame %d: gray %d is at row %d, below a younger one at %d", f, g, row, last)
+			} else {
+				last = row
+			}
+		}
+		if shown >= 3 {
+			trails++
+		} else {
+			t.Fatalf("frame %d: %d grays in mid-page", f, shown)
+		}
+	}
+	if len(used) != grays || trails < 60 || !cutLeft || !cutRight {
+		t.Fatalf("%d grays, %d frames with a trail, cut left %v and right %v", len(used), trails, cutLeft, cutRight)
+	}
+}
+
+// disc is a file port that holds one file.
+type disc struct {
+	computer.FileDev
+	path   string
+	data   []byte
+	at     int
+	opened int
+}
+
+func (d *disc) CloseAll()     {}
+func (d *disc) Close(int) int { return 0 }
+func (d *disc) Open(p string, _ int) (int, computer.FileInfo, int) {
+	d.opened++
+	if p != d.path {
+		return 0, computer.FileInfo{}, 2 // ENOENT
+	}
+	d.at = 0
+	return 1, computer.FileInfo{Size: int64(len(d.data))}, 0
+}
+func (d *disc) Read(_ int, buf []byte) (int, int) {
+	n := copy(buf, d.data[d.at:])
+	d.at += n
+	return n, 0
+}
+func (d *disc) Take(int) (io.ReadCloser, int64, int) {
+	rest := d.data[d.at:]
+	return io.NopCloser(bytes.NewReader(rest)), int64(len(rest)), 0
+}
+
+const whistle = "/bin/whistle.wav"
+
+// The recording plays alone, once, and the music follows it.
+func TestXmasOpensWithTheRecording(t *testing.T) {
+	d := &disc{path: whistle, data: soundtest.WAV{Rate: 8000}.Tone(440, 0.5, 8000*7).Bytes()}
+	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(d) })
+	s.ready(t)
+	first := s.CPU.Cycles
+	busy := func() bool { return cpu.Load(s.CPU, computer.SMPCtl)&0x80 != 0 }
+	s.frame(t)
+	if !busy() {
+		t.Fatal("the recording does not play")
+	}
+	if cpu.Load(s.CPU, computer.SNDRoom) != 0 {
+		t.Error("the recording plays in the cathedral")
+	}
+	for busy() {
+		s.frame(t)
+		if busy() && s.ear.On != [3]bool{} {
+			t.Fatal("music beside the recording")
+		}
+	}
+	over := s.CPU.Cycles
+	if took := float64(over-first) / hz; took < 6.9 || took > 7.2 {
+		t.Errorf("the recording took %.2f s", took)
+	}
+	for !s.ear.On[0] {
+		if s.frame(t); s.CPU.Cycles-over > hz {
+			t.Fatal("no music a second after the recording")
+		}
+	}
+	if cpu.Load(s.CPU, computer.SNDRoom) == 0 {
+		t.Error("the music has no room")
+	}
+	for range 60 * 180 {
+		if s.frame(t); busy() {
+			t.Fatal("the recording plays again")
+		}
+	}
+	if d.opened != 1 {
+		t.Errorf("opened %d files", d.opened)
+	}
+}
+
+func TestXmasStartsWithoutTheRecording(t *testing.T) {
+	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(&disc{}) })
+	s.ready(t)
+	first := s.CPU.Cycles
+	for !s.ear.On[0] {
+		if s.frame(t); s.CPU.Cycles-first > 6*hz {
+			t.Fatal("no music after 6 s")
+		}
+	}
+}
+
+func TestAKeyQuitsTheRecording(t *testing.T) {
+	d := &disc{path: whistle, data: soundtest.WAV{Rate: 8000}.Tone(440, 0.5, 8000*7).Bytes()}
+	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(d) })
+	s.ready(t)
+	for range 90 {
+		s.frame(t)
+	}
+	pressed := s.CPU.Cycles
+	s.CPU.Memory[0x27] = 'x' | 0x80
+	for s.frame(t) {
+		continue
+	}
+	if s.CPU.Cycles-pressed > 2*jiffy {
+		t.Errorf("took %d cycles", s.CPU.Cycles-pressed)
+	}
+	if cpu.Load(s.CPU, computer.SMPCtl)&0x80 != 0 || s.CPU.Memory[0x28] != 0 || s.CPU.Memory[0x27] != 0 {
+		t.Error("the recording, the bitmap or the key is left")
+	}
+}
+
+// Steam leaves the whistle when it is heard in the recording, and only then.
+// The whistle is a chord, which tells it from the engine and its bell.
+func TestXmasSteamFollowsTheWhistle(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "bin", "whistle.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tenth = 2205
+	var heard []bool
+	for from := 44; from+2*tenth <= len(b); from += 2 * tenth {
+		var x [tenth]float64
+		total, chord := 0.0, 0.0
+		for i := range x {
+			v := float64(int16(binary.LittleEndian.Uint16(b[from+2*i:])))
+			total += v * v
+			x[i] = v * (1 - math.Cos(2*math.Pi*float64(i)/tenth))
+		}
+		notes := 0 // of the chord
+		for _, note := range [][]int{{290, 300, 310, 320}, {350, 360, 370, 380, 390}, {470, 480, 490, 500, 510}} {
+			power := 0.0
+			for _, f := range note {
+				var re, im float64
+				for i, v := range x {
+					sin, cos := math.Sincos(2 * math.Pi * float64(f) * float64(i) / 22050)
+					re, im = re+v*cos, im+v*sin
+				}
+				power += (re*re + im*im) * 2 / tenth / 1.5
+			}
+			if chord += power; power > total/25 {
+				notes++
+			}
+		}
+		heard = append(heard, notes >= 2 && chord > total*2/5 && math.Sqrt(total/tenth) > 1800)
+	}
+	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(&disc{path: whistle, data: b}) })
+	for k, from := 0, 0; k < len(heard); k++ {
+		if heard[k] && (k == 0 || !heard[k-1]) {
+			from = k
+		}
+		if heard[k] && !heard[min(k+1, len(heard)-1)] {
+			t.Logf("whistle from %.1f to %.1f s", float64(from)/10, float64(k+1)/10)
+		}
+	}
+	s.ready(t)
+	start := s.CPU.Cycles
+	seen := make([]bool, len(heard))
+	plume := make([]bool, len(heard))
+	for {
+		s.frame(t)
+		k := int((s.CPU.Cycles - start) / (hz / 10))
+		if k >= len(seen) {
+			break
+		}
+		page := s.Bank(computer.Hires1)
+		seen[k] = seen[k] || slices.ContainsFunc(page[bandTop*320:(bandTop+9)*320], isSmoke)
+		white := 0
+		for _, v := range page[117*320 : 146*320] {
+			if v == slotSmoke+3 {
+				white++
+			}
+		}
+		plume[k] = plume[k] || white > 10
+	}
+	// Within 0.3 s of a change either is right.
+	wrong := 0
+	for k := 4; k < len(heard)-4; k++ {
+		near := heard[k-3 : k+4]
+		if !slices.Contains(near, !heard[k]) && seen[k] != heard[k] {
+			t.Errorf("%.1f s: whistle %v, steam %v", float64(k)/10, heard[k], seen[k])
+			if wrong++; wrong > 20 {
+				break
+			}
+		}
+		if !slices.Contains(heard[max(0, k-12):k+4], true) && plume[k] {
+			t.Fatalf("%.1f s: a plume without the whistle", float64(k)/10)
+		}
+	}
+	for _, k := range []int{190, 315, 440, 485} {
+		if !heard[k] || !plume[k] {
+			t.Errorf("%.1f s: whistle %v, plume %v", float64(k)/10, heard[k], plume[k])
+		}
+	}
+	for _, k := range []int{391, 553} { // the short ones
+		if !slices.Contains(seen[k-4:k+4], true) {
+			t.Errorf("no steam near %.1f s", float64(k)/10)
+		}
+	}
+}
+
+// The recording in the repository is one WAVPLAY takes, a minute long, with
+// quiet ends.
+func TestWhistleRecording(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "bin", "whistle.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := soundtest.WAV{Rate: 22050}
+	want.Data = b[44:]
+	if len(b) != 44+60*22050*2 || !slices.Equal(b[:44], want.Bytes()[:44]) {
+		t.Fatalf("%d bytes, header % x", len(b), b[:44])
+	}
+	top := func(from, to int) (v int) {
+		for i := from; i < to; i++ {
+			n := int(int16(binary.LittleEndian.Uint16(b[44+2*i:])))
+			v = max(v, n, -n)
+		}
+		return v
+	}
+	n := 60 * 22050
+	if a, z, all := top(0, 200), top(n-200, n), top(0, n); a > 330 || z > 330 || all < 16000 || all > 32700 {
+		t.Fatalf("starts at %d, ends at %d, peak %d", a, z, all)
 	}
 }
 
@@ -1088,7 +2049,7 @@ func TestXmasTrainMovesWithOneCommand(t *testing.T) {
 // down and to the left, and leave the sky as it was.
 func TestXmasShootingStars(t *testing.T) {
 	s := startShow(t, "xmas.c")
-	s.ready(t)
+	s.open(t)
 	first := slices.Clone(s.Bank(computer.Hires1)[:320*200])
 	type streak struct{ fromX, fromY, toX, toY, frames int }
 	var seen []streak
@@ -1140,10 +2101,76 @@ func TestXmasShootingStars(t *testing.T) {
 	}
 }
 
+// The scene looks north from Portland: the stars go round the pole, which is
+// at the star on the tree, to the left, and behind whatever is in front.
+func TestXmasStarsGoRoundThePole(t *testing.T) {
+	s := startShow(t, "xmas.c")
+	s.open(t)
+	type star struct{ x, y float64 }
+	open := slices.Clone(s.Bank(computer.Hires2)[:320*154])
+	look := func() (out []star) {
+		for i, v := range s.Bank(computer.Hires2)[:320*154] {
+			if v == slotNight {
+				out = append(out, star{float64(i % 320), float64(i / 320)})
+			}
+		}
+		return out
+	}
+	first := look()
+	if len(first) < 12 || len(first) > 40 {
+		t.Fatalf("%d stars", len(first))
+	}
+	// How many stars of the first frame are where a turn takes them.
+	fits := func(now []star, angle float64) (hit, all int) {
+		sin, cos := math.Sincos(angle)
+		for _, f := range first {
+			dx, dy := f.x-160, f.y-32
+			x, y := 160+dx*cos+dy*sin, 32+dy*cos-dx*sin
+			if x < 2 || x > 317 || y < 24 || y > 151 { // or among the greeting
+				continue
+			}
+			clear := true
+			for oy := -3; oy <= 3; oy++ {
+				for ox := -3; ox <= 3; ox++ {
+					p := (int(y)+oy)*320 + int(x) + ox
+					clear = clear && (p < 0 || p >= len(open) || open[p] == slotSky || open[p] == slotNight)
+				}
+			}
+			if !clear {
+				continue
+			}
+			all++
+			if slices.ContainsFunc(now, func(n star) bool { return math.Hypot(n.x-x, n.y-y) < 2.5 }) {
+				hit++
+			}
+		}
+		return hit, all
+	}
+	const minutes = 2 // most of the stars are still in view then
+	for f := range 60 * 60 * minutes {
+		s.frame(t)
+		if f%60 == 0 && slices.Contains(s.Bank(computer.Hires1)[:21*320], slotNight) {
+			t.Fatalf("second %d: a star among the letters of the greeting", f/60)
+		}
+	}
+	now := look()
+	best, at, of := 0, 0.0, 0
+	for a := -math.Pi; a < math.Pi; a += 0.01 {
+		if hit, all := fits(now, a); all >= 6 && hit*max(of, 1) > best*all {
+			best, at, of = hit, a, all
+		}
+	}
+	round := 2 * math.Pi / at * minutes
+	t.Logf("%d stars, then %d; %d of %d fit a turn of %.0f degrees, once round in %.0f minutes", len(first), len(now), best, of, at*180/math.Pi, round)
+	if best < of*9/10 || round < 30 || round > 45 {
+		t.Fatal("the stars do not go round the pole")
+	}
+}
+
 // The Christmas star has a white middle in a glow that swells and fades.
 func TestXmasChristmasStarShines(t *testing.T) {
 	s := startShow(t, "xmas.c")
-	s.ready(t)
+	s.open(t)
 	page := s.Bank(computer.Hires1)
 	top, bottom, middle := s.rows(t, slotShine+2) // the rays
 	coreTop, coreBottom, coreMiddle := s.rows(t, slotShine+3)

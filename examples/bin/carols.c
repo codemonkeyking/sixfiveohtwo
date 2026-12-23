@@ -1,4 +1,4 @@
-/* carols.c: a dozen Christmas songs for organ (ADR 0115,
+/* carols.c: twenty Christmas songs for organ (ADR 0115,
  * ADR 0121).
  *
  * Run it from the OS shell as `carols`. It plays every song once on the

@@ -16,6 +16,7 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cc"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
@@ -532,6 +533,17 @@ func (w *world) programEnds() error {
 	return errors.New("the program is still running")
 }
 
+// programRuns lets the running program go on for a time, with no key.
+func (w *world) programRuns(seconds int) error {
+	for end := w.machine.CPU.Cycles + uint64(seconds)*clock.DefaultHz; w.machine.CPU.Cycles < end; {
+		before := w.machine.CPU.Cycles
+		if w.host.Keys(""); w.machine.CPU.Cycles == before {
+			return errors.New("the program is not running")
+		}
+	}
+	return nil
+}
+
 func (w *world) shellShows(text string) error {
 	got := w.out.String()[w.mark:]
 	if !strings.Contains(got, unescapeKeys(text)) {
@@ -989,6 +1001,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^I enter the shell command "([^"]*)" and type "([^"]*)"$`, w.shellCommandKeys)
 	ctx.Step(`^a shell session limited to (\d+) cycles reads "([^"]*)"$`, w.limitedSession)
 	ctx.Step(`^the program runs to its end$`, w.programEnds)
+	ctx.Step(`^the recording is (playing|over)$`, w.recording)
+	ctx.Step(`^the program runs for (\d+) seconds$`, w.programRuns)
 	ctx.Step(`^the shell shows "([^"]*)"$`, w.shellShows)
 	ctx.Step(`^the shell prompt is "([^"]*)"$`, w.shellPrompt)
 	ctx.Step(`^the shell does not show "([^"]*)"$`, w.shellLacks)
