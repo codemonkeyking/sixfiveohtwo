@@ -1,13 +1,13 @@
 <section id="kernal">
-<p class="eyebrow">KERNAL · $F800–$FFF8, $E3F1 AND $E400</p>
-<h2>37 routines behind a JSR table</h2>
+<p class="eyebrow">KERNAL · $F800–$FFF8, $E3F1, $E400 AND $EDF7</p>
+<h2>40 routines behind a JSR table</h2>
 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:28px">
 <div class="card rise" style="--i:0"><h3>Text</h3><p class="body mono" style="font-size:24px;line-height:1.6">CHROUT $FFD2 · COUT $FDED<br>CLS $FFE7 · PLOT $FFED<br>SCROLL $FFEA<br>RSCROLL $FFD5 · WRAP $FFCF<br>PRINT $E400 · PRINTN $E403</p></div>
-<div class="card rise" style="--i:1"><h3>Bitmap</h3><p class="body mono" style="font-size:24px;line-height:1.6">TEXT $FFC0 · GRAPH $FFC3<br>BCLS $FFC6 · HPLOT $FFC9<br>HLINE $FFCC · FOVAL $FF00<br>BCOPY $FFF0 · HCHAR $FFF3<br>LINE $FFF6 · OVAL $E3F1<br>RECT $E3F4 · FRECT $E3F7<br>POLY $E3FA · FPOLY $E3FD</p></div>
+<div class="card rise" style="--i:1"><h3>Bitmap</h3><p class="body mono" style="font-size:24px;line-height:1.6">TEXT $FFC0 · GRAPH $FFC3<br>BCLS $FFC6 · HPLOT $FFC9<br>HLINE $FFCC · FOVAL $FF00<br>BCOPY $FFF0 · HCHAR $FFF3<br>LINE $FFF6 · OVAL $E3F1<br>RECT $E3F4 · FRECT $E3F7<br>POLY $E3FA · FPOLY $E3FD<br>SPRPUT $EDF7 · SPRPLOT $EDFA<br>SPRDRAW $EDFD</p></div>
 <div class="card rise" style="--i:2"><h3>Maths</h3><p class="body mono" style="font-size:24px;line-height:1.6">UMUL $FFB0 · SMUL $FFB3<br>UDIV $FFB6 · SDIV $FFB9<br>USQRT $FFBC<br>RND $FFE4</p></div>
 <div class="card rise" style="--i:3"><h3>Color and memory</h3><p class="body mono" style="font-size:24px;line-height:1.6">SETCOL $FFD8 · GETCOL $FFDB<br>SETPAL $FFDE · GETPAL $FFE1<br>MCOPY $E406 · MFILL $E409</p></div>
 <div class="card rise" style="--i:4"><h3>Keyboard</h3><p class="body mono" style="font-size:24px;line-height:1.6">RDKEY $FD0C<br>WAIT $FCA8</p><p class="body" style="margin-top:8px">Latched keys at $27, bit 7 set. WAIT delays A jiffies (1/60 s).</p></div>
 <div class="card hl rise" style="--i:5"><h3>Apple and C64 flavored</h3><p class="body">Not a C64 KERNAL clone: familiar addresses, its own calling rules.</p></div>
 </div>
-<aside>Every address except RDKEY is a three-byte JMP stub, so bodies can move without breaking programs. PRINT, PRINTN, MCOPY and MFILL are in a second table at $E400 (ADR 0116): a 74-character line takes 1,558 cycles through PRINT, against 21,994 through COUT. The shapes sit just below it, from $E3F1 (ADR 0118): FOVAL now fills a true oval, and a disk of radius 40 takes 29,965 cycles, against 1,735,555 for the box it used to fill. Source: docs/kernal.md.</aside>
+<aside>Every address except RDKEY is a three-byte JMP stub, so bodies can move without breaking programs. PRINT, PRINTN, MCOPY and MFILL are in a second table at $E400 (ADR 0116): a 74-character line takes 1,558 cycles through PRINT, against 21,994 through COUT. The shapes sit just below it, from $E3F1 (ADR 0118): FOVAL now fills a true oval, and a disk of radius 40 takes 29,965 cycles, against 1,735,555 for the box it used to fill. The sprite entries end the ROM hole below $EE00 (ADR 0119): SPRDRAW takes at most 329 cycles, clipped and flipped or not. Source: docs/kernal.md.</aside>
 </section>

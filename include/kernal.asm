@@ -57,8 +57,18 @@ KFRECT   = $E3F7 ; the same rectangle, filled
 KPOLY    = $E3FA ; join the Y points at POLYPTR, the last to the first
 KFPOLY   = $E3FD ; the same polygon, filled by the even-odd rule; POLYWRK; C=1 if over 16 points
 
+; Sprite entries (ADR 0119). A sprite is 16x16 pixels of 4 bits: 16 rows of 8
+; bytes, the left pixel in the high nibble. Numbers are 0-31; C=1 means a
+; higher one, and nothing done. They clobber A, X, Y and SCRATCH only. Sprites
+; outlive the program that wrote them, so write yours before drawing.
+KSPRPUT  = $EDF7 ; copy 128 bytes from main LINPTR to sprite A
+KSPRPLOT = $EDFA ; pixel Y (row * 16 + column) of sprite X = color A, 0-15
+KSPRDRAW = $EDFD ; draw sprite A at (BITX signed, Y); rows 241-255 are -15 to -1; X = palette row * 16 + flips; color 0 is see-through
+SPRFLIPH = $01   ; KSPRDRAW X bit: mirror left to right
+SPRFLIPV = $02   ; KSPRDRAW X bit: mirror top to bottom
+
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
-SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, and the shapes
+SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, the shapes, and the sprites
 MULALO   = $00 ; UMUL/SMUL factor A lo
 MULAHI   = $01
 MULBLO   = $02
@@ -79,7 +89,7 @@ BITX     = $12 ; HPLOT/HLINE X lo
 BITXH    = $13
 LINLEN   = $14 ; HLINE, PRINTN, MCOPY and MFILL count lo
 LINLENH  = $15
-LINPTR   = $16 ; HLINE and MCOPY source lo (main)
+LINPTR   = $16 ; HLINE, MCOPY and SPRPUT source lo (main)
 LINPTRH  = $17
 BLKDST   = $18 ; MCOPY and MFILL destination lo (shares OVALRX)
 BLKDSTH  = $19
@@ -139,6 +149,11 @@ MMSSTRH  = $0862
 MMDSTR   = $0863 ; destination stride lo
 MMDSTRH  = $0864
 MMKEY    = $0865 ; the see-through color of MMRECTK
+; The packed copy (ADR 0119) reads two 4-bit pixels a byte, the left one in
+; the high nibble. MMLEN counts pixels. A nonzero nibble is written with the
+; palette row above it; a zero one is left out. Do not overlap the two areas.
+MMRECTP  = $09   ; MMROWS rows of MMLEN packed pixels, MMBANK MMOFF -> MMDBANK MMDST
+MMPAL    = $0866 ; bits 7-4 palette row, bit 0 start at the low nibble, bit 1 read right to left
 ; Standard-I/O port (ADR 0068), served by the OS shell's mounted root.
 ; While output is redirected CHROUT and COUT write to the file; while input
 ; is redirected RDKEY reads from it ($04 at the end). Reads $00 otherwise.
@@ -192,3 +207,4 @@ SNDON    = $01   ; SNDCTL and SNDCTL2 bit: sound
 TXGLYPH  = $0400 ; 80x24 glyphs
 TXCOLOR  = $0B80 ; 80x24 colors (fg << 4) | bg
 TXPAL    = $1300 ; 256 x RGBA palette
+TXSPRITE = $2000 ; 32 sprites x 128 bytes, to $2FFF

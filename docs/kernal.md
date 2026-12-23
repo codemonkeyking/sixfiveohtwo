@@ -1,6 +1,6 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400` and the shape entries at `$E3F1`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400` the shape entries at `$E3F1`, and the sprite entries at `$EDF7`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
@@ -45,6 +45,9 @@ Text-aware user programs load at `$0A00`. The text page and palette live in aux 
 | LINE | `$FFF6` | Draw a line in color A from (`$12`/`$13`, Y) to (`$14`/`$15`, `$16`) on the `BANKSEL` hires bank |
 | PRINT | `$E400` | Print the NUL-terminated string at `$0E`/`$0F` in blocks |
 | PRINTN | `$E403` | Print `$14`/`$15` bytes at `$0E`/`$0F` in blocks |
+| SPRPUT | `$EDF7` | Copy 128 bytes from main `$16`/`$17` to sprite A |
+| SPRPLOT | `$EDFA` | Pixel Y of sprite X takes color A |
+| SPRDRAW | `$EDFD` | Draw sprite A at (`$12`/`$13`, Y); X is the palette row and flips |
 | MCOPY | `$E406` | Copy `$14`/`$15` bytes from main `$16`/`$17` to main `$18`/`$19` |
 | MFILL | `$E409` | Store A in `$14`/`$15` bytes at main `$18`/`$19` |
 
@@ -62,7 +65,7 @@ A host-side copy engine, like the C64 RAM Expansion Unit, that moves bytes betwe
 | `MMOFF` | `$0882`/`$0883` | bank offset (source for move) |
 | `MMBANK` | `$0884` | bank 1–3 |
 | `MMLEN` | `$0885`/`$0886` | byte count (0 does nothing) |
-| `MMCMD` | `$0887` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank, `MMCOPY` 4 copy to bank `MMDBANK`, `MMMAINM` 5 main `MMMAIN` → main `MMDST`, `MMMAINF` 6 fill main at `MMMAIN`, `MMRECT` 7 copy a rectangle, `MMRECTK` 8 the same without the color `MMKEY`; reads `$00` done or `$FF` refused |
+| `MMCMD` | `$0887` | store runs: `MMSTASH` 0 main → bank, `MMFETCH` 1 bank → main, `MMFILLC` 2 fill, `MMMOVE` 3 move within the bank, `MMCOPY` 4 copy to bank `MMDBANK`, `MMMAINM` 5 main `MMMAIN` → main `MMDST`, `MMMAINF` 6 fill main at `MMMAIN`, `MMRECT` 7 copy a rectangle, `MMRECTK` 8 the same without the color `MMKEY`, `MMRECTP` 9 a rectangle of 4-bit pixels; reads `$00` done or `$FF` refused |
 | `MMFILL` | `$0888` | fill byte |
 | `MMDST` | `$0889`/`$088A` | move and copy destination offset |
 | `MMDBANK` | `$088B` | copy destination bank 1–3 |
@@ -70,6 +73,7 @@ A host-side copy engine, like the C64 RAM Expansion Unit, that moves bytes betwe
 | `MMSSTR` | `$0861`/`$0862` | added to the source offset after each row |
 | `MMDSTR` | `$0863`/`$0864` | added to the destination offset after each row |
 | `MMKEY` | `$0865` | the see-through color `MMRECTK` skips |
+| `MMPAL` | `$0866` | for `MMRECTP`: bits 7–4 the palette row, bit 0 start each row at the low nibble, bit 1 read right to left |
 
 A rectangle ([ADR 0116](adr/0116-block-copy-and-print.md)) is `MMROWS` rows of `MMLEN` bytes, from `MMOFF` in `MMBANK` to `MMDST` in `MMDBANK`. For these two commands `MMBANK` 0 is main memory. Use a stride of 320 on a hires page and the picture's width for a packed picture. Nothing is clipped: to draw at an edge, shorten the rows and move the offsets.
 
@@ -85,7 +89,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$10`/`$11` | WRAP margin / last column | Live WRAP state; SCROLL does not use these |
 | `$12`/`$13` | HPLOT/HLINE X | 16-bit column 0–319 |
 | `$14`/`$15` | HLINE length, block length, LINE X1 | Byte count to copy (also PRINTN, MCOPY, MFILL); end X of LINE, RECT and FRECT |
-| `$16`/`$17` | HLINE and MCOPY source, LINE Y1 and color, POLY table | Pointer on main to the pixel indexes; LINE, RECT and FRECT end Y in `$16`, scratch color in `$17`; POLY and FPOLY point table |
+| `$16`/`$17` | HLINE, MCOPY and SPRPUT source, LINE Y1 and color, POLY table | Pointer on main to the pixel indexes; LINE, RECT and FRECT end Y in `$16`, scratch color in `$17`; POLY and FPOLY point table |
 | `$18`/`$19` | FOVAL and OVAL rx, block destination, FPOLY work area | Horizontal radius (8-bit in `$18`); MCOPY and MFILL destination; pointer to 16 bytes a point |
 | `$1A` | FOVAL and OVAL ry | Vertical radius |
 | `$1B`/`$1C`/`$1D` | HCHAR ink, background, flags | Ink index, clear-pixel index, and bit 7 = paint clear pixels |
@@ -97,7 +101,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$00`/`$01` | UMUL/SMUL A | 16-bit factor; also general scratch |
 | `$02`/`$03` | UMUL/SMUL B | 16-bit factor |
 | `$04`–`$07` | product | 32-bit little-endian result |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, and the shapes |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, the shapes, and the sprites |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -175,6 +179,36 @@ FPOLY also sets every pixel inside. The polygon may be concave or cross itself; 
 | Out | FPOLY: C=1 when refused |
 
 The table and the work area are reached through the CPU, so keep them outside `$2000`–`$9FFF` while RAMRD or RAMWRT is on. A side that runs far off screen is still stepped pixel by pixel, up to 8,192 steps, so clip such points first when speed matters.
+
+## Sprites
+
+A sprite ([ADR 0119](adr/0119-packed-sprites.md)) is 16×16 pixels of 4 bits: 16 rows of 8 bytes, top row first, the left pixel of each pair in the high nibble. Bank 1 holds 32 of them, sprite n at offset `$2000 + n × 128`. They outlive the program that wrote them, so write yours before drawing.
+
+All three entries clobber A, X, Y and `$00`–`$09` and keep the rest of zero page, the soft switches and `BANKSEL`. They return C=0 when done. For a sprite above 31 they return C=1 and do nothing.
+
+### SPRPUT — `$EDF7`
+
+| | |
+| --- | --- |
+| In | A sprite; `$16`/`$17` 128 bytes in main memory, whatever RAMRD is |
+
+### SPRPLOT — `$EDFA`
+
+| | |
+| --- | --- |
+| In | X sprite; Y pixel, row × 16 + column; A color 0–15 (the high bits are ignored) |
+
+### SPRDRAW — `$EDFD`
+
+Draws on the `BANKSEL` hires bank, and draws nothing when that is not bank 2 or 3. Color 0 is see-through. A color n becomes palette index row × 16 + n, so one sprite can appear in 16 color schemes. Row 0 is the sixteen default colors; the other rows start as grays, so set theirs with SETPAL.
+
+The sprite is cut off at every edge of the page. Unlike in the shapes, rows 241 to 255 mean -15 to -1, so that a sprite can come in from the top; rows 200 to 240 draw nothing. A draw takes at most about 330 cycles.
+
+| | |
+| --- | --- |
+| In | A sprite; `$12`/`$13` left column, signed; Y top row; X bits 7–4 palette row, bit 0 mirror left to right, bit 1 mirror top to bottom |
+
+To move sprites, keep the background on hires page 2, and for each frame BCOPY it over page 1 and draw the sprites there, as `examples/sprites.asm` does. For an opaque picture, or one with more colors, use `MMRECT` or `MMRECTK` with whole bytes.
 
 ## SMUL — `$FFB3`
 
@@ -434,12 +468,13 @@ The sound device is in the I/O page ([ADR 0114](adr/0114-sound-device.md)). Stor
 | Random byte | JSR RND |
 | 16×16 multiply, divide, sqrt | JSR UMUL / SMUL / UDIV / SDIV / USQRT |
 | Circle, oval, square, rectangle or polygon, filled or outlined | JSR FOVAL / OVAL / FRECT / RECT / FPOLY / POLY |
+| Sprite | JSR SPRPUT / SPRPLOT / SPRDRAW |
 | Key from stdin | JSR RDKEY; host fills `$27` |
 | Assemble the image | `internal/assemble` via `computer.New` |
 | Format the page for a terminal | `internal/display` `FormatTextPage` |
 | Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
 
-`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello-world.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/shapes.asm` draws each shape filled and outlined, then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
+`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello-world.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/shapes.asm` draws each shape filled and outlined, then RDKEY. `examples/sprites.asm` moves four sprites over a background from page 2 until `$27` is set. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
 
 ## Not in this image
 

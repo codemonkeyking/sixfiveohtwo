@@ -54,6 +54,16 @@ void __fastcall__ k_frect(int x0, unsigned char y0, int x1, unsigned char y1, un
  * even-odd rule and returns 0, or 0xFF and draws nothing when n is over 16. */
 void __fastcall__ k_poly(const int* pts, unsigned char n, unsigned char color);
 unsigned char __fastcall__ k_fpoly(const int* pts, unsigned char n, unsigned char color);
+/* Sprites (ADR 0119): 32 pictures in bank 1, numbered 0-31, 16x16 pixels of 4
+ * bits: 128 bytes, the left pixel in the high nibble. Each call returns 0, or
+ * 0xFF when refused. k_sprplot takes x and y from 0 to 15. k_sprdraw draws on
+ * the BANKSEL bank at any x and y, cut off at the page edge, and leaves out
+ * color 0; attr is the palette row times 16, plus SPRFLIPH and SPRFLIPV. */
+unsigned char __fastcall__ k_sprput(unsigned char n, const void* src);
+unsigned char __fastcall__ k_sprplot(unsigned char n, unsigned char x, unsigned char y, unsigned char color);
+unsigned char __fastcall__ k_sprdraw(unsigned char n, int x, int y, unsigned char attr);
+#define SPRFLIPH 0x01   /* mirror left to right */
+#define SPRFLIPV 0x02   /* mirror top to bottom */
 unsigned long __fastcall__ k_umul(unsigned a, unsigned b);
 long __fastcall__ k_smul(int a, int b);
 /* 32/16 divide; quotient returned, remainder to *rem unless rem is NULL.
@@ -132,6 +142,11 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define MMMAINF  6      /* fill main at MMMAIN */
 #define MMRECT   7      /* copy a rectangle */
 #define MMRECTK  8      /* the same, leaving out bytes equal to MMKEY */
+/* The packed copy (ADR 0119): MMRECTP expands 4-bit pixels, and MMLEN counts
+ * them. MMPAL is the palette row times 16, plus 1 to start at the low nibble
+ * and 2 to read right to left. */
+#define MMPAL    (*(volatile unsigned char*)0x0866)
+#define MMRECTP  9
 /* go65_stat writes the file's modification time to buf as 4 bytes, least
  * significant first, in seconds. It returns 0, or -1 when there is no such file. */
 int go65_stat(const char* path, unsigned char* buf);
@@ -154,6 +169,7 @@ unsigned char __fastcall__ mm_rectkey(unsigned char bank, unsigned off, unsigned
 #define TXGLYPH  0x0400u
 #define TXCOLOR  0x0B80u
 #define TXPAL    0x1300u
+#define TXSPRITE 0x2000u
 
 /* OS (include/os.asm). stdio's fopen, fread, ... use these through
  * open/read/write/close; call them directly for directories. Each returns
