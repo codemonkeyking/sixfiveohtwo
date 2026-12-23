@@ -17,6 +17,7 @@ type runHooks struct {
 	screen  *display.Device
 	audio   *audio
 	cycles  uint64 // the session's -cycles limit, or 0
+	typed   string // a line for the shell to run first, or ""
 	sig     chan os.Signal
 	brk     atomic.Bool
 	running atomic.Bool

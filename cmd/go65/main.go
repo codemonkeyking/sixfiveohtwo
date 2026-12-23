@@ -145,7 +145,7 @@ func deviceReset(m *computer.Computer) func() {
 func sessionOptions(m *computer.Computer, hooks monitor.RunHooks) []monitor.Option {
 	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(deviceReset(m)))
 	if r, ok := hooks.(*runHooks); ok {
-		opts = append(opts, monitor.WithCycleLimit(r.cycles))
+		opts = append(opts, monitor.WithCycleLimit(r.cycles), monitor.WithTyped(r.typed))
 		if r.audio != nil {
 			opts = append(opts, monitor.WithSoundAdvance(r.audio.advance))
 			if r.audio.movie != nil {
@@ -196,6 +196,8 @@ type launch struct {
 	cycles     uint64
 	// noBeep boots the monitor or the shell without the power-on beep.
 	noBeep bool
+	// noSplash boots the shell in a window without the startup screen.
+	noSplash bool
 	// build is "host", "native", or "" for the default (ADR 0100).
 	build string
 }
@@ -211,10 +213,11 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	wavFlag := fs.String("wav", "", "write the run's sound to this WAV file")
 	videoFlag := fs.String("video", "", "record the run's screen and sound to this MP4 file (needs ffmpeg)")
 	noBeepFlag := fs.Bool("nobeep", false, "boot the monitor or the OS shell without the power-on beep")
+	noSplashFlag := fs.Bool("nosplash", false, "boot the OS shell in a window without the startup screen")
 	buildFlag := fs.String("build", "", "build .asm and .c programs with the host (host) or inside the machine (native); default host with -headless, else native")
 	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run or a -root session after about this many CPU cycles")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
@@ -230,6 +233,7 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	l := launch{
 		build: *buildFlag, files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag),
 		headless: *headlessFlag, screenshot: *screenshotFlag, wav: *wavFlag, video: *videoFlag, noBeep: *noBeepFlag,
+		noSplash: *noSplashFlag,
 	}
 	cyclesSet := false
 	fs.Visit(func(f *flag.Flag) { cyclesSet = cyclesSet || f.Name == "cycles" })
@@ -333,6 +337,15 @@ func (l launch) nativeBuild() bool {
 
 func (l launch) noWindow() bool {
 	return l.headless || getenv("GO65_NO_WINDOW") != ""
+}
+
+// firstLine is what a window types into the shell when it boots: the startup
+// screen, if the root has one (ADR 0129).
+func (l launch) firstLine() string {
+	if l.noSplash || mounted == nil || !mounted.HasStartupScreen() {
+		return ""
+	}
+	return "splash\r"
 }
 
 // openWindow opens the text window unless the launch is headless.
@@ -472,7 +485,7 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 		screen := newScreen(machine, out)
 		screen.Sink = w
 		snd = listen(machine, clk.Hz, rec, true)
-		hooks := &runHooks{clk: clk, screen: screen, audio: snd, cycles: l.cycles}
+		hooks := &runHooks{clk: clk, screen: screen, audio: snd, cycles: l.cycles, typed: l.firstLine()}
 		if iw, ok := w.(interrupter); ok {
 			iw.SetInterrupt(hooks.Interrupt)
 		}

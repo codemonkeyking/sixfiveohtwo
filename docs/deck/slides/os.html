@@ -20,7 +20,7 @@ d        - bin/
 <p class="body"><span class="mono">/dev</span> has <span class="mono">stdin</span>, <span class="mono">stdout</span>, <span class="mono">stderr</span>, <span class="mono">null</span>, <span class="mono">zero</span>, <span class="mono">tty</span>, <span class="mono">rtc</span> and <span class="mono">random</span>, which open like files.</p>
 <p class="body">A word with a slash runs that file. Any other word runs <span class="mono">/bin/name</span>, then <span class="mono">.asm</span>, then <span class="mono">.c</span>.</p>
 <p class="body"><span class="mono">run</span> builds a <span class="mono">.asm</span> or <span class="mono">.c</span> file with the tools in <span class="mono">/bin</span> and runs it. Without them the host builds it.</p>
-<p class="body">A program can queue command lines for the shell, as <span class="mono">make</span> does.</p>
+<p class="body">A program can queue command lines for the shell, as <span class="mono">make</span> does. In a window, <span class="mono">splash</span> runs first.</p>
 <p class="body">The host reaches files only through Go’s <span class="mono">os.Root</span>, so no path or symlink escapes the root.</p>
 </div>
 </div>

@@ -19,6 +19,7 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line ho
 | `exit` | End the session | |
 | `sleep n` | `/bin/sleep`: wait `n` seconds (0–255) on the interval timer; keys typed meanwhile wait for the shell ([ADR 0113](adr/0113-interval-timer-and-irq.md)) | `usage: sleep seconds` |
 | `play file` | `/bin/play`: play a PCM `.wav` file (8 or 16 bits, mono or stereo, 4,000 to 44,100 Hz) or an MP3 file (16,000 to 48,000 Hz) to its end; any key stops it ([ADR 0122](adr/0122-play-wav-files.md), [ADR 0126](adr/0126-play-mp3-files.md)) | `usage: play file`, `play: file.wav: No such file or directory`, `Is a directory`, `Not a WAV or MP3 file that can be played` |
+| `splash` | `/bin/splash`: the startup screen, until a key or for 5 seconds. A window boot runs it first unless `-nosplash` is given ([ADR 0129](adr/0129-startup-screen.md)) | |
 | a path, e.g. `./hi.asm` | Run that file | `path: No such file or directory`, `Is a directory`, loader errors |
 | other | Run `/bin/<name>` | `name: command not found`, loader errors |
 

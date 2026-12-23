@@ -107,6 +107,21 @@ func shellMemory(load, n int) (int, bool) {
 // IsShell reports whether abs names the shell, which may write its region.
 func IsShell(abs string) bool { return abs == "/bin/sh" || abs == "/bin/sh.asm" }
 
+// startupSource is the startup screen, which the host builds even in native
+// mode so that a boot does not wait for the tools (ADR 0129).
+const startupSource = "/bin/splash.asm"
+
+// HasStartupScreen reports whether the root has the startup screen, as an
+// image or as its source.
+func (f *FS) HasStartupScreen() bool {
+	for _, p := range []string{strings.TrimSuffix(startupSource, ".asm"), startupSource} {
+		if info, e := f.stat(p); e == OK && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
 // FS is one mounted root and its open handles.
 type FS struct {
 	root    *os.Root
@@ -533,7 +548,8 @@ func (f *FS) Exec(c *cpu.CPU, name string) (uint16, Errno, string) {
 }
 
 // nativeSource reports the root path of the source file name resolves to when
-// native build mode is on and the tools that build it are in /bin.
+// native build mode is on and the tools that build it are in /bin. The startup
+// screen is left to the host.
 func (f *FS) nativeSource(name string) (string, bool) {
 	if !f.NativeBuild {
 		return "", false
@@ -552,6 +568,9 @@ func (f *FS) nativeSource(name string) (string, bool) {
 				break
 			}
 		}
+	}
+	if abs == startupSource {
+		return "", false
 	}
 	tools := []string{"run", "cc", "asm"}
 	switch path.Ext(abs) {

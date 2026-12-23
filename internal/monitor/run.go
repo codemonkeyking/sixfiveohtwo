@@ -22,6 +22,12 @@ func WithTryKey(poll KeyPoll) Option {
 	return func(h *Host) { h.tryKey = poll }
 }
 
+// WithTyped types keys into the session before any of its own, such as a line
+// for the shell to run first.
+func WithTyped(keys string) Option {
+	return func(h *Host) { h.keys = append(h.keys, TranslateKeys([]byte(keys))...) }
+}
+
 // WithTitle reports the name of each program the shell loads or runs:
 // its base name without the extension. The window uses it as its title.
 func WithTitle(title func(name string)) Option {
