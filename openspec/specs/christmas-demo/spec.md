@@ -202,7 +202,7 @@ The locomotive MUST have a rod that joins its three driving wheels and one that 
 - **AND** nothing else in the picture of the train has changed
 
 ### Requirement: Steam follows the whistle
-Steam MUST leave a whistle on the locomotive while the whistle is heard in the recording, starting and ending within 0.3 seconds of each blast, and at no other time.
+Steam MUST leave a whistle on the locomotive while the whistle is heard in the recording, starting and ending within 0.3 seconds of each blast, and at no other time. This MUST hold for the cc65 build and for the build that `cc` makes, however many ticks their frames miss.
 
 #### Scenario: A minute of recording
 - **WHEN** the recording plays from start to end
@@ -213,6 +213,11 @@ Steam MUST leave a whistle on the locomotive while the whistle is heard in the r
 - **GIVEN** the recording is missing
 - **WHEN** `xmas` runs
 - **THEN** the whistle blows no steam
+
+#### Scenario: Built inside the machine
+- **GIVEN** `xmas` built with `cpp`, `mcc` and `asm`
+- **WHEN** the recording plays from start to end
+- **THEN** the steam starts and ends within 0.3 seconds of each blast, the last one included
 
 ### Requirement: Santa flies past the greeting
 Santa's sleigh and four reindeer, with a red-nosed one in front, MUST fly across the page in front of the greeting, all through the scene, the recording included. Each flight MUST come at a random time, at most 90 seconds after the one before, and from a random side. They MUST stay above the star on the tree, move their legs, and leave the greeting as it was.
