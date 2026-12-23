@@ -118,7 +118,7 @@ static void finish(void)
 int main(int argc, char* argv[])
 {
     char* src;
-    unsigned char i;
+    int i;
     unsigned char slash;
 
     src = 0;

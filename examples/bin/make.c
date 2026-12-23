@@ -358,7 +358,7 @@ int main(int argc, char* argv[])
 {
     FILE* f;
     unsigned n;
-    unsigned char i;
+    int i;
     char* target;
 
     file = "Makefile";

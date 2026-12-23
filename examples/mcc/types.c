@@ -28,7 +28,7 @@ int main(void)
     printf("cast %d %d\n", (int)70000L, (char)321);
 
     printf("enum %d %d %d\n", RED, GREEN, BLUE);
-    printf("sizeof %d %d %d %d\n", sizeof(long), sizeof(uint), sizeof(char), sizeof big);
+    printf("sizeof %d %d %d %d\n", (int)sizeof(long), (int)sizeof(uint), (int)sizeof(char), (int)sizeof big);
     printf("mix %d\n", v + 1U);
     return 0;
 }

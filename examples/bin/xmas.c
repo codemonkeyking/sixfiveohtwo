@@ -592,13 +592,14 @@ static void draw_garlands(void)
 /* Strands at the foot of each tier, of three lengths. */
 static void draw_tinsel(void)
 {
-    unsigned char i, n, x, y, last, half;
+    unsigned char i, n, x, y, last, half, right;
 
     for (i = 0; i < TIERS; ++i) {
         last = tiers[i][1];
         half = tiers[i][2] + (unsigned char)(last - FRINGE + 1 - tiers[i][0]) * 5u / 8u;
+        right = CX + half;
         n = 0;
-        for (x = CX - half; x <= CX + half; x += 3) {
+        for (x = CX - half; x <= right; x += 3) {
             for (y = last - 2 - n % 3; y <= last; ++y) {
                 bar(x, y, 1, TINSEL + (n & 1));
             }

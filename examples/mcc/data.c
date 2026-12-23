@@ -46,6 +46,6 @@ int main(void)
     for (i = 0; i < 3; i++) {
         zero += primes[i];
     }
-    printf("after %d sizeof %d %d\n", zero, sizeof primes, sizeof grid);
+    printf("after %d sizeof %d %d\n", zero, (int)sizeof primes, (int)sizeof grid);
     return 0;
 }

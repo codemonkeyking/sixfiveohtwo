@@ -31,9 +31,9 @@ int main(void)
     int v;
     int* a = &v;
     int* b = a + 3;
-    printf("diff %d\n", b - a);
+    printf("diff %d\n", (int)(b - a));
     char* t = s + 2;
-    printf("chars %d %c\n", t - s, *t);
+    printf("chars %d %c\n", (int)(t - s), *t);
     printf("order %d %d\n", a < b, b <= a);
 
     *a = 7;
@@ -45,8 +45,8 @@ int main(void)
     c++;
     printf("wrap %d\n", c);
 
-    printf("sizeof %d %d %d %d\n", sizeof(int), sizeof(char), sizeof(char*), sizeof v);
+    printf("sizeof %d %d %d %d\n", (int)sizeof(int), (int)sizeof(char), (int)sizeof(char*), (int)sizeof v);
     int n = 4;
-    printf("noeffect %d %d\n", sizeof(n++), n);
+    printf("noeffect %d %d\n", (int)sizeof(n++), n);
     return 0;
 }

@@ -1038,7 +1038,6 @@ static void ginit(unsigned char t)
     unsigned n;
     int g;
     long v;
-    unsigned char i;
 
     if (isarr(t)) {
         n = initarray(ttarget[t], TCOUNT(t));
@@ -1086,7 +1085,7 @@ static void ginit(unsigned char t)
             next();
         } else {
             v = amp ? caddr() : cexpr();
-            for (i = 0; i < tbytes[t]; ++i) {
+            for (n = 0; n < tbytes[t]; ++n) {
                 ebyte((unsigned char)v);
                 v >>= 8;
             }

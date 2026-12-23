@@ -26,7 +26,7 @@ int main(int argc, char* argv[])
 {
     char* src;
     unsigned n;
-    unsigned char i;
+    int i;
     unsigned char ext;
 
     who = "run";
