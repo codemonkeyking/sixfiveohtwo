@@ -200,6 +200,7 @@ Feature: The 6502 assembler (ADR 0096)
       | examples/orbits.asm | examples/orbits |
       | examples/rscroll.asm | examples/rscroll |
       | examples/scroll.asm | examples/scroll |
+      | examples/shapes.asm | examples/shapes |
       | examples/ttt.asm | examples/ttt |
       | examples/wheel.asm | examples/wheel |
 

@@ -14,7 +14,7 @@ KSMUL    = $FFB3 ; signed 16x16 -> 32 at $04-$07
 KUDIV    = $FFB6 ; unsigned 32/16 -> quot $04/$05 rem $06/$07; C=1 if /0
 KSDIV    = $FFB9 ; signed 32/16 -> quot $04/$05; C=1 if /0
 KUSQRT   = $FFBC ; floor(sqrt($00/$01)) -> $00/$01
-KFOVAL   = $FF00 ; filled box 2*rx+1 by 2*ry+1; BITX, Y, OVALRX, OVALRY, A
+KFOVAL   = $FF00 ; filled oval in color A: center (BITX, Y), radii OVALRX, OVALRY
 UMULBD   = $FE00 ; UMUL body (no JMP stub)
 SMULBD   = $FFB3 ; SMUL (body follows UMUL at $FE00)
 KTEXT    = $FFC0 ; VIDMOD = 0 (text)
@@ -47,8 +47,18 @@ KPRINTN  = $E403 ; print LINLEN bytes at TXTPTR, NUL included
 KMCOPY   = $E406 ; copy LINLEN bytes from main LINPTR to main BLKDST, overlap-safe
 KMFILL   = $E409 ; store A in LINLEN bytes at main BLKDST
 
+; Shape entries (ADR 0118), below the block entries. They draw in color A on
+; the BANKSEL hires bank, cut off at the page edge, and clobber A, X, Y,
+; SCRATCH, $12-$23 and $2F, as KFOVAL does. X is signed. Equal radii or sides
+; give a circle or a square.
+KOVAL    = $E3F1 ; outline of the KFOVAL oval
+KRECT    = $E3F4 ; outline of the rectangle with corners (BITX, Y) and (LINEX1, LINEY1)
+KFRECT   = $E3F7 ; the same rectangle, filled
+KPOLY    = $E3FA ; join the Y points at POLYPTR, the last to the first
+KFPOLY   = $E3FD ; the same polygon, filled by the even-odd rule; POLYWRK; C=1 if over 16 points
+
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
-SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, FOVAL
+SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, and the shapes
 MULALO   = $00 ; UMUL/SMUL factor A lo
 MULAHI   = $01
 MULBLO   = $02
@@ -73,15 +83,19 @@ LINPTR   = $16 ; HLINE and MCOPY source lo (main)
 LINPTRH  = $17
 BLKDST   = $18 ; MCOPY and MFILL destination lo (shares OVALRX)
 BLKDSTH  = $19
-OVALRX   = $18 ; FOVAL horizontal radius lo
-OVALRXH  = $19
-OVALRY   = $1A ; FOVAL vertical radius
+OVALRX   = $18 ; FOVAL and OVAL horizontal radius, 0-255
+OVALRXH  = $19 ; ignored
+OVALRY   = $1A ; FOVAL and OVAL vertical radius, 0-255
 HCHINK   = $1B ; HCHAR ink color
 HCHBACK  = $1C ; HCHAR clear-pixel color
 HCHFLAG  = $1D ; HCHAR: bit 7 set paints clear pixels with HCHBACK
 LINEX1   = $14 ; LINE end X lo (shares HLINE's LINLEN)
 LINEX1H  = $15
 LINEY1   = $16 ; LINE end Y
+POLYPTR  = $16 ; POLY and FPOLY point table lo: X then Y, 16-bit signed, -4096 to 4095
+POLYPTRH = $17
+POLYWRK  = $18 ; FPOLY work area lo (main, 16 bytes for each point)
+POLYWRKH = $19
 CURCOL   = $24 ; 0-79
 CURROW   = $25 ; 0-23 (CHROUT treats 24 as scroll then write on 23)
 PACKCOL  = $26 ; (fg << 4) | bg

@@ -178,7 +178,7 @@ func TestKernalIncludeFOVAL(t *testing.T) {
 }
 
 func TestExamplesAssemble(t *testing.T) {
-	names := []string{"hello-world.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm", "dots.asm", "mandel.asm", "orbits.asm"}
+	names := []string{"hello-world.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm", "dots.asm", "mandel.asm", "orbits.asm", "shapes.asm"}
 	for _, name := range names {
 		c := cpu.New()
 		path := filepath.Join("..", "..", "examples", name)
@@ -335,5 +335,26 @@ func TestKernalIncludeWAIT(t *testing.T) {
 	}
 	if c.Memory[0x0A00] != 0x20 || c.Memory[0x0A01] != 0xa8 || c.Memory[0x0A02] != 0xfc {
 		t.Fatalf("%02X %02X %02X", c.Memory[0x0A00], c.Memory[0x0A01], c.Memory[0x0A02])
+	}
+}
+
+func TestKernalIncludeNamesShapes(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.asm")
+	inc, err := filepath.Abs(filepath.Join("..", "..", "include", "kernal.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "* = $0A00\n.include \"" + inc + "\"\nJSR KOVAL\nJSR KRECT\nJSR KFRECT\nJSR KPOLY\nJSR KFPOLY\nLDA POLYPTR\nLDA POLYPTRH\nLDA POLYWRK\nLDA POLYWRKH\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := cpu.New()
+	if _, err := load.File(c, src); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{0x20, 0xf1, 0xe3, 0x20, 0xf4, 0xe3, 0x20, 0xf7, 0xe3, 0x20, 0xfa, 0xe3, 0x20, 0xfd, 0xe3, 0xa5, 0x16, 0xa5, 0x17, 0xa5, 0x18, 0xa5, 0x19}
+	if got := c.Memory[0x0A00 : 0x0A00+len(want)]; string(got) != string(want) {
+		t.Fatalf("% X", got)
 	}
 }
