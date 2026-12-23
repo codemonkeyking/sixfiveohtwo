@@ -90,6 +90,17 @@ func TestSyncCatchesUpAShortLag(t *testing.T) {
 	}
 }
 
+// The speaker keeps 200 ms in reserve. A stall that uses up most of it has to
+// be made good, or the next one breaks the sound.
+func TestSyncCatchesUpWhatTheSpeakerCovers(t *testing.T) {
+	c, slept := lagging(t, 150*time.Millisecond)
+	c.Sync(1000)
+	c.Sync(101_000)
+	if *slept != 0 {
+		t.Fatalf("slept %s, so a 150 ms stall was dropped", *slept)
+	}
+}
+
 func TestSyncDropsALongLag(t *testing.T) {
 	c, slept := lagging(t, 2*clock.MaxLag)
 	c.Sync(1000)

@@ -548,7 +548,7 @@ static void fade(void)
         }
     }
     if (noise && !--noise) {
-        SNDCTL = 0;
+        SNDCTL = SNDPUL;        /* let it go */
     }
 }
 

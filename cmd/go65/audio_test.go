@@ -2,9 +2,7 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -41,11 +39,11 @@ func useSpeaker(t *testing.T) (*fakeSpeaker, *int) {
 // toneThenReturn sounds period 2325 for one jiffy-long WAIT and leaves it on.
 const toneThenReturn = `* = $0A00
   LDA #$15
-  STA $08D2
+  STA $0902
   LDA #$09
-  STA $08D3
-  LDA #1
-  STA $08D0
+  STA $0903
+  LDA #$41
+  STA $0900
   LDA #6
   JSR $FCA8
   RTS
@@ -64,10 +62,12 @@ func readWAV(t *testing.T, path string) []int16 {
 	return s
 }
 
+// loud counts the samples that hold sound. An edge of a wave can average to
+// 0, so a lone silent sample counts too.
 func loud(s []int16) int {
 	n := 0
-	for _, v := range s {
-		if v != 0 {
+	for i, v := range s {
+		if v != 0 || i > 0 && i+1 < len(s) && s[i-1] != 0 && s[i+1] != 0 {
 			n++
 		}
 	}
@@ -107,7 +107,7 @@ func TestWAVOfAFileRun(t *testing.T) {
 func TestWAVWithCyclesCoversAnEndlessTone(t *testing.T) {
 	headlessSeams(t, false)
 	useSpeaker(t)
-	src := asmFile(t, "* = $0A00\n  LDA #200\n  STA $08D2\n  LDA #1\n  STA $08D0\nspin:\n  JMP spin\n")
+	src := asmFile(t, "* = $0A00\n  LDA #200\n  STA $0902\n  LDA #$41\n  STA $0900\nspin:\n  JMP spin\n")
 	path := filepath.Join(t.TempDir(), "a.wav")
 	if err := run([]string{"-headless", "-cycles", "1023000", "-wav", path, src}); err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestToneStopsWhenTheProgramDoes(t *testing.T) {
 			headlessSeams(t, false)
 			root := t.TempDir()
 			testroot.Install(t, root)
-			q := "* = $A000\n  LDA $08D0\n  STA $3000\n  LDA #12\n  JSR $FCA8\n  RTS\n"
+			q := "* = $A000\n  LDA $0900\n  STA $3000\n  LDA #12\n  JSR $FCA8\n  RTS\n"
 			p := strings.Replace(c.program, "$0A00", "$A000", 1)
 			for file, src := range map[string]string{"p.asm": p, "q.asm": q} {
 				if err := os.WriteFile(filepath.Join(root, file), []byte(src), 0o644); err != nil {
@@ -197,7 +197,7 @@ func TestToneStopsAfterAMonitorGO(t *testing.T) {
 	useSpeaker(t)
 	path := filepath.Join(t.TempDir(), "a.wav")
 	// Deposit toneThenReturn at $0A00 and GO, then read SNDCTL.
-	lines := "0A00: A9 15 8D D2 08 A9 09 8D D3 08 A9 01 8D D0 08 A9 06 20 A8 FC 60\n0A00G\n08D0\n"
+	lines := "0A00: A9 15 8D 02 09 A9 09 8D 03 09 A9 41 8D 00 09 A9 06 20 A8 FC 60\n0A00G\n0900\n"
 	var out bytes.Buffer
 	stdin, stdout = strings.NewReader(lines), &out
 	t.Cleanup(func() { stdin, stdout = os.Stdin, os.Stdout })
@@ -207,7 +207,7 @@ func TestToneStopsAfterAMonitorGO(t *testing.T) {
 	if got := loud(readWAV(t, path)); !about(got, 2) {
 		t.Fatalf("%d loud samples", got)
 	}
-	if !strings.Contains(out.String(), "08D0: 00") {
+	if !strings.Contains(out.String(), "0900: 00") {
 		t.Fatalf("%q", out.String())
 	}
 }
@@ -247,21 +247,34 @@ func TestPowerOnBeep(t *testing.T) {
 	}
 }
 
-// beepSum is examples/beep.asm recorded before the second voice (ADR 0115).
-const beepSum = "015f98a1e5e154b69319291d02d71484c23a9863444fe361d161d1e0bae61148"
-
-func TestOneVoiceSoundsAsBefore(t *testing.T) {
+// examples/beep.asm plays A4, C sharp 5 and E5 for a quarter second each.
+func TestBeepPlaysItsNotes(t *testing.T) {
 	headlessSeams(t, false)
 	useSpeaker(t)
 	path := filepath.Join(t.TempDir(), "beep.wav")
 	if err := run([]string{"-headless", "-wav", path, filepath.Join("..", "..", "examples", "beep.asm")}); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	got := readWAV(t, path)
+	if n := loud(got); n < sound.Rate*74/100 || n > sound.Rate*77/100 {
+		t.Fatalf("%d loud samples", n)
 	}
-	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != beepSum {
-		t.Fatalf("beep.wav is %x", sum)
+	if got[len(got)-1] != 0 {
+		t.Fatal("the last note is cut off")
+	}
+	start := firstLoud(got)
+	const quarter = sound.Rate / 4
+	for i, hz := range []int{440, 554, 659} {
+		// Count the waves of the middle fifth of a second.
+		note := got[start+i*quarter+quarter/10:][:quarter*8/10]
+		waves := 0
+		for j := 1; j < len(note); j++ {
+			if note[j-1] <= 0 && note[j] > 0 {
+				waves++
+			}
+		}
+		if f := waves * 5; f < hz-6 || f > hz+6 {
+			t.Errorf("note %d is about %d Hz, want %d", i+1, f, hz)
+		}
 	}
 }

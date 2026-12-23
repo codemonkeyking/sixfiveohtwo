@@ -211,11 +211,17 @@ func TestSoundNamesBuild(t *testing.T) {
 	copy(m.CPU.Memory[0x0A00:], image[2:])
 	m.CPU.PC = 0x0700
 	cpu.CallFromMemory(m.CPU, 0x0A00, cpu.RunOptions{Limit: 20000000})
-	if cpu.Load(m.CPU, computer.SNDPerH) != 9 || cpu.Load(m.CPU, computer.SNDCtl) != 1 {
-		t.Fatal("registers not set")
-	}
-	if cpu.Load(m.CPU, computer.SNDPer2) != 0x35 || cpu.Load(m.CPU, computer.SNDPer2H) != 7 || cpu.Load(m.CPU, computer.SNDCtl2) != 1 {
-		t.Fatal("voice 2 registers not set")
+	for a, want := range map[uint16]byte{
+		computer.SNDPer: 0x15, computer.SNDPerH: 9, computer.SNDCtl: 0x41,
+		computer.SNDDuty2: 0x40, computer.SNDPer2: 0x35, computer.SNDPer2H: 7,
+		computer.SNDAd2: 0x29, computer.SNDSr2: 0xa8, computer.SNDCtl2: 0x21,
+		computer.SNDPer3: 0x46, computer.SNDPer3H: 0x0f, computer.SNDCtl3: 0x15,
+		computer.SNDCut: 0xe8, computer.SNDCutH: 3, computer.SNDRes: 8,
+		computer.SNDFlt: 0x11, computer.SNDVol: 12, computer.SNDRoom: 0xc6,
+	} {
+		if got := cpu.Load(m.CPU, a); got != want {
+			t.Errorf("$%04X reads %02X, want %02X", a, got, want)
+		}
 	}
 }
 

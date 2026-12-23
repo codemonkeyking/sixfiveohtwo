@@ -114,14 +114,43 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define TMRRUN   0x01
 #define TMRIRQ   0x02
 
-/* Sound (ADR 0114, ADR 0115): two square-wave voices that add. SNDPER is the
- * period in cycles and takes effect at the next store to SNDCTL; SNDPER2 and
- * SNDCTL2 are voice 2's. */
-#define SNDCTL   (*(volatile unsigned char*)0x08D0)
-#define SNDPER   (*(volatile unsigned*)0x08D2)
-#define SNDCTL2  (*(volatile unsigned char*)0x08D4)
-#define SNDPER2  (*(volatile unsigned*)0x08D6)
-#define SNDON    0x01
+/* Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
+ * of a wave in cycles; every store acts at once. A waveform with SNDGATE
+ * starts a note's envelope, and the waveform alone lets it fade. SNDPER and
+ * SNDON are enough for a square wave. */
+#define SNDCTL   (*(volatile unsigned char*)0x0900)
+#define SNDDUTY  (*(volatile unsigned char*)0x0901)
+#define SNDPER   (*(volatile unsigned*)0x0902)
+#define SNDAD    (*(volatile unsigned char*)0x0904)
+#define SNDSR    (*(volatile unsigned char*)0x0905)
+#define SNDCTL2  (*(volatile unsigned char*)0x0910)
+#define SNDDUTY2 (*(volatile unsigned char*)0x0911)
+#define SNDPER2  (*(volatile unsigned*)0x0912)
+#define SNDAD2   (*(volatile unsigned char*)0x0914)
+#define SNDSR2   (*(volatile unsigned char*)0x0915)
+#define SNDCTL3  (*(volatile unsigned char*)0x0920)
+#define SNDDUTY3 (*(volatile unsigned char*)0x0921)
+#define SNDPER3  (*(volatile unsigned*)0x0922)
+#define SNDAD3   (*(volatile unsigned char*)0x0924)
+#define SNDSR3   (*(volatile unsigned char*)0x0925)
+#define SNDVOL   (*(volatile unsigned char*)0x0930)
+#define SNDFLT   (*(volatile unsigned char*)0x0931)
+#define SNDCUT   (*(volatile unsigned*)0x0932)
+#define SNDRES   (*(volatile unsigned char*)0x0934)
+#define SNDROOM  (*(volatile unsigned char*)0x0935)
+#define SNDGATE  0x01
+#define SNDSYNC  0x02
+#define SNDRING  0x04
+#define SNDTEST  0x08
+#define SNDTRI   0x10
+#define SNDSAW   0x20
+#define SNDPUL   0x40
+#define SNDNOI   0x80
+#define SNDON    (SNDPUL | SNDGATE)
+#define SNDLOW   0x10
+#define SNDBAND  0x20
+#define SNDHIGH  0x40
+#define SNDMUTE3 0x80
 
 /* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */
 #define RAMRDF   (*(volatile unsigned char*)0x0802)

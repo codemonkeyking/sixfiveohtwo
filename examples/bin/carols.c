@@ -1,14 +1,13 @@
-/* carols.c: a dozen Christmas songs in two-part harmony (ADR 0115).
+/* carols.c: a dozen Christmas songs for organ (ADR 0115,
+ * ADR 0121).
  *
- * Run it from the OS shell as `carols`. It plays every song once on the two
- * sound voices, in an order that changes from run to run, and prints each
+ * Run it from the OS shell as `carols`. It plays every song once on the
+ * three sound voices, in an order that changes from run to run, and prints each
  * title. Any key stops it. */
 
 #include <stdio.h>
 #include <go65.h>
 #include "carols.h"
-
-#define PAUSE   40      /* ticks of silence between songs */
 
 /* Sleep to the next tick. */
 static void sleep_tick(void)
@@ -41,7 +40,7 @@ static void play(void)
                 return;
             }
         }
-        for (i = 0; n + 1 < SONGS && i < PAUSE; ++i) {
+        for (i = 0; i < (n + 1 < SONGS ? FADED : RUNGOUT); ++i) {
             sleep_tick();
             if (key()) {
                 return;

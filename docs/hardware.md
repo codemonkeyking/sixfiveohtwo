@@ -89,14 +89,15 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | `$08A0` | standard I/O | |
 | `$08B0` | real-time clock `$08B0`–`$08B7` | |
 | `$08C0` | file device | |
-| `$08D0` | sound `$08D0`–`$08D7` | |
+| `$08D0` | free | |
 | `$08E0` | free | joystick and mouse |
 | `$08F0` | free | serial |
-| `$0900`–`$09F0` | free | spare, 16 slots |
+| `$0900`–`$0930` | sound, a slot for each voice and one shared | |
+| `$0940`–`$09F0` | free | spare, 12 slots |
 
 `/dev` entries (`/dev/null`, `/dev/zero` and the rest) are paths in the file device, not registers, so they take no slot. The timer ([ADR 0113](adr/0113-interval-timer-and-irq.md)) is a down counter in the FPGA, clocked by the CPU clock, with its registers at `$0890`–`$0899`. It drives the CPU's `IRQ` pin (open drain); the ROM holds `$EFA0` at `$FFFE`, and the handler there jumps through the timer's vector register. A store to `TMRHALT` drops `RDY` until the next tick, as the memory manager does for its commands.
 
-The sound device ([ADR 0114](adr/0114-sound-device.md), [ADR 0115](adr/0115-second-sound-voice.md)) is two more dividers in the FPGA, one a voice: `$08D2`/`$08D3` hold voice 1's period, and a write to `$08D0` loads it and gates the output. Voice 2 is the same at `$08D4`–`$08D7`. Each voice has a pin, and two equal resistors mix them into a speaker or amplifier through an RC filter. It keeps sounding while the CPU waits, which the simulator does not. The ROM's beep at `$EFB0` is what a reset routine would call.
+The sound device ([ADR 0121](adr/0121-c64-like-sound.md)) is a block in the FPGA: three phase accumulators, three envelope counters and one filter, stepped 352,800 times a second. At FPGA speed one multiplier, shared between the envelopes, the filter and the volume, does all of it in turn. The step a period stands for is a division, which the block works out after a store to a period register. The room (`SNDROOM`) is eight delay lines and three spreading stages, about 19,000 samples in all. That is some 38KiB at 16 bits, more than a small FPGA's block RAM, so it needs a share of an SRAM of its own or can be left out: programs sound the same, only drier. The result leaves on one pin as a delta-sigma bit stream, through an RC filter to a speaker or amplifier. It keeps sounding while the CPU waits, which the simulator does not. The ROM's beep at `$EFB0` is what a reset routine would call.
 
 ## Parts
 
@@ -110,7 +111,7 @@ The sound device ([ADR 0114](adr/0114-sound-device.md), [ADR 0115](adr/0115-seco
 | Small FPGA with 3–4 block RAMs | 1 |
 | 256K×8 SRAM, 10 ns | 1 |
 | Video DAC or resistor ladder, VGA connector | 1 |
-| Speaker or amplifier with two mixing resistors and an RC filter | 1 |
+| Speaker or amplifier with an RC filter | 1 |
 | Bridge microcontroller, SD slot, RTC, UART, PS/2 | 1 set |
 
 ## Before and after
@@ -130,7 +131,7 @@ The sound device ([ADR 0114](adr/0114-sound-device.md), [ADR 0115](adr/0115-seco
 
 1. **The revised map is cheaper to decode.** ROM select drops its "except the I/O page" term, and the I/O select is six inputs instead of eight. The `$2000`–`$9FFF` window is unchanged and still costs a two-bit decrement, not a chip.
 2. **Freeze the ROM layout now that the map is built.** One 16KiB part holds `$D000`–`$FFFF` as a single image. Prebuilt images can follow, since the revision that moved the monitor extension and the OS shell has landed.
-3. **Planned devices fit the I/O page.** The timer and sound took two of the four free slots in the lower half; joystick and serial take the other two, and the upper half is spare.
+3. **Planned devices fit the I/O page.** The timer took one of the four free slots in the lower half; joystick and serial take two more, and `$08D0` is free again since sound moved to four slots in the upper half, where twelve are spare.
 4. **The memory manager stalls the CPU.** Keep "done before the next instruction"; do not add a busy flag. Cycle counts differ from the simulator by the stall. Its write gate must cover the I/O page as well as ROM.
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.
 6. **Palette writes need a snoop.** Any future DMA command that writes bank 1 must go through the same write path as the CPU window.

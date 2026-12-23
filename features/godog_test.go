@@ -20,6 +20,7 @@ import (
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/monitor"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/soundtest"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 	"github.com/cucumber/godog"
 )
@@ -35,7 +36,7 @@ type world struct {
 	since   uint64 // cycle total when the last shell command was entered
 	cc65    string
 	hooks   monitor.RunHooks
-	sound   *recorder
+	sound   *soundtest.Ear
 }
 
 // leaveWorkspace returns to the starting directory and removes the workspace.

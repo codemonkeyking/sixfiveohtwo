@@ -1,17 +1,27 @@
-// Package sound turns the sound device's tone changes into samples (ADR
-// 0114, ADR 0115). Sound lasts as long as the processor cycles it is on for.
+// Package sound turns stores to the sound device's registers into samples
+// (ADR 0121). Sound lasts as long as the processor cycles it is on for.
+//
+// Everything is computed in integers, so that every host gives the same
+// samples.
 package sound
+
+import "math"
 
 const (
 	// Rate is the sample rate in Hertz. Samples are mono signed 16-bit.
 	Rate = 44100
-	// Amplitude is the level of one voice's square wave. Voices add, so
-	// Voices*Amplitude has to fit a sample.
+	// Amplitude is the level of one voice. Voices add, so Voices*Amplitude
+	// has to fit a sample.
 	Amplitude = 8192
-	// Voices is how many the device has.
-	Voices = 2
 
 	chunk = 4096
+
+	// A sample is the average of oversample steps, which softens the edges
+	// that would alias and keeps the filter stable.
+	oversample = 8
+	stepRate   = Rate * oversample
+
+	voicePeak = 4095 * 255 // a wave at its top, at the envelope's top
 )
 
 // Output takes rendered samples. It must not keep the slice.
@@ -19,36 +29,46 @@ type Output interface {
 	WriteSamples([]int16) error
 }
 
-// wave is one voice's tone.
-type wave struct {
-	start  uint64 // cycle the tone started
-	period uint64 // cycles, 0 = silent
-}
-
-// Renderer makes samples up to each cycle it is told about. Sample n sits at
-// base + n*hz/Rate cycles; positions are counted in 1/Rate cycles so they
-// stay exact.
+// Renderer makes samples up to each cycle it is told about. Step n sits at
+// base + n*hz/stepRate cycles.
 type Renderer struct {
 	hz      uint64
 	outputs []Output
-	base    uint64 // cycle of sample 0
-	n       uint64 // samples made since base
+	base    uint64 // cycle of step 0
+	n       uint64 // steps made since base
 	last    uint64 // latest cycle seen
-	voices  [Voices]wave
+	part    uint64 // fraction of a cycle left over by the steps, in 1/stepRate
+	regs    [Registers]byte
+	voices  [Voices]voice
+	filter  filter
+	room    room
+	sum     int64 // of the steps of the sample being made
+	steps   int   // in sum
 	err     error
 	buf     [chunk]int16
+	used    int
 }
 
 // NewRenderer renders for a processor running at hz, from cycle start.
 func NewRenderer(hz int, start uint64, outputs ...Output) *Renderer {
-	return &Renderer{hz: uint64(hz), base: start, last: start, outputs: outputs}
+	r := &Renderer{hz: uint64(hz), base: start, last: start, outputs: outputs}
+	r.powerOn()
+	return r
+}
+
+func (r *Renderer) powerOn() {
+	r.regs = PowerOn()
+	r.filter = filter{}
+	for i := range r.voices {
+		r.voices[i] = voice{noise: noiseSeed}
+		r.setVoice(i)
+	}
+	r.setFilter()
+	r.room.set(0)
 }
 
 // Rebase moves to cycle without making any sound for the jump.
 func (r *Renderer) Rebase(cycle uint64) {
-	for i := range r.voices {
-		r.voices[i].start = cycle
-	}
 	r.base, r.n, r.last = cycle, 0, cycle
 }
 
@@ -63,53 +83,108 @@ func (r *Renderer) Advance(cycle uint64) {
 	if len(r.outputs) == 0 {
 		return
 	}
-	end := (cycle - r.base) * Rate
-	used := 0
-	for ; r.n*r.hz < end; r.n++ {
-		r.buf[used] = r.level(r.n * r.hz)
-		if used++; used == chunk {
-			r.write(used)
-			used = 0
+	for r.n*r.hz < (cycle-r.base)*stepRate {
+		r.sum += r.step()
+		if r.steps++; r.steps == oversample {
+			r.buf[r.used] = r.sample()
+			r.sum, r.steps = 0, 0
+			if r.used++; r.used == chunk {
+				r.flush()
+			}
+		}
+		// A second is a whole number of steps and of cycles. Moving the
+		// base keeps the products small.
+		if r.n++; r.n == stepRate {
+			r.base, r.n = r.base+r.hz, 0
 		}
 	}
-	if used > 0 {
-		r.write(used)
-	}
+	r.flush()
 }
 
-// level is the sample at pos, counted in 1/Rate cycles from base: the sum of
-// the voices.
-func (r *Renderer) level(pos uint64) int16 {
-	var sum int16
-	for _, v := range r.voices {
-		if v.period == 0 {
-			continue
-		}
-		length := v.period * Rate
-		// A tone never starts before base or after pos.
-		if phase := (pos - (v.start-r.base)*Rate) % length; 2*phase < length {
-			sum += Amplitude
-		} else {
-			sum -= Amplitude
+// step moves the device on by one step and returns its level, in units of
+// 1/filterOne of a voice's.
+func (r *Renderer) step() int64 {
+	r.part += r.hz
+	cycles := r.part / stepRate
+	r.part %= stepRate
+	for i := range r.voices {
+		r.voices[i].advance(cycles)
+	}
+	for i := range r.voices {
+		if v := &r.voices[i]; v.control&Sync != 0 {
+			v.syncTo(&r.voices[source(i)])
 		}
 	}
-	return sum
+	routed := r.regs[RegFilter]
+	var direct, filtered int64
+	for i := range r.voices {
+		level := r.voices[i].level(&r.voices[source(i)])
+		switch {
+		case routed>>i&1 != 0:
+			filtered += level
+		case i != 2 || routed&Mute3 == 0:
+			direct += level
+		}
+	}
+	return direct*filterOne + r.filter.step(filtered*filterOne, routed)
 }
 
-func (r *Renderer) write(n int) {
+// source is the voice that syncs and ring modulates voice i.
+func source(i int) int { return (i + Voices - 1) % Voices }
+
+// sample scales the steps in sum, and what the room adds, by the volume.
+func (r *Renderer) sample() int16 {
+	volume := int64(r.regs[RegVolume])
+	v := r.sum * volume * Amplitude / (oversample * filterOne * voicePeak * 15)
+	v += r.room.step(r.sum*Amplitude/(oversample*filterOne*voicePeak/roomOne)) * volume / (roomOne * 15)
+	return int16(min(max(v, math.MinInt16), math.MaxInt16))
+}
+
+func (r *Renderer) flush() {
+	if r.used == 0 {
+		return
+	}
 	for _, out := range r.outputs {
-		if err := out.WriteSamples(r.buf[:n]); err != nil && r.err == nil {
+		if err := out.WriteSamples(r.buf[:r.used]); err != nil && r.err == nil {
 			r.err = err
 		}
 	}
+	r.used = 0
 }
 
-// Tone changes a voice, 0 or 1, at cycle to a wave of period cycles, or to
-// silence when period is 0.
-func (r *Renderer) Tone(cycle uint64, voice int, period uint16) {
+// Store changes a register, counted from the device's first address, at
+// cycle.
+func (r *Renderer) Store(cycle uint64, reg uint8, value byte) {
+	mask := Mask(reg)
+	if mask == 0 {
+		return
+	}
 	r.Advance(cycle)
-	r.voices[voice] = wave{start: cycle, period: uint64(period)}
+	r.regs[reg] = value & mask
+	if reg < Voices*VoiceStride {
+		r.setVoice(int(reg / VoiceStride))
+		return
+	}
+	r.setFilter()
+	r.room.set(r.regs[RegRoom])
 }
+
+// Reset silences the device at cycle and puts its registers back.
+func (r *Renderer) Reset(cycle uint64) {
+	r.Advance(cycle)
+	r.powerOn()
+	r.sum = 0 // the sample being made
+}
+
+func (r *Renderer) setVoice(i int) {
+	r.voices[i].set(r.hz, r.regs[i*VoiceStride:])
+}
+
+func (r *Renderer) setFilter() {
+	r.filter.set(r.hz, word(r.regs[RegCutoff:]), r.regs[RegResonant])
+}
+
+func word(b []byte) uint64 { return uint64(b[0]) | uint64(b[1])<<8 }
 
 // Err is the first error an output returned.
 func (r *Renderer) Err() error { return r.err }

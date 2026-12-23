@@ -231,3 +231,37 @@ func TestASteadyToneHasNoGaps(t *testing.T) {
 		t.Fatalf("%d silent samples in the tone", silent)
 	}
 }
+
+// A gap is the queue running empty in the middle of a sound. Silence written
+// after a sound ends it, so what follows is a new sound.
+func TestGapsCountsOnlyBreaksInASound(t *testing.T) {
+	s, f := newFake(io.Discard)
+	empty := func() { f.pull(2 * (leadSamples + 100)) }
+	_ = s.WriteSamples(tone(10))
+	empty()
+	_ = s.WriteSamples(append(tone(10), 0)) // late: a gap, then the end
+	empty()
+	_ = s.WriteSamples(make([]int16, 10))
+	empty()
+	_ = s.WriteSamples(tone(10)) // a new sound
+	if s.Gaps() != 1 {
+		t.Fatalf("%d gaps, want 1", s.Gaps())
+	}
+}
+
+// A stall in a silence can leave a few samples in the queue. The next sound
+// still gets its whole lead, or the first hiccup would break it.
+func TestASoundAfterAThinSilenceGetsItsLead(t *testing.T) {
+	s, f := newFake(io.Discard)
+	_ = s.WriteSamples(tone(10))
+	_ = s.WriteSamples(make([]int16, 100))
+	f.pull(2 * (leadSamples + 10 + 90)) // 10 silent samples are left
+	_ = s.WriteSamples(tone(10))
+	got := f.pull(2 * (leadSamples + 10))
+	if first := bytes.IndexByte(got, 2) / 2; first != leadSamples {
+		t.Fatalf("%d samples before the sound, want %d", first, leadSamples)
+	}
+	if s.Gaps() != 0 {
+		t.Fatalf("%d gaps", s.Gaps())
+	}
+}

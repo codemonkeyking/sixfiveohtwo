@@ -41,7 +41,9 @@ type Speaker struct {
 	// The fields below belong to the writer.
 	device io.Closer
 	failed bool
-	hold   int // silent samples still worth playing
+	hold   int  // silent samples still worth playing
+	loud   bool // whether the last samples written held sound
+	gaps   int
 
 	mu    sync.Mutex
 	queue []byte
@@ -78,10 +80,17 @@ func (s *Speaker) WriteSamples(samples []int16) error {
 		s.device = device
 	}
 	s.mu.Lock()
-	if len(s.queue) == 0 && !silent {
-		s.queue = make([]byte, 2*leadSamples, 2*queueSamples)
+	// A new sound starts with the whole lead, also when a stall in the
+	// silence before it left less than that in the queue.
+	gap := s.loud && len(s.queue) == 0
+	if short := 2*leadSamples - len(s.queue); !silent && short > 0 && (gap || !s.loud) {
+		s.queue = append(s.queue, make([]byte, short)...)
+		if gap {
+			s.gaps++
+		}
 	}
 	s.mu.Unlock()
+	s.loud = !silent
 	for len(data) > 0 {
 		s.mu.Lock()
 		n := max(0, min(len(data), 2*queueSamples-len(s.queue)))
@@ -94,6 +103,10 @@ func (s *Speaker) WriteSamples(samples []int16) error {
 	}
 	return nil
 }
+
+// Gaps is how often the queue ran empty in the middle of a sound, which is
+// heard as a break.
+func (s *Speaker) Gaps() int { return s.gaps }
 
 // Read feeds the player, padding with silence when nothing is queued.
 func (s *Speaker) Read(p []byte) (int, error) {

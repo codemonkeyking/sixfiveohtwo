@@ -1,14 +1,17 @@
-/* carols.h: a dozen Christmas songs in two parts, and the player that carols.c
- * and xmas.c share (ADR 0115).
+/* carols.h: a dozen Christmas songs for organ, and the player that carols.c
+ * and xmas.c share (ADR 0115, ADR 0121).
  *
  * The timer ticks 60 times a second. Call carol_open() once, carol_start(n)
  * for a song, and carol_tick() after each tick until it returns 1. order[]
  * holds the song numbers in a random order that depends on the time;
- * carol_mix() makes the next one. Voice 1 plays the melody and voice 2 the
- * harmony, mostly a third or a sixth below.
+ * carol_mix() makes the next one. Voice 1 plays the melody, voice 2 the
+ * harmony, mostly a third or a sixth below, and voice 3 the pedal bass. Steady
+ * pipes, a filter and a room that rings for four seconds give the sound of an
+ * organ in a cathedral. Wait FADED ticks after a song, or RUNGOUT
+ * before the program ends.
  *
- * The melodies are traditional or from the 19th century, and the harmony was
- * written for this demo. */
+ * The melodies are traditional or from the 19th century, and the harmony and
+ * bass were written for this demo. */
 
 #ifndef CAROLS_H
 #define CAROLS_H
@@ -16,9 +19,24 @@
 #include <go65.h>
 
 #define JIFFY   17050   /* cycles in a tick, 1/60 s */
-#define GAP     2       /* silent ticks that end a note, so repeats are heard */
-#define PARTS   2
+#define PARTS   3
 #define SONGS   12
+
+/* The stops. The filter takes the edge off all of them. */
+#define MELODY  SNDPUL  /* a principal, whose pulse width sways a little */
+#define HARMONY SNDPUL  /* a flute: a square wave */
+#define BASS    SNDPUL  /* the pedal, an octave below its notes */
+#define DEEP    0x68    /* its pulse width: near a square, for a strong root */
+#define THIN    0x40    /* the melody's pulse width goes from here */
+#define WIDE    0x60    /* to here and back, a step every other tick */
+#define CUTOFF  600     /* 1.7 kHz, as a period */
+#define BREATH  2       /* ticks a pipe closes before it repeats a note */
+#define QUICK   5       /* release for that: 168 ms */
+#define SLOW    10      /* release at the end of a phrase: 1.5 s */
+#define FADED   130     /* ticks after a song; its last pipes close in 90 */
+#define RUNGOUT 250     /* ticks after a song until the room is silent */
+#define VENUE   0xC9    /* SNDROOM: 4.2 s, at 9/15 of the pipes' level */
+#define LOUD    10      /* SNDVOL: leaves the room space to build up */
 
 /* Notes count semitones up from C3; an S is a sharp. 0 is a rest. */
 enum {
@@ -72,6 +90,11 @@ static const unsigned char jingle2[] = {
     FS4,Q, FS4,Q, D4,Q, C4,Q,   B3,W,
     END
 };
+static const unsigned char jingle3[] = {
+    G3,W, G3,W, G3,W, G3,W, C3,W, C3,Q, G3,HD, G3,Q, A3,H, G3,Q, D3,W, G3,W,
+    G3,W, G3,W, G3,W, C3,W, C3,Q, G3,HD, D3,W, G3,W,
+    END
+};
 
 /* O Tannenbaum (O Christmas Tree): German traditional tune, in print by
  * 1799. F major. */
@@ -93,6 +116,12 @@ static const unsigned char tree2[] = {
     F4,E, F4,ED, F4,S, F4,QD, F4,E,   E4,ED, G4,S, G4,QD, G4,E,
     E4,ED, E4,S, E4,QD, G4,E,   G4,ED, F4,S, F4,Q, RR,E,
     TREE2,
+    END
+};
+static const unsigned char tree3[] = {
+    F3,E, F3,HD, F3,HD, C3,HD, C3,Q, F3,H, F3,HD, F3,HD, C3,HD, C3,Q, F3,H,
+    F3,Q, AS3,H, C4,HD, C4,HD, C4,Q, F3,H, F3,HD, F3,HD, C3,HD, C3,Q, F3,Q,
+    RR,E,
     END
 };
 
@@ -122,6 +151,13 @@ static const unsigned char deck2[] = {
     AS4,E, AS4,E, AS4,E, AS4,E, A4,QD, G4,E,   C4,Q, AS3,Q, A3,H,
     END
 };
+static const unsigned char deck3[] = {
+    F3,HD, C3,Q, F3,Q, C3,Q, F3,H, C3,H, F3,H, F3,Q, C3,Q, F3,H, F3,HD,
+    C3,Q, F3,Q, C3,Q, F3,H, C3,H, F3,H, F3,Q, C3,Q, F3,H, C3,W, F3,HD, C3,Q,
+    F3,Q, C3,Q, D3,H, C3,Q, AS3,Q, C4,H, F3,HD, C3,Q, F3,Q, C3,Q, F3,H,
+    AS3,H, F3,H, F3,Q, C3,Q, F3,H,
+    END
+};
 
 /* We Wish You a Merry Christmas: English West Country traditional.
  * G major. */
@@ -147,6 +183,12 @@ static const unsigned char wish2[] = {
     B3,Q, B3,Q, B3,Q, B3,Q,   A3,H, A3,Q,   B3,Q, A3,Q, G3,Q,   FS3,H, FS4,Q,
     G4,Q, FS4,Q, E4,Q,   FS4,Q, FS3,Q, FS3,E, FS3,E,   C4,Q, C4,Q, A3,Q,   B3,H,
     WISH2,
+    END
+};
+static const unsigned char wish3[] = {
+    G3,Q, G3,HD, C3,HD, A3,HD, D3,HD, G3,HD, G3,HD, C3,Q, D3,H, G3,HD,
+    G3,HD, D3,HD, G3,Q, D3,Q, C3,Q, D3,HD, G3,Q, D3,Q, C3,Q, D3,HD, C3,Q,
+    D3,H, G3,HD, G3,HD, C3,HD, A3,HD, D3,HD, G3,HD, G3,HD, C3,Q, D3,H, G3,H,
     END
 };
 
@@ -175,6 +217,12 @@ static const unsigned char night2[] = {
     E4,Q, E4,Q, C4,Q,   B3,QD, B3,E, B3,Q,   E3,HD,
     END
 };
+static const unsigned char night3[] = {
+    C3,HD, C3,HD, C3,HD, C3,HD, G3,HD, G3,HD, C3,HD, C3,HD, F3,HD, F3,HD,
+    C3,HD, C3,HD, F3,HD, F3,HD, C3,HD, C3,HD, G3,HD, G3,HD, C3,HD, C3,HD,
+    C3,HD, G3,HD, C3,HD,
+    END
+};
 
 /* O Come, All Ye Faithful (Adeste Fideles): John Francis Wade, 1751.
  * G major. */
@@ -200,6 +248,14 @@ static const unsigned char faith2[] = {
     A4,Q, G4,Q, FS4,Q, E4,Q,   D4,H, E4,Q, E4,Q,   D4,H, C4,QD, B3,E,   B3,HD,
     END
 };
+static const unsigned char faith3[] = {
+    G3,Q, G3,W, D3,W, G3,Q, D3,Q, G3,Q, D3,Q, G3,H, D3,Q, G3,Q, C3,H, D3,Q,
+    A3,Q, D3,Q, C3,Q, D3,Q, G3,Q, D3,H, A3,H, D3,HD, RR,Q, G3,H, D3,Q, G3,Q,
+    D3,H, G3,H, D3,Q, G3,Q, C3,Q, A3,Q, D3,HD, G3,Q, G3,Q, D3,Q, G3,Q, D3,Q,
+    G3,W, G3,Q, D3,Q, G3,Q, D3,Q, G3,H, D3,Q, G3,Q, D3,Q, G3,Q, D3,Q, C3,Q,
+    D3,H, C3,H, G3,H, D3,H, G3,HD,
+    END
+};
 
 /* Joy to the World: Lowell Mason, 1839, after Handel. D major. */
 static const unsigned char joy1[] = {
@@ -220,6 +276,11 @@ static const unsigned char joy2[] = {
     D4,E, D4,E, D4,E, D4,S, E4,S,   FS4,QD, E4,S, D4,S,
     CS4,E, CS4,E, CS4,E, CS4,S, D4,S,   E4,QD, D4,S, CS4,S,
     A3,E, FS4,Q, G4,E,   FS4,ED, E4,S, D4,E, E4,E,   D4,Q, CS4,Q,   FS3,H,
+    END
+};
+static const unsigned char joy3[] = {
+    D3,Q, A3,Q, D3,H, D3,Q, A3,Q, D3,H, G3,H, A3,H, D3,H, D3,H, D3,H, D3,H,
+    D3,H, D3,H, D3,H, A3,H, A3,H, D3,H, D3,H, D3,Q, A3,Q, D3,H,
     END
 };
 
@@ -250,6 +311,13 @@ static const unsigned char hark2[] = {
     FS4,Q, G4,E, A4,E, B4,QD, B3,E,   B3,Q, C4,Q, B3,H,
     END
 };
+static const unsigned char hark3[] = {
+    G3,W, G3,HD, D3,Q, G3,W, G3,Q, D3,Q, G3,H, G3,W, G3,HD, D3,Q, D3,H,
+    A3,H, D3,Q, A3,Q, D3,H, G3,W, D3,Q, G3,H, D3,Q, G3,W, D3,Q, G3,H, D3,Q,
+    C3,HD, G3,Q, D3,Q, G3,Q, D3,H, D3,Q, G3,HD, G3,Q, D3,Q, G3,H, C3,HD,
+    G3,Q, D3,Q, G3,Q, D3,H, D3,Q, G3,HD, G3,Q, D3,Q, G3,H,
+    END
+};
 
 /* The First Noel: English (Cornish) traditional, in print by 1833.
  * D major. */
@@ -273,6 +341,14 @@ static const unsigned char noel2[] = {
     D4,E, CS4,E,   A3,QD, CS4,E, D4,E, E4,E,   FS4,H, FS4,E, A4,E,
     G4,H, G4,Q,   FS4,HD,   FS4,Q, A4,Q, G4,Q,   FS4,Q, G4,Q, A4,Q,
     FS4,Q, FS4,Q, E4,Q,   D4,HD,
+    END
+};
+static const unsigned char noel3[] = {
+    D3,Q, D3,HD, D3,H, A3,Q, D3,Q, A3,Q, G3,Q, D3,H, A3,Q, D3,Q, A3,Q, G3,Q,
+    D3,Q, G3,Q, A3,Q, D3,H, A3,Q, D3,HD, D3,HD, D3,H, A3,Q, D3,Q, A3,Q,
+    G3,Q, D3,H, A3,Q, D3,Q, A3,Q, G3,Q, D3,Q, G3,Q, A3,Q, D3,H, A3,Q, D3,HD,
+    D3,HD, D3,HD, G3,HD, D3,HD, D3,Q, A3,Q, G3,Q, D3,Q, G3,Q, A3,Q, D3,H,
+    A3,Q, D3,HD,
     END
 };
 
@@ -302,6 +378,14 @@ static const unsigned char rest2[] = {
     G3,HD,
     END
 };
+static const unsigned char rest3[] = {
+    E3,Q, E3,HD, B3,Q, E3,Q, D3,Q, A3,Q, G3,Q, E3,Q, B3,Q, E3,Q, A3,Q,
+    B3,HD, E3,Q, E3,HD, B3,Q, E3,Q, D3,Q, A3,Q, G3,Q, E3,Q, B3,Q, E3,Q,
+    A3,Q, B3,HD, E3,Q, A3,H, G3,Q, A3,Q, B3,Q, E3,H, B3,Q, C4,H, B3,Q, E3,Q,
+    B3,H, E3,Q, B3,Q, E3,H, A3,Q, E3,Q, E3,Q, B3,Q, E3,Q, B3,Q, E3,HD, A3,Q,
+    B3,H, E3,Q, B3,Q, E3,Q, A3,Q, G3,Q, A3,Q, E3,Q, B3,Q, E3,Q, B3,Q, E3,HD,
+    END
+};
 
 /* Good King Wenceslas (Tempus adest floridum): Piae Cantiones, 1582.
  * G major. */
@@ -325,6 +409,13 @@ static const unsigned char king2[] = {
     G3,Q, FS3,Q, G3,Q, A3,Q,   B3,H, B3,H,
     FS3,Q, FS3,Q, G3,Q, A3,Q,   B3,Q, B3,Q, C4,H,
     B4,Q, A4,Q, G4,Q, FS4,Q,   E4,H, E4,H,   B3,W,
+    END
+};
+static const unsigned char king3[] = {
+    G3,HD, D3,Q, G3,H, D3,H, C3,Q, D3,Q, C3,Q, D3,Q, G3,W, G3,HD, D3,Q,
+    G3,H, D3,H, C3,Q, D3,Q, C3,Q, D3,Q, G3,W, G3,Q, D3,Q, G3,Q, D3,Q, G3,Q,
+    D3,Q, G3,H, C3,Q, D3,Q, C3,Q, D3,Q, G3,W, D3,H, C3,Q, D3,Q, G3,H, D3,H,
+    G3,Q, D3,Q, G3,Q, D3,Q, C3,W, G3,W,
     END
 };
 
@@ -352,31 +443,52 @@ static const unsigned char angel2[] = {
     ANGEL2, ANGEL2, GLORIA2, GLORIA2, A3,W,
     END
 };
-
-static const struct song songs[SONGS] = {
-    { "Jingle Bells", 5, { jingle1, jingle2 } },
-    { "O Tannenbaum", 8, { tree1, tree2 } },
-    { "Deck the Halls", 5, { deck1, deck2 } },
-    { "We Wish You a Merry Christmas", 5, { wish1, wish2 } },
-    { "Silent Night", 7, { night1, night2 } },
-    { "O Come, All Ye Faithful", 7, { faith1, faith2 } },
-    { "Joy to the World", 9, { joy1, joy2 } },
-    { "Hark! The Herald Angels Sing", 6, { hark1, hark2 } },
-    { "The First Noel", 8, { noel1, noel2 } },
-    { "God Rest Ye Merry, Gentlemen", 6, { rest1, rest2 } },
-    { "Good King Wenceslas", 6, { king1, king2 } },
-    { "Angels We Have Heard on High", 6, { angel1, angel2 } }
+static const unsigned char angel3[] = {
+    F3,W, F3,W, F3,Q, C3,Q, F3,H, F3,W, F3,W, F3,W, F3,Q, C3,Q, F3,H, F3,W,
+    F3,H, C3,H, C3,W, F3,H, C3,H, C3,W, F3,Q, C3,Q, F3,Q, AS3,Q, F3,H, C3,H,
+    F3,H, C3,H, C3,W, F3,H, C3,H, C3,W, F3,Q, C3,Q, F3,Q, AS3,Q, F3,H, C3,H,
+    F3,W,
+    END
 };
 
+static const struct song songs[SONGS] = {
+    { "Jingle Bells", 5, { jingle1, jingle2, jingle3 } },
+    { "O Tannenbaum", 8, { tree1, tree2, tree3 } },
+    { "Deck the Halls", 5, { deck1, deck2, deck3 } },
+    { "We Wish You a Merry Christmas", 5, { wish1, wish2, wish3 } },
+    { "Silent Night", 7, { night1, night2, night3 } },
+    { "O Come, All Ye Faithful", 7, { faith1, faith2, faith3 } },
+    { "Joy to the World", 9, { joy1, joy2, joy3 } },
+    { "Hark! The Herald Angels Sing", 6, { hark1, hark2, hark3 } },
+    { "The First Noel", 8, { noel1, noel2, noel3 } },
+    { "God Rest Ye Merry, Gentlemen", 6, { rest1, rest2, rest3 } },
+    { "Good King Wenceslas", 6, { king1, king2, king3 } },
+    { "Angels We Have Heard on High", 6, { angel1, angel2, angel3 } }
+};
+
+/* Each part's registers, waveform, and sustain level in the high four bits. */
+static volatile unsigned char* const voice[PARTS] = { &SNDCTL, &SNDCTL2, &SNDCTL3 };
+static const unsigned char stop[PARTS] = { MELODY, HARMONY, BASS };
+static const unsigned char held[PARTS] = { 0xA0, 0x70, 0xF0 };
+#define PERIOD  2       /* registers, counted from a voice's first */
+#define PERIODH 3
+#define SUSTAIN 5
+
 static const unsigned char* part_at[PARTS];     /* next note of each part */
+static unsigned char part_note[PARTS];          /* the note it plays */
 static unsigned char part_left[PARTS];          /* ticks left in its note */
 static unsigned char song_tempo;
 static unsigned char order[SONGS];              /* song numbers, shuffled */
 
-static void carol_quiet(void)
+/* Let every part fade slowly. */
+static void carol_release(void)
 {
-    SNDCTL = 0;
-    SNDCTL2 = 0;
+    static unsigned char i;
+
+    for (i = 0; i < PARTS; ++i) {
+        voice[i][SUSTAIN] = held[i] | SLOW;
+        voice[i][0] = stop[i];
+    }
 }
 
 /* One step of putting the songs in a new random order. Call it with i from
@@ -415,61 +527,107 @@ static void carol_open(void)
     for (i = SONGS - 1; i != 0; --i) {
         carol_mix(i);
     }
+    SNDDUTY = THIN;
+    SNDAD = 0x42;       /* 38 ms up, 48 ms down: the pipe speaks */
+    SNDAD2 = 0x52;
+    SNDAD3 = 0x62;
+    SNDCUT = CUTOFF;
+    SNDDUTY3 = DEEP;
+    SNDFLT = SNDLOW | 7;
+    SNDROOM = VENUE;
+    SNDVOL = LOUD;
     TMRPER = JIFFY;
     TMRCTL = TMRRUN;
 }
 
 static void carol_close(void)
 {
-    carol_quiet();
+    SNDCTL = 0;
+    SNDCTL2 = 0;
+    SNDCTL3 = 0;
     TMRCTL = 0;
 }
 
 /* The song sounds from the next carol_tick(). */
 static void carol_start(unsigned char n)
 {
-    part_at[0] = songs[n].part[0];
-    part_at[1] = songs[n].part[1];
-    part_left[0] = part_left[1] = 1;
+    static unsigned char i;
+
+    for (i = 0; i < PARTS; ++i) {
+        part_at[i] = songs[n].part[i];
+        part_left[i] = 1;
+        part_note[i] = RR;
+    }
     song_tempo = songs[n].tempo;
 }
 
-/* Play one tick. Returns 1, with both voices off, when the song is over. */
+/* Play one tick. Returns 1 when the song is over, with its last chord fading. */
 static unsigned char carol_tick(void)
 {
-    static unsigned char i, left, note, store[PARTS], on[PARTS];
+    static unsigned char i, note, left, start[PARTS], width = THIN, narrow, turn;
+    static unsigned period;
     static const unsigned char* at;
+    static volatile unsigned char* regs;
 
     for (i = 0; i < PARTS; ++i) {
-        store[i] = 0;
+        start[i] = 0;
         left = --part_left[i];
-        if (left == GAP) {
-            on[i] = 0;
-            store[i] = 1;
+        if (left > BREATH) {
+            continue;
+        }
+        at = part_at[i];
+        note = at[0];
+        regs = voice[i];
+        if (left == BREATH) {
+            /* A pipe has one level, so a repeated note needs a breath. */
+            if (note == part_note[i] && note && at[1]) {
+                regs[SUSTAIN] = held[i] | QUICK;
+                regs[0] = stop[i];
+            }
         } else if (left == 0) {
-            at = part_at[i];
-            note = at[0];
             if (at[1] == 0) {
-                carol_quiet();
+                carol_release();
                 return 1;
             }
             part_left[i] = at[1] * song_tempo;
             part_at[i] = at + 2;
-            if (i == 0) {
-                SNDPER = periods[note];
+            part_note[i] = note;
+            if (note == RR) {
+                /* The pitch stays that of the note that fades. */
+                regs[SUSTAIN] = held[i] | SLOW;
+                regs[0] = stop[i];
             } else {
-                SNDPER2 = periods[note];
+                period = periods[note];
+                if (i == 2) {
+                    period <<= 1;
+                }
+                regs[PERIOD] = period;
+                regs[PERIODH] = period >> 8;
+                start[i] = 1;
             }
-            on[i] = note ? SNDON : 0;
-            store[i] = 1;
         }
     }
-    /* Both stores together, so notes on the same tick start together. */
-    if (store[0]) {
-        SNDCTL = on[0];
+    /* Close each pipe, so that opening it starts an attack. These stores are
+     * together, so notes on the same tick start together. */
+    if (start[0]) {
+        SNDCTL = MELODY;
+        SNDCTL = MELODY | SNDGATE;
     }
-    if (store[1]) {
-        SNDCTL2 = on[1];
+    if (start[1]) {
+        SNDCTL2 = HARMONY;
+        SNDCTL2 = HARMONY | SNDGATE;
+    }
+    if (start[2]) {
+        SNDCTL3 = BASS;
+        SNDCTL3 = BASS | SNDGATE;
+    }
+    if (++turn & 1) {
+        if (narrow) {
+            narrow = --width != THIN;
+        } else {
+            narrow = ++width == WIDE;
+        }
+        SNDDUTY = width;
     }
     return 0;
 }

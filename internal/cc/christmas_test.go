@@ -12,15 +12,17 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/soundtest"
 )
 
 const (
 	hz         = 1_023_000
 	jiffy      = 17050
 	slack      = hz * 2 / 1000 // 2 ms
-	gapTicks   = 2
-	caller     = 0x0700 // where a program returns to
-	closeFiles = 16     // SYSCLOSE, as the host sees it
+	breath     = 3 * jiffy     // how early a note may end before its repeat
+	caller     = 0x0700        // where a program returns to
+	closeFiles = 16            // SYSCLOSE, as the host sees it
 )
 
 // carol is a melody as note:sixteenths, and how many ticks a sixteenth takes.
@@ -134,26 +136,58 @@ func (c carol) score(t *testing.T) []written {
 	return out
 }
 
-type heardNote struct {
-	start, end uint64
-	period     uint16
-}
-
-// ear collects each voice's notes.
+// ear hears the notes, and renders the sound when a test asks for it.
 type ear struct {
-	voices [2][]heardNote
-	on     [2]bool
+	soundtest.Ear
+	all, melody, bass *recording
 }
 
-func (e *ear) Tone(cycle uint64, voice int, period uint16) {
-	v := &e.voices[voice]
-	if e.on[voice] {
-		(*v)[len(*v)-1].end = cycle
+func (e *ear) Store(cycle uint64, reg uint8, value byte) {
+	e.Ear.Store(cycle, reg, value)
+	e.all.store(cycle, reg, value)
+	// The melody alone, without the room, shows what its pipes do. The bass
+	// is alone too.
+	v := reg / sound.VoiceStride
+	if shared := v >= sound.Voices && reg != sound.RegRoom; shared || v == 0 {
+		e.melody.store(cycle, reg, value)
 	}
-	e.on[voice] = period != 0
-	if period != 0 {
-		*v = append(*v, heardNote{start: cycle, period: period})
+	if v >= sound.Voices || v == 2 {
+		e.bass.store(cycle, reg, value)
 	}
+}
+
+// recording is the samples a sound makes. A nil recording keeps none.
+type recording struct {
+	*sound.Renderer
+	start   uint64
+	samples []int16
+}
+
+func newRecording(start uint64) *recording {
+	r := &recording{start: start}
+	r.Renderer = sound.NewRenderer(hz, start, r)
+	return r
+}
+
+func (r *recording) store(cycle uint64, reg uint8, value byte) {
+	if r != nil {
+		r.Store(cycle, reg, value)
+	}
+}
+
+func (r *recording) WriteSamples(s []int16) error {
+	r.samples = append(r.samples, s...)
+	return nil
+}
+
+// peak is the loudest sample from one cycle to another.
+func (r *recording) peak(from, to uint64) int {
+	at := func(cycle uint64) int { return min(len(r.samples), int((cycle-r.start)*sound.Rate/hz)) }
+	top := 0
+	for _, v := range r.samples[at(from):at(to)] {
+		top = max(top, int(v), -int(v))
+	}
+	return top
 }
 
 // show runs a C example by its frames.
@@ -172,7 +206,8 @@ var evening = time.Date(2026, 12, 24, 18, 30, 0, 0, time.UTC)
 
 func startShow(t *testing.T, name string) *show { return startShowAt(t, name, evening) }
 
-func startShowAt(t *testing.T, name string, at time.Time) *show {
+// startShowAt calls each prepare before the program's first instruction.
+func startShowAt(t *testing.T, name string, at time.Time, prepare ...func(*show)) *show {
 	t.Helper()
 	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", name))
 	if err != nil {
@@ -192,6 +227,9 @@ func startShowAt(t *testing.T, name string, at time.Time) *show {
 	copy(m.CPU.Memory[0x0A00:], image[2:])
 	m.CPU.PC = caller
 	s.start = m.CPU.Cycles
+	for _, f := range prepare {
+		f(s)
+	}
 	s.result = computer.CallFromMemory(m.CPU, 0x0A00, hosted)
 	return s
 }
@@ -230,24 +268,30 @@ func near(got, want uint64) bool { return got+slack > want && got < want+slack }
 
 // checkMelody compares a song that starts at note from with its score, and
 // returns the notes it used and the cycles from its start to its end.
-func checkMelody(t *testing.T, c carol, heard []heardNote) (used int, length uint64) {
+func checkMelody(t *testing.T, c carol, heard []soundtest.Note) (used int, length uint64) {
 	t.Helper()
 	var at uint64
-	first := heard[0].start
+	first := heard[0].Start
 	for i, w := range c.score(t) {
 		if w.hz != 0 {
 			if used == len(heard) {
 				t.Fatalf("%s: only %d notes", c.title, used)
 			}
 			n := heard[used]
-			if f := hz / float64(n.period); math.Abs(f/w.hz-1) > 0.01 {
+			if f := hz / float64(n.Period); math.Abs(f/w.hz-1) > 0.01 {
 				t.Fatalf("%s: note %d is %.1f Hz, want %.1f", c.title, i, f, w.hz)
 			}
-			if !near(n.start-first, at) {
-				t.Fatalf("%s: note %d starts at tick %.2f, want %d", c.title, i, float64(n.start-first)/jiffy, at/jiffy)
+			if !near(n.Start-first, at) {
+				t.Fatalf("%s: note %d starts at tick %.2f, want %d", c.title, i, float64(n.Start-first)/jiffy, at/jiffy)
 			}
-			if held := uint64(w.ticks-gapTicks) * jiffy; !near(n.end-n.start, held) {
-				t.Fatalf("%s: note %d lasts %d cycles, want %d", c.title, i, n.end-n.start, held)
+			// Starts are exact to 2 ms. A release fades, so its time matters
+			// less, and a note may let go early when the next one repeats it.
+			held, early := uint64(w.ticks)*jiffy, uint64(0)
+			if used+1 < len(heard) && heard[used+1].Period == n.Period {
+				early = breath
+			}
+			if got := n.End - n.Start; got > held+2*slack || got+2*slack+early < held {
+				t.Fatalf("%s: note %d lasts %d cycles, want %d", c.title, i, n.End-n.Start, held)
 			}
 			used++
 		}
@@ -258,19 +302,19 @@ func checkMelody(t *testing.T, c carol, heard []heardNote) (used int, length uin
 
 // checkHarmony checks voice 2 against a song's melody and returns the notes
 // it used.
-func checkHarmony(t *testing.T, c carol, melody, harmony []heardNote, length uint64) int {
+func checkHarmony(t *testing.T, c carol, melody, harmony []soundtest.Note, length uint64) int {
 	t.Helper()
-	first, used := melody[0].start, 0
+	first, used := melody[0].Start, 0
 	var together uint64
-	for used < len(harmony) && harmony[used].start < first+length-slack {
+	for used < len(harmony) && harmony[used].Start < first+length-slack {
 		h := harmony[used]
 		for _, n := range melody {
-			from, to := max(n.start, h.start), min(n.end, h.end)
-			if n.period != h.period && from < to {
+			from, to := max(n.Start, h.Start), min(n.End, h.End)
+			if n.Period != h.Period && from < to {
 				together += to - from
 			}
 			// Notes on the same tick start together.
-			d := max(n.start, h.start) - min(n.start, h.start)
+			d := max(n.Start, h.Start) - min(n.Start, h.Start)
 			if d > slack && d < jiffy/2 {
 				t.Fatalf("%s: parts are %d cycles apart", c.title, d)
 			}
@@ -280,14 +324,14 @@ func checkHarmony(t *testing.T, c carol, melody, harmony []heardNote, length uin
 	if used == 0 || 2*together < length {
 		t.Fatalf("%s: %d harmony notes sound with the melody for %d of %d cycles", c.title, used, together, length)
 	}
-	if last, end := harmony[used-1], melody[len(melody)-1]; !near(last.end, end.end) {
-		t.Fatalf("%s: parts end %d cycles apart", c.title, int64(last.end)-int64(end.end))
+	if last, end := harmony[used-1], melody[len(melody)-1]; !near(last.End, end.End) {
+		t.Fatalf("%s: parts end %d cycles apart", c.title, int64(last.End)-int64(end.End))
 	}
 	return used
 }
 
 // nextCarol finds the carol whose melody starts the notes.
-func nextCarol(t *testing.T, heard []heardNote) carol {
+func nextCarol(t *testing.T, heard []soundtest.Note) carol {
 	t.Helper()
 	for _, c := range carols {
 		i, same := 0, true
@@ -295,7 +339,7 @@ func nextCarol(t *testing.T, heard []heardNote) carol {
 			if w.hz == 0 {
 				continue
 			}
-			if i == len(heard) || math.Abs(hz/float64(heard[i].period)/w.hz-1) > 0.01 {
+			if i == len(heard) || math.Abs(hz/float64(heard[i].Period)/w.hz-1) > 0.01 {
 				same = false
 				break
 			}
@@ -311,7 +355,7 @@ func nextCarol(t *testing.T, heard []heardNote) carol {
 
 // round checks one song after another until every carol has played once, and
 // returns their titles and the notes that follow.
-func round(t *testing.T, melody, harmony []heardNote) (order []string, m, h []heardNote) {
+func round(t *testing.T, melody, harmony []soundtest.Note) (order []string, m, h []soundtest.Note) {
 	t.Helper()
 	for range carols {
 		c := nextCarol(t, melody)
@@ -340,15 +384,178 @@ func TestCarolsPlaysEverySongOnceInHarmony(t *testing.T) {
 			}
 		}
 	}
-	if s.ear.on[0] || s.ear.on[1] || cpu.Load(s.CPU, computer.TMRCtl) != 0 {
+	if s.ear.On[0] || s.ear.On[1] || cpu.Load(s.CPU, computer.TMRCtl) != 0 {
 		t.Fatal("sound or timer left on")
 	}
-	order, melody, harmony := round(t, s.ear.voices[0], s.ear.voices[1])
+	order, melody, harmony := round(t, s.ear.Notes[0], s.ear.Notes[1])
 	if !slices.Equal(shown, order) {
 		t.Fatalf("showed %q, played %q", shown, order)
 	}
 	if len(melody) != 0 || len(harmony) != 0 {
 		t.Fatalf("%d and %d notes too many", len(melody), len(harmony))
+	}
+}
+
+// Notes run into each other: each starts an attack of its own, and the sound
+// never stops while one is held. The last one fades out before the end.
+func TestCarolsNotesFadeInsteadOfStopping(t *testing.T) {
+	s := startShowAt(t, "carols.c", evening, func(s *show) {
+		s.ear.all, s.ear.melody = newRecording(s.start), newRecording(s.start)
+	})
+	for s.frame(t) {
+		continue
+	}
+	s.ear.all.Advance(s.CPU.Cycles)
+	s.ear.melody.Advance(s.CPU.Cycles)
+	const window = jiffy / 4
+	repeats := 0
+	notes := s.ear.Notes[0]
+	for i, n := range notes {
+		for from := n.Start + window; from+window < n.End; from += window {
+			if p := s.ear.melody.peak(from, from+window); p < sound.Amplitude/8 {
+				t.Fatalf("note %d falls to %d", i, p)
+			}
+		}
+		if i == 0 || notes[i-1].Period != n.Period || n.Start-notes[i-1].End > breath {
+			continue
+		}
+		repeats++
+		before := s.ear.melody.peak(n.Start-jiffy, n.Start-window)
+		if after := s.ear.melody.peak(n.Start, n.Start+2*jiffy); after*10 < before*12 {
+			t.Fatalf("note %d repeats at %d after %d, which is not heard", i, after, before)
+		}
+	}
+	if repeats < 100 {
+		t.Fatalf("only %d repeated notes", repeats)
+	}
+	end := s.CPU.Cycles
+	if p := s.ear.all.peak(end-2*jiffy, end); p > sound.Amplitude/1000 {
+		t.Fatalf("still at %d when the program returns", p)
+	}
+}
+
+// The pedal keeps going under both parts, in tune with the harmony.
+func TestCarolsHaveAPedalBass(t *testing.T) {
+	s := startShow(t, "carols.c")
+	for s.frame(t) {
+		continue
+	}
+	melody, harmony, bass := s.ear.Notes[0], s.ear.Notes[1], s.ear.Notes[2]
+	if s.ear.On[2] || len(bass) == 0 {
+		t.Fatalf("%d bass notes, left on %v", len(bass), s.ear.On[2])
+	}
+	for range carols {
+		c := nextCarol(t, melody)
+		used, length := checkMelody(t, c, melody)
+		start, end := melody[0].Start, melody[used-1].End
+		var sounds, both, sweet uint64
+		n := 0
+		for ; n < len(bass) && bass[n].Start < start+length-slack; n++ {
+			b := bass[n]
+			if f := hz / float64(b.Period); f < 65 || f > 160 {
+				t.Errorf("%s: bass note %d is %.1f Hz", c.title, n, f)
+			}
+			sounds += b.End - b.Start
+			for _, m := range melody[:used] {
+				if m.Start < b.End && b.Start < m.End && m.Period >= b.Period {
+					t.Errorf("%s: bass note %d is above the melody", c.title, n)
+				}
+			}
+			for _, h := range harmony {
+				from, to := max(h.Start, b.Start), min(h.End, b.End)
+				if from >= to {
+					continue
+				}
+				if h.Period >= b.Period {
+					t.Errorf("%s: bass note %d is above the harmony", c.title, n)
+				}
+				both += to - from
+				step := int(math.Round(12*math.Log2(float64(b.Period)/float64(h.Period)))) % 12
+				if slices.Contains([]int{0, 3, 4, 7, 8, 9}, step) {
+					sweet += to - from
+				}
+			}
+		}
+		if n == 0 || 4*sounds < 3*(end-start) || 4*sweet < 3*both {
+			t.Fatalf("%s: %d bass notes sound for %d of %d cycles, sweet for %d of %d", c.title, n, sounds, end-start, sweet, both)
+		}
+		if last := bass[n-1]; !near(last.End, end) {
+			t.Errorf("%s: bass ends %d cycles off", c.title, int64(last.End)-int64(end))
+		}
+		for len(harmony) > 0 && harmony[0].Start < start+length-slack {
+			harmony = harmony[1:]
+		}
+		melody, bass = melody[used:], bass[n:]
+	}
+	if len(bass) != 0 {
+		t.Fatalf("%d bass notes too many", len(bass))
+	}
+}
+
+func TestCarolsSoundLikeAnOrgan(t *testing.T) {
+	s := startShowAt(t, "carols.c", evening, func(s *show) {
+		s.ear.all, s.ear.melody = newRecording(s.start), newRecording(s.start)
+	})
+	for s.frame(t) {
+		continue
+	}
+	s.ear.all.Advance(s.CPU.Cycles)
+	s.ear.melody.Advance(s.CPU.Cycles)
+	held := 0
+	for i, n := range s.ear.Notes[0] {
+		if n.End-n.Start < 35*jiffy {
+			continue
+		}
+		held++
+		early, late := s.ear.melody.peak(n.Start+15*jiffy, n.Start+18*jiffy), s.ear.melody.peak(n.End-3*jiffy, n.End)
+		if late*5 < early*4 || late*4 > early*5 {
+			t.Fatalf("held note %d goes from %d to %d", i, early, late)
+		}
+	}
+	if held < 50 {
+		t.Fatalf("only %d held notes", held)
+	}
+	last := s.ear.Notes[0][len(s.ear.Notes[0])-1].End
+	if p := s.ear.all.peak(last+55*jiffy, last+60*jiffy); p == 0 {
+		t.Fatal("the last chord fades in less than a second")
+	}
+}
+
+func TestCarolsFillACathedral(t *testing.T) {
+	s := startShowAt(t, "carols.c", evening, func(s *show) {
+		s.ear.all, s.ear.bass = newRecording(s.start), newRecording(s.start)
+	})
+	for s.frame(t) {
+		continue
+	}
+	s.ear.all.Advance(s.CPU.Cycles)
+	s.ear.bass.Advance(s.CPU.Cycles)
+	// The pipes have let go 1.5 s after the last note; the room rings on.
+	notes := s.ear.Notes[0]
+	last := notes[len(notes)-1].End
+	if p := s.ear.all.peak(last+150*jiffy, last+156*jiffy); p < sound.Amplitude/100 {
+		t.Fatalf("the room is at %d 2.5 s after the last note", p)
+	}
+	loudest := s.ear.all.peak(s.start, s.CPU.Cycles)
+	t.Logf("the loudest sample is %d of %d", loudest, math.MaxInt16)
+	if loudest >= math.MaxInt16 {
+		t.Fatal("clips")
+	}
+	// The bass makes most of what is below 160 Hz.
+	low := func(samples []int16) float64 {
+		var a, b, sum float64
+		const k = 2 * math.Pi * 160 / sound.Rate
+		for _, v := range samples {
+			a += k * (float64(v) - a)
+			b += k * (a - b)
+			sum += b * b
+		}
+		return sum
+	}
+	share := 100 * low(s.ear.bass.samples) / low(s.ear.all.samples)
+	t.Logf("the bass is %.0f%% of the low sound", share)
+	if share < 50 {
+		t.Fatal("the bass is weak")
 	}
 }
 
@@ -361,7 +568,7 @@ func TestCarolsShufflesByTheTime(t *testing.T) {
 		for s.frame(t) {
 			continue
 		}
-		order, _, _ := round(t, s.ear.voices[0], s.ear.voices[1])
+		order, _, _ := round(t, s.ear.Notes[0], s.ear.Notes[1])
 		first[order[0]] = true
 		orders[strings.Join(order, ";")] = true
 	}
@@ -375,7 +582,7 @@ func quits(t *testing.T, name string) *show {
 	t.Helper()
 	s := startShow(t, name)
 	s.ready(t)
-	for !s.ear.on[0] || s.CPU.Cycles-s.ear.voices[0][0].start < 5*jiffy {
+	for !s.ear.On[0] || s.CPU.Cycles-s.ear.Notes[0][0].Start < 5*jiffy {
 		if !s.frame(t) {
 			t.Fatal("ended early")
 		}
@@ -390,7 +597,7 @@ func quits(t *testing.T, name string) *show {
 	if s.CPU.Cycles-pressed > 2*jiffy {
 		t.Fatalf("took %d cycles", s.CPU.Cycles-pressed)
 	}
-	if s.ear.on[0] || s.ear.on[1] {
+	if s.ear.On[0] || s.ear.On[1] {
 		t.Fatal("sound left on")
 	}
 	if cpu.Load(s.CPU, computer.TMRCtl) != 0 || s.CPU.Memory[0x27] != 0 || s.CPU.Memory[0x28] != 0 {
@@ -756,21 +963,21 @@ func TestXmasShufflesEachRoundInTime(t *testing.T) {
 		}
 	}
 	ticks := cpu.Load(s.CPU, computer.TMRCnt)
-	for len(s.ear.voices[0]) < 2*total+1 {
+	for len(s.ear.Notes[0]) < 2*total+1 {
 		if !s.frame(t) {
 			t.Fatal("ended")
 		}
 		if d := uint64(s.CPU.Cycles) - woke; d >= jiffy {
-			t.Fatalf("a pass took %d cycles after note %d", d, len(s.ear.voices[0]))
+			t.Fatalf("a pass took %d cycles after note %d", d, len(s.ear.Notes[0]))
 		}
 		now := cpu.Load(s.CPU, computer.TMRCnt)
 		if now != ticks+1 {
-			t.Fatalf("tick %d followed tick %d after note %d", now, ticks, len(s.ear.voices[0]))
+			t.Fatalf("tick %d followed tick %d after note %d", now, ticks, len(s.ear.Notes[0]))
 		}
 		ticks = now
 	}
 	s.CPU.OnStore = nil
-	one, melody, harmony := round(t, s.ear.voices[0], s.ear.voices[1])
+	one, melody, harmony := round(t, s.ear.Notes[0], s.ear.Notes[1])
 	two, _, _ := round(t, melody, harmony)
 	if slices.Equal(one, two) || one[len(one)-1] == two[0] {
 		t.Fatalf("rounds %q and %q", one, two)
@@ -782,8 +989,8 @@ func TestXmasShufflesEachRoundInTime(t *testing.T) {
 		continue
 	}
 	for v := range 2 {
-		for i, a := range c.ear.voices[v] {
-			if b := s.ear.voices[v][i]; a.period != b.period || !near(a.end-a.start, b.end-b.start) {
+		for i, a := range c.ear.Notes[v] {
+			if b := s.ear.Notes[v][i]; a.Period != b.Period || !near(a.End-a.Start, b.End-b.Start) {
 				t.Fatalf("voice %d note %d: %v in carols, %v in xmas", v+1, i, a, b)
 			}
 		}
@@ -804,8 +1011,8 @@ func TestXmasNeverRepeatsASongAcrossRounds(t *testing.T) {
 					t.Fatal("ended")
 				}
 				// Half a second of silence is the pause between songs.
-				v := s.ear.voices[0]
-				if s.ear.on[0] || len(v) == from || s.CPU.Cycles-v[len(v)-1].end < 35*jiffy {
+				v := s.ear.Notes[0]
+				if s.ear.On[0] || len(v) == from || s.CPU.Cycles-v[len(v)-1].End < 35*jiffy {
 					continue
 				}
 				order = append(order, nextCarol(t, v[from:]).title)

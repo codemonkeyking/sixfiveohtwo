@@ -199,17 +199,49 @@ TMRVEC   = $0898 ; IRQ handler lo
 TMRVECH  = $0899
 TMRRUN   = $01   ; TMRCTL bit: count
 TMRIRQ   = $02   ; TMRCTL bit: raise an IRQ at each tick
-; Sound (ADR 0114, ADR 0115): two square-wave voices that add. SNDPER is the
-; period of a full wave in processor cycles (below 2 is silent) and takes
-; effect at the next store to SNDCTL; SNDPER2 and SNDCTL2 are voice 2's. Both
-; stop when the program ends.
-SNDCTL   = $08D0 ; SNDON; a store starts or stops the tone
-SNDPER   = $08D2 ; period in cycles lo
-SNDPERH  = $08D3
-SNDCTL2  = $08D4 ; voice 2, as SNDCTL
-SNDPER2  = $08D6 ; voice 2 period lo
-SNDPER2H = $08D7
-SNDON    = $01   ; SNDCTL and SNDCTL2 bit: sound
+; Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
+; of a wave in processor cycles (below 2 is silent); every store acts at once.
+; Storing a waveform with SNDGATE starts a note's envelope, and storing the
+; waveform alone lets it fade. Voices 2 and 3 have the same registers. At
+; power-on and when a program ends the volume is 15, SNDDUTY $80 and SNDSR $F0,
+; so SNDPER and SNDON are enough for a square wave.
+SNDCTL   = $0900 ; SNDGATE, SNDSYNC, SNDRING, SNDTEST and waveform bits
+SNDDUTY  = $0901 ; pulse width in 1/256 of a wave
+SNDPER   = $0902 ; period in cycles lo
+SNDPERH  = $0903
+SNDAD    = $0904 ; attack time in the high 4 bits, decay in the low
+SNDSR    = $0905 ; sustain level in the high 4 bits, release time in the low
+SNDCTL2  = $0910 ; voice 2
+SNDDUTY2 = $0911
+SNDPER2  = $0912
+SNDPER2H = $0913
+SNDAD2   = $0914
+SNDSR2   = $0915
+SNDCTL3  = $0920 ; voice 3
+SNDDUTY3 = $0921
+SNDPER3  = $0922
+SNDPER3H = $0923
+SNDAD3   = $0924
+SNDSR3   = $0925
+SNDVOL   = $0930 ; volume 0 to 15
+SNDFLT   = $0931 ; bits 0-2 send voices 1-3 through the filter; its outputs
+SNDCUT   = $0932 ; cutoff, as the period of its frequency lo
+SNDCUTH  = $0933
+SNDRES   = $0934 ; resonance 0 to 15
+SNDROOM  = $0935 ; how long a room rings in the high 4 bits, how loud in the low
+SNDGATE  = $01   ; SNDCTL bit: hold the note
+SNDSYNC  = $02   ; SNDCTL bit: restart with voice 3 (voice 2: 1, voice 3: 2)
+SNDRING  = $04   ; SNDCTL bit: ring modulate the triangle with that voice
+SNDTEST  = $08   ; SNDCTL bit: hold the wave at its start
+SNDTRI   = $10   ; SNDCTL bit: triangle
+SNDSAW   = $20   ; SNDCTL bit: sawtooth
+SNDPUL   = $40   ; SNDCTL bit: pulse
+SNDNOI   = $80   ; SNDCTL bit: noise
+SNDON    = $41   ; SNDPUL and SNDGATE
+SNDLOW   = $10   ; SNDFLT bit: low-pass output
+SNDBAND  = $20   ; SNDFLT bit: band-pass output
+SNDHIGH  = $40   ; SNDFLT bit: high-pass output
+SNDMUTE3 = $80   ; SNDFLT bit: silence voice 3 beside the filter
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.
 TXGLYPH  = $0400 ; 80x24 glyphs
