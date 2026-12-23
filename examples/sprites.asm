@@ -86,6 +86,7 @@ swim:
   CPX #SWIMEND
   BNE swim
   STA TMRHALT    ; sleep until the next 1/60 s
+  STA TMRSTAT    ; acknowledge, or the next halt returns at once
   BRK
   LDA KEYLAT
   BEQ frame

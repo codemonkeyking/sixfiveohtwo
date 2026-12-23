@@ -71,7 +71,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: sprites help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots shapes mandel check functional-rom functional c-testsuite-fetch c-testsuite
+.PHONY: spin sprites help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots shapes mandel check functional-rom functional c-testsuite-fetch c-testsuite
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -319,6 +319,10 @@ shapes: ## Run examples/shapes.asm (filled and outlined hires shapes)
 sprites: ## Run examples/sprites.asm (sprites over a hires background)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/sprites.asm$(C_RESET)\n'
 	@$(GO) run ./cmd/go65 examples/sprites.asm
+
+spin: ## Run examples/spin.asm (a ship that turns as it flies)
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/spin.asm$(C_RESET)\n'
+	@$(GO) run ./cmd/go65 examples/spin.asm
 
 ttt: ## Run examples/ttt.asm (keys 1–9)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 examples/ttt.asm$(C_RESET)\n'

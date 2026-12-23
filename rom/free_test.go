@@ -48,10 +48,10 @@ func TestFreeROMDoesNotShrink(t *testing.T) {
 		lo, hi int
 		min    int
 	}{
-		{"ROM", 0xd000, 0xffff, 1766}, // 24 for the beep, ADR 0114; 471 for block copy and print, ADR 0116; 1449 for the shapes, ADR 0118; 385 for the sprites, ADR 0119
+		{"ROM", 0xd000, 0xffff, 1248}, // 24 for the beep, ADR 0114; 471 for block copy and print, ADR 0116; 1449 for the shapes, ADR 0118; 385 for the sprites, ADR 0119; 518 for turning them, ADR 0120
 		{"monitor extension window", 0xd000, 0xd8ff, 144},
 		{"shell window", 0xd900, 0xe7ff, 75},   // the kernal's shapes and block entries take $DFD0-$E7F6
-		{"loader window", 0xe9c2, 0xedff, 701}, // the kernal's sprites take $EC7F-$EDFF
+		{"loader window", 0xe9c2, 0xedff, 183}, // the kernal's sprites and turning take $EA79-$EDFF
 	} {
 		got := freeIn(free, w.lo, w.hi)
 		t.Logf("%s: %d free", w.name, got)

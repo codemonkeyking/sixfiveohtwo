@@ -64,6 +64,13 @@ unsigned char __fastcall__ k_sprplot(unsigned char n, unsigned char x, unsigned 
 unsigned char __fastcall__ k_sprdraw(unsigned char n, int x, int y, unsigned char attr);
 #define SPRFLIPH 0x01   /* mirror left to right */
 #define SPRFLIPV 0x02   /* mirror top to bottom */
+
+/* Turned sprites (ADR 0120): k_sprturn renders sprite n, turned clockwise by
+ * angle/256 of a turn, into picture pic, 0-63, 24x24 pixels of 4 bits. It takes
+ * about five frames, so turn once and draw the pictures. k_trndraw draws one
+ * where k_sprdraw would draw the unturned sprite, about the same center. */
+unsigned char __fastcall__ k_sprturn(unsigned char n, unsigned char pic, unsigned char angle);
+unsigned char __fastcall__ k_trndraw(unsigned char pic, int x, int y, unsigned char attr);
 unsigned long __fastcall__ k_umul(unsigned a, unsigned b);
 long __fastcall__ k_smul(int a, int b);
 /* 32/16 divide; quotient returned, remainder to *rem unless rem is NULL.
@@ -94,7 +101,8 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define RTCSEC   (*(volatile unsigned char*)0x08B7)
 
 /* Interval timer (ADR 0113): set TMRPER in cycles, store TMRRUN to TMRCTL,
- * then store to TMRHALT to sleep until the next tick. Interrupt handlers
+ * then store to TMRHALT to sleep until the next tick, and to TMRSTAT after it,
+ * or the next sleep returns at once. Interrupt handlers
  * cannot be written in C. */
 #define TMRCTL   (*(volatile unsigned char*)0x0890)
 #define TMRSTAT  (*(volatile unsigned char*)0x0891)
@@ -170,6 +178,7 @@ unsigned char __fastcall__ mm_rectkey(unsigned char bank, unsigned off, unsigned
 #define TXCOLOR  0x0B80u
 #define TXPAL    0x1300u
 #define TXSPRITE 0x2000u
+#define TXTURNED 0x3000u
 
 /* OS (include/os.asm). stdio's fopen, fread, ... use these through
  * open/read/write/close; call them directly for directories. Each returns

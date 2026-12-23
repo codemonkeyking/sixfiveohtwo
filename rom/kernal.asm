@@ -1,5 +1,6 @@
 ; OVAL $E3F1 RECT $E3F4 FRECT $E3F7 POLY $E3FA FPOLY $E3FD (shapes, ADR 0118).
 ; SPRPUT $EDF7 SPRPLOT $EDFA SPRDRAW $EDFD (sprites, ADR 0119).
+; TRNDRAW $EDF1 SPRTURN $EDF4 (turned sprites, ADR 0120).
 ; PRINT $E400 PRINTN $E403 MCOPY $E406 MFILL $E409 (block entries, ADR 0116).
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
@@ -2575,15 +2576,19 @@ fr_rts:
   RTS
 
 ; Sprites (ADR 0119): 32 pictures of 16x16 pixels, 4 bits a pixel, in bank 1
-; at $2000, 128 bytes each. The jump table ends at $EDFF and its routines end
-; where it starts. They change only $00-$09 in zero page, and return C=1,
-; having changed nothing, for a sprite above 31.
-* = $EDF7
+; at $2000, 128 bytes each. Turned pictures (ADR 0120): 64 of 24x24 pixels at
+; $3000, 288 bytes each. The jump table ends at $EDFF and the routines end
+; where it starts. They leave $0A-$FF in zero page as they found it, and
+; return C=1, having changed nothing, for a sprite above 31 or a picture
+; above 63.
+* = $EDF1
+  JMP trndraw
+  JMP sprturn
   JMP sprput
   JMP sprplot
   JMP sprdraw
 
-* = $EC7F
+* = $EA79
 ; Point MMBANK and MMOFF at sprite X. C=1 when there is no such sprite.
 ; Clobbers A.
 spraddr:
@@ -2617,18 +2622,24 @@ sprput:
   STA MMCMD
   RTS
 
-; SPRPLOT: pixel Y (row * 16 + column) of sprite X takes color A. The byte
-; holds two pixels, so it is fetched to $01, changed and stashed back.
-sprplot:
-  STA $00
-  JSR spraddr
-  BCS spa_rts
-  LDA #1
+; Have the memory manager move the one byte at $09. Clobbers A.
+onebyte:
+  LDA #9
   STA MMMAIN
+  LDA #1
   STA MMLEN
   LDA #0
   STA MMMAIN+1
   STA MMLEN+1
+  RTS
+
+; SPRPLOT: pixel Y (row * 16 + column) of sprite X takes color A. The byte
+; holds two pixels, so it is fetched to $09, changed and stashed back.
+sprplot:
+  STA $00
+  JSR spraddr
+  BCS spa_rts
+  JSR onebyte
   TYA
   LSR A
   ORA MMOFF
@@ -2642,97 +2653,127 @@ sprplot:
   ASL A
   ASL A
   STA $00
-  LDA $01
+  LDA $09
   AND #$0F
   JMP spp_put
 spp_low:
   AND #$0F
   STA $00
-  LDA $01
+  LDA $09
   AND #$F0
 spp_put:
   ORA $00
-  STA $01
+  STA $09
   LDA #0
   STA MMCMD
   CLC
+spp_rts:
   RTS
 
 ; SPRDRAW: draw sprite A at column $12/$13 (signed) and row Y on the BANKSEL
 ; hires bank. Rows 241-255 are -15 to -1. X holds the palette row in bits 7-4,
 ; bit 0 mirrors left to right and bit 1 top to bottom. Color 0 is left out.
+; TRNDRAW: the same for turned picture A, which reaches 4 pixels further on
+; each side. Rows 237-255 are -19 to -1.
 ; $00 = X, $01 = rows skipped at the top, $02 = first row on the page,
-; $04/$05 = first column on the page; then X = columns skipped, Y = width.
+; $04/$05 = first column, $08 = side, $09 = bytes in a row of the picture;
+; then X = columns skipped, Y = width.
+trndraw:
+  CMP #64
+  BCS spa_rts
+  STX $00
+  JSR trnaddr
+  LDA #24
+  BNE spd_size
 sprdraw:
   STX $00
   TAX
   JSR spraddr
-  BCS spa_rts
+  BCS spp_rts
+  LDA #16
+spd_size:
+  STA $08
+  LSR A
+  STA $09
+; A picture starts side / 2 - 8 pixels, 0 or 4, before the sprite it is of.
+  SEC
+  SBC #8
+  STA $03
+  TYA
+  SEC
+  SBC $03
+  TAY
+  SEC
+  LDA $12
+  SBC $03
+  STA $04
+  LDA $13
+  SBC #0
+  STA $05
   LDA BANKSEL
   AND #3
   STA MMDBANK
   CMP #2
-  BCC spa_rts
+  BCC spp_rts
   LDX #0
-  CPY #241
-  BCS spd_top
+  TYA
+  CLC
+  ADC $08
+  BCC spd_page
+  BEQ spd_none
+; The top is cut off: A rows are left.
+  STX $02
+  TAY
+  EOR #$FF
+  SEC
+  ADC $08
+  TAX
+  TYA
+  BNE spd_rows
+spd_page:
   STY $02
   LDA #200
   SEC
   SBC $02
   BEQ spd_none
   BCC spd_none
-  CMP #16
+  CMP $08
   BCC spd_rows
-  LDA #16
-  BNE spd_rows
-spd_none:
-  CLC
-  RTS
-spd_top:
-  TYA
-  SBC #240
-  LDY #0
-  STY $02
-  TAY
-  EOR #15
-  TAX
-  INX
-  TYA
+  LDA $08
 spd_rows:
   STA MMROWS
   STX $01
   LDX #0
-  LDY #16
-  LDA $13
-  BEQ spd_in
+  LDY $08
+  LDA $05
+  BEQ spd_dst
   BMI spd_left
   CMP #1
   BNE spd_none
   LDA #$40
-  SBC $12
+  SBC $04
   BEQ spd_none
   BCC spd_none
-  CMP #16
-  BCS spd_in
+  CMP $08
+  BCS spd_dst
   TAY
-spd_in:
-  LDA $12
-  STA $04
-  LDA $13
-  STA $05
-  BPL spd_dst
+  BCC spd_dst
+spd_none:
+  CLC
+  RTS
 spd_left:
   CMP #$FF
   BNE spd_none
-  LDA $12
-  SBC #$F0
-  BEQ spd_none
+  CLC
+  LDA $04
+  ADC $08
   BCC spd_none
+  BEQ spd_none
   TAY
-  EOR #15
+  EOR #$FF
+  SEC
+  ADC $08
   TAX
-  INX
   LDA #0
   STA $04
   STA $05
@@ -2762,45 +2803,313 @@ spd_dst:
   STA MMDSTR
   LDA #1
   STA MMDSTR+1
-; The source starts at the first pixel shown; a flipped axis counts from 15.
-  LDY #8
+; The source starts at the first pixel shown; a flipped axis counts from the
+; last one.
+  LDY $09
   LDA $00
   AND #2
   BEQ spd_down
   LDA #$FF
   STA MMSSTR+1
-  LDY #$F8
+  TYA
+  EOR #$FF
+  TAY
+  INY
+  CLC
   LDA $01
-  EOR #15
+  EOR #$FF
+  ADC $08
   STA $01
 spd_down:
   STY MMSSTR
+; Add row * 8, and row * 4 more when a row is 12 bytes.
   LDA $01
   ASL A
   ASL A
+  STA $01
   ASL A
-  ORA MMOFF
-  STA MMOFF
+  JSR addoff
+  LDA $09
+  CMP #12
+  BCC spd_col
+  LDA $01
+  JSR addoff
+spd_col:
   LDA $00
   AND #$F0
   LSR $00
   BCC spd_pal
   ORA #2
   TAY
+  CLC
   TXA
-  EOR #15
+  EOR #$FF
+  ADC $08
   TAX
   TYA
 spd_pal:
   STA $03
   TXA
-  LSR A
-  ORA MMOFF
-  STA MMOFF
-  LDA $03
-  ADC #0
+  AND #1
+  ORA $03
   STA MMPAL
+  TXA
+  LSR A
+  JSR addoff
   LDA #9
   STA MMCMD
+  CLC
+  RTS
+
+; Add A to MMOFF.
+addoff:
+  CLC
+  ADC MMOFF
+  STA MMOFF
+  BCC add_rts
+  INC MMOFF+1
+add_rts:
+  RTS
+
+; Point MMBANK and MMOFF at turned picture A, 0-63: $3000 + A * 288.
+; Clobbers A and $09.
+trnaddr:
+  STA $09
+  LSR A
+  LSR A
+  LSR A
+  CLC
+  ADC $09
+  ADC #$30
+  STA MMOFF+1
+  LDA $09
+  ASL A
+  ASL A
+  ASL A
+  ASL A
+  ASL A
+  STA MMOFF
+  LDA #1
+  STA MMBANK
+  RTS
+
+; Sine of angle A (256 to a turn) x 256: low byte in A, high byte in Y.
+; Clobbers X and $09. From 62 to 64 it rounds to 256.
+sine:
+  STA $09
+  AND #$7F
+  CMP #65
+  BCC sin_near
+  EOR #$7F
+  ADC #0
+sin_near:
+  TAX
+  LDY #1
+  LDA #0
+  CPX #62
+  BCS sin_sign
+  DEY
+  LDA sintab,X
+sin_sign:
+  BIT $09
+  BPL sin_rts
+  EOR #$FF
+  CLC
+  ADC #1
+  PHA
+  TYA
+  EOR #$FF
+  ADC #0
+  TAY
+  PLA
+sin_rts:
+  RTS
+sintab:
+  .byte 0, 6, 13, 19, 25, 31, 38, 44, 50, 56, 62, 68
+  .byte 74, 80, 86, 92, 98, 104, 109, 115, 121, 126, 132, 137
+  .byte 142, 147, 152, 157, 162, 167, 172, 177, 181, 185, 190, 194
+  .byte 198, 202, 206, 209, 213, 216, 220, 223, 226, 229, 231, 234
+  .byte 237, 239, 241, 243, 245, 247, 248, 250, 251, 252, 253, 254
+  .byte 255, 255
+
+; Set the steps for angle A: $04/$05 = its cosine, $06/$07 = its sine, x 256.
+; Clobbers A, X, Y and $09.
+steps:
+  PHA
+  JSR sine
+  STA $06
+  STY $07
+  PLA
+  CLC
+  ADC #64
+  JSR sine
+  STA $04
+  STY $05
+  RTS
+
+; Step the sprite position a column right in the picture, or a row down.
+; Both clobber A.
+colstep:
+  CLC
+  LDA $00
+  ADC $04
+  STA $00
+  LDA $01
+  ADC $05
+  STA $01
+  SEC
+  LDA $02
+  SBC $06
+  STA $02
+  LDA $03
+  SBC $07
+  STA $03
+  RTS
+rowstep:
+  CLC
+  LDA $00
+  ADC $06
+  STA $00
+  LDA $01
+  ADC $07
+  STA $01
+  CLC
+  LDA $02
+  ADC $04
+  STA $02
+  LDA $03
+  ADC $05
+  STA $03
+step_rts:
+  RTS
+
+; SPRTURN: turn sprite A clockwise by Y/256 of a turn into turned picture X.
+; It walks the picture and finds the sprite pixel under each one, in 1/512
+; pixel. $00/$01 = sprite column, $02/$03 = sprite row, $04-$07 = the steps,
+; $08 = sprite offset (low), $09 = the byte moved. The registers that moving
+; one byte leaves idle hold the rest: MMPAL = sprite offset (high), MMDST =
+; picture offset, MMROWS = rows left, MMSSTR and MMDSTR = $00-$03 at the start
+; of the row, MMKEY = the angle, then the left pixel of a pair.
+sprturn:
+  CPX #64
+  BCS step_rts
+  STX $00
+  TAX
+  JSR spraddr
+  BCS step_rts
+  LDA MMOFF
+  STA $08
+  LDA MMOFF+1
+  STA MMPAL
+  LDA $00
+  JSR trnaddr
+  LDA MMOFF
+  STA MMDST
+  LDA MMOFF+1
+  STA MMDST+1
+  JSR onebyte
+  STY MMKEY
+; Start at the center, 8 pixels in, and go back 23 half pixels each way, which
+; is forward at the opposite angle. onebyte left A at 0.
+  STA $00
+  STA $02
+  LDA #$10
+  STA $01
+  STA $03
+  TYA
+  EOR #$80
+  JSR steps
+  LDX #23
+spt_back:
+  JSR colstep
+  JSR rowstep
+  DEX
+  BNE spt_back
+  LDA MMKEY
+  JSR steps
+  ASL $04
+  ROL $05
+  ASL $06
+  ROL $07
+  LDA #24
+  STA MMROWS
+spt_row:
+  LDX #3
+spt_save:
+  LDA $00,X
+  STA MMSSTR,X
+  DEX
+  BPL spt_save
+  INX
+spt_pixel:
+  LDY #0
+  LDA $01
+  ORA $03
+  CMP #32
+  BCS spt_put
+  LDA $03
+  AND #$1E
+  ASL A
+  ASL A
+  ORA $08
+  STA $09
+  LDA $01
+  LSR A
+  LSR A
+  ORA $09
+  STA MMOFF
+  LDA MMPAL
+  STA MMOFF+1
+  LDA #1
+  STA MMCMD
+  LDA $09
+  BCS spt_low
+  LSR A
+  LSR A
+  LSR A
+  LSR A
+spt_low:
+  AND #$0F
+  TAY
+; Y is the pixel. An even column waits for the one that shares its byte.
+spt_put:
+  TXA
+  LSR A
+  TYA
+  BCS spt_odd
+  ASL A
+  ASL A
+  ASL A
+  ASL A
+  STA MMKEY
+  BCC spt_next
+spt_odd:
+  ORA MMKEY
+  STA $09
+  LDA MMDST
+  STA MMOFF
+  LDA MMDST+1
+  STA MMOFF+1
+  LDA #0
+  STA MMCMD
+  INC MMDST
+  BNE spt_next
+  INC MMDST+1
+spt_next:
+  JSR colstep
+  INX
+  CPX #24
+  BNE spt_pixel
+  LDX #3
+spt_load:
+  LDA MMSSTR,X
+  STA $00,X
+  DEX
+  BPL spt_load
+  JSR rowstep
+  DEC MMROWS
+  BEQ spt_done
+  JMP spt_row
+spt_done:
   CLC
   RTS
