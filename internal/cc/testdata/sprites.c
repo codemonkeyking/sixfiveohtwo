@@ -1,4 +1,4 @@
-/* sprites.c: go65.h sprite bindings (ADR 0119). */
+/* sprites.c: go65.h sprite bindings (ADR 0119, ADR 0120). */
 
 #include <string.h>
 #include <go65.h>
@@ -44,6 +44,22 @@ int main(void)
     MMCMD = MMRECTP;
     if (MMCMD != 0) {
         return 6;
+    }
+    /* Turned pictures (ADR 0120). */
+    if (k_sprput(2, pic) != 0 || k_sprturn(2, 2, 32) != 0 || k_trndraw(2, 240, 50, 0x20) != 0) {
+        return 8;
+    }
+    if (k_sprturn(2, 63, 0) != 0 || k_trndraw(63, 245, -15, 0x40) != 0) {
+        return 9;
+    }
+    if (k_trndraw(2, 200, 300, 0) != 0 || k_trndraw(2, 200, -20, 0) != 0
+        || k_trndraw(2, 200, 204, 0) != 0 || k_trndraw(2, 200, 240, 0) != 0
+        || k_trndraw(2, 200, -200, 0) != 0 || k_trndraw(2, 400, 100, 0) != 0) {
+        return 10;
+    }
+    if (k_sprturn(32, 0, 0) != 0xFF || k_sprturn(0, 64, 0) != 0xFF
+        || k_trndraw(64, 0, 0, 0) != 0xFF || TXTURNED != 0x3000u) {
+        return 11;
     }
     if (keep != 7) {
         return 7;

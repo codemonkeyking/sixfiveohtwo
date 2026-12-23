@@ -343,6 +343,8 @@ func TestSpriteBindings(t *testing.T) {
 		{200, 0, 0}, {200, 44, 0}, {200, 56, 0}, {200, 199, 0}, // off the page
 		{160, 150, 0x19}, {175, 165, 0x16}, {170, 162, 0}, // plotted and flipped
 		{0, 199, 0x36}, {1, 199, 0x39}, {2, 199, 0}, // MMRECTP
+		{240, 50, 0}, {247, 47, 0x29}, {248, 47, 0x29}, {246, 47, 0}, // turned by 32
+		{250, 0, 0x49}, {250, 1, 0}, // the bottom of a picture from the top
 	} {
 		if got := m.Banks[1][p.y*320+p.x]; got != p.want {
 			t.Errorf("pixel (%d, %d) is %d, want %d", p.x, p.y, got, p.want)

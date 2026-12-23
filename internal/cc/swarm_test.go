@@ -154,6 +154,25 @@ func TestSwarmSteersAndShoots(t *testing.T) {
 	}
 }
 
+// TestSwarmKeepsTime checks that every frame of play lasts swarmFrame cycles.
+func TestSwarmKeepsTime(t *testing.T) {
+	s := newSwarm(t)
+	s.frame('x')
+	for range 5 {
+		s.frame(0)
+	}
+	const frames = 100
+	was := s.m.CPU.Cycles
+	for range frames {
+		s.frame(' ')
+	}
+	each := int(s.m.CPU.Cycles-was) / frames
+	t.Logf("%d cycles a frame, longest work %d", each, s.most)
+	if each < swarmFrame-500 || each > swarmFrame+500 {
+		t.Errorf("a frame lasts %d cycles, want about %d", each, swarmFrame)
+	}
+}
+
 // TestSwarmEndsAndStartsAgain leaves the ship alone until the game is lost.
 func TestSwarmEndsAndStartsAgain(t *testing.T) {
 	s := newSwarm(t)

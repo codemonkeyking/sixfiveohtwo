@@ -178,7 +178,7 @@ func TestKernalIncludeFOVAL(t *testing.T) {
 }
 
 func TestExamplesAssemble(t *testing.T) {
-	names := []string{"hello-world.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm", "dots.asm", "mandel.asm", "orbits.asm", "shapes.asm", "sprites.asm"}
+	names := []string{"hello-world.asm", "lorem.asm", "scroll.asm", "rscroll.asm", "wheel.asm", "ttt.asm", "life.asm", "dots.asm", "mandel.asm", "orbits.asm", "shapes.asm", "spin.asm", "sprites.asm"}
 	for _, name := range names {
 		c := cpu.New()
 		path := filepath.Join("..", "..", "examples", name)

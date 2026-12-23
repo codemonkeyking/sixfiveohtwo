@@ -559,6 +559,7 @@ static unsigned char show(void)
     unsigned char key;
 
     TMRHALT = 0;
+    TMRSTAT = 0;    /* acknowledge, or the next sleep returns at once */
     draw();
     k_frame();
     key = (KEYLAT & 0x80) ? KEYLAT & 0x7F : 0;

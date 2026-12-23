@@ -19,6 +19,8 @@ const (
 	spritesAt  = 0x2000 // in bank 1
 	spriteSize = 128
 	sprites    = 32
+
+	jiffy = 17050 // cycles in 1/60 s, a frame of the examples
 )
 
 // spritePixel is the color of a sprite's pixel.
@@ -329,13 +331,17 @@ func TestSpritesExample(t *testing.T) {
 	back.rect(point{0, 180}, point{319, 199}, 3, true)
 	back.rect(point{40, 130}, point{44, 179}, 2, true)
 	back.rect(point{250, 110}, point{256, 179}, 2, true)
-	pc := uint16(0x0a00)
+	pc, was := uint16(0x0a00), m.CPU.Cycles
 	for frame := range 400 {
 		res := computer.CallFromMemory(m.CPU, pc, computer.HostedOptions{Limit: 4000000})
 		if res.Stop != "brk" || m.CPU.Memory[0x28] != 1 {
 			t.Fatalf("frame %d: stop %q pc $%04X mode %d", frame, res.Stop, m.CPU.PC, m.CPU.Memory[0x28])
 		}
 		pc = m.CPU.PC
+		if took := m.CPU.Cycles - was; frame > 0 && (took < jiffy-1000 || took > jiffy+1000) {
+			t.Fatalf("frame %d took %d cycles, want about %d", frame, took, jiffy)
+		}
+		was = m.CPU.Cycles
 		want := back
 		for i := range swim {
 			s := &swim[i]

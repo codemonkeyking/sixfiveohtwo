@@ -1,6 +1,6 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400` the shape entries at `$E3F1`, and the sprite entries at `$EDF7`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`, the shape entries at `$E3F1`, and the sprite entries at `$EDF1`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
@@ -45,6 +45,8 @@ Text-aware user programs load at `$0A00`. The text page and palette live in aux 
 | LINE | `$FFF6` | Draw a line in color A from (`$12`/`$13`, Y) to (`$14`/`$15`, `$16`) on the `BANKSEL` hires bank |
 | PRINT | `$E400` | Print the NUL-terminated string at `$0E`/`$0F` in blocks |
 | PRINTN | `$E403` | Print `$14`/`$15` bytes at `$0E`/`$0F` in blocks |
+| TRNDRAW | `$EDF1` | Draw turned picture A where SPRDRAW would draw its sprite |
+| SPRTURN | `$EDF4` | Turn sprite A by Y/256 of a turn into picture X |
 | SPRPUT | `$EDF7` | Copy 128 bytes from main `$16`/`$17` to sprite A |
 | SPRPLOT | `$EDFA` | Pixel Y of sprite X takes color A |
 | SPRDRAW | `$EDFD` | Draw sprite A at (`$12`/`$13`, Y); X is the palette row and flips |
@@ -184,7 +186,7 @@ The table and the work area are reached through the CPU, so keep them outside `$
 
 A sprite ([ADR 0119](adr/0119-packed-sprites.md)) is 16×16 pixels of 4 bits: 16 rows of 8 bytes, top row first, the left pixel of each pair in the high nibble. Bank 1 holds 32 of them, sprite n at offset `$2000 + n × 128`. They outlive the program that wrote them, so write yours before drawing.
 
-All three entries clobber A, X, Y and `$00`–`$09` and keep the rest of zero page, the soft switches and `BANKSEL`. They return C=0 when done. For a sprite above 31 they return C=1 and do nothing.
+All the sprite entries, the turning ones below included, clobber A, X, Y and `$00`–`$09` and keep the rest of zero page, the soft switches and `BANKSEL`. They return C=0 when done. For a sprite above 31, or a turned picture above 63, they return C=1 and do nothing.
 
 ### SPRPUT — `$EDF7`
 
@@ -202,13 +204,33 @@ All three entries clobber A, X, Y and `$00`–`$09` and keep the rest of zero pa
 
 Draws on the `BANKSEL` hires bank, and draws nothing when that is not bank 2 or 3. Color 0 is see-through. A color n becomes palette index row × 16 + n, so one sprite can appear in 16 color schemes. Row 0 is the sixteen default colors; the other rows start as grays, so set theirs with SETPAL.
 
-The sprite is cut off at every edge of the page. Unlike in the shapes, rows 241 to 255 mean -15 to -1, so that a sprite can come in from the top; rows 200 to 240 draw nothing. A draw takes at most about 330 cycles.
+The sprite is cut off at every edge of the page. Unlike in the shapes, rows 241 to 255 mean -15 to -1, so that a sprite can come in from the top; rows 200 to 240 draw nothing. A draw takes at most about 450 cycles.
 
 | | |
 | --- | --- |
 | In | A sprite; `$12`/`$13` left column, signed; Y top row; X bits 7–4 palette row, bit 0 mirror left to right, bit 1 mirror top to bottom |
 
 To move sprites, keep the background on hires page 2, and for each frame BCOPY it over page 1 and draw the sprites there, as `examples/sprites.asm` does. For an opaque picture, or one with more colors, use `MMRECT` or `MMRECTK` with whole bytes.
+
+### SPRTURN — `$EDF4`
+
+Renders a sprite, turned clockwise about its center, into a turned picture ([ADR 0120](adr/0120-turned-sprites.md)): 24×24 pixels of 4 bits, 24 rows of 12 bytes, the left pixel of each pair in the high nibble. Bank 1 holds 64 of them, picture p at offset `$3000 + p × 288`. The whole picture is written, with color 0 where the sprite does not reach, and the sprite is unchanged. The larger square keeps every corner at every angle.
+
+A turn takes up to 84,000 cycles, about five frames. Turn each heading once, before the program needs it, and draw the pictures. Angles 0, 64, 128 and 192 copy the pixels exactly. Others take the nearest pixel, so thin lines come out ragged. Besides the usual scratch, SPRTURN uses the memory manager's registers `$0860`–`$0866` and `$0880`–`$088A`.
+
+| | |
+| --- | --- |
+| In | A sprite; X picture, 0–63; Y angle, 256 to a full turn |
+
+### TRNDRAW — `$EDF1`
+
+Draws a turned picture as SPRDRAW draws a sprite: the same bank, palette row, flips, see-through color and clipping, in at most about 500 cycles. Give it the position the unturned sprite would have. The picture starts 4 pixels to the left of that and 4 above, so the center stays put while the angle changes. Rows 237 to 255 mean -19 to -1, and rows 204 to 236 draw nothing. The flips come after the turn, so a mirrored picture seems to turn the other way.
+
+| | |
+| --- | --- |
+| In | A picture; `$12`/`$13` left column of the unturned sprite, signed; Y its top row; X bits 7–4 palette row, bit 0 mirror left to right, bit 1 mirror top to bottom |
+
+`examples/spin.asm` renders 16 headings and flies a ship through them.
 
 ## SMUL — `$FFB3`
 
@@ -451,7 +473,7 @@ Returns after A jiffies, one jiffy being 17050 cycles (1/60 s at 1,023,000 Hz), 
 
 ## Timer interrupts — `$0890`
 
-The interval timer is in the I/O page, not the kernal ([ADR 0113](adr/0113-interval-timer-and-irq.md)); `include/kernal.asm` names its registers. To sleep, set `TMRPER`, store `TMRRUN` to `TMRCTL`, then store to `TMRHALT` once per tick. For interrupts, put the handler's address in `TMRVEC`, turn on `TMRIRQ` and run `CLI`.
+The interval timer is in the I/O page, not the kernal ([ADR 0113](adr/0113-interval-timer-and-irq.md)); `include/kernal.asm` names its registers. To sleep, set `TMRPER`, store `TMRRUN` to `TMRCTL`, then store to `TMRHALT` and `TMRSTAT` once per tick. Without the store to `TMRSTAT`, which acknowledges the tick, the next `TMRHALT` returns at once. For interrupts, put the handler's address in `TMRVEC`, turn on `TMRIRQ` and run `CLI`.
 
 A handler saves A, X and Y if it changes them, stores to `TMRSTAT` to acknowledge, and ends in `RTI`. It must not call the kernal, use `$00`–`$09`, or use the memory manager: it may have interrupted any of them.
 
@@ -468,7 +490,7 @@ The sound device is in the I/O page ([ADR 0114](adr/0114-sound-device.md)). Stor
 | Random byte | JSR RND |
 | 16×16 multiply, divide, sqrt | JSR UMUL / SMUL / UDIV / SDIV / USQRT |
 | Circle, oval, square, rectangle or polygon, filled or outlined | JSR FOVAL / OVAL / FRECT / RECT / FPOLY / POLY |
-| Sprite | JSR SPRPUT / SPRPLOT / SPRDRAW |
+| Sprite, turned or not | JSR SPRPUT / SPRPLOT / SPRDRAW / SPRTURN / TRNDRAW |
 | Key from stdin | JSR RDKEY; host fills `$27` |
 | Assemble the image | `internal/assemble` via `computer.New` |
 | Format the page for a terminal | `internal/display` `FormatTextPage` |

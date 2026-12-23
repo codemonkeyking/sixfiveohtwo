@@ -64,8 +64,15 @@ KFPOLY   = $E3FD ; the same polygon, filled by the even-odd rule; POLYWRK; C=1 i
 KSPRPUT  = $EDF7 ; copy 128 bytes from main LINPTR to sprite A
 KSPRPLOT = $EDFA ; pixel Y (row * 16 + column) of sprite X = color A, 0-15
 KSPRDRAW = $EDFD ; draw sprite A at (BITX signed, Y); rows 241-255 are -15 to -1; X = palette row * 16 + flips; color 0 is see-through
-SPRFLIPH = $01   ; KSPRDRAW X bit: mirror left to right
-SPRFLIPV = $02   ; KSPRDRAW X bit: mirror top to bottom
+SPRFLIPH = $01   ; KSPRDRAW and KTRNDRAW X bit: mirror left to right
+SPRFLIPV = $02   ; KSPRDRAW and KTRNDRAW X bit: mirror top to bottom
+
+; Turned sprites (ADR 0120). KSPRTURN renders a sprite, turned, into one of 64
+; pictures of 24x24 pixels, 12 bytes a row, numbered 0-63. That takes about
+; five frames, so do it once and draw the pictures. C=1 means a bad number, and
+; nothing done. They clobber A, X, Y and SCRATCH only.
+KSPRTURN = $EDF4 ; turn sprite A clockwise by Y/256 of a turn into picture X
+KTRNDRAW = $EDF1 ; draw picture A as KSPRDRAW draws the unturned sprite, about the same center; rows 237-255 are -19 to -1; flips come after the turn
 
 ; Zero page used by the kernal (do not keep pointers in SCRATCH across JSR).
 SCRATCH  = $00 ; $00-$09 clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, the shapes, and the sprites
@@ -179,7 +186,8 @@ MMCOPY   = $04   ; bank MMBANK MMOFF -> bank MMDBANK MMDST
 ; store to TMRCTL. With TMRIRQ on, the ROM IRQ handler jumps to TMRVEC (CLI
 ; first). A handler saves A, X and Y, stores to TMRSTAT and ends in RTI; it
 ; must not call the kernal, use $00-$09 or use the memory manager. A store to
-; TMRHALT sleeps until the next tick. The timer stops when the program ends.
+; TMRHALT sleeps until the next tick; then store to TMRSTAT, or the next one
+; returns at once. The timer stops when the program ends.
 TMRCTL   = $0890 ; TMRRUN, TMRIRQ; a store with TMRRUN restarts the count
 TMRSTAT  = $0891 ; load: $80 when a tick passed; store: acknowledge
 TMRPER   = $0892 ; period in cycles lo (0 = 65536)
@@ -208,3 +216,4 @@ TXGLYPH  = $0400 ; 80x24 glyphs
 TXCOLOR  = $0B80 ; 80x24 colors (fg << 4) | bg
 TXPAL    = $1300 ; 256 x RGBA palette
 TXSPRITE = $2000 ; 32 sprites x 128 bytes, to $2FFF
+TXTURNED = $3000 ; 64 turned pictures x 288 bytes, to $77FF
