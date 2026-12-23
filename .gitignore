@@ -5,3 +5,4 @@ internal/cpu/testdata/6502_functional_test.bin
 features/testdata/
 tools/
 *.o
+.DS_Store

@@ -244,8 +244,8 @@ SNDHIGH  = $40   ; SNDFLT bit: high-pass output
 SNDMUTE3 = $80   ; SNDFLT bit: silence voice 3 beside the filter
 SNDSMP   = $08   ; SNDFLT bit: send the samples through the filter
 
-; Samples (ADR 0122): recorded sound beside the voices. KWAVPLAY starts a .wav
-; file and the device plays it to its end by itself. To play sound from memory,
+; Samples (ADR 0122, 0126): recorded sound beside the voices. KWAVPLAY starts a
+; .wav or MP3 file and the device plays it to its end by itself. To play sound from memory,
 ; set the format, period, address and length, then store SMPPUT to SMPCMD.
 SMPCTL   = $0940 ; SMPRUN, SMP16, SMPSTER; SMPBUSY reads 1 while samples are left
 SMPVOL   = $0941 ; level 0 to 15 (power-on 15); 4 is about as loud as a voice
@@ -267,7 +267,8 @@ SMPBUSY  = $80   ; SMPCTL bit, read only: something is still to be heard
 SMPPUT   = 1     ; SMPCMD: copy the block into the queue
 SMPCLR   = 2     ; SMPCMD: drop everything
 SMPFILE  = 3     ; SMPCMD: play the open file SMPHND from its position, and free the handle
-KWAVPLAY = $EA73 ; play the .wav file named at TXTPTR; C=1 and an error code in A when it cannot
+SMPMP3   = 4     ; SMPCMD: play the open MP3 file SMPHND from its start, set SMPCTL and SMPPER for it, and free the handle
+KWAVPLAY = $EA73 ; play the .wav or MP3 file named at TXTPTR; C=1 and an error code in A when it cannot
 KWAVSTOP = $EA76 ; stop it
 ; Text bank offsets (bank 1). With BANKSEL $01 and the window on they
 ; appear at CPU $2000 + offset.

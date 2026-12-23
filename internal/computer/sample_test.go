@@ -2,7 +2,8 @@ package computer_test
 
 import (
 	"bytes"
-	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -117,11 +118,13 @@ func TestSampleCountHighByteIsCaptured(t *testing.T) {
 
 // openFile is what a fake file device hands over.
 type openFile struct {
-	io.Reader
+	*bytes.Reader
 	closed int
 }
 
 func (f *openFile) Close() error { f.closed++; return nil }
+
+func newFile(data []byte) *openFile { return &openFile{Reader: bytes.NewReader(data)} }
 
 func handOver(m *computer.Computer, h byte, size int) byte {
 	cpu.Store(m.CPU, computer.SMPHand, h)
@@ -137,7 +140,7 @@ func TestTheDeviceTakesAFile(t *testing.T) {
 	if r := handOver(m, 2, 10); r != 0xff {
 		t.Fatalf("no root: %02X", r)
 	}
-	file := &openFile{Reader: bytes.NewReader(make([]byte, 10))}
+	file := newFile(make([]byte, 10))
 	f := &fakeFiles{take: file, takeSize: 10}
 	m.SetFileDev(f)
 	startSamples(m)
@@ -169,7 +172,7 @@ func TestTheDeviceTakesAFile(t *testing.T) {
 		t.Fatalf("a block after the file: %02X", r)
 	}
 	// The program can ask for less than the file holds.
-	f.take, f.takeSize = &openFile{}, 10
+	f.take, f.takeSize = newFile(nil), 10
 	if handOver(m, 2, 4); got.size != 4 {
 		t.Fatalf("size %d", got.size)
 	}
@@ -180,12 +183,12 @@ func TestAnUnheardFileIsClosed(t *testing.T) {
 		"reset": func(m *computer.Computer, _ *fakeFiles) { m.ResetSound() },
 		"clear": func(m *computer.Computer, _ *fakeFiles) { cpu.Store(m.CPU, computer.SMPCmd, 2) },
 		"another": func(m *computer.Computer, f *fakeFiles) {
-			f.take, f.takeSize = &openFile{}, 5
+			f.take, f.takeSize = newFile(nil), 5
 			handOver(m, 2, 5)
 		},
 	} {
 		m := newMachine(t)
-		file := &openFile{}
+		file := newFile(nil)
 		f := &fakeFiles{take: file, takeSize: 10}
 		m.SetFileDev(f)
 		handOver(m, 2, 10)
@@ -205,5 +208,122 @@ func TestResetEmptiesTheQueue(t *testing.T) {
 	m.ResetSound()
 	if left(m) != 0 || cpu.Load(m.CPU, computer.SMPCtl) != 0 || cpu.Load(m.CPU, computer.SMPVol) != 15 {
 		t.Fatalf("%d left, control %02X", left(m), cpu.Load(m.CPU, computer.SMPCtl))
+	}
+}
+
+// mp3s are files a fake file device holds.
+func mp3s(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "sound", "testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func playMP3(m *computer.Computer, h byte) byte {
+	cpu.Store(m.CPU, computer.SMPHand, h)
+	cpu.Store(m.CPU, computer.SMPCmd, 4)
+	return cpu.Load(m.CPU, computer.SMPCmd)
+}
+
+func TestTheDevicePlaysAnMP3(t *testing.T) {
+	for name, c := range map[string]struct {
+		period  int
+		samples uint64
+	}{
+		"mono16000.mp3": {16368, 30 * 576},
+		"mono22050.mp3": {11877, 41 * 576},
+		"mono24000.mp3": {10912, 44 * 576},
+		"mono32000.mp3": {8184, 29 * 1152},
+		"mono44100.mp3": {5938, 40 * 1152},
+		"mono48000.mp3": {5456, 43 * 1152},
+		"vbr44100.mp3":  {5938, 41 * 1152},
+	} {
+		m := newMachine(t)
+		file := newFile(mp3s(t, name))
+		_, _ = file.Seek(12, 0)
+		m.SetFileDev(&fakeFiles{take: file, takeSize: 5}) // the size is not asked
+		cycles := m.CPU.Cycles
+		if r := playMP3(m, 2); r != 0 || m.CPU.Cycles != cycles {
+			t.Fatalf("%s: %02X after %d cycles", name, r, m.CPU.Cycles-cycles)
+		}
+		per := int(cpu.Load(m.CPU, computer.SMPPer)) | int(cpu.Load(m.CPU, computer.SMPPerH))<<8
+		if ctl := cpu.Load(m.CPU, computer.SMPCtl); ctl != 0x87 || per != c.period || left(m) != 0 {
+			t.Errorf("%s: control %02X, period %d, %d left", name, ctl, per, left(m))
+		}
+		if r := putBlock(m, 0x3000, 1); r != 0xff {
+			t.Errorf("%s: a block beside it: %02X", name, r)
+		}
+		over := (c.samples*uint64(c.period) + 255) / 256
+		if m.CPU.Cycles = cycles + over - 1; !busy(m) {
+			t.Errorf("%s: over early", name)
+		}
+		if m.CPU.Cycles++; busy(m) {
+			t.Errorf("%s: not over", name)
+		}
+	}
+}
+
+func TestTheListenerIsToldOfAnMP3(t *testing.T) {
+	m := newMachine(t)
+	var got stores
+	m.SetSound(&got)
+	m.SetFileDev(&fakeFiles{take: newFile(mp3s(t, "mono44100.mp3"))})
+	if r := playMP3(m, 2); r != 0 || got.file == nil || got.size != 40*1152*4 {
+		t.Fatalf("%02X, %d bytes", r, got.size)
+	}
+	want := [][2]byte{{0x40, 0x07}, {0x42, 0x32}, {0x43, 0x17}}
+	for _, w := range want {
+		if !slices.ContainsFunc(got.all, func(s soundStore) bool { return s.reg == w[0] && s.value == w[1] }) {
+			t.Errorf("no store of %02X to %02X", w[1], w[0])
+		}
+	}
+}
+
+func TestARefusedMP3ChangesNothing(t *testing.T) {
+	m := newMachine(t)
+	if r := playMP3(m, 2); r != 0xff {
+		t.Fatalf("no root: %02X", r)
+	}
+	text := newFile([]byte("Not a sound, but long enough."))
+	f := &fakeFiles{take: newFile(make([]byte, 1000)), takeSize: 1000}
+	m.SetFileDev(f)
+	startSamples(m)
+	handOver(m, 2, 1000)
+	f.take = text
+	for h, name := range map[byte]string{1: "a bad handle", 2: "text"} {
+		if r := playMP3(m, h); r != 0xff || !busy(m) || cpu.Load(m.CPU, computer.SMPCtl) != 0x81 ||
+			cpu.Load(m.CPU, computer.SMPPerH) != 100 {
+			t.Errorf("%s: %02X, control %02X", name, r, cpu.Load(m.CPU, computer.SMPCtl))
+		}
+	}
+	if text.closed != 1 {
+		t.Errorf("closed %d times", text.closed)
+	}
+	if m.CPU.Cycles += 1000 * 100; busy(m) {
+		t.Error("the sound before it does not end")
+	}
+}
+
+func TestAnUnheardMP3IsClosed(t *testing.T) {
+	for name, stop := range map[string]func(*computer.Computer, *fakeFiles){
+		"reset": func(m *computer.Computer, _ *fakeFiles) { m.ResetSound() },
+		"clear": func(m *computer.Computer, _ *fakeFiles) { cpu.Store(m.CPU, computer.SMPCmd, 2) },
+		"another": func(m *computer.Computer, f *fakeFiles) {
+			f.take = newFile(mp3s(t, "mono48000.mp3"))
+			playMP3(m, 2)
+		},
+	} {
+		m := newMachine(t)
+		file := newFile(mp3s(t, "mono44100.mp3"))
+		f := &fakeFiles{take: file}
+		m.SetFileDev(f)
+		if playMP3(m, 2); file.closed != 0 {
+			t.Errorf("%s: closed early", name)
+		}
+		if stop(m, f); file.closed == 0 {
+			t.Errorf("%s: left open", name)
+		}
 	}
 }

@@ -28,7 +28,7 @@ func (d fileDev) Write(h int, data []byte) int { return int(d.fs.Write(h, data))
 func (d fileDev) Close(h int) int              { return int(d.fs.CloseHandle(h)) }
 func (d fileDev) CloseAll()                    { d.fs.CloseAll() }
 
-func (d fileDev) Take(h int) (io.ReadCloser, int64, int) {
+func (d fileDev) Take(h int) (io.ReadSeekCloser, int64, int) {
 	file, left, e := d.fs.Take(h)
 	return file, left, int(e)
 }

@@ -1,4 +1,4 @@
-; play.asm — play a .wav file: play file.wav (ADR 0122).
+; play.asm — play a .wav or MP3 file: play file (ADR 0122, 0126).
 ;
 ; Runs from the OS shell as /bin/play. KWAVPLAY starts the file and the sound
 ; device plays it by itself. A sound ends with its program, so play then waits
@@ -67,8 +67,8 @@ pl_error:
   LDY #>isdir
   CMP #EISDIR
   BEQ pl_last
-  LDX #<notwav
-  LDY #>notwav
+  LDX #<notsnd
+  LDY #>notsnd
   CMP #EINVAL
   BEQ pl_last
   LDX #<cannot
@@ -95,7 +95,7 @@ name:
   RTS
 
 usage:
-  .text "usage: play file.wav"
+  .text "usage: play file"
   .byte 0
 prefix:
   .text "play: "
@@ -109,8 +109,8 @@ nofile:
 isdir:
   .text "Is a directory"
   .byte 0
-notwav:
-  .text "Not a PCM WAV file of 8 or 16 bits, 4000 to 44100 Hz"
+notsnd:
+  .text "Not a WAV or MP3 file that can be played"
   .byte 0
 cannot:
   .text "Cannot be read"

@@ -6,6 +6,7 @@ require (
 	fyne.io/fyne/v2 v2.8.4
 	github.com/cucumber/godog v0.16.0
 	github.com/ebitengine/oto/v3 v3.5.1
+	github.com/hajimehoshi/go-mp3 v0.3.4
 )
 
 require (
@@ -53,3 +54,5 @@ require (
 	golang.org/x/text v0.37.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+replace github.com/hajimehoshi/go-mp3 => ./third_party/go-mp3

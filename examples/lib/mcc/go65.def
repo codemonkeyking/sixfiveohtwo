@@ -81,6 +81,7 @@
 #define SMPPUT 1
 #define SMPCLR 2
 #define SMPFILE 3
+#define SMPMP3 4
 #define RAMRDF (*(volatile unsigned char*)0x0802)
 #define RAMRDO (*(volatile unsigned char*)0x0803)
 #define RAMWRF (*(volatile unsigned char*)0x0804)

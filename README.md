@@ -133,10 +133,10 @@ flowchart LR
 | `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
 | `examples/bin/echo.asm` | Prints its arguments (`echo one two`) |
 | `examples/bin/sleep.asm` | Waits `n` seconds on the interval timer (`sleep 2`) |
-| `examples/bin/play.asm` | Plays a `.wav` file until its end or a key (`play tone.wav`); `-wav` makes one |
+| `examples/bin/play.asm` | Plays a `.wav` or MP3 file until its end or a key (`play tone.wav`); `-wav` makes a `.wav` |
 | `examples/ticks.asm` | Counts 1 to 5 seconds with a timer interrupt |
 | `examples/beep.asm` | Plays three notes on the sound device |
-| `examples/bin/carols.c`, `xmas.c`, `carols.h`, `whistle.wav` | Twenty Christmas songs for organ, in three parts and random order (`carols`), and a decorated hires tree between Mt. St. Helens and Mt. Hood, under a slowly turning sky, with a train of presents that slowly pulls in to a minute of a recorded steam train and blows steam with its whistle, then drives round to the songs while Santa flies past now and then, between a curtain that opens and one that closes (`xmas`); `carols.h` holds the songs and the player |
+| `examples/bin/carols.c`, `xmas.c`, `carols.h`, `whistle.mp3` | Twenty Christmas songs for organ, in three parts and random order (`carols`), and a decorated hires tree between Mt. St. Helens and Mt. Hood, under a slowly turning sky, with a train of presents that slowly pulls in to a minute of a recorded steam train and blows steam with its whistle, then drives round to the songs while Santa flies past now and then, between a curtain that opens and one that closes (`xmas`); `carols.h` holds the songs and the player |
 | `lib/go65/` | cc65 `go65` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
 | `include/go65.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
 | `internal/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
