@@ -21,6 +21,7 @@ type osSession struct {
 	h   *monitor.Host
 	out *bytes.Buffer
 	dir string
+	fs  *osfs.FS
 }
 
 // newOS mounts a temp dir holding files (a trailing / makes a directory)
@@ -67,7 +68,7 @@ func newOS(t *testing.T, files map[string]string, opts ...monitor.Option) *osSes
 	opts = append([]monitor.Option{monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithPort(m)}, opts...)
 	h := monitor.Attach(m.CPU, &out, opts...)
 	h.Keys("")
-	return &osSession{t: t, m: m, h: h, out: &out, dir: dir}
+	return &osSession{t: t, m: m, h: h, out: &out, dir: dir, fs: fsys}
 }
 
 // enter types a line and returns the output it produced.

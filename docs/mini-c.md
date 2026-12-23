@@ -76,7 +76,7 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives the kernal: every `k_` and `mm_` function of the cc65 header ([c.md](c.md#go65h)) but `go65_sys`, 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<go65sys.h>` has only `mm_stash`, `mm_fetch`, `go65_stat` and `go65_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 8 arguments.
+`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives the kernal: every `k_` and `mm_` function of the cc65 header ([c.md](c.md#go65h)) but `go65_sys`, 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<go65sys.h>` has only `mm_stash`, `mm_fetch`, `go65_stat` and `go65_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 

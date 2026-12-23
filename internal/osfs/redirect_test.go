@@ -246,3 +246,22 @@ func TestStat(t *testing.T) {
 		t.Fatalf("/dev/stdout: %+v %v", e, errno)
 	}
 }
+
+func TestTheOutputFileCannotBeRead(t *testing.T) {
+	f, dir := mount(t, map[string]string{"a": "x", "all": "old"})
+	if err := os.Link(filepath.Join(dir, "all"), filepath.Join(dir, "same")); err != nil {
+		t.Fatal(err)
+	}
+	if e := f.RedirectOut("all"); e != osfs.OK {
+		t.Fatal(e)
+	}
+	for name, want := range map[string]osfs.Errno{"all": osfs.EBUSY, "./all": osfs.EBUSY, "same": osfs.EBUSY, "a": osfs.OK} {
+		if _, _, e := f.OpenFile(name, osfs.ModeRead); e != want {
+			t.Errorf("%s: %v, want %v", name, e, want)
+		}
+	}
+	f.StageDone()
+	if _, _, e := f.OpenFile("all", osfs.ModeRead); e != osfs.OK {
+		t.Fatalf("after the stage: %v", e)
+	}
+}

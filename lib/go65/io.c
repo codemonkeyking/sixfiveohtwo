@@ -54,6 +54,7 @@ void go65_closeall_link(void);
 #define OS_ENOEXEC 8
 #define OS_EBADF   9
 #define OS_EACCES  13
+#define OS_EBUSY   16
 #define OS_EEXIST  17
 #define OS_EINVAL  22
 #define OS_EMFILE  24
@@ -74,6 +75,7 @@ int __fastcall__ _osmaperrno(unsigned char oserror)
     case OS_ENOEXEC: return ENOEXEC;
     case OS_EBADF:   return EBADF;
     case OS_EACCES:  return EACCES;
+    case OS_EBUSY:   return EBUSY;
     case OS_EEXIST:  return EEXIST;
     case OS_EINVAL:  return EINVAL;
     case OS_EMFILE:  return EMFILE;

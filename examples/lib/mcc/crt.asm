@@ -39,6 +39,7 @@ MCCOUNT = $A4
 MCCOUNH = $A5
 MCARGP  = $AE ; OS: the command line after the command word
 MCLINE  = $0600 ; OS: the typed line
+MCARGV  = $0700 ; argv: a page of OS memory, 127 pointers and the null (ADR 0128)
 MCIOBUF = $0400
 MCSYSOP = $D900
 MCSYSRD = $D903
@@ -150,7 +151,7 @@ MCSAVSP:
 
 ; MCARGS builds argc and argv from the typed line, as cc65 programs get them,
 ; and pushes argc, then argv, on the soft stack. argv[0] is a copy of the
-; command word, then the words of the rest of the line, at most 8, split in
+; command word, then the words of the rest of the line, at most 126, split in
 ; place on spaces; the array ends with a null pointer.
 MCARGS:
   LDX #$00
@@ -187,7 +188,7 @@ MCARG3:
   INC MCT0+1
   JMP MCARG3
 MCARG4:
-  CPX #$09
+  CPX #$7F
   BCS MCARG6
   TXA
   ASL A
@@ -236,10 +237,6 @@ MCARGN:
   .byte $00, $00, $00, $00, $00, $00, $00, $00
   .byte $00, $00, $00, $00, $00, $00, $00, $00
   .byte $00, $00, $00, $00, $00, $00, $00, $00
-MCARGV:
-  .byte $00, $00, $00, $00, $00, $00, $00, $00
-  .byte $00, $00, $00, $00, $00, $00, $00, $00
-  .byte $00, $00, $00, $00
 
 ; MCPUSH pushes MCAC on the soft stack.
 MCPUSH:

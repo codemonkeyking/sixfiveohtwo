@@ -269,6 +269,7 @@ unsigned char __fastcall__ go65_sys(unsigned entry);
 #define OS_ENOEXEC  8
 #define OS_EBADF    9
 #define OS_EACCES  13
+#define OS_EBUSY   16
 #define OS_EEXIST  17
 #define OS_ENOTDIR 20
 #define OS_EISDIR  21

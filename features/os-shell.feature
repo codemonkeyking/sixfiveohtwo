@@ -60,6 +60,45 @@ Feature: OS shell on a mounted root
     When I enter the shell command "ls d | cat"
     Then the shell shows "ls d | cat\na\nb\n/$ "
 
+  Scenario: A wildcard becomes the names that match
+    Given I write text "1\n" to "a.txt"
+    And I write text "2\n" to "b.txt"
+    And I write text "3\n" to "c.asm"
+    And a mounted root
+    When I enter the shell command "ls *.txt"
+    Then the shell shows "ls *.txt\na.txt  b.txt\n/$ "
+    When I enter the shell command "cat ?.txt > all.txt"
+    Then the file "all.txt" holds text "1\n2\n"
+    When I enter the shell command "rm *.o"
+    Then the shell shows "rm: *.o: No such file or directory"
+
+  Scenario: A wildcard names files in another directory
+    Given a mounted root
+    When I enter the shell command "mkdir src"
+    And I write text "x" to "src/a.c"
+    And I write text "x" to "src/b.c"
+    And I write text "x" to "src/b.h"
+    And I enter the shell command "rm src/*.c"
+    And I enter the shell command "ls src"
+    Then the shell shows "ls src\nb.h\n/$ "
+
+  Scenario: Names that do not fit the line run nothing
+    Given a mounted root
+    When I enter the shell command "mkdir d"
+    And I write text "x" to "d/a-name-of-a-good-fifty-characters-for-this-test-1"
+    And I write text "x" to "d/a-name-of-a-good-fifty-characters-for-this-test-2"
+    And I enter the shell command "rm d/* d/* d/*"
+    Then the shell shows "rm d/* d/* d/*\ntoo many arguments\n/$ "
+    When I enter the shell command "ls d | cat"
+    Then the shell shows "test-1\na-name-of-a-good-fifty-characters-for-this-test-2\n/$ "
+
+  Scenario: cat does not read its own output
+    Given I write text "1\n" to "a"
+    And I write text "old\n" to "all"
+    And a mounted root
+    When I enter the shell command "cat a all > all"
+    Then the file "all" holds text "1\ncat: all: File is the output\n"
+
   Scenario: cat prints files in order
     Given I write text "1\n" to "a"
     And I write text "2\n" to "b"

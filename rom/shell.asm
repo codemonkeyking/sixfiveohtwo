@@ -960,3 +960,247 @@ m_ltr:
 m_lop:
   .text "cannot open image"
   .byte 0
+
+; ---------------------------------------------------------------------------
+; Texts and routines of /bin/sh that live in gaps of the ROM (ADR 0128), so
+; that the resident shell has room. include/os.asm names the two entries and
+; the codes.
+; ---------------------------------------------------------------------------
+ENOENT   = 2
+EACCES   = 13
+EBUSY    = 16
+EEXIST   = 17
+ENOTDIR  = 20
+EISDIR   = 21
+EMFILE   = 24
+EMFA     = 128
+EMCN     = 129
+EMC      = 130
+EMTMR    = 131
+EMMIS    = 132
+EMTWO    = 133
+EMLNG    = 134
+EMARGS   = 135
+EMWILD   = 136
+EMCNF    = 137
+EMMISS   = 138
+EMMANY   = 139
+NUMB     = $42 ; 24-bit number ($42-$44)
+DIGF     = $45 ; a digit was printed
+DIGC     = $46
+NUMT     = $48
+NUMX     = $49
+
+; SYSERRT: A = an error code or one of the shell's message codes. Returns the
+; address of its text, NUL-terminated, in A (low) and X (high). An unknown
+; code is "I/O error". Clobbers Y.
+* = $D870
+syserrt:
+  LDY #0
+et_find:
+  LDX etcode,Y
+  BEQ et_got
+  CMP etcode,Y
+  BEQ et_got
+  INY
+  BNE et_find
+et_got:
+  LDX ethi,Y
+  LDA etlo,Y
+  RTS
+etcode:
+  .byte ENOENT, EACCES, EBUSY, EEXIST, ENOTDIR, EISDIR, EMFILE, EMFA
+  .byte EMCN, EMC, EMTMR, EMMIS, EMTWO, EMLNG, EMARGS, EMWILD
+  .byte EMCNF, EMMISS, EMMANY, 0
+etlo:
+  .byte <t_noent, <t_acces, <t_busy, <t_exist, <t_notdir, <t_isdir, <t_mfile, <t_mfa
+  .byte <t_mcn, <t_mc, <t_tmr, <t_mis, <t_two, <t_lng, <t_args, <t_wild
+  .byte <t_cnf, <t_miss, <t_many, <t_io
+ethi:
+  .byte >t_noent, >t_acces, >t_busy, >t_exist, >t_notdir, >t_isdir, >t_mfile, >t_mfa
+  .byte >t_mcn, >t_mc, >t_tmr, >t_mis, >t_two, >t_lng, >t_args, >t_wild
+  .byte >t_cnf, >t_miss, >t_many, >t_io
+t_busy:
+  .text "File is the output"
+  .byte 0
+t_mfa:
+  .text "missing file after "
+  .byte 0
+t_cnf:
+  .text "command not found"
+  .byte $0D, 0
+
+* = $DF8E
+t_noent:
+  .text "No such file or directory"
+  .byte 0
+t_miss:
+  .text "missing operand"
+  .byte 0
+t_wild:
+  .text "misplaced wildcard"
+  .byte 0
+
+* = $FEBA
+t_notdir:
+  .text "Not a directory"
+  .byte 0
+t_many:
+  .text "too many operands"
+  .byte 0
+t_acces:
+  .text "Permission denied"
+  .byte 0
+t_mc:
+  .text "missing command"
+  .byte 0
+
+* = $EFC8
+t_lng:
+  .text "redirect paths too long"
+  .byte 0
+t_tmr:
+  .text "too many redirects"
+  .byte 0
+t_exist:
+  .text "File exists"
+  .byte 0
+
+* = $EEEA
+t_mfile:
+  .text "Too many open files"
+  .byte 0
+
+* = $FDCC
+t_mcn:
+  .text "missing command near |"
+  .byte 0
+t_io:
+  .text "I/O error"
+  .byte 0
+
+* = $F7DB
+t_args:
+  .text "too many arguments"
+  .byte 0
+
+* = $FDF0
+t_isdir:
+  .text "Is a directory"
+  .byte 0
+
+* = $FC8E
+t_two:
+  .text "too many commands"
+  .byte 0
+
+MTLINE   = $0200
+MTEND    = $B4 ; end of the pattern in the line
+MTSTAR   = $B8 ; pattern offset after the last *, 0 before one
+MTNAME   = $B9 ; where in the name that * stops
+
+; SYSMATCH: does the NUL-terminated name in IOBUF match the pattern at $0200 + X
+; (X above 0) up to $0200 + MTEND? * is any run of characters, ? is one. Carry
+; set when it does. Clobbers A, X, Y, MTSTAR and MTNAME.
+* = $EA1C
+sysmatch:
+  LDY #0
+  STY MTSTAR
+gm_next:
+  CPX MTEND
+  BEQ gm_pend
+  LDA MTLINE,X
+  CMP #$2A
+  BEQ gm_star
+  LDA IOBUF,Y
+  BEQ gm_no       ; the name ended first
+  CMP MTLINE,X
+  BEQ gm_both
+  LDA MTLINE,X
+  CMP #$3F
+  BNE gm_back
+gm_both:
+  INX
+  INY
+  BNE gm_next
+gm_star:
+  INX
+  STX MTSTAR
+  STY MTNAME
+  BNE gm_next
+gm_pend:
+  LDA IOBUF,Y
+  BEQ gm_yes
+gm_back:
+  LDX MTSTAR       ; let the last * take one more character
+  BEQ gm_no
+  LDY MTNAME
+  INY
+  STY MTNAME
+  BNE gm_next
+gm_yes:
+  SEC
+  RTS
+gm_no:
+  CLC
+  RTS
+
+t_mis:
+  .text "misplaced redirect"
+  .byte 0
+
+* = $EF33
+; SYSNUM8: print the 24-bit number NUMB as eight right-aligned decimal columns.
+; Clobbers A, X, NUMB and $45-$49.
+sysnum8:
+  LDX #0
+  STX DIGF
+n_dig:
+  LDA #0
+  STA DIGC
+n_sub:
+  SEC
+  LDA NUMB
+  SBC p10lo,X
+  STA TEMPA
+  LDA NUMB+1
+  SBC p10md,X
+  STA NUMT
+  LDA NUMB+2
+  SBC p10hi,X
+  BCC n_put
+  STA NUMB+2
+  LDA NUMT
+  STA NUMB+1
+  LDA TEMPA
+  STA NUMB
+  INC DIGC
+  JMP n_sub
+n_put:
+  LDA DIGC
+  ORA DIGF
+  BNE n_digit
+  CPX #7
+  BEQ n_digit
+  LDA #$20
+  BNE n_out
+n_digit:
+  LDA #1
+  STA DIGF
+  LDA DIGC
+  ORA #$30
+n_out:
+  STX NUMX
+  JSR COUT
+  LDX NUMX
+  INX
+  CPX #8
+  BNE n_dig
+  RTS
+; Powers of ten 10^7 .. 10^0, 24-bit.
+p10lo:
+  .byte $80, $40, $A0, $10, $E8, $64, $0A, $01
+p10md:
+  .byte $96, $42, $86, $27, $03, $00, $00, $00
+p10hi:
+  .byte $98, $0F, $01, $00, $00, $00, $00, $00

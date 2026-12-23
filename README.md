@@ -53,7 +53,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | --- | --- |
 | `cd [dir]` | Change directory (`/` with no argument) |
 | `mkdir dir` | Make a directory |
-| `ls [-l] [path]` | List names in columns (directories end in `/`); `-l` adds the type and size, a name a line |
+| `ls [-l] [path...]` | List names in columns (directories end in `/`); `-l` adds the type and size, a name a line |
 | `cat [file...]` | Print files; with none, copy typed lines (until Ctrl+D) or redirected input |
 | `rm file...` | Remove files |
 | `more [file]` | Page a file or standard input: Space, Return, `q` |

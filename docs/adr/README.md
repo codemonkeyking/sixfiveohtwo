@@ -131,3 +131,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0125](0125-mini-c-builds-everything.md) | Mini-C builds the largest programs | Accepted |
 | [0126](0126-play-mp3-files.md) | The sound device decodes MP3 files | Accepted |
 | [0127](0127-ls-in-columns.md) | ls prints columns from names kept in bank 1 | Accepted |
+| [0128](0128-shell-wildcards.md) | The shell expands wildcards before it runs a line | Accepted |

@@ -6,7 +6,7 @@
 d        - bin/
 -     2740 hello.asm
 -     9901 life.asm
-<span class="k">/$</span> ls &gt; list.txt
+<span class="k">/$</span> ls *.asm &gt; list.txt
 <span class="k">/$</span> cat &lt; list.txt | more
 <span class="k">/$</span> mv list.txt bin
 <span class="k">/$</span> rm bin/list.txt
@@ -16,7 +16,7 @@ d        - bin/
 <span class="k">/bin$</span> play tone.wav
 <span class="k">/bin$</span> ../life.asm</div>
 <div class="col grow" style="gap:24px">
-<p class="body"><span class="mono hot">cd mkdir ls cat rm mv more clear mon exit</span> are built in; <span class="mono">ls</span> prints columns. <span class="mono">&lt;&nbsp;&gt;&nbsp;|</span> work with any command, parsed in 6502 code.</p>
+<p class="body"><span class="mono hot">cd mkdir ls cat rm mv more clear mon exit</span> are built in; <span class="mono">*</span> and <span class="mono">?</span> stand for file names. <span class="mono">&lt;&nbsp;&gt;&nbsp;|</span> work with any command, parsed in 6502 code.</p>
 <p class="body"><span class="mono">/dev</span> has <span class="mono">stdin</span>, <span class="mono">stdout</span>, <span class="mono">stderr</span>, <span class="mono">null</span>, <span class="mono">zero</span>, <span class="mono">tty</span>, <span class="mono">rtc</span> and <span class="mono">random</span>, which open like files.</p>
 <p class="body">A word with a slash runs that file. Any other word runs <span class="mono">/bin/name</span>, then <span class="mono">.asm</span>, then <span class="mono">.c</span>.</p>
 <p class="body"><span class="mono">run</span> builds a <span class="mono">.asm</span> or <span class="mono">.c</span> file with the tools in <span class="mono">/bin</span> and runs it. Without them the host builds it.</p>
@@ -24,5 +24,5 @@ d        - bin/
 <p class="body">The host reaches files only through Go’s <span class="mono">os.Root</span>, so no path or symlink escapes the root.</p>
 </div>
 </div>
-<aside>Pipe stages run one after another through a host temp file. clear also restores the default text palette. SYSQUEUE keeps queued lines in text bank 1; the shell echoes and runs them when the program returns, and drops the rest after an exit status that is not 0. run uses cc (cpp, mcc, asm) to make name.img; the host fallback is its assembler, or cc65 for C. play sends a PCM .wav or MP3 file to the sound device and waits for its end or a key (ADR 0122, 0126). Any other file is a binary whose first two bytes are its load address. The syscalls live in ROM at $D900 (ADR 0065); the shell is /bin/sh, resident at $BB00 (ADR 0110); redirection and pipes are ADR 0068, parsed by the shell itself since ADR 0101; ls keeps the names in bank 1 while it lays them out, and prints a name a line into a file or a pipe (ADR 0127); make run boots it with examples/ mounted as /.</aside>
+<aside>Pipe stages run one after another through a host temp file. clear also restores the default text palette. SYSQUEUE keeps queued lines in text bank 1; the shell echoes and runs them when the program returns, and drops the rest after an exit status that is not 0. run uses cc (cpp, mcc, asm) to make name.img; the host fallback is its assembler, or cc65 for C. play sends a PCM .wav or MP3 file to the sound device and waits for its end or a key (ADR 0122, 0126). Any other file is a binary whose first two bytes are its load address. The syscalls live in ROM at $D900 (ADR 0065); the shell is /bin/sh, resident at $BB00 (ADR 0110); redirection and pipes are ADR 0068, parsed by the shell itself since ADR 0101; ls keeps the names in bank 1 while it lays them out, and prints a name a line into a file or a pipe (ADR 0127); names that do not fit the line stop it with too many arguments (ADR 0128); make run boots it with examples/ mounted as /.</aside>
 </section>
