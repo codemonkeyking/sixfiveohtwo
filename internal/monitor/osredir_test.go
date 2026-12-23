@@ -110,7 +110,7 @@ func TestShellRenameSyscall(t *testing.T) {
 func TestShellMv(t *testing.T) {
 	s := newOS(t, map[string]string{"a.txt": "x", "docs/": "", "bin/": ""})
 	s.want("mv a.txt b.txt", "mv a.txt b.txt\n/$ ")
-	s.want("ls", "ls\nb.txt\nbin/\ndocs/\n/$ ")
+	s.want("ls", "ls\nb.txt  bin/   docs/\n/$ ")
 	s.want("mv b.txt docs", "mv b.txt docs\n/$ ")
 	s.want("ls docs", "ls docs\nb.txt\n/$ ")
 	s.want("mv nope b.txt", "mv nope b.txt\nmv: nope: No such file or directory\n/$ ")
@@ -169,7 +169,7 @@ func TestShellRedirectAndPipe(t *testing.T) {
 	s.want("ls > x | more", "ls > x | more\nmisplaced redirect\n/$ ")
 	s.want("nope | more", "nope | more\nnope: command not found\n/$ ")
 	s.want("cat a | rm", "cat a | rm\nrm: missing operand\n/$ ")
-	s.want("ls", "ls\na\nb\nbin/\nc\nlist.txt\nlong.txt\n/$ ")
+	s.want("ls", "ls\na         b         bin/      c         list.txt  long.txt\n/$ ")
 }
 
 // unknownProgram makes request 99 and keeps ERRNO at $0380 (the shell owns $0300-$033F).

@@ -143,9 +143,21 @@ func TestWAITFitsBeforeRDKEY(t *testing.T) {
 	if end >= 0xfd00 {
 		t.Fatalf("WAIT reaches $%04X; its loops must stay in page $FC", end)
 	}
-	for addr := 0xfc40; addr < 0xfca8; addr++ {
-		if used[addr] {
-			t.Fatalf("code before WAIT overlaps at $%04X", addr)
+	// COLUMNS and SLOT (ADR 0127) sit in the gaps around WAIT. Free bytes on
+	// both sides show that nothing has grown into them, or they into WAIT.
+	for _, gap := range [][2]int{{0xfc1a, 0xfc20}, {0xfca0, 0xfca8}, {end, 0xfcd8}, {0xfd00, 0xfd0c}} {
+		if gap[0] >= gap[1] {
+			t.Fatalf("no gap before $%04X", gap[1])
+		}
+		for addr := gap[0]; addr < gap[1]; addr++ {
+			if used[addr] {
+				t.Fatalf("code around WAIT overlaps at $%04X", addr)
+			}
+		}
+	}
+	for _, addr := range []int{0xfc20, 0xfcd8} {
+		if !used[addr] {
+			t.Fatalf("no routine at $%04X", addr)
 		}
 	}
 }

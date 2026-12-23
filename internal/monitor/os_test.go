@@ -116,7 +116,7 @@ func TestShellCd(t *testing.T) {
 func TestShellMkdir(t *testing.T) {
 	s := newOS(t, map[string]string{"a.txt": "x"})
 	s.want("mkdir src", "mkdir src\n/$ ")
-	s.want("ls", "ls\na.txt\nbin/\nsrc/\n/$ ")
+	s.want("ls", "ls\na.txt  bin/   src/\n/$ ")
 	s.want("mkdir src", "mkdir src\nmkdir: src: File exists\n/$ ")
 	s.want("mkdir x/y", "mkdir x/y\nmkdir: x/y: No such file or directory\n/$ ")
 	s.want("mkdir", "mkdir\nmkdir: missing operand\n/$ ")
@@ -128,10 +128,10 @@ func TestShellMkdir(t *testing.T) {
 func TestShellLs(t *testing.T) {
 	s := newOS(t, map[string]string{"a.txt": "12345", "bin/": "", "bin/vi": "xx"})
 	s.want("ls -l", "ls -l\n-        5 a.txt\nd        - bin/\n/$ ")
-	s.want("ls bin", "ls bin\nsh.asm\nvi\n/$ ")
+	s.want("ls bin", "ls bin\nsh.asm  vi\n/$ ")
 	s.want("ls -l a.txt", "ls -l a.txt\n-        5 a.txt\n/$ ")
 	s.want("ls nope", "ls nope\nls: nope: No such file or directory\n/$ ")
-	s.want("ls -x", "ls -x\na.txt\nbin/\n/$ ")
+	s.want("ls -x", "ls -x\na.txt  bin/\n/$ ")
 }
 
 func TestShellLsLargeSize(t *testing.T) {

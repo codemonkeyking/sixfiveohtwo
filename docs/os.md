@@ -10,7 +10,7 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 | --- | --- | --- |
 | `cd [dir]` | Change directory; no argument goes to `/` | `cd: dir: No such file or directory`, `Not a directory` |
 | `mkdir dir` | Make one directory | `mkdir: dir: File exists`, `No such file or directory`, `missing operand` |
-| `ls [-l] [path]` | List a directory in name order, or name one file. Directories end in `/` | `ls: path: No such file or directory` |
+| `ls [-l] [path]` | List a directory in name order, in columns on the screen, or name one file. Directories end in `/` | `ls: path: No such file or directory` |
 | `cat [file...]` | Print each file; a missing one is reported and skipped. With no file, copy standard input: typed lines until Ctrl+D on an empty line, or the redirected input | `cat: file: No such file or directory`, `Is a directory` |
 | `rm file...` | Remove each file; a failure is reported and the rest go on | `rm: file: No such file or directory`, `Is a directory`, `missing operand` |
 | `mv src dst` | Move `src` to `dst`, or into `dst` when it is a directory; a file at `dst` is replaced | `mv: src: No such file or directory`, `Permission denied`, `missing operand`, `too many operands` |
@@ -25,6 +25,16 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 ### Redirection and pipes
 
 Any command, built-in or program, takes `< file` (input), `> file` (output, created or truncated) and `|` between commands. Each operator is its own word: `ls > list.txt`, `cat < a > b`, `cat long.txt | more`. Only the first command of a pipeline may use `<` and only the last may use `>`. The host checks the whole line before anything runs and prints `missing file after >`, `too many redirects`, `missing command near |`, `misplaced redirect`, or `path: No such file or directory`. Commands in a pipeline run one after another: each one's output goes to a temporary host file outside the root that the next one reads, so `cat | more` shows nothing until `cat` ends. Output reaches the file through CHROUT and COUT and input comes from RDKEY ($04 at the end), through the standard-I/O port in [the memory map](memory-map.md) (ADR 0068). Full-screen programs such as `vi` should not be redirected.
+
+On the screen `ls` prints as many equal columns as fit, in order down each. Into a file or a pipe it prints a name a line, and so it does on the screen when a name is longer than 38 characters (with its `/`) or the directory has more than 255 entries ([ADR 0127](adr/0127-ls-in-columns.md)):
+
+```
+/$ ls bin
+asm.c        cecho.c      date.asm     play.asm     snake.c      xmas.c
+carols.c     clock.c      echo.asm     run.c        swarm.c
+carols.h     cplot.c      make.c       sh.asm       vi.asm
+cc.c         cpp.c        mcc.c        sleep.asm    whistle.mp3
+```
 
 `ls -l` prints the type (`-` or `d`), an 8-column size (`-` for directories), and the name:
 
@@ -49,7 +59,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 
 ## Syscalls
 
-`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
+`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`, but for the last two. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
 
 | Entry | Address | In | Out |
 | --- | --- | --- | --- |
@@ -69,6 +79,8 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSREMOVE` | `$D92A` | `PATHPTR` | File removed; `EISDIR` for a directory |
 | `SYSRENAME` | `$D92D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
 | `SYSCLEAR` | `$D936` | | Palette and text page back to the boot defaults; the next prompt is white on black (the `clear` built-in uses it, ADR 0110) |
+| `SYSSLOT` | `$FCD8` | A = 0–254 | Memory manager set to `IOBUF` and slot A, 64 bytes at `$7800` + 64 × A of bank 1; a store of 0 (stash) or 1 (fetch) to `MMCMD` then copies it (ADR 0127) |
+| `SYSCOLS` | `$FC20` | `$50` = how many names are in the slots (1–255), `$51` = the longest (1–38) | The names in columns through PRINT and COUT; uses `$50`–`$55` and `IOBUF` (ADR 0127) |
 
 Reading `/dev/tty` through `SYSREAD` returns typed keys: it waits for one, then takes any more that are ready, Return as `$0D`, with no echo; Ctrl+C or the end of input gives 0 bytes ([ADR 0112](adr/0112-tty-reads-the-keyboard.md)).
 

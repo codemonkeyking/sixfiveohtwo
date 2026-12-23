@@ -3,6 +3,8 @@ package rom_test
 import (
 	"testing"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/testroot"
 	"github.com/codemonkeyking/sixfiveohtwo/rom"
 )
 
@@ -48,7 +50,7 @@ func TestFreeROMDoesNotShrink(t *testing.T) {
 		lo, hi int
 		min    int
 	}{
-		{"ROM", 0xd000, 0xffff, 867}, // 24 for the beep, ADR 0114; 471 for block copy and print, ADR 0116; 1449 for the shapes, ADR 0118; 385 for the sprites, ADR 0119; 518 for turning them, ADR 0120; 358 for WAVPLAY and 2 for a fix to UDIV, ADR 0122; 21 for MP3 files, ADR 0126
+		{"ROM", 0xd000, 0xffff, 717}, // 24 for the beep, ADR 0114; 471 for block copy and print, ADR 0116; 1449 for the shapes, ADR 0118; 385 for the sprites, ADR 0119; 518 for turning them, ADR 0120; 358 for WAVPLAY and 2 for a fix to UDIV, ADR 0122; 21 for MP3 files, ADR 0126; 150 for ls in columns, ADR 0127
 		{"monitor extension window", 0xd000, 0xd8ff, 144},
 		{"shell window", 0xd900, 0xe7ff, 75},  // the kernal's shapes and block entries take $DFD0-$E7F6
 		{"loader window", 0xe9c2, 0xedff, 87}, // WAVPLAY's helpers and entries end at $EA78, and the kernal's sprites and turning take $EA79-$EDFF
@@ -59,4 +61,24 @@ func TestFreeROMDoesNotShrink(t *testing.T) {
 			t.Errorf("%s: %d free, want at least %d", w.name, got, w.min)
 		}
 	}
+}
+
+// TestShellFits checks that /bin/sh ends inside its region (ADR 0110) and logs
+// how many bytes are left for more built-ins.
+func TestShellFits(t *testing.T) {
+	src, err := testroot.Shell()
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := 0
+	for addr, used := range usedBytes(t, src) {
+		if !used {
+			continue
+		}
+		if addr < osfs.ShellBase || addr >= osfs.ShellEnd {
+			t.Fatalf("sh.asm writes $%04X, outside $%04X-$%04X", addr, osfs.ShellBase, osfs.ShellEnd-1)
+		}
+		last = max(last, addr)
+	}
+	t.Logf("shell: %d bytes free", osfs.ShellEnd-1-last)
 }

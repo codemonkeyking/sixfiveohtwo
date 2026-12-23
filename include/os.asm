@@ -24,6 +24,9 @@ SYSSTAT  = $D930 ; describe PATHPTR: SIZE, DFLAG, and its modification time in s
 SYSCLEAR = $D936 ; restore the boot palette, blank the text page, and make the next prompt white on black
 SYSQUEUE = $D933 ; queue the NUL-terminated line at PATHPTR for the shell to run when the program returns (16 lines of up to 79 characters in aux bank 1; EFBIG when full or too long)
 
+SYSSLOT  = $FCD8 ; point the memory manager at IOBUF and slot A (0-254) of the 64-byte slots in bank 1 from $7800; then store 0 (stash) or 1 (fetch) to $0887
+SYSCOLS  = $FC20 ; print the NUL-terminated names of slots 0 on in columns: $50 = how many (1-255), $51 = the longest (1-38 characters) (ADR 0127)
+
 PATHPTR  = $A0 ; path pointer lo (hi at $A1)
 PATHPTRH = $A1
 FD       = $A2 ; file handle 0-3
