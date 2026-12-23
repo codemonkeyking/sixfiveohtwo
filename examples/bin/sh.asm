@@ -36,8 +36,17 @@ PALPTR   = $0A ; SETPAL source pointer ($0A/$0B)
 
 SHLEN    = $B0 ; typed line length
 WORDN    = $B1 ; words on the line
-WORDS    = $B2 ; offsets of up to 8 words ($B2-$B9)
-LONGF    = $BA ; ls -l
+LSCNT    = $B2 ; ls: paths on the line
+LSLIN    = $B3 ; ls: nonzero when the files do not fit columns
+GPAT     = $B2 ; wildcards ($B2-$B9): offset of the word's last path part,
+GSTART   = $B3 ;   of the word,
+GEND     = $B4 ;   and of its end
+GOUT     = $B5 ; length of the new line
+GFLAG    = $B6 ; 1 when only the last path part has a wildcard
+GREDIR   = $B7 ; the word before was < or >
+GSTAR    = $B8 ; matcher: pattern offset after the last *, 0 before one
+GNAME    = $B9 ;   and where in the name it began to match
+LONGF    = $BA ; ls: $40 -l, $80 output is not the screen; 0 means columns
 INFD     = $BB
 PRLO     = $BD ; print / compare pointer
 PRHI     = $BE
@@ -47,9 +56,7 @@ MCOL     = $41 ; more: column, for wrapped rows
 MREM     = $42 ; more: bytes left in IOBUF ($42/$43)
 MIDX     = $44 ; more: next byte in IOBUF
 MSRC     = $45 ; more: 0 standard input, else a file
-NUMB     = $42 ; 24-bit number ($42-$44)
-DIGF     = $45 ; a digit was printed
-DIGC     = $46
+NUMB     = $42 ; 24-bit number ($42-$44) for SYSNUM8, which uses $42-$49
 TEMPA    = $47
 TEMPB    = $48
 TEMPC    = $49
@@ -61,6 +68,8 @@ RDKEY    = $FD0C
 STDSTAT  = $08A0 ; standard-I/O port (ADR 0068)
 STDHOLD  = $01
 LINE     = $0200
+WORDS    = $0300 ; offsets of up to 127 words, over the stage table once a stage is open
+NEWLINE  = $0700 ; the line with its wildcards expanded; the image loader's buffer and argv later
 ARGBUF   = $0600
 MMMAIN   = $0880 ; memory manager (ADR 0067): the stage list lives in bank 1
 MMOFF    = $0882
@@ -222,8 +231,11 @@ pr_line:
   LDY SHLEN
   LDA #0
   STA LINE,Y
+  JSR glob        ; wildcards first, so a list that does not fit runs nothing
+  BCS pr_bad
   JSR sys_line    ; split at < > |, open the first stage, LINE = its command
   BCC pr_ok
+pr_bad:
   JSR perr
   JMP prompt
 pr_ok:
@@ -269,20 +281,13 @@ d_bin:
   BNE d_err
   LDA IOBUF     ; a path's error has text; a /bin miss has none
   BNE d_err
-  LDA #1
-  STA EXITST
-  JSR name0
-  LDA #<m_cnf
-  LDX #>m_cnf
-  JSR puts
-  JMP prompt
+  LDA #EMCNF
+  JSR plerr
 d_err:
   LDA #1
   STA EXITST
   JSR name0
-  LDA #<IOBUF
-  LDX #>IOBUF
-  JSR puts
+  JSR putio
   JMP prompt
 d_run:
   LDA #>ARGBUF
@@ -348,8 +353,9 @@ db_q:
   STA PATHPTR+1
   JSR sys_queue
   BCC db_done
-  LDA #1
-  STA EXITST
+  LDA #EMARGS     ; too long for the queue
+  JSR plerr
+  JSR perr
 db_done:
   JMP prompt
 
@@ -359,9 +365,7 @@ abort:
   LDX #$FF
   TXS
   JSR settle
-  LDA #<IOBUF
-  LDX #>IOBUF
-  JSR puts
+  JSR putio
   JSR crout
   JMP pr_row
 
@@ -414,9 +418,7 @@ td_set:
 perr:
   LDA #1
   STA EXITST
-  LDA #<IOBUF
-  LDX #>IOBUF
-  JSR puts
+  JSR putio
   JMP crout
 
 ; Print word 0 and ": ".
@@ -424,8 +426,19 @@ name0:
   LDX #0
   JSR wordptr
   JSR putpr
+sep:
   LDA #<m_sep
   LDX #>m_sep
+  JMP puts
+
+putpath:
+  LDA PATHPTR
+  LDX PATHPTR+1
+  JMP puts
+
+putio:
+  LDA #<IOBUF
+  LDX #>IOBUF
   JMP puts
 
 ; Print "<word 0>: <PATHPTR>: <message for A>", then a new line.
@@ -434,32 +447,16 @@ fail:
   LDA #1
   STA EXITST
   JSR name0
-  LDA PATHPTR
-  LDX PATHPTR+1
-  JSR puts
-  LDA #<m_sep
-  LDX #>m_sep
-  JSR puts
+  JSR putpath
+  JSR sep
   PLA
+fl_msg:
   JSR errmsg
   JMP crout
 
 ; Print the message for error code A.
 errmsg:
-  LDX #0
-em_find:
-  LDY ecode,X
-  BEQ em_put
-  CMP ecode,X
-  BEQ em_put
-  INX
-  BNE em_find
-em_put:
-  LDA emlo,X
-  PHA
-  LDA emhi,X
-  TAX
-  PLA
+  JSR SYSERRT
   JMP puts
 
 ; cd [dir]: no argument goes to /.
@@ -486,109 +483,194 @@ b_mkdir:
   CMP #2
   BCS mk_arg
 no_arg:
+  LDA #EMMISS
+opmsg:
+  PHA
   JSR name0
-  LDA #<m_miss
-  LDX #>m_miss
-  JMP puts
+  PLA
+  JMP fl_msg
 mk_arg:
   LDX #1
   JSR setpath
   JSR sys_mkdir
   BCS failj
   RTS
+failj:
+  JMP fail
 
-; ls [-l] [path]
+; ls [-l] [path...]. One path, or none, is listed as it is. With more, the
+; files come first, then each directory under its name.
 b_ls:
-  LDA #0
+  LDA STDSTAT
+  AND #$80
   STA LONGF
+  LDA #0
+  STA LSCNT
+  STA LSLIN
+  LDX #1
+ls_args:
+  CPX WORDN
+  BCS ls_go
+  JSR ls_opt
+  BNE ls_arg
+  LDA LINE+1,Y
+  CMP #$6C
+  BNE ls_next
+  LDA #$40
+  ORA LONGF
+  STA LONGF
+  BNE ls_next
+ls_arg:
+  INC LSCNT
+  JSR setpath
+ls_next:
+  INX
+  BNE ls_args
+ls_go:
+  LDA LSCNT
+  BNE ls_some
   LDA #<s_dot
   STA PATHPTR
   LDA #>s_dot
   STA PATHPTR+1
-  LDX #1
-ls_args:
-  CPX WORDN
-  BCS ls_open
-  LDY WORDS,X
-  LDA LINE,Y
-  CMP #$2D
-  BNE ls_path
-  LDA LINE+1,Y
-  CMP #$6C
-  BNE ls_next
-  STA LONGF
-  JMP ls_next
 ls_path:
-  STX CATI
-  JSR setpath
-  LDX CATI
-ls_next:
-  INX
-  BNE ls_args
-ls_open:
-  LDA #0
-  STA OMODE
-  JSR sys_open
+  JSR openr
   BCC ls_ok
-failj:
   JMP fail
 ls_ok:
-  LDA FD
-  STA INFD
   BIT DFLAG
-  BMI ls_dir
+  BPL ls_file
+  JMP ls_dir
+ls_file:
   LDA PATHPTR
   STA PRLO
   LDA PATHPTR+1
   STA PRHI
   JMP entry
+
+ls_some:
+  CMP #1
+  BEQ ls_path     ; PATHPTR is the only one
+ls_files:
+  JSR ls_first
+ls_fnext:
+  JSR ls_stat
+  BCS ls_fskip
+  BIT DFLAG
+  BMI ls_fskip
+  LDA LONGF
+  ORA LSLIN
+  BEQ ls_fcol
+  JSR ls_file
+  JMP ls_fskip
+ls_fcol:
+  LDY #$FF
+ls_fcopy:
+  INY
+  LDA (PATHPTR),Y
+  STA IOBUF,Y
+  BNE ls_fcopy
+  JSR ls_put
+  BCC ls_fskip
+  INC LSLIN       ; does not fit columns: again, a name a line
+  BNE ls_files
+ls_fskip:
+  JSR ls_step
+  BCC ls_fnext
+  JSR ls_cols
+  JSR ls_first
+ls_dnext:
+  JSR ls_stat
+  BCC ls_dstat
+  JSR fail
+  JMP ls_dskip
+ls_dstat:
+  BIT DFLAG
+  BPL ls_dskip
+  JSR putpath
+  LDA #$3A
+  JSR out
+  JSR crout
+  JSR ls_path
+  JSR ls_close
+ls_dskip:
+  JSR ls_step
+  BCC ls_dnext
+  RTS
+
+; Z set when word X is an option; Y = its offset in LINE.
+ls_opt:
+  LDY WORDS,X
+  LDA LINE,Y
+  CMP #$2D
+  RTS
+
+; Go to the first path, or from word CATI to the next. Carry set past the end.
+; Also empties the columns.
+ls_first:
+  JSR ls_empty
+  STA CATI
+ls_step:
+  INC CATI
+  LDX CATI
+  CPX WORDN
+  BCS ls_srts
+  JSR ls_opt
+  BEQ ls_step
+  CLC
+ls_srts:
+  RTS
+
+; Describe the path at word CATI.
+ls_stat:
+  LDX CATI
+  JSR setpath
+  JMP sys_stat
+
+; Open PATHPTR for reading -> INFD.
+openr:
+  LDA #0
+  STA OMODE
+  JSR sys_open
+  BCS or_rts      ; A = the error
+  LDA FD
+  STA INFD
+or_rts:
+  RTS
+
+ls_close:
+  LDA INFD
+  STA FD
+  JMP SYSCLOSE
+
 ; A directory on the screen goes in columns (ADR 0127): stash every name in
 ; bank 1, then let the ROM lay them out. A name too long for two columns, or
 ; one more than there are slots, starts again with a name a line.
 ls_dir:
   LDA LONGF
   BNE ls_line
-  BIT STDSTAT
-  BMI ls_line
-  STA COLN
-  STA COLW
+  JSR ls_empty
 ls_name:
   JSR ls_read
   BEQ ls_cols
   TAY
-  CPY #COLMAX+1
-  BCS ls_again
   BIT DFLAG
   BPL ls_nul
+  CPY #COLMAX
+  BCS ls_again
   LDA #$2F
   STA IOBUF,Y
   INY
 ls_nul:
   LDA #0
   STA IOBUF,Y
-  CPY #COLMAX+1
-  BCS ls_again
-  CPY COLW
-  BCC ls_stash
-  STY COLW
-ls_stash:
-  LDA COLN
-  CMP #255
-  BEQ ls_again
-  JSR SYSSLOT
-  LDA #MMSTASH
-  STA MMCMD
-  INC COLN
-  BNE ls_name
-ls_cols:
-  LDA COLN
-  BEQ ls_end
-  JMP SYSCOLS
+  JSR ls_put
+  BCC ls_name
 ls_again:
-  JSR sys_open
-  BCS failj
-  LDA FD
-  STA INFD
+  JSR ls_close
+  JSR openr
+  BCC ls_line
+  JMP fail
 ls_line:
   JSR ls_read
   BEQ ls_end
@@ -598,6 +680,36 @@ ls_line:
   STA PRHI
   JSR entry
   JMP ls_line
+
+ls_empty:
+  LDA #0
+  STA COLN
+  STA COLW
+  RTS
+
+; Print the names stashed so far, if any, in columns.
+ls_cols:
+  LDA COLN
+  BEQ ls_end
+  JMP SYSCOLS
+
+; Stash the name in IOBUF, Y characters long. Carry set when it does not fit.
+ls_put:
+  CPY #COLMAX+1
+  BCS ls_end
+  CPY COLW
+  BCC ls_stash
+  STY COLW
+ls_stash:
+  LDA COLN
+  CMP #255
+  BCS ls_end
+  JSR SYSSLOT
+  LDA #MMSTASH
+  STA MMCMD
+  INC COLN
+  CLC
+  RTS
 
 ; Next entry of the directory INFD: A = its name's length, 0 and Z at the end.
 ls_read:
@@ -612,8 +724,8 @@ ls_end:
 
 ; Print one listing line for the name at PRLO/PRHI with DFLAG and SIZE.
 entry:
-  LDA LONGF
-  BEQ en_name
+  BIT LONGF
+  BVC en_name
   LDA #$2D
   BIT DFLAG
   BPL en_type
@@ -640,7 +752,7 @@ en_size:
   STA NUMB+1
   LDA SIZE+2
   STA NUMB+2
-  JSR num8
+  JSR SYSNUM8
 en_gap:
   LDA #$20
   JSR out
@@ -652,53 +764,6 @@ en_name:
   JSR out
 en_cr:
   JMP crout
-
-; Print NUMB as eight right-aligned decimal columns.
-num8:
-  LDX #0
-  STX DIGF
-n_dig:
-  LDA #0
-  STA DIGC
-n_sub:
-  SEC
-  LDA NUMB
-  SBC p10lo,X
-  STA TEMPA
-  LDA NUMB+1
-  SBC p10md,X
-  STA TEMPB
-  LDA NUMB+2
-  SBC p10hi,X
-  BCC n_put
-  STA NUMB+2
-  LDA TEMPB
-  STA NUMB+1
-  LDA TEMPA
-  STA NUMB
-  INC DIGC
-  JMP n_sub
-n_put:
-  LDA DIGC
-  ORA DIGF
-  BNE n_digit
-  CPX #7
-  BEQ n_digit
-  LDA #$20
-  BNE n_out
-n_digit:
-  LDA #1
-  STA DIGF
-  LDA DIGC
-  ORA #$30
-n_out:
-  STX TEMPC
-  JSR out
-  LDX TEMPC
-  INX
-  CPX #8
-  BNE n_dig
-  RTS
 
 ; cat file...: print each file. With no file, copy standard input: input
 ; bytes until $04 when it is redirected, otherwise typed lines until
@@ -717,15 +782,11 @@ ca_loop:
   RTS
 ca_open:
   JSR setpath
-  LDA #0
-  STA OMODE
-  JSR sys_open
+  JSR openr
   BCC ca_inok
   JSR fail
   JMP ca_more
 ca_inok:
-  LDA FD
-  STA INFD
 ca_read:
   LDA INFD
   STA FD
@@ -740,9 +801,7 @@ ca_got:
   JSR pbuf
   JMP ca_read
 ca_close:
-  LDA INFD
-  STA FD
-  JSR sys_close
+  JSR ls_close
 ca_more:
   LDX CATI
   INX
@@ -805,18 +864,11 @@ b_mv:
   LDA WORDN
   CMP #3
   BEQ mv_go
-  LDX #<m_miss
-  LDY #>m_miss
-  BCC mv_err
-  LDX #<m_many
-  LDY #>m_many
-mv_err:
-  STX TEMPA
-  STY TEMPB
-  JSR name0
-  LDA TEMPA
-  LDX TEMPB
-  JMP puts
+  BCC no_argj
+  LDA #EMMANY
+  JMP opmsg
+no_argj:
+  JMP no_arg
 mv_go:
   LDX #2
   JSR wordptr
@@ -847,15 +899,11 @@ b_more:
   BCC mr_next
   LDX #1
   JSR setpath
-  LDA #0
-  STA OMODE
-  JSR sys_open
+  JSR openr
   BCC mr_open
 failk:
   JMP fail
 mr_open:
-  LDA FD
-  STA INFD
   INC MSRC
 mr_next:
   JSR mr_get
@@ -883,9 +931,7 @@ mr_row:
 mr_done:
   LDA MSRC
   BEQ mr_end
-  LDA INFD
-  STA FD
-  JSR sys_close
+  JSR ls_close
 mr_end:
   RTS
 
@@ -997,15 +1043,9 @@ b_mon:
   JSR sys_load
   BCC mo_ok
   JSR name0
-  LDA PATHPTR
-  LDX PATHPTR+1
-  JSR puts
-  LDA #<m_sep
-  LDX #>m_sep
-  JSR puts
-  LDA #<IOBUF
-  LDX #>IOBUF
-  JMP puts
+  JSR putpath
+  JSR sep
+  JMP putio
 mo_ok:
   LDA #$24
   JSR out
@@ -1115,8 +1155,8 @@ gl_tl:
   BNE gl_tl
   JMP gl_rd
 
-; NUL-terminate LINE, copy it to ARGBUF, then split it in place into up to
-; eight NUL-terminated words.
+; NUL-terminate LINE, copy it to ARGBUF, then split it in place into
+; NUL-terminated words. 254 characters hold at most 127.
 tokenize:
   LDY SHLEN
   LDA #0
@@ -1139,8 +1179,6 @@ tk_skip:
   INY
   BNE tk_skip
 tk_word:
-  CPX #8
-  BEQ tk_end
   TYA
   STA WORDS,X
   INX
@@ -1246,21 +1284,6 @@ btab:
   .byte <b_cat, >b_cat, <b_mon, >b_mon, <b_exit, >b_exit
   .byte <b_rm, >b_rm, <b_mv, >b_mv, <b_more, >b_more, <b_clear, >b_clear
 
-; Powers of ten 10^7 .. 10^0, 24-bit.
-p10lo:
-  .byte $80, $40, $A0, $10, $E8, $64, $0A, $01
-p10md:
-  .byte $96, $42, $86, $27, $03, $00, $00, $00
-p10hi:
-  .byte $98, $0F, $01, $00, $00, $00, $00, $00
-
-ecode:
-  .byte ENOENT, EACCES, EEXIST, ENOTDIR, EISDIR, EMFILE, 0
-emlo:
-  .byte <m_noent, <m_acces, <m_exist, <m_notdir, <m_isdir, <m_mfile, <m_io
-emhi:
-  .byte >m_noent, >m_acces, >m_exist, >m_notdir, >m_isdir, >m_mfile, >m_io
-
 s_root:
   .text "/"
   .byte 0
@@ -1273,43 +1296,12 @@ m_sep:
 m_run:
   .text "run "
   .byte 0
-m_cnf:
-  .text "command not found"
-  .byte $0D, 0
-m_miss:
-  .text "missing operand"
-  .byte $0D, 0
-m_many:
-  .text "too many operands"
-  .byte $0D, 0
 m_more:
   .text "--More--"
   .byte 0
 m_blank:
   .text "        "
   .byte 0
-m_noent:
-  .text "No such file or directory"
-  .byte 0
-m_acces:
-  .text "Permission denied"
-  .byte 0
-m_exist:
-  .text "File exists"
-  .byte 0
-m_notdir:
-  .text "Not a directory"
-  .byte 0
-m_isdir:
-  .text "Is a directory"
-  .byte 0
-m_mfile:
-  .text "Too many open files"
-  .byte 0
-m_io:
-  .text "I/O error"
-  .byte 0
-
 ; ---------------------------------------------------------------------------
 ; Pipelines and redirects, parsed here (ADR 0101). A line with a bare | < or >
 ; word is split in place into one command string per stage; the < and > paths
@@ -1353,11 +1345,7 @@ sl_none:
 ; A = the operator char when the word at LINE,Y is a bare | < or >, else 0.
 opkind:
   LDA LINE,Y
-  CMP #$7C
-  BEQ ok_chk
-  CMP #$3C
-  BEQ ok_chk
-  CMP #$3E
+  JSR op1
   BNE ok_no
 ok_chk:
   LDX LINE+1,Y
@@ -1371,6 +1359,16 @@ ok_no:
   LDA #0
   RTS
 
+; Z set when A is | < or >.
+op1:
+  CMP #$7C
+  BEQ op_rts
+  CMP #$3C
+  BEQ op_rts
+  CMP #$3E
+op_rts:
+  RTS
+
 ; X = offset of stage PLNUM's entry (PLNUM * 3).
 entx:
   LDA PLNUM
@@ -1380,8 +1378,9 @@ entx:
   TAX
   RTS
 
-; Copy the NUL-terminated message at A/X to IOBUF and set carry. Y = its end.
+; Copy the message for code A to IOBUF and set carry. Y = its end.
 plerr:
+  JSR SYSERRT
   STA PRLO
   STX PRHI
   LDY #0
@@ -1444,8 +1443,7 @@ spj1:
   INC PLRDX
   JMP sp_loop
 sp_mf:
-  LDA #<m_mfa
-  LDX #>m_mfa
+  LDA #EMFA
   JMP plerrop
 sp_pipe:
   LDA PLOPR
@@ -1455,8 +1453,7 @@ spj2:
   LDA PLWDC
   BNE sp_pok
 sp_mcn:
-  LDA #<m_mcn
-  LDX #>m_mcn
+  LDA #EMCN
   JMP plerr
 sp_pok:
   LDY PLWRX
@@ -1468,8 +1465,7 @@ sp_pok:
   LDA PLNUM
   CMP #16
   BCC sp_pnew
-  LDA #<m_two
-  LDX #>m_two
+  LDA #EMTWO
   JMP plerr
 sp_pnew:
   JSR entx
@@ -1515,15 +1511,13 @@ sp_pin:
   LDA PLENT+1,X
 sp_pchk:
   BEQ sp_pset
-  LDA #<m_tmr
-  LDX #>m_tmr
+  LDA #EMTMR
   JMP plerr
 sp_pset:
   LDA PLPTH
   CMP #$FE
   BCC sp_pfit
-  LDA #<m_lng
-  LDX #>m_lng
+  LDA #EMLNG
   JMP plerr
 sp_pfit:
   LDY PLOPR
@@ -1548,8 +1542,7 @@ sp_pc:
   INY
   BNE sp_pc
 sp_pl:
-  LDA #<m_lng
-  LDX #>m_lng
+  LDA #EMLNG
   JMP plerr
 sp_pd:
   LDA #0
@@ -1570,8 +1563,7 @@ spj3:
   BEQ spj4
   JMP sp_mcn
 spj4:
-  LDA #<m_mc
-  LDX #>m_mc
+  LDA #EMC
   JMP plerr
 sp_fin:
   LDY PLWRX
@@ -1610,8 +1602,7 @@ sp_c3:
   STA PLCUR
   JMP plstart
 sp_bad:
-  LDA #<m_mis
-  LDX #>m_mis
+  LDA #EMMIS
   JMP plerr
 
 ; Run the memory manager: A = command, MMMAIN set, X/Y = bank 1 offset lo/hi,
@@ -1939,26 +1930,216 @@ qp_end:
   CLC
   RTS
 
+; Replace each word of LINE whose last path part holds * or ? with the names
+; that match, in name order; a word that matches nothing stays (ADR 0128). The
+; new line is built at NEWLINE and copied back. A line with no wildcard is not
+; touched. Carry set: message in IOBUF.
+glob:
+  LDY #0
+gl_any:
+  LDA LINE,Y
+  BEQ gl_none
+  JSR gl_wild
+  BEQ gl_some
+  INY
+  BNE gl_any
+gl_none:
+  CLC
+  RTS
+gl_some:
+  LDY #0
+  STY GOUT
+  STY GREDIR
+gl_word:
+  LDA LINE,Y
+  BEQ gl_done
+  CMP #$20
+  BNE gl_begin
+  INY
+  BNE gl_word
+gl_begin:
+  STY GSTART
+  STY GPAT
+  LDA #0
+  STA GFLAG
+gl_scan:
+  LDA LINE,Y
+  BEQ gl_end
+  CMP #$20
+  BEQ gl_end
+  JSR gl_wild
+  BNE gl_slash
+  LDA GFLAG
+  ORA #1
+  STA GFLAG
+  INY
+  BNE gl_scan
+gl_slash:
+  INY
+  CMP #$2F
+  BNE gl_scan
+  STY GPAT        ; a wildcard before a slash moves out of bit 0
+  ASL GFLAG
+  JMP gl_scan
+gl_end:
+  STY GEND
+  LDA GFLAG
+  BEQ gl_plain
+  LDA GREDIR
+  BNE gl_bad
+  LDA GFLAG
+  LSR A
+  BNE gl_plain
+  JSR gl_list
+  BCS gl_next     ; something matched
+gl_plain:
+  LDA GEND
+  JSR gl_word1
+gl_next:
+  LDY GSTART
+  JSR opkind
+  CMP #$7C
+  BNE gl_op
+  LDA #0
+gl_op:
+  STA GREDIR
+  LDY GEND
+  JMP gl_word
+gl_done:
+  LDY GOUT
+  STY SHLEN
+  STA NEWLINE,Y
+gl_back:
+  LDA NEWLINE,Y
+  STA LINE,Y
+  DEY
+  CPY #$FF
+  BNE gl_back
+  CLC
+  RTS
+gl_bad:
+  LDA #EMWILD
+  JMP plerr
+
+; Z set when A is * or ?. Keeps A.
+gl_wild:
+  CMP #$2A
+  BEQ gl_wrts
+  CMP #$3F
+gl_wrts:
+  RTS
+
+; Add a space, unless the line is empty, and LINE from GSTART up to offset A.
+gl_word1:
+  STA TEMPA
+  LDA GOUT
+  BEQ gl_w1
+  LDA #$20
+  JSR gl_put
+gl_w1:
+  LDX GSTART
+gl_w2:
+  CPX TEMPA
+  BEQ gl_wrts
+  LDA LINE,X
+  JSR gl_put
+  INX
+  BNE gl_w2
+
+; Add A to the new line. When it is full, leave by the prompt.
+gl_put:
+  LDY GOUT
+  CPY #254
+  BCS gl_full
+  STA NEWLINE,Y
+  INC GOUT
+  RTS
+gl_full:
+  LDA #EMARGS
+  JSR plerr
+  JMP pr_bad      ; the prompt resets the stack and closes the directory
+
+; Add every match of the word at GSTART. Carry set when there was one.
+gl_list:
+  LDA GOUT
+  PHA
+  LDA #>LINE
+  STA PATHPTR+1
+  LDA GSTART
+  STA PATHPTR
+  LDX GPAT
+  CPX GSTART
+  BNE gl_open
+  LDA #<s_dot
+  STA PATHPTR
+  LDA #>s_dot
+  STA PATHPTR+1
+gl_open:
+  LDA LINE,X      ; end the directory's path at the pattern
+  PHA
+  LDA #0
+  STA LINE,X
+  JSR openr
+  PLA
+  LDX GPAT
+  STA LINE,X
+  BCS gl_ldone
+  BIT DFLAG
+  BPL gl_lend
+gl_read:
+  JSR ls_read
+  BEQ gl_lend
+  JSR gl_match
+  BCC gl_read
+  LDA GPAT
+  JSR gl_word1
+  LDX #0
+gl_name:
+  LDA IOBUF,X
+  BEQ gl_read
+  JSR gl_put
+  INX
+  BNE gl_name
+gl_lend:
+  JSR ls_close
+gl_ldone:
+  PLA
+  CMP GOUT
+  CLC
+  BEQ gl_lrts
+  SEC
+gl_lrts:
+  RTS
+
+; Does the name in IOBUF match the pattern at GPAT up to GEND? Carry set when
+; it does. A name with a space, a hidden one unless the pattern starts with a
+; dot, and the words < > | never do.
+gl_match:
+  LDX #0
+gm_sp:
+  LDA IOBUF,X
+  BEQ gm_ok
+  CMP #$21
+  BCC gm_no
+  INX
+  BNE gm_sp
+gm_ok:
+  LDX GPAT
+  LDA IOBUF
+  CMP #$2E
+  BNE gm_ops
+  CMP LINE,X
+  BNE gm_no
+gm_ops:
+  LDY IOBUF+1
+  BNE gm_go
+  JSR op1
+  BEQ gm_no
+gm_go:
+  JMP SYSMATCH
+gm_no:
+  CLC
+  RTS
+
 zerob:
-  .byte 0
-m_mfa:
-  .text "missing file after "
-  .byte 0
-m_mcn:
-  .text "missing command near |"
-  .byte 0
-m_mc:
-  .text "missing command"
-  .byte 0
-m_tmr:
-  .text "too many redirects"
-  .byte 0
-m_mis:
-  .text "misplaced redirect"
-  .byte 0
-m_two:
-  .text "too many commands"
-  .byte 0
-m_lng:
-  .text "redirect paths too long"
   .byte 0

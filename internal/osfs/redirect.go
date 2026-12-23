@@ -119,6 +119,17 @@ func (f *FS) RedirectIn(p string) Errno {
 	return OK
 }
 
+// isOutput reports whether info is the file the current stage writes to with
+// `>`, under any name. Reading it would feed a command its own output, which
+// never ends (ADR 0128).
+func (f *FS) isOutput(info os.FileInfo) bool {
+	if f.red.outFile == nil {
+		return false
+	}
+	out, err := f.red.outFile.Stat()
+	return err == nil && os.SameFile(out, info)
+}
+
 // RedirectOut creates or truncates p and sends output there.
 func (f *FS) RedirectOut(p string) Errno {
 	abs := f.Resolve(p)

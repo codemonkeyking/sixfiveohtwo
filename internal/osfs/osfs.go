@@ -32,6 +32,7 @@ const (
 	ENOEXEC Errno = 8
 	EBADF   Errno = 9
 	EACCES  Errno = 13
+	EBUSY   Errno = 16
 	EEXIST  Errno = 17
 	ENOTDIR Errno = 20
 	EISDIR  Errno = 21
@@ -304,6 +305,9 @@ func (f *FS) OpenFile(p string, mode int) (int, Entry, Errno) {
 			entry.Size = 0
 			f.handles[slot] = &handle{dir: true, entries: entries}
 			return slot, entry, OK
+		}
+		if f.isOutput(info) {
+			return 0, Entry{}, EBUSY
 		}
 		file, err := f.root.Open(rel(abs))
 		if err != nil {

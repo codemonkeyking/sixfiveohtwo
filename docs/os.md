@@ -4,13 +4,13 @@
 
 ## Shell
 
-The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is split on spaces into at most eight words. Backspace edits the line.
+The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line holds up to 254 characters and is split on spaces. Backspace edits the line.
 
 | Command | What it does | Errors |
 | --- | --- | --- |
 | `cd [dir]` | Change directory; no argument goes to `/` | `cd: dir: No such file or directory`, `Not a directory` |
 | `mkdir dir` | Make one directory | `mkdir: dir: File exists`, `No such file or directory`, `missing operand` |
-| `ls [-l] [path]` | List a directory in name order, in columns on the screen, or name one file. Directories end in `/` | `ls: path: No such file or directory` |
+| `ls [-l] [path...]` | List a directory in name order, in columns on the screen, or name one file. Directories end in `/`. With several paths, the files come first, then each directory under its name | `ls: path: No such file or directory` |
 | `cat [file...]` | Print each file; a missing one is reported and skipped. With no file, copy standard input: typed lines until Ctrl+D on an empty line, or the redirected input | `cat: file: No such file or directory`, `Is a directory` |
 | `rm file...` | Remove each file; a failure is reported and the rest go on | `rm: file: No such file or directory`, `Is a directory`, `missing operand` |
 | `mv src dst` | Move `src` to `dst`, or into `dst` when it is a directory; a file at `dst` is replaced | `mv: src: No such file or directory`, `Permission denied`, `missing operand`, `too many operands` |
@@ -22,9 +22,19 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line is
 | a path, e.g. `./hi.asm` | Run that file | `path: No such file or directory`, `Is a directory`, loader errors |
 | other | Run `/bin/<name>` | `name: command not found`, loader errors |
 
+### Wildcards
+
+`*` stands for any run of characters and `?` for one. A word with either in its last path part becomes the names that match, in name order, before the line runs ([ADR 0128](adr/0128-shell-wildcards.md)): `ls *.asm`, `rm src/*.o`, `cat a?.txt | more`. This works for built-ins, programs and queued lines.
+
+- A pattern that matches nothing stays as typed, so `rm *.o` prints `rm: *.o: No such file or directory`.
+- Names that start with `.` need a pattern that does too. Names with a space are left out, as the shell would split them.
+- If the names do not fit the 254 characters of a line, or the 79 of a line that first builds its program in the machine, the shell prints `too many arguments` and runs nothing.
+- A path after `<` or `>` takes no wildcard: `misplaced wildcard`.
+- There are no quotes. `mv` still moves one file.
+
 ### Redirection and pipes
 
-Any command, built-in or program, takes `< file` (input), `> file` (output, created or truncated) and `|` between commands. Each operator is its own word: `ls > list.txt`, `cat < a > b`, `cat long.txt | more`. Only the first command of a pipeline may use `<` and only the last may use `>`. The host checks the whole line before anything runs and prints `missing file after >`, `too many redirects`, `missing command near |`, `misplaced redirect`, or `path: No such file or directory`. Commands in a pipeline run one after another: each one's output goes to a temporary host file outside the root that the next one reads, so `cat | more` shows nothing until `cat` ends. Output reaches the file through CHROUT and COUT and input comes from RDKEY ($04 at the end), through the standard-I/O port in [the memory map](memory-map.md) (ADR 0068). Full-screen programs such as `vi` should not be redirected.
+Any command, built-in or program, takes `< file` (input), `> file` (output, created or truncated) and `|` between commands. Each operator is its own word: `ls > list.txt`, `cat < a > b`, `cat long.txt | more`. Only the first command of a pipeline may use `<` and only the last may use `>`. The host checks the whole line before anything runs and prints `missing file after >`, `too many redirects`, `missing command near |`, `misplaced redirect`, or `path: No such file or directory`. Commands in a pipeline run one after another: each one's output goes to a temporary host file outside the root that the next one reads, so `cat | more` shows nothing until `cat` ends. Output reaches the file through CHROUT and COUT and input comes from RDKEY ($04 at the end), through the standard-I/O port in [the memory map](memory-map.md) (ADR 0068). Full-screen programs such as `vi` should not be redirected. A command cannot read the file its own output goes to: `cat a all > all` puts `cat: all: File is the output` into `all`.
 
 On the screen `ls` prints as many equal columns as fit, in order down each. Into a file or a pipe it prints a name a line, and so it does on the screen when a name is longer than 38 characters (with its `/`) or the directory has more than 255 entries ([ADR 0127](adr/0127-ls-in-columns.md)):
 
@@ -59,7 +69,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 
 ## Syscalls
 
-`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`, but for the last two. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
+`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`, but for the last five. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
 
 | Entry | Address | In | Out |
 | --- | --- | --- | --- |
@@ -81,6 +91,9 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSCLEAR` | `$D936` | | Palette and text page back to the boot defaults; the next prompt is white on black (the `clear` built-in uses it, ADR 0110) |
 | `SYSSLOT` | `$FCD8` | A = 0–254 | Memory manager set to `IOBUF` and slot A, 64 bytes at `$7800` + 64 × A of bank 1; a store of 0 (stash) or 1 (fetch) to `MMCMD` then copies it (ADR 0127) |
 | `SYSCOLS` | `$FC20` | `$50` = how many names are in the slots (1–255), `$51` = the longest (1–38) | The names in columns through PRINT and COUT; uses `$50`–`$55` and `IOBUF` (ADR 0127) |
+| `SYSERRT` | `$D870` | A = an error code | Address of its text in A (low) and X (high); `I/O error` for an unknown one (ADR 0128) |
+| `SYSNUM8` | `$EF33` | 24-bit number at `$42`–`$44` | Printed right-aligned in eight columns; uses `$42`–`$49` (ADR 0128) |
+| `SYSMATCH` | `$EA1C` | Name in `IOBUF`, pattern from `$0200` + X (not 0) to `$0200` + (`$B4`) | Carry set when it matches; uses `$B8` and `$B9` (ADR 0128) |
 
 Reading `/dev/tty` through `SYSREAD` returns typed keys: it waits for one, then takes any more that are ready, Return as `$0D`, with no echo; Ctrl+C or the end of input gives 0 bytes ([ADR 0112](adr/0112-tty-reads-the-keyboard.md)).
 
@@ -93,6 +106,7 @@ Four handles can be open at once. Paths are absolute or relative to the current 
 | 8 | `ENOEXEC` | Not an executable, or it writes firmware |
 | 9 | `EBADF` | Bad handle |
 | 13 | `EACCES` | Outside the mounted root |
+| 16 | `EBUSY` | The file is the output of the command |
 | 17 | `EEXIST` | File exists |
 | 20 | `ENOTDIR` | Not a directory |
 | 21 | `EISDIR` | Is a directory |

@@ -1,6 +1,9 @@
 package rom_test
 
 import (
+	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -44,7 +47,10 @@ func TestShellFitsBelowMonitor(t *testing.T) {
 		t.Fatalf("origin $%04X", origin)
 	}
 	for addr := 0xf000; addr <= 0xffff; addr++ {
-		if c.Memory[addr] != 0 {
+		// The shell's texts in gaps of the monitor and the kernal, ADR 0128.
+		inTexts := addr >= 0xf7db && addr < 0xf7f0 || addr >= 0xfc8e && addr < 0xfca0 ||
+			addr >= 0xfdcc && addr < 0xfded || addr >= 0xfdf0 && addr < 0xfe00 || addr >= 0xfeba && addr < 0xff00
+		if c.Memory[addr] != 0 && !inTexts {
 			t.Fatalf("shell image reaches $%04X", addr)
 		}
 	}
@@ -158,6 +164,53 @@ func TestWAITFitsBeforeRDKEY(t *testing.T) {
 	for _, addr := range []int{0xfc20, 0xfcd8} {
 		if !used[addr] {
 			t.Fatalf("no routine at $%04X", addr)
+		}
+	}
+}
+
+var originLine = regexp.MustCompile(`(?m)^\* = \$([0-9A-F]{4})$`)
+
+// An image is assembled in one go, so a section that runs into another one of
+// the same image overwrites it without an error. This has the assembler write
+// down where each section ends, and compares them.
+func TestFirmwareSectionsDoNotOverlap(t *testing.T) {
+	for name, load := range map[string]func() (string, error){
+		"kernal": rom.Kernal, "monitor": rom.Monitor, "shell": rom.Shell, "monitor extension": rom.MonExt,
+	} {
+		source, err := load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var starts []int
+		source = originLine.ReplaceAllStringFunc(source, func(line string) string {
+			start, _ := strconv.ParseInt(line[len("* = $"):], 16, 32)
+			starts = append(starts, int(start))
+			if len(starts) == 1 {
+				return line
+			}
+			return fmt.Sprintf("zzend%d:\n%s", len(starts)-2, line)
+		})
+		source += fmt.Sprintf("\nzzend%d:\n* = $1000\n", len(starts)-1)
+		for i := range starts {
+			source += fmt.Sprintf("  .byte <zzend%d, >zzend%d\n", i, i)
+		}
+		c := cpu.New()
+		if _, err := assemble.Assemble(c, source); err != nil {
+			t.Fatal(err)
+		}
+		end := func(i int) int {
+			e := int(c.Memory[0x1000+2*i]) | int(c.Memory[0x1001+2*i])<<8
+			if e < starts[i] {
+				e += 0x10000 // a section up to $FFFF
+			}
+			return e
+		}
+		for i, a := range starts {
+			for j, b := range starts {
+				if i != j && a <= b && end(i) > b && end(j) > b {
+					t.Errorf("%s: the section at $%04X ends at $%04X, inside the one at $%04X", name, a, end(i)-1, b)
+				}
+			}
 		}
 	}
 }

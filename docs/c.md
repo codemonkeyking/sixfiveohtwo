@@ -38,7 +38,7 @@ The linker fails a program that does not fit. Kernal scratch `$00`–`$09` and t
 
 ## Startup and exit
 
-The shell JSRs `$0A00`. Startup zeroes BSS, sets the C stack, runs constructors, and calls `main(argc, argv)`. `argv[0]` is the command word, and `argv[1..]` are the words after it, split on spaces (at most 8). When `main` returns, or the program calls `exit`, destructors close every open file and the program RTSes to the shell. The exit status is ignored.
+The shell JSRs `$0A00`. Startup zeroes BSS, sets the C stack, runs constructors, and calls `main(argc, argv)`. `argv[0]` is the command word, and `argv[1..]` are the words after it, split on spaces: every word of the line, up to 126. The table is at `$0700` ([ADR 0128](adr/0128-shell-wildcards.md)). When `main` returns, or the program calls `exit`, destructors close every open file and the program RTSes to the shell. The exit status is ignored.
 
 ## Console and files
 

@@ -15,6 +15,13 @@ Feature: C programs in the OS shell (ADR 0071)
     When I enter the shell command "./hello.c > out.txt"
     Then the file "out.txt" holds text "HELLO\n"
 
+  Scenario: A C program gets every word of the line
+    Given the root has the file "bin/c.c" from "examples/bin/cecho.c"
+    When I enter the shell command "c 1 2 3 4 5 6 7 8 9 10"
+    Then the shell shows "11 1 2 3 4 5 6 7 8 9 10"
+    When I enter the shell command "c 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+    Then the shell shows "\n127 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1\n/$ "
+
   Scenario: A C program in /bin gets argc and argv
     Given the root has the file "bin/cecho.c" from "examples/bin/cecho.c"
     When I enter the shell command "cecho one two"

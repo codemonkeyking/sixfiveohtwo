@@ -7,12 +7,14 @@
 
 #define ARGBUF ((char*)0x0600)
 #define ARGPTR (*(char**)0xAE)
-#define MAXARGS 9
+
+/* The table has a page of OS memory, $0700, that nothing else uses while a C
+ * program runs (ADR 0128): 127 words, the most a line holds, and the null. */
+#define MAXARGS 127
+#define args ((char**)0x0700)
 
 extern int _argc;          /* callmain.o: __argc, __argv */
 extern char** _argv;
-
-static char* args[MAXARGS + 1];
 
 static char* word(char* p, unsigned char n)
 {

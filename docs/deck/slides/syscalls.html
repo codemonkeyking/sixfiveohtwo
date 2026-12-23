@@ -22,5 +22,5 @@
 <div class="rise" style="--i:2"><p class="addr">UNDER THE HOOD</p><p class="body">File calls run on the file device at $08C0; exec, load and screen still store a request at $93 and yield to the host.</p></div>
 </div>
 </div>
-<aside>SYSOPEN opens for read, write or append; the /dev entries are stdin, stdout, stderr, null, zero, tty, rtc and random, and tty reads typed keys. SYSEXEC and SYSLOAD use the 6502 loader (ADR 0108). SYSQUEUE takes lines for the shell to run next; SYSCLEAR also resets the palette. The errors are ENOENT, EISDIR, EMFILE and seven more. Four handles can be open at once. A program returns to the prompt with RTS; BRK draws a frame and continues, so animated programs run until a key stops them.</aside>
+<aside>SYSOPEN opens for read, write or append; the /dev entries are stdin, stdout, stderr, null, zero, tty, rtc and random, and tty reads typed keys. SYSEXEC and SYSLOAD use the 6502 loader (ADR 0108). SYSQUEUE takes lines for the shell to run next; SYSCLEAR also resets the palette. SYSERRT at $D870 gives the text of an error. The errors are ENOENT, EISDIR, EMFILE and eight more. Four handles can be open at once. A program returns to the prompt with RTS; BRK draws a frame and continues, so animated programs run until a key stops them.</aside>
 </section>

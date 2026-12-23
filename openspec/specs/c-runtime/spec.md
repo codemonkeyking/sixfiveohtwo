@@ -159,3 +159,11 @@ Output to fds 0–2 through `write()`, and so through `printf` and `puts`, MUST 
 #### Scenario: Refused
 - **WHEN** a C program calls `k_sprturn(32, 0, 0)`, `k_sprturn(0, 64, 0)` or `k_trndraw(64, 0, 0, 0)`
 - **THEN** each returns `0xFF` and no bank changes
+
+### Requirement: argv holds every word
+`argv` MUST hold every word of the command line, up to 126 after the command word, followed by a null pointer.
+
+#### Scenario: More than eight arguments
+- **GIVEN** `bin/cecho.c` built with cc65
+- **WHEN** the operator enters `cecho 1 2 3 4 5 6 7 8 9 10`
+- **THEN** the screen shows `11 1 2 3 4 5 6 7 8 9 10`

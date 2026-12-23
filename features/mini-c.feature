@@ -278,6 +278,14 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell shows "octal 511 13 A A"
     And the shell shows "literals 4 2 2 40000"
 
+  Scenario: main receives every word of the line
+    Given the root has the file "bin/c.c" from "examples/bin/cecho.c"
+    When I enter the shell command "mcc bin/c.c"
+    And I enter the shell command "c 1 2 3 4 5 6 7 8 9 10"
+    Then the shell shows "11 1 2 3 4 5 6 7 8 9 10"
+    When I enter the shell command "c 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+    Then the shell shows "\n127 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1\n/$ "
+
   Scenario: main receives argc and argv
     Given the root has the file "args.c" from "examples/mcc/args.c"
     When I enter the shell command "mcc args.c"
