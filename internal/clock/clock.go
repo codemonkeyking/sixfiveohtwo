@@ -10,8 +10,10 @@ const DefaultHz = 1_023_000
 // MaxLag is how far behind real time a program may fall and still catch up.
 // It has to stay under the speaker's spare queue (200 ms): a program that
 // catches up further fills the queue and then runs in bursts, one for each
-// block of samples the sound device takes.
-const MaxLag = 100 * time.Millisecond
+// block of samples the sound device takes. It must not be much less either:
+// a stall that is dropped is never put back into the queue, so a few of them
+// empty it and break the sound.
+const MaxLag = 180 * time.Millisecond
 
 type Clock struct {
 	Hz    int

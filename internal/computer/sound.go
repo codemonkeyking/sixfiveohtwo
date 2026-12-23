@@ -1,107 +1,85 @@
 package computer
 
-// The sound device (ADR 0114, ADR 0115) is two square-wave voices with the
-// same registers four bytes apart. A period register holds the period of a
-// full wave in processor cycles and takes effect at the next store to its
-// voice's control register. The device reports changes, not samples.
-const (
-	SNDCtl   = 0x08d0 // bit 0 on; a store starts or stops voice 1
-	SNDPer   = 0x08d2 // period in cycles, below 2 is silent
-	SNDPerH  = 0x08d3
-	SNDCtl2  = 0x08d4 // voice 2
-	SNDPer2  = 0x08d6
-	SNDPer2H = 0x08d7
-	SNDLast  = 0x08df
+import "github.com/codemonkeyking/sixfiveohtwo/internal/sound"
 
-	sndOn     = 0x01
-	sndVoices = 2
-	sndStride = SNDCtl2 - SNDCtl
+// The sound device (ADR 0121) is three voices with an envelope each, a
+// filter and a volume. A voice's registers fill a 16-byte slot, and the
+// shared ones follow. This side keeps the registers and reports stores;
+// internal/sound makes the samples.
+const (
+	SNDCtl  = 0x0900 // gate, sync, ring modulation, test and the waveform
+	SNDDuty = SNDCtl + sound.RegDuty
+	SNDPer  = SNDCtl + sound.RegPeriod // period in cycles, below 2 is silent
+	SNDPerH = SNDCtl + sound.RegPeriodH
+	SNDAd   = SNDCtl + sound.RegAttack
+	SNDSr   = SNDCtl + sound.RegSustain
+
+	SNDCtl2  = SNDCtl + sound.VoiceStride
+	SNDDuty2 = SNDCtl2 + sound.RegDuty
+	SNDPer2  = SNDCtl2 + sound.RegPeriod
+	SNDPer2H = SNDCtl2 + sound.RegPeriodH
+	SNDAd2   = SNDCtl2 + sound.RegAttack
+	SNDSr2   = SNDCtl2 + sound.RegSustain
+
+	SNDCtl3  = SNDCtl2 + sound.VoiceStride
+	SNDDuty3 = SNDCtl3 + sound.RegDuty
+	SNDPer3  = SNDCtl3 + sound.RegPeriod
+	SNDPer3H = SNDCtl3 + sound.RegPeriodH
+	SNDAd3   = SNDCtl3 + sound.RegAttack
+	SNDSr3   = SNDCtl3 + sound.RegSustain
+
+	SNDVol  = SNDCtl + sound.RegVolume
+	SNDFlt  = SNDCtl + sound.RegFilter
+	SNDCut  = SNDCtl + sound.RegCutoff // period of the cutoff, in cycles
+	SNDCutH = SNDCtl + sound.RegCutoffH
+	SNDRes  = SNDCtl + sound.RegResonant
+	SNDRoom = SNDCtl + sound.RegRoom
+	SNDLast = SNDCtl + sound.Registers - 1
 )
 
-// SoundSink hears a voice, 0 or 1, change at a cycle. A period of 0 is
-// silence.
+// SoundSink hears each store to a sound register at its cycle, with the
+// register counted from SNDCtl, and each reset to the power-on values.
 type SoundSink interface {
-	Tone(cycle uint64, voice int, period uint16)
+	Store(cycle uint64, reg uint8, value byte)
+	Reset(cycle uint64)
 }
 
-type voice struct {
-	ctl    byte
-	period uint16 // as stored
-}
-
-type sound struct {
-	voices [sndVoices]voice
-	sink   SoundSink
+type soundDevice struct {
+	regs [sound.Registers]byte
+	sink SoundSink
 }
 
 // SetSound connects the listener, or none when sink is nil.
 func (m *Computer) SetSound(sink SoundSink) { m.sound.sink = sink }
 
-func (m *Computer) report(voice int, period uint16) {
-	if m.sound.sink != nil {
-		m.sound.sink.Tone(m.CPU.Cycles, voice, period)
-	}
-}
-
-// ResetSound silences both voices and clears their registers.
+// ResetSound silences the voices and puts the registers back to their
+// power-on values.
 func (m *Computer) ResetSound() {
-	for i, v := range m.sound.voices {
-		if v.ctl&sndOn != 0 {
-			m.report(i, 0)
-		}
+	m.sound.regs = sound.PowerOn()
+	if m.sound.sink != nil {
+		m.sound.sink.Reset(m.CPU.Cycles)
 	}
-	m.sound = sound{sink: m.sound.sink}
-}
-
-// soundRegister splits an address in the slot into a voice and the address
-// of the same register in voice 1. The voice is out of range for the unused
-// addresses above the last voice.
-func soundRegister(addr uint16) (voice int, reg uint16) {
-	offset := addr - SNDCtl
-	return int(offset / sndStride), SNDCtl + offset%sndStride
 }
 
 func (m *Computer) soundLoad(addr uint16) (byte, bool) {
 	if addr < SNDCtl || addr > SNDLast {
 		return 0, false
 	}
-	i, reg := soundRegister(addr)
-	if i >= sndVoices {
-		return 0, true
-	}
-	v := m.sound.voices[i]
-	switch reg {
-	case SNDCtl:
-		return v.ctl, true
-	case SNDPer:
-		return byte(v.period), true
-	case SNDPerH:
-		return byte(v.period >> 8), true
-	}
-	return 0, true
+	return m.sound.regs[addr-SNDCtl], true
 }
 
 func (m *Computer) soundStore(addr uint16, value byte) bool {
 	if addr < SNDCtl || addr > SNDLast {
 		return false
 	}
-	i, reg := soundRegister(addr)
-	if i >= sndVoices {
+	reg := uint8(addr - SNDCtl)
+	mask := sound.Mask(reg)
+	if mask == 0 {
 		return true
 	}
-	v := &m.sound.voices[i]
-	switch reg {
-	case SNDCtl:
-		v.ctl = value & sndOn
-		period := v.period
-		if v.ctl == 0 || period < 2 {
-			period = 0
-		}
-		m.report(i, period)
-	case SNDPer:
-		v.period = v.period&0xff00 | uint16(value)
-	case SNDPerH:
-		v.period = v.period&0x00ff | uint16(value)<<8
+	m.sound.regs[reg] = value & mask
+	if m.sound.sink != nil {
+		m.sound.sink.Store(m.CPU.Cycles, reg, value&mask)
 	}
 	return true
 }

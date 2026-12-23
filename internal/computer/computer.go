@@ -6,6 +6,7 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/assemble"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/text"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/video"
 	"github.com/codemonkeyking/sixfiveohtwo/rom"
@@ -44,7 +45,7 @@ type Computer struct {
 	fdev    FileDev
 	freg    [FileLast - FileBase + 1]byte
 	timer   timer
-	sound   sound
+	sound   soundDevice
 }
 
 var (
@@ -81,6 +82,7 @@ func New() (*Computer, error) {
 	c := cpu.New()
 	c.Memory = *image
 	m := &Computer{CPU: c, Video: video.New(), banksel: BankSelReset}
+	m.sound.regs = sound.PowerOn()
 	text.InitPalette(m.Text())
 	text.InitFont(m.Text())
 	m.attachMapper()

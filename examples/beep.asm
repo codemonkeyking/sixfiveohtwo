@@ -1,8 +1,9 @@
-; beep.asm — play three notes on the sound device (ADR 0114).
+; beep.asm — play three notes on the sound device (ADR 0121).
 ;
 ; SNDPER is the length of one wave in processor cycles, so at 1,023,000 Hz
-; the period of a note is 1,023,000 / Hz. A store to SNDCTL starts it. The
-; timer ticks 60 times a second and TMRHALT sleeps a tick at a time.
+; the period of a note is 1,023,000 / Hz. SNDON starts a square wave, and
+; SNDPUL alone releases it, so that it fades in a few milliseconds. The timer
+; ticks 60 times a second and TMRHALT sleeps a tick at a time.
 
 .include "../include/kernal.asm"
 
@@ -37,12 +38,14 @@ hold:
   STA TMRSTAT    ; acknowledge, or the next halt returns at once
   DEC LEFT
   BNE hold
+  LDA #SNDPUL
+  STA SNDCTL     ; let the note go
   INC NOTE
   LDA NOTE
   CMP #NOTES
   BCC next
+  STA TMRHALT    ; time for the last note to fade
   LDA #0
-  STA SNDCTL
   STA TMRCTL
   RTS
 

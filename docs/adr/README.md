@@ -118,9 +118,10 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0112](0112-tty-reads-the-keyboard.md) | /dev/tty reads the keyboard | Accepted |
 | [0113](0113-interval-timer-and-irq.md) | An interval timer and the maskable IRQ | Accepted |
 | [0114](0114-sound-device.md) | A square-wave sound device and a power-on beep | Accepted |
-| [0115](0115-second-sound-voice.md) | A second square-wave voice | Accepted |
+| [0115](0115-second-sound-voice.md) | A second square-wave voice | Superseded by ADR 0121 |
 | [0116](0116-block-copy-and-print.md) | Block copies, rectangles and block printing | Accepted |
 | [0117](0117-record-video-with-ffmpeg.md) | Record a run as a video with ffmpeg | Accepted |
 | [0118](0118-hires-shapes.md) | Hires shapes, filled and outlined | Accepted |
 | [0119](0119-packed-sprites.md) | Packed 4-bit sprites | Accepted |
 | [0120](0120-turned-sprites.md) | Turned sprites are rendered to stored pictures | Accepted |
+| [0121](0121-c64-like-sound.md) | A C64-like sound device | Accepted |

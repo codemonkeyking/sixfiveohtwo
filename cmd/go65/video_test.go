@@ -68,10 +68,11 @@ const bitmapAndTone = `* = $A000
   LDX #60
   JSR nap
   LDA #200
-  STA $08D2
+  STA $0902
   LDA #1
   STA $28
-  STA $08D0
+  LDA #$41
+  STA $0900
   BRK
   LDX #10
   JSR nap

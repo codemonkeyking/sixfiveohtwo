@@ -477,9 +477,31 @@ The interval timer is in the I/O page, not the kernal ([ADR 0113](adr/0113-inter
 
 A handler saves A, X and Y if it changes them, stores to `TMRSTAT` to acknowledge, and ends in `RTI`. It must not call the kernal, use `$00`–`$09`, or use the memory manager: it may have interrupted any of them.
 
-## Sound — `$08D0`
+## Sound — `$0900`
 
-The sound device is in the I/O page ([ADR 0114](adr/0114-sound-device.md)). Store the wave period in cycles to `SNDPER` (1,023,000 / Hz at the default clock; 2325 is A4), then `SNDON` to `SNDCTL`; store 0 to `SNDCTL` to stop. Time notes with `WAIT` or the timer. `examples/beep.asm` plays three.
+The sound device is in the I/O page ([ADR 0121](adr/0121-c64-like-sound.md)). For a square wave, store its period in cycles to `SNDPER` (1,023,000 / Hz at the default clock; 2325 is A4) and `SNDON` to `SNDCTL`. Store `SNDPUL` to let the note fade, or 0 to stop it at once. Time notes with `WAIT` or the timer. `examples/beep.asm` plays three. Every store acts at once.
+
+| Register | Voices 1, 2, 3 | Holds |
+| --- | --- | --- |
+| `SNDCTL` | `$0900`, `$0910`, `$0920` | `SNDGATE` holds the note. `SNDTRI`, `SNDSAW`, `SNDPUL` and `SNDNOI` choose the waveform. `SNDSYNC` restarts the wave with its source's, `SNDRING` inverts the triangle in the second half of its source's wave, `SNDTEST` holds the wave at its start |
+| `SNDDUTY` | `$0901`, `$0911`, `$0921` | Pulse width in 1/256 of a wave |
+| `SNDPER` | `$0902`, `$0912`, `$0922` | Period in cycles, low byte first; below 2 is silent |
+| `SNDAD` | `$0904`, `$0914`, `$0924` | Attack in the high four bits, decay in the low |
+| `SNDSR` | `$0905`, `$0915`, `$0925` | Sustain level in the high four bits, release in the low |
+
+The names of voices 2 and 3 end in the voice, as in `SNDCTL2` and `SNDPER2H`. The source of voices 1, 2 and 3 is voice 3, 1 and 2, and it need not sound itself.
+
+| Shared register | Holds |
+| --- | --- |
+| `SNDVOL` `$0930` | Volume, 0 to 15 |
+| `SNDFLT` `$0931` | Bits 0–2 send voices 1–3 through the filter; `SNDLOW`, `SNDBAND` and `SNDHIGH` choose its outputs; `SNDMUTE3` silences voice 3 beside the filter |
+| `SNDCUT` `$0932` | Cutoff, as the period of its frequency; 0 is fully open (16 kHz) |
+| `SNDRES` `$0934` | Resonance, 0 to 15 |
+| `SNDROOM` `$0935` | Reverb: how long the room rings in the high four bits, how loud in the low; a low half of 0 turns it off |
+
+A note rises to full in the attack time, falls to the sustain level in the decay time and stays there until the gate closes. Attacks of 0 to 15 take 2, 8, 16, 24, 38, 56, 68, 80, 100, 250, 500, 800, 1000, 3000, 5000 and 8000 ms; decay and release take three times as long from full to silence. Rooms 0 to 15 ring for 0.3, 0.4, 0.5, 0.6, 0.75, 0.9, 1.1, 1.4, 1.7, 2.1, 2.7, 3.3, 4.2, 5.2, 6.4 and 8 seconds, and add to the level: turn `SNDVOL` down to about 10 when three voices play in a large one. The room falls silent when the program ends, so wait for it.
+
+To play a note again, close the gate and open it: the attack starts from the level the note had.
 
 ## Host versus 6502
 

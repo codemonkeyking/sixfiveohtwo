@@ -199,7 +199,7 @@ func TestSwarmEndsAndStartsAgain(t *testing.T) {
 	if !s.done {
 		t.Error("Esc does not end the program")
 	}
-	if on := cpu.Load(s.m.CPU, 0x08d0) | cpu.Load(s.m.CPU, 0x0890); on&1 != 0 {
+	if on := cpu.Load(s.m.CPU, 0x0900) | cpu.Load(s.m.CPU, 0x0890); on&1 != 0 {
 		t.Error("the sound or the timer is still on")
 	}
 }

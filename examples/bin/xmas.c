@@ -26,7 +26,6 @@
 #define CX      160
 #define GROUND  154     /* first row of snow */
 #define RAIL    196     /* top row of the rail */
-#define PAUSE   40      /* ticks of silence between songs, more than SONGS */
 #define STEP    20      /* ticks between changes of the lights */
 #define GROUPS  4
 
@@ -645,7 +644,7 @@ int main(void)
             if (++at == SONGS) {
                 at = 0;
             }
-            pause = PAUSE;
+            pause = FADED;
         }
         if (++ticks == STEP) {
             ticks = 0;
