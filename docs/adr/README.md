@@ -120,3 +120,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0114](0114-sound-device.md) | A square-wave sound device and a power-on beep | Accepted |
 | [0115](0115-second-sound-voice.md) | A second square-wave voice | Accepted |
 | [0116](0116-block-copy-and-print.md) | Block copies, rectangles and block printing | Accepted |
+| [0117](0117-record-video-with-ffmpeg.md) | Record a run as a video with ffmpeg | Accepted |
