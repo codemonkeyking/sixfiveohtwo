@@ -36,6 +36,13 @@ Orbital start positions (examples/orbits.asm)
   Heliocentric ecliptic longitudes of Earth, Mars, Jupiter, Saturn, Uranus and
   Neptune on 1977-08-20 from NASA/JPL Horizons, https://ssd.jpl.nasa.gov/horizons/
 
+Steam train and whistle (examples/bin/whistle.wav)
+  One minute of a video recorded by the owner of this repository, who owns the
+  rights to it. Cut with ffmpeg from the video's first sound track:
+    ffmpeg -ss 60 -t 60 -i IMG_1972.MOV -map 0:1 -vn -map_metadata -1 \
+      -af "afade=t=in:d=0.5,afade=t=out:st=59:d=1" \
+      -ac 1 -ar 22050 -c:a pcm_s16le -bitexact whistle.wav
+
 Go modules (go.mod)
   This repository ships source only. Fyne, godog and their dependencies are
   downloaded by `go` when you build and keep their own licenses.

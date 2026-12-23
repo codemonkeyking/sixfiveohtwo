@@ -19,14 +19,14 @@ mise exec -- go run ./cmd/go65 examples/life.asm
 mise exec -- go run ./cmd/go65 -root examples
 mise exec -- go run ./cmd/go65 -headless -screenshot hello.png examples/hello-world.asm
 mise exec -- go run ./cmd/go65 -headless -cycles 2000000 -screenshot life.png examples/life.asm
-echo xmas | mise exec -- go run ./cmd/go65 -headless -root examples -cycles 131000000 -video xmas.mp4
+echo xmas | mise exec -- go run ./cmd/go65 -headless -root examples -cycles 720000000 -video xmas.mp4
 ```
 
 `go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). `-root dir` boots the OS shell instead of the monitor, with `dir` mounted as `/` (see [OS shell](#os-shell)); it cannot be combined with `.asm` files. With no files the monitor runs in the text window when one can open (keys from the window, output on its 80×24 page); otherwise typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
 
 `-headless` (or `GO65_NO_WINDOW`) never opens a window. A headless `.asm` run paints the terminal when stdin and stdout are both terminals, and otherwise prints the final text page as plain text; the monitor and shell stream their output as usual, so `echo '800.80F' | go65 -headless` works. `-screenshot file.png` writes the screen, text or bitmap, when the run or session ends. `-wav file.wav` records the sound of any run; a window run also plays it, and the monitor and shell beep once when they boot. `-cycles n` ends a `.asm` run or a `-root` session after about n CPU cycles, for programs that never stop. Piped input to a `.asm` run drops Return and line feed.
 
-`-video file.mp4` records any run with its picture and sound in step, at 1280×800 and 60 frames a second ([ADR 0117](docs/adr/0117-record-video-with-ffmpeg.md)). It needs `ffmpeg`, which `mise install` provides. The video follows CPU cycles, so time spent waiting for a key is left out, and a headless recording of piped input runs faster than real time. In a `-root` session with `-cycles`, the end of piped input does not stop a program that ends on any key, so the `xmas` line above records two minutes of it. Its songs come in a different order each time, because it shuffles them by the real-time clock. Give a program that never ends a `-cycles` bound; Ctrl+C in the terminal ends a file run without a video.
+`-video file.mp4` records any run with its picture and sound in step, at 1280×800 and 60 frames a second ([ADR 0117](docs/adr/0117-record-video-with-ffmpeg.md)). It needs `ffmpeg`, which `mise install` provides. The video follows CPU cycles, so time spent waiting for a key is left out, and a headless recording of piped input runs faster than real time. In a `-root` session with `-cycles`, the end of piped input does not stop a program that ends on any key, so the `xmas` line above records the whole show of about eleven and a half minutes, from curtain to curtain. Its songs come in a different order each time, because it shuffles them by the real-time clock. Give a program that never ends a `-cycles` bound; Ctrl+C in the terminal ends a file run without a video.
 
 ## Monitor
 
@@ -136,7 +136,7 @@ flowchart LR
 | `examples/bin/play.asm` | Plays a `.wav` file until its end or a key (`play tone.wav`); `-wav` makes one |
 | `examples/ticks.asm` | Counts 1 to 5 seconds with a timer interrupt |
 | `examples/beep.asm` | Plays three notes on the sound device |
-| `examples/bin/carols.c`, `xmas.c`, `carols.h` | A dozen Christmas songs for organ, in three parts and random order (`carols`), and a hires tree with blinking lights and a moving train of presents that plays them until a key (`xmas`); `carols.h` holds the songs and the player |
+| `examples/bin/carols.c`, `xmas.c`, `carols.h`, `whistle.wav` | Twenty Christmas songs for organ, in three parts and random order (`carols`), and a decorated hires tree between Mt. St. Helens and Mt. Hood, under a slowly turning sky, with a train of presents that slowly pulls in to a minute of a recorded steam train and blows steam with its whistle, then drives round to the songs while Santa flies past now and then, between a curtain that opens and one that closes (`xmas`); `carols.h` holds the songs and the player |
 | `lib/go65/` | cc65 `go65` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
 | `include/go65.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
 | `internal/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
