@@ -42,8 +42,8 @@ int main(void)
     move(&p, 10, 20);
     printf("points %d %d %d %d\n", p.x, p.y, q.x, q.y);
     printf("origin %d %d\n", origin.x, origin.y);
-    printf("rect %d %c %d\n", area(&r), r.tag, sizeof(struct rect));
+    printf("rect %d %c %d\n", area(&r), r.tag, (int)sizeof(struct rect));
     w.whole = 0x1234;
-    printf("union %d %d %d\n", w.part[0], w.part[1], sizeof(union word));
+    printf("union %d %d %d\n", w.part[0], w.part[1], (int)sizeof(union word));
     return 0;
 }

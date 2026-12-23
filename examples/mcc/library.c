@@ -17,7 +17,7 @@ int main(void)
 
     strcpy(buf, "ab");
     strcat(buf, "cd");
-    printf("%s %d %d %d %d\n", buf, strlen(buf), strcmp("ab", "ac") < 0, strchr(buf, 'c') - buf, strstr(buf, "bc") - buf);
+    printf("%s %d %d %d %d\n", buf, strlen(buf), strcmp("ab", "ac") < 0, (int)(strchr(buf, 'c') - buf), (int)(strstr(buf, "bc") - buf));
     printf("none %d %d\n", strcmp("b", "a") > 0, strstr(buf, "zz") == 0);
     memset(big, 'x', 4);
     big[4] = 0;

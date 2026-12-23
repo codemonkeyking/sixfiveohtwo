@@ -17,6 +17,6 @@ int main(void)
     printf("octal %d %d %c %c\n", 0777, '\r', '\101', '\x41');
     printf("macros %d %d %s\n", TOP, sizeof(char[BASE]), NAME);
     printf("undef %d self %d\n", N, LOOP);
-    printf("literals %d %d %d %ld\n", sizeof(40000), sizeof(0x9C40), sizeof(32767), 40000);
+    printf("literals %d %d %d %ld\n", (int)sizeof(40000), (int)sizeof(0x9C40), (int)sizeof(32767), (long)40000);
     return 0;
 }

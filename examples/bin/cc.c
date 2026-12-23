@@ -31,7 +31,7 @@ int main(int argc, char* argv[])
 {
     char* src;
     char* out;
-    unsigned char i;
+    int i;
     unsigned char update;
     char stop;
 
