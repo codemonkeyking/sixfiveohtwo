@@ -32,6 +32,17 @@ Feature: OS shell on a mounted root
     And I enter the shell command "ls -l"
     Then the shell shows "-        5 a.txt\nd        - bin/"
 
+  Scenario: ls shows names that start with a dot only with -a
+    Given a mounted root
+    When I enter the shell command "mkdir d"
+    And I write text "x" to "d/.x"
+    And I write text "x" to "d/a"
+    And I write text "x" to "d/b"
+    And I enter the shell command "ls d"
+    Then the shell shows "ls d\na  b\n/$ "
+    When I enter the shell command "ls -a d"
+    Then the shell shows "ls -a d\n.x  a   b\n/$ "
+
   Scenario: ls prints names in columns, in order down each
     Given a mounted root
     When I enter the shell command "mkdir d"

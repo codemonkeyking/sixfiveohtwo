@@ -10,7 +10,7 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line ho
 | --- | --- | --- |
 | `cd [dir]` | Change directory; no argument goes to `/` | `cd: dir: No such file or directory`, `Not a directory` |
 | `mkdir dir` | Make one directory | `mkdir: dir: File exists`, `No such file or directory`, `missing operand` |
-| `ls [-l] [path...]` | List a directory in name order, in columns on the screen, or name one file. Directories end in `/`. With several paths, the files come first, then each directory under its name | `ls: path: No such file or directory` |
+| `ls [-al] [path...]` | List a directory in name order, in columns on the screen, or name one file. Directories end in `/`. With several paths, the files come first, then each directory under its name. Names that start with `.` show only with `-a`, or when given as a path | `ls: path: No such file or directory` |
 | `cat [file...]` | Print each file; a missing one is reported and skipped. With no file, copy standard input: typed lines until Ctrl+D on an empty line, or the redirected input | `cat: file: No such file or directory`, `Is a directory` |
 | `rm file...` | Remove each file; a failure is reported and the rest go on | `rm: file: No such file or directory`, `Is a directory`, `missing operand` |
 | `mv src dst` | Move `src` to `dst`, or into `dst` when it is a directory; a file at `dst` is replaced | `mv: src: No such file or directory`, `Permission denied`, `missing operand`, `too many operands` |

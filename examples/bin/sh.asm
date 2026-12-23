@@ -1,6 +1,6 @@
 ; sh: the OS shell, run from the ROM boot stub as /bin/sh (ADR 0065, ADR 0110).
 ; Loads at $BB00 and stays resident while programs run: a program returns to
-; it with RTS. A /path$ prompt, built-ins cd, mkdir, ls [-l], cat, rm, mv,
+; it with RTS. A /path$ prompt, built-ins cd, mkdir, ls [-al], cat, rm, mv,
 ; more, clear, mon, and exit, and /bin programs for every other name. The
 ; host checks each line for < > and | and hands the shell one stage at a time.
 ; A command word with / runs the .asm or binary file at that path.
@@ -38,6 +38,7 @@ SHLEN    = $B0 ; typed line length
 WORDN    = $B1 ; words on the line
 LSCNT    = $B2 ; ls: paths on the line
 LSLIN    = $B3 ; ls: nonzero when the files do not fit columns
+LSALL    = $B4 ; ls: nonzero with -a
 GPAT     = $B2 ; wildcards ($B2-$B9): offset of the word's last path part,
 GSTART   = $B3 ;   of the word,
 GEND     = $B4 ;   and of its end
@@ -498,7 +499,7 @@ mk_arg:
 failj:
   JMP fail
 
-; ls [-l] [path...]. One path, or none, is listed as it is. With more, the
+; ls [-al] [path...]. -a also lists names that start with a dot. One path, or none, is listed as it is. With more, the
 ; files come first, then each directory under its name.
 b_ls:
   LDA STDSTAT
@@ -507,19 +508,27 @@ b_ls:
   LDA #0
   STA LSCNT
   STA LSLIN
+  STA LSALL
   LDX #1
 ls_args:
   CPX WORDN
   BCS ls_go
   JSR ls_opt
   BNE ls_arg
-  LDA LINE+1,Y
+ls_flag:
+  INY
+  LDA LINE,Y
+  BEQ ls_next
+  CMP #$61
+  BNE ls_flagl
+  STA LSALL
+ls_flagl:
   CMP #$6C
-  BNE ls_next
+  BNE ls_flag
   LDA #$40
   ORA LONGF
   STA LONGF
-  BNE ls_next
+  BNE ls_flag
 ls_arg:
   INC LSCNT
   JSR setpath
@@ -651,7 +660,7 @@ ls_dir:
   BNE ls_line
   JSR ls_empty
 ls_name:
-  JSR ls_read
+  JSR ls_get
   BEQ ls_cols
   TAY
   BIT DFLAG
@@ -672,7 +681,7 @@ ls_again:
   BCC ls_line
   JMP fail
 ls_line:
-  JSR ls_read
+  JSR ls_get
   BEQ ls_end
   LDA #<IOBUF
   STA PRLO
@@ -709,6 +718,17 @@ ls_stash:
   STA MMCMD
   INC COLN
   CLC
+  RTS
+
+; ls_read, but without the names that start with a dot unless -a is given.
+ls_get:
+  JSR ls_read
+  BEQ ls_end
+  LDX IOBUF
+  CPX #$2E
+  BNE ls_end
+  LDX LSALL
+  BEQ ls_get
   RTS
 
 ; Next entry of the directory INFD: A = its name's length, 0 and Z at the end.
