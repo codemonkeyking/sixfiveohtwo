@@ -56,6 +56,28 @@ Feature: The mini-C preprocessor (ADR 0093)
     When I enter the shell command "cpp t.c"
     Then the shell shows "t.c:2: redefined: A"
 
+  Scenario: The macros of the Christmas songs fit
+    Given the root has the file "carols.h" from "examples/bin/carols.h"
+    And I write the file "t.c":
+      """
+      #include "carols.h"
+      """
+    When I enter the shell command "cpp t.c > t.i"
+    Then the shell does not show "too long"
+    And the file "t.i" contains "wish1[]"
+    And the file "t.i" contains "jolly3 }"
+
+  Scenario: 256 long macros keep their texts apart
+    Given I write a C file of 256 macros of 200 characters to "t.c"
+    When I enter the shell command "cpp t.c > t.i"
+    Then the shell does not show "t.c:"
+    And the file "t.i" expands all 256 macros of 200 characters
+
+  Scenario: A macro text over the limit is an error
+    Given I write a C file of 1 macros of 230 characters to "t.c"
+    When I enter the shell command "cpp t.c"
+    Then the shell shows "t.c:1: macro text too long"
+
   Scenario: A function-like macro replaces its parameters
     Given I write text "#define SQ(x) ((x) * (x))\nint v = SQ(1 + 2);\n" to "t.c"
     When I enter the shell command "cpp t.c > t.i"

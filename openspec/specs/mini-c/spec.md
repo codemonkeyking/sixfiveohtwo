@@ -476,12 +476,17 @@ mcc MUST accept `enum` with optional tag and values (each constant is the previo
 - **THEN** the screen shows `2`
 
 ### Requirement: Constant expressions
-mcc MUST evaluate a constant expression, over 32-bit integers, for array lengths, enum values, `case` labels and initializers of globals. It MUST accept literals, enum names, `sizeof`, unary `-`, `~`, `!`, the binary operators, comparisons, `&&`, `||`, `?:` and parentheses. A non-constant where one is needed MUST be an error.
+mcc MUST evaluate a constant expression, over 32-bit integers, for array lengths, enum values, `case` labels and initializers of globals. It MUST accept literals, enum names, `sizeof`, unary `-`, `~`, `!`, the binary operators, comparisons, `&&`, `||`, `?:`, parentheses, casts, and `&*(type*)n`, the address of a fixed place in memory. A non-constant where one is needed MUST be an error.
 
 #### Scenario: Computed sizes and values
 - **GIVEN** `enum { N = 2 + 3 }; int a[N * 2]; int w = sizeof(a) / 2 + (1 << 4);`
 - **WHEN** `main` prints `sizeof a` and `w` with `%d`
 - **THEN** the screen shows `20` and `26`
+
+#### Scenario: The address of a register
+- **GIVEN** `unsigned char* const reg[1] = { &(*(volatile unsigned char*)0x0900) };`
+- **WHEN** `main` prints `(unsigned)reg[0]` with `%x`
+- **THEN** the screen shows `900`
 
 #### Scenario: A variable is not constant
 - **GIVEN** `int n = 3; int a[n];`
