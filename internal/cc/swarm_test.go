@@ -1,7 +1,6 @@
 package cc_test
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
@@ -22,16 +21,8 @@ type swarm struct {
 	gone int    // frames since the ship was last seen
 }
 
-func newSwarm(t *testing.T) *swarm {
+func newSwarm(t *testing.T, image []byte) *swarm {
 	t.Helper()
-	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", "swarm.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := toolchain(t).Compile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
 	t.Logf("swarm image %d bytes", len(image))
 	m, err := computer.New()
 	if err != nil {
@@ -100,7 +91,11 @@ func (s *swarm) count(lo, hi byte) (n, left int) {
 func (s *swarm) scoreArea() [320 * 12]byte { return [320 * 12]byte(s.m.Banks[1][:320*12]) }
 
 func TestSwarmSteersAndShoots(t *testing.T) {
-	s := newSwarm(t)
+	bothBuilds(t, swarmSteersAndShoots, "..", "..", "examples", "bin", "swarm.c")
+}
+
+func swarmSteersAndShoots(t *testing.T, image []byte) {
+	s := newSwarm(t, image)
 	if s.m.CPU.Memory[0x28] != 1 {
 		t.Fatal("not in bitmap mode")
 	}
@@ -156,7 +151,11 @@ func TestSwarmSteersAndShoots(t *testing.T) {
 
 // TestSwarmKeepsTime checks that every frame of play lasts swarmFrame cycles.
 func TestSwarmKeepsTime(t *testing.T) {
-	s := newSwarm(t)
+	bothBuilds(t, swarmKeepsTime, "..", "..", "examples", "bin", "swarm.c")
+}
+
+func swarmKeepsTime(t *testing.T, image []byte) {
+	s := newSwarm(t, image)
 	s.frame('x')
 	for range 5 {
 		s.frame(0)
@@ -175,7 +174,11 @@ func TestSwarmKeepsTime(t *testing.T) {
 
 // TestSwarmEndsAndStartsAgain leaves the ship alone until the game is lost.
 func TestSwarmEndsAndStartsAgain(t *testing.T) {
-	s := newSwarm(t)
+	bothBuilds(t, swarmEndsAndStartsAgain, "..", "..", "examples", "bin", "swarm.c")
+}
+
+func swarmEndsAndStartsAgain(t *testing.T, image []byte) {
+	s := newSwarm(t, image)
 	s.frame('x')
 	for i := 0; i < 6000 && !s.over(); i++ {
 		s.frame(0)
@@ -206,7 +209,11 @@ func TestSwarmEndsAndStartsAgain(t *testing.T) {
 
 // TestSwarmClearsAWave shoots everything: a cleared wave brings a new one.
 func TestSwarmClearsAWave(t *testing.T) {
-	s := newSwarm(t)
+	bothBuilds(t, swarmClearsAWave, "..", "..", "examples", "bin", "swarm.c")
+}
+
+func swarmClearsAWave(t *testing.T, image []byte) {
+	s := newSwarm(t, image)
 	s.frame('x')
 	s.frame(0)
 	full, _ := s.count(1, 4)

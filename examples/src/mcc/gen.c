@@ -5,7 +5,9 @@
  *
  * A constant or an address is not written at once: it stays pending until the
  * next construct, which either fuses with it (a push, a byte operand, a load
- * through the address) or writes it out first with g_flush. Every function
+ * through the address) or writes it out first with g_flush. A push waits too
+ * (lazy), so an operator whose right side is a byte constant needs none: MCAC
+ * still holds the left side, and MCxxC works on it there. Every function
  * that reads or changes MCAC, or ends a straight run of code, calls g_flush. */
 
 /* dry is set while parsing the operand of sizeof: nothing is written. */
@@ -33,11 +35,21 @@ static unsigned funcest; /* segest at the start of the function being written */
 static unsigned char pend;
 static unsigned pendv;
 static char pendglob[MAXNAME];
+static unsigned char lazy;    /* MCAC is to be pushed, before what is pending */
+
+static void g_unlazy(void)
+{
+    if (lazy) {
+        lazy = 0;
+        fputs("  JSR MCPUSH\n", outf);
+    }
+}
 
 /* g_flush writes a pending constant or address as the four instructions that
  * load MCAC. */
 static void g_flush(void)
 {
+    g_unlazy();
     if (pend != PEND_NONE) {
         segest += 8;
     }
@@ -68,7 +80,9 @@ static void g_const(unsigned v)
     if (dry) {
         return;
     }
-    g_flush();
+    if (pend != PEND_NONE) {
+        g_flush();
+    }
     pend = PEND_CONST;
     pendv = v;
 }
@@ -201,6 +215,7 @@ static void g_push(unsigned char t)
     }
     segest += 5;
     if (pend != PEND_NONE && !islong(t)) {
+        g_unlazy();
         if (pend == PEND_CONST && pendv == 0) {
             fputs("  JSR MCPZ\n", outf);
         } else if (pend == PEND_CONST && pendv == 1) {
@@ -215,7 +230,11 @@ static void g_push(unsigned char t)
         return;
     }
     g_flush();
-    fputs(islong(t) ? "  JSR MCPUSHL\n" : "  JSR MCPUSH\n", outf);
+    if (islong(t)) {
+        fputs("  JSR MCPUSHL\n", outf);
+    } else {
+        lazy = 1;
+    }
 }
 
 static void g_neg(void)
@@ -375,11 +394,12 @@ static void g_casejump(unsigned v, unsigned n)
     ++nskips;
 }
 
-/* Helpers with a form that takes a byte constant in A (MCEQB and the like). */
-static const char* byteops[] = {"MCEQ", "MCNE", "MCLT", "MCGT", "MCLE", "MCGE", "MCADD", "MCSUB", "MCMUL", "MCAND", "MCOR", 0};
+/* Helpers with a form that takes a byte constant in A: MCEQB for a pushed left
+ * side, and MCEQC for one still in MCAC. */
+static const char* byteops[] = {"MCEQ", "MCNE", "MCLT", "MCGT", "MCLE", "MCGE", "MCADD", "MCSUB", "MCMUL", "MCAND", "MCOR", "MCSTB", 0};
 
 /* g_helper calls a crt.asm helper that combines the pushed word with MCAC. A
- * pending constant is folded into a cast or a doubling, passed to one of the
+ * pending constant is folded into a cast, passed to one of the
  * byteops in A, or used as the address of a load. */
 static void g_helper(const char* name)
 {
@@ -398,14 +418,11 @@ static void g_helper(const char* name)
             pendv = (pendv & 0x80) ? (pendv | 0xFF00) : (pendv & 0xFF);
             return;
         }
-        if (strcmp(name, "MCDBL") == 0) {
-            pendv += pendv;
-            return;
-        }
         if (pendv < 256) {
             for (i = 0; byteops[i] != 0; ++i) {
                 if (strcmp(name, byteops[i]) == 0) {
-                    fprintf(outf, "  LDA #$%02X\n  JSR %sB\n", pendv, name);
+                    fprintf(outf, "  LDA #$%02X\n  JSR %s%c\n", pendv, name, lazy ? 'C' : 'B');
+                    lazy = 0;
                     pend = PEND_NONE;
                     return;
                 }
@@ -435,6 +452,10 @@ static void g_copy(unsigned size)
 /* g_scale multiplies MCAC by the size of what a pointer points to. */
 static void g_scale(unsigned size)
 {
+    if (!dry && pend == PEND_CONST) {
+        pendv *= size;
+        return;
+    }
     if (size == 2 || size == 4) {
         g_helper("MCDBL");
     }
