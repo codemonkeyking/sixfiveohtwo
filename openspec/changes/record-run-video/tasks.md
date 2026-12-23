@@ -4,12 +4,12 @@ Write each test first and see it fail for the expected reason.
 
 ## 1. Recorder (`internal/movie`)
 
-- [ ] 1.1 Tests with a fake frame writer, then code: 735 samples make one frame, split writes add up, the held picture is repeated, a new picture applies only to later frames, and closing adds one final frame. Verify with `go test ./internal/movie`
-- [ ] 1.2 Test, then code: a 640×384 picture is centered on a black 640×400 frame and a 640×400 one fills it
-- [ ] 1.3 Tests with a fake `ffmpeg` (the test binary run again as a child), then code: frames reach stdin, the second step gets the video and the WAV, the result is renamed into place, and the temporary directory is gone
-- [ ] 1.4 Tests, then code: no ffmpeg, unwritable directory, ffmpeg failing in either step (its message is in the error, an existing output file is unchanged)
-- [ ] 1.5 Test that records two seconds with the real ffmpeg and checks size, frame count and streams with `ffprobe`; it skips when they are missing
-- [ ] 1.6 Add `internal/movie` to the 90% coverage list in the `make test` target and `AGENTS.md`; `make test` passes
+- [x] 1.1 Tests with a fake frame writer, then code: 735 samples make one frame, split writes add up, the held picture is repeated, a new picture applies only to later frames, and closing adds one final frame. Verify with `go test ./internal/movie`
+- [x] 1.2 Test, then code: a 640×384 picture is centered on a black 640×400 frame and a 640×400 one fills it
+- [x] 1.3 Tests with a fake `ffmpeg` (the test binary run again as a child), then code: frames reach stdin, the second step gets the video and the WAV, the result is renamed into place, and the temporary directory is gone
+- [x] 1.4 Tests, then code: no ffmpeg, unwritable directory, ffmpeg failing in either step (its message is in the error, an existing output file is unchanged)
+- [x] 1.5 Test that records two seconds with the real ffmpeg and checks size, frame count and streams with `ffprobe`; it skips when they are missing
+- [x] 1.6 Add `internal/movie` to the 90% coverage list in the `make test` target and `AGENTS.md`; `make test` passes
 
 ## 2. Bounded shell sessions
 
