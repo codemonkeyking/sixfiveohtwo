@@ -122,3 +122,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0116](0116-block-copy-and-print.md) | Block copies, rectangles and block printing | Accepted |
 | [0117](0117-record-video-with-ffmpeg.md) | Record a run as a video with ffmpeg | Accepted |
 | [0118](0118-hires-shapes.md) | Hires shapes, filled and outlined | Accepted |
+| [0119](0119-packed-sprites.md) | Packed 4-bit sprites | Accepted |

@@ -58,7 +58,8 @@ The twelve registers at page offsets `$80`–`$8B` (`$0880`–`$088B`, a 16-byte
 
 - **At once, no added cycles.** The simulator adds none; hardware cannot. After the store to `MMCMD` (`$0887`), the FPGA drops `RDY`. A 6502 ignores `RDY` on write cycles, and the store is the last cycle of its instruction, so the CPU stalls at the next opcode fetch. The engine takes the memory buses through a mux. Software sees the same thing as in the simulator (the command is done before the next instruction) and only the wall clock differs, so no busy flag is needed.
 - **Speed.** Fill writes one byte per cycle. Stash and fetch use both SRAMs at once, one byte per cycle. Move and bank-to-bank copy read and write the same chip, two cycles per byte: a 64000-byte page copy is 128k cycles, about 0.13 s at 1 MHz and 10 ms at 14 MHz.
-- **Main memory and rectangles** ([ADR 0116](adr/0116-block-copy-and-print.md)). Commands 5 and 6 move and fill main memory, 7 and 8 copy a rectangle, and 8 leaves out one color. Six more registers sit in the slot at page offset `$60` (`$0860`–`$0865`): `MMROWS`, `MMSSTR`, `MMDSTR` and `MMKEY`. The engine gains an 8-bit row counter, two 16-bit stride adders that step the row addresses, and a byte comparator that holds off the write strobe when the byte equals `MMKEY`. A source stride of 0 must read the same row again for every row: the kernal's FRECT fills one row and copies it down that way ([ADR 0118](adr/0118-hires-shapes.md)). A main move takes two cycles a byte, as does a rectangle within the bank SRAM (from main memory, one), and a skipped byte costs as much as a written one. Overlapping rectangles are defined only for equal strides, so the engine can start at the last byte and count down, as `move` does.
+- **Main memory and rectangles** ([ADR 0116](adr/0116-block-copy-and-print.md)). Commands 5 and 6 move and fill main memory, 7 and 8 copy a rectangle, and 8 leaves out one color. Six more registers sit in the slot at page offset `$60` (`$0860`–`$0865`, with command 9's at `$0866`): `MMROWS`, `MMSSTR`, `MMDSTR` and `MMKEY`. The engine gains an 8-bit row counter, two 16-bit stride adders that step the row addresses, and a byte comparator that holds off the write strobe when the byte equals `MMKEY`. A source stride of 0 must read the same row again for every row: the kernal's FRECT fills one row and copies it down that way ([ADR 0118](adr/0118-hires-shapes.md)). A main move takes two cycles a byte, as does a rectangle within the bank SRAM (from main memory, one), and a skipped byte costs as much as a written one. Overlapping rectangles are defined only for equal strides, so the engine can start at the last byte and count down, as `move` does.
+- **Packed pixels** ([ADR 0119](adr/0119-packed-sprites.md)). Command 9 reads 4-bit pixels and writes bytes. The engine latches each source byte, a mux picks a nibble, `MMPAL` (`$0866`) supplies the upper four data bits, and a zero test on the nibble holds off the write strobe. The source counter runs in half bytes, up or down, so a row can start at either nibble and be read right to left. One read serves two pixels, so a 16×16 sprite takes 128 reads and 256 writes, 384 cycles, against 512 for the same picture in whole bytes.
 - **Refusals.** `MMBANK` and `MMDBANK` outside 1–3, and unknown commands, set the result `$FF` and start nothing. For rectangles, `MMBANK` 0 is main memory and is allowed. Fetch, main move and main fill must not write ROM or the I/O page, so the engine gates its write strobe on main addresses at or above `$D000` and in `$0800`–`$09FF`. The revised map puts the I/O page inside RAM, so the gate has two ranges where today's has one (two comparators in the FPGA). It matters: a stray write there would set a soft switch or start another command.
 - Offsets wrap at 16 bits within the bank and main addresses at 16 bits: free with 16-bit counters.
 
@@ -68,7 +69,7 @@ Video reads share the bank SRAM with the CPU window and the DMA engine, so main-
 
 - **Line buffers.** Per scan line the FPGA bursts 320 bytes from each hires page (640 bytes) into block RAM and scans out from there. At 10 ns that is about 6.4 µs of a 31.8 µs VGA line (20%). A window or DMA access waits out a burst.
 - **Palette.** Bank 1 `$1300`–`$16FF` is 256 RGBA entries and the alpha blend needs two lookups per pixel, so the FPGA keeps a 1KiB shadow in dual-port block RAM. It snoops every write to that range, from the CPU window or from the DMA engine (a fill or fetch into `$1300` must update it too).
-- **Text mode.** Glyph and color planes come from bank 1 as today. Glyph shapes come from a character-generator ROM in the FPGA; the 8×8 hires font at bank 1 `$F800`–`$FAFF` is plain RAM data for `HCHAR`. The OS shell also keeps its command queue at bank 1 `$F000`–`$F501` ([ADR 0106](adr/0106-shell-queue-in-bank-1.md)) and its stage list at `$FC00`; both are plain RAM, so they need no hardware.
+- **Text mode.** Glyph and color planes come from bank 1 as today. Glyph shapes come from a character-generator ROM in the FPGA; the 8×8 hires font at bank 1 `$F800`–`$FAFF` is plain RAM data for `HCHAR`. The OS shell also keeps its command queue at bank 1 `$F000`–`$F501` ([ADR 0106](adr/0106-shell-queue-in-bank-1.md)) and its stage list at `$FC00`; both are plain RAM, so they need no hardware. The 32 sprites at `$2000`–`$2FFF` are plain RAM too: the memory manager draws them onto a page, and the display does not know them.
 - **Blend.** Page 1 over page 2 by palette alpha is two palette reads and a multiply per pixel at about 12.6 MHz, which fits a small FPGA.
 - **Unused bytes.** Banks 2 and 3 use 64000 of 65536 bytes; the last 1536 bytes of each stay plain RAM (mcc and vi already use bank 2 and 3 for data).
 
@@ -81,7 +82,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | `$0800` | RAMRD, RAMWRT, status (`$0802`–`$081C`) | |
 | `$0820`, `$0830`, `$0840` | free | |
 | `$0850` | PAGE2 `$0854`/`$0855` | |
-| `$0860` | memory manager rectangles `$0860`–`$0865` | |
+| `$0860` | memory manager rectangles `$0860`–`$0866` | |
 | `$0870` | BANKSEL | |
 | `$0880` | memory manager `$0880`–`$088B` | |
 | `$0890` | interval timer `$0890`–`$0899` | |
@@ -119,7 +120,7 @@ The sound device ([ADR 0114](adr/0114-sound-device.md), [ADR 0115](adr/0115-seco
 | I/O page | `$D000`–`$D0FF`, 256 bytes | `$0800`–`$09FF`, 512 bytes |
 | Programs | `$0800`–`$1FFF` and up | `$0A00`–`$1FFF` and up |
 | Monitor extension ROM | `$D100`–`$D9FF` | `$D000`–`$D8FF`, plus bank lines at `$E800`–`$EDFF` (ADR 0107) |
-| OS shell ROM | `$DA00`–`$EFFF` | syscalls and boot stub at `$D900`–`$D9FF`, plus the image loader at `$EA00`–`$EDF1` (ADR 0108); the shell itself is `/bin/sh` in RAM at `$BB00`–`$C7FF` (ADR 0110) |
+| OS shell ROM | `$DA00`–`$EFFF` | syscalls, boot stub and image loader (ADR 0108) at `$D900`–`$DF8D`; the shell itself is `/bin/sh` in RAM at `$BB00`–`$C7FF` (ADR 0110) |
 | ROM | `$D100`–`$FFFF` | `$D000`–`$FFFF` |
 | ROM select | `H·(A13 + A12·(A11+A10+A9+A8))` | `A15·A14·(A13 + A12)` |
 | I/O select | `H·!A13·A12·!(A11+A10+A9+A8)` | `!A15·!A14·!A13·!A12·A11·!A10` |

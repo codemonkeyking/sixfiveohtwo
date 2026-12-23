@@ -312,3 +312,40 @@ func TestShapeBindings(t *testing.T) {
 		t.Errorf("17 points drew color %d", got)
 	}
 }
+
+func TestSpriteBindings(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("testdata", "sprites.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.CPU
+	copy(c.Memory[0x0A00:], image[2:])
+	c.PC = 0x0700
+	cpu.CallFromMemory(c, 0x0A00, cpu.RunOptions{Limit: 20000000})
+	if c.Memory[0x0301] != 1 {
+		t.Fatalf("stopped early at $%04X with A=%02X", c.PC, c.A)
+	}
+	for _, p := range []struct {
+		x, y int
+		want byte
+	}{
+		{99, 50, 0}, {100, 50, 0x29}, {115, 65, 0x29}, {116, 65, 0}, {100, 66, 0},
+		{100, 0, 9}, {100, 11, 9}, {100, 12, 0}, // from the top
+		{0, 100, 9}, {11, 115, 9}, {12, 100, 0}, // from the left
+		{200, 0, 0}, {200, 44, 0}, {200, 56, 0}, {200, 199, 0}, // off the page
+		{160, 150, 0x19}, {175, 165, 0x16}, {170, 162, 0}, // plotted and flipped
+		{0, 199, 0x36}, {1, 199, 0x39}, {2, 199, 0}, // MMRECTP
+	} {
+		if got := m.Banks[1][p.y*320+p.x]; got != p.want {
+			t.Errorf("pixel (%d, %d) is %d, want %d", p.x, p.y, got, p.want)
+		}
+	}
+}

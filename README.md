@@ -63,7 +63,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is compiled with cc65 ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, and `clock.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
 
@@ -96,7 +96,7 @@ Bytes outside printable ASCII show as `.` and are written back unchanged. There 
 
 ## Memory
 
-64KiB main plus three 64KiB aux banks ([ADR 0067](docs/adr/0067-aux-video-banks.md)). Bank 1 is the text bank: glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`. Banks 2 and 3 are hires pages 1 and 2 (320×200 8 bpp; PAGE2 picks the shown one, which the display blends over the other by palette alpha, [ADR 0070](docs/adr/0070-bitmap-alpha-blend.md)). OS RAM `$0400`–`$07FF`. Programs load at `$0A00` and may use `$0A00`–`$CFFF`; `$2000`–`$9FFF` doubles as the RAMRD/RAMWRT window onto the bank `BANKSEL` (`$0870`) names. I/O page (soft switches, `BANKSEL`, memory manager `$0880`–`$088B`) `$0A00`–`$0BFF`. ROM `$D000`–`$FFFF`: stores there are ignored, and `go65` and the shell refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D000`. OS shell and syscalls `$D900`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal shapes `$E3F1`–`$E3FD` (OVAL, RECT, FRECT, POLY, FPOLY; [ADR 0118](docs/adr/0118-hires-shapes.md)). Kernal `$F800`–`$FFF2` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`). The kernal reaches the banks through the memory manager. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB main plus three 64KiB aux banks ([ADR 0067](docs/adr/0067-aux-video-banks.md)). Bank 1 is the text bank: glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`, 32 sprites `$2000`–`$2FFF`. Banks 2 and 3 are hires pages 1 and 2 (320×200 8 bpp; PAGE2 picks the shown one, which the display blends over the other by palette alpha, [ADR 0070](docs/adr/0070-bitmap-alpha-blend.md)). OS RAM `$0400`–`$07FF`. Programs load at `$0A00` and may use `$0A00`–`$CFFF`; `$2000`–`$9FFF` doubles as the RAMRD/RAMWRT window onto the bank `BANKSEL` (`$0870`) names. I/O page (soft switches, `BANKSEL`, memory manager `$0880`–`$088B`) `$0800`–`$09FF`. ROM `$D000`–`$FFFF`: stores there are ignored, and `go65` and the shell refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D000`. OS shell and syscalls `$D900`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal shapes `$E3F1`–`$E3FD` (OVAL, RECT, FRECT, POLY, FPOLY; [ADR 0118](docs/adr/0118-hires-shapes.md)) and sprites `$EDF7`–`$EDFD` (SPRPUT, SPRPLOT, SPRDRAW; [ADR 0119](docs/adr/0119-packed-sprites.md)). Kernal `$F800`–`$FFF2` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`). The kernal reaches the banks through the memory manager. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
 $0000 ZP  $0100 stack  $0200 line  $0400 OS  $0800 I/O  $0A00 programs  $2000 window  $A000 programs  $D000 ROM  $F000 monitor  $F800 kernal
@@ -141,6 +141,7 @@ flowchart LR
 | `internal/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
+| `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (arrows or A/D steer, S stops, space fires, Esc quits) |
 | `docs/c.md` | C toolchain, memory layout, runtime, and `go65.h` |
 | `rom/monext.asm` | Monitor extension at `$D000`: opcode tables, D listing, one-line assembler, CLS |
 | `examples/lorem.asm` | Lorem Ipsum at `$0A00`; JSRs CHROUT, then RDKEY (`make lorem`) |
@@ -151,6 +152,7 @@ flowchart LR
 | `examples/life.asm` | Conway Life on a 50×23 board (exit banner on row 0), Gosper glider gun of `O`, fg health, 26-column rules panel, until a key (`make life`) |
 | `examples/dots.asm` | GRAPH/BCLS/HPLOT 8 bpp dots on hires page 1, then RDKEY (`make dots`) |
 | `examples/shapes.asm` | Circles, ovals, rectangles and a star, filled and outlined (`make shapes`) |
+| `examples/sprites.asm` | Fish and jellyfish sprites over a background, recolored, flipped and clipped (`make sprites`) |
 | `examples/mandel.asm` | Mandelbrot set on 320×200 8 bpp hires page 1, dim palette, HLINE per row (`make mandel`) |
 | `examples/orbits.asm` | Sun plus Earth through Neptune at Voyager 2 launch (1977-08-20) on a square-root distance scale; Voyager 2 flies by the Sun's gravity with gravity assists at Jupiter, Saturn, Uranus and Neptune, leaving a green trail; one Earth year is about 1 minute (`make orbits`) |
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |

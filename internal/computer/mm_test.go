@@ -358,10 +358,10 @@ func TestMemoryManagerFetchNotifiesStoreHook(t *testing.T) {
 
 func TestRectangleRegistersReadBack(t *testing.T) {
 	m := newMachine(t)
-	for addr := uint16(computer.MMRows); addr <= computer.MMKey; addr++ {
+	for addr := uint16(computer.MMRows); addr <= computer.MMPal; addr++ {
 		cpu.Store(m.CPU, addr, byte(addr)+1)
 	}
-	for addr := uint16(computer.MMRows); addr <= computer.MMKey; addr++ {
+	for addr := uint16(computer.MMRows); addr <= computer.MMPal; addr++ {
 		if got := cpu.Load(m.CPU, addr); got != byte(addr)+1 {
 			t.Fatalf("$%04X reads %02X", addr, got)
 		}
@@ -369,8 +369,8 @@ func TestRectangleRegistersReadBack(t *testing.T) {
 			t.Fatalf("$%04X is not a device", addr)
 		}
 	}
-	if computer.IsDevice(computer.MMKey + 1) {
-		t.Fatal("$0866 is a device")
+	if computer.IsDevice(computer.MMPal + 1) {
+		t.Fatal("$0867 is a device")
 	}
 }
 
@@ -563,5 +563,126 @@ func TestIncludeNamesTheBlockCommands(t *testing.T) {
 `)
 	if !bytes.Equal(c.Memory[0x3000:0x3004], []byte{5, 6, 7, 8}) || cpu.Load(c, computer.MMKey) != 0x77 || cpu.Load(c, computer.MMRows) != 1 || cpu.Load(c, computer.MMSStr) != 3 {
 		t.Fatal("names do not match the registers")
+	}
+}
+
+// packedRef draws r from src to dst as command 9 should, one pixel at a time.
+func packedRef(src, dst *[65536]byte, r rect, pal byte) {
+	for y := range int(r.rows) {
+		for x := range int(r.width) {
+			at := 2*(int(r.off)+y*int(r.sstep)) + int(pal&1)
+			if pal&2 != 0 {
+				at -= x
+			} else {
+				at += x
+			}
+			b := src[at>>1&0xffff]
+			if at&1 == 0 {
+				b >>= 4
+			}
+			if b &= 15; b != 0 {
+				dst[(int(r.dst)+y*int(r.dstep)+x)&0xffff] = pal&0xf0 | b
+			}
+		}
+	}
+}
+
+func TestPackedRectangleMatchesReference(t *testing.T) {
+	m := newMachine(t)
+	for i := range 65536 {
+		m.Banks[0][i] = byte(i*7 ^ i>>8)
+		m.Banks[1][i] = 0x11
+	}
+	for i := 0x3000; i < 0x3100; i++ {
+		m.CPU.Memory[i] = byte(i * 13)
+	}
+	for _, r := range []rect{
+		{1, 0x2000, 2, 10*320 + 20, 16, 16, 8, 320, 0},
+		{1, 0x2078, 2, 10*320 + 20, 16, 16, 0xfff8, 320, 0x11}, // bottom row first
+		{1, 0x2003, 3, 5, 9, 3, 8, 320, 0},
+		{1, 0x2003, 2, 5, 1, 1, 0, 0, 0},
+		{0, 0x3010, 2, 640, 7, 5, 4, 320, 0},
+		{1, 0xfffe, 2, 0xfffa, 12, 2, 8, 320, 0}, // both offsets wrap
+		{1, 0x0001, 2, 100, 12, 2, 0xfffe, 320, 0},
+		{1, 0x2000, 2, 0, 0, 16, 8, 320, 0},
+		{1, 0x2000, 2, 0, 16, 0, 8, 320, 0},
+	} {
+		for _, pal := range []byte{0, 1, 2, 3, 0x30, 0xf3, 0x5c} {
+			want := m.Banks
+			src := &m.CPU.Memory
+			if r.bank != 0 {
+				src = &m.Banks[r.bank-1]
+			}
+			packedRef(src, &want[r.dbank-1], r, pal)
+			cpu.Store(m.CPU, computer.MMPal, pal)
+			before := m.CPU.Cycles
+			if st := mmRect(m, r, computer.MMRectPack); st != computer.MMOK {
+				t.Fatalf("%+v: status %02X", r, st)
+			}
+			if m.Banks != want {
+				t.Fatalf("%+v, MMPAL %02X differs from the reference", r, pal)
+			}
+			if m.CPU.Cycles != before {
+				t.Fatal("the command added cycles")
+			}
+		}
+	}
+}
+
+func TestPackedRectangleExamples(t *testing.T) {
+	m := newMachine(t)
+	m.Banks[0][0x2000], m.Banks[0][0x2001] = 0x12, 0x34
+	for _, tc := range []struct {
+		off  uint16
+		n    uint16
+		pal  byte
+		want []byte
+	}{
+		{0x2000, 2, 0x30, []byte{0x31, 0x32}},
+		{0x2000, 3, 1, []byte{2, 3, 4}},
+		{0x2001, 4, 3, []byte{4, 3, 2, 1}},
+	} {
+		cpu.Store(m.CPU, computer.MMPal, tc.pal)
+		mmRect(m, rect{1, tc.off, 2, 0, tc.n, 1, 0, 0, 0}, computer.MMRectPack)
+		if got := m.Banks[1][:len(tc.want)]; !bytes.Equal(got, tc.want) {
+			t.Errorf("MMPAL %02X: %x, want %x", tc.pal, got, tc.want)
+		}
+	}
+}
+
+func TestPackedRectangleRepaintsAndRefuses(t *testing.T) {
+	m := newMachine(t)
+	m.Banks[0][0x2000] = 0x99
+	dirty := 0
+	m.OnVideo = func() { dirty++ }
+	was := m.Banks
+	for _, r := range []rect{{1, 0x2000, 0, 0, 2, 1, 8, 320, 0}, {1, 0x2000, 4, 0, 2, 1, 8, 320, 0}, {4, 0x2000, 2, 0, 2, 1, 8, 320, 0}} {
+		if st := mmRect(m, r, computer.MMRectPack); st != computer.MMRefus {
+			t.Errorf("%+v: status %02X", r, st)
+		}
+	}
+	r := rect{1, 0x2000, 2, 0, 2, 1, 8, 320, 0}
+	if st := mmRect(m, r, computer.MMRectPack+1); st != computer.MMRefus {
+		t.Errorf("command $0A: status %02X", st)
+	}
+	if m.Banks != was || dirty != 0 {
+		t.Fatal("a refused command changed something")
+	}
+	mmRect(m, r, computer.MMRectPack)
+	if dirty != 1 {
+		t.Fatalf("repainted %d times, want 1", dirty)
+	}
+}
+
+func TestIncludeNamesThePackedCopy(t *testing.T) {
+	c := runTimed(t, `
+  LDA #$77
+  STA MMPAL
+  LDA #MMRECTP
+  STA $3000
+  BRK
+`)
+	if c.Memory[0x3000] != 9 || cpu.Load(c, computer.MMPal) != 0x77 {
+		t.Fatal("names do not match")
 	}
 }

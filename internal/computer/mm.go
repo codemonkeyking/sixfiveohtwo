@@ -35,18 +35,25 @@ const (
 	MMDStr = 0x0863 // destination stride, low then high
 	MMKey  = 0x0865 // the byte MMRectKey leaves out
 
+	// The packed copy (ADR 0119) reads two 4-bit pixels a byte, the high
+	// nibble first, and writes MMPal's palette row with each nonzero one.
+	MMRectPack = 0x09
+	MMPal      = 0x0866 // bits 7-4 palette row, and the two bits below
+	MMPalLow   = 0x01   // start each row at the low nibble
+	MMPalLeft  = 0x02   // read right to left
+
 	MMOK    = 0x00
 	MMRefus = 0xff
 )
 
 type memoryManager struct {
 	regs   [MMLast - MMBase + 1]byte
-	rect   [MMKey - MMRows + 1]byte
+	rect   [MMPal - MMRows + 1]byte
 	status byte
 }
 
 func (mm *memoryManager) load(addr uint16) (byte, bool) {
-	if addr >= MMRows && addr <= MMKey {
+	if addr >= MMRows && addr <= MMPal {
 		return mm.rect[addr-MMRows], true
 	}
 	if addr < MMBase || addr > MMLast {
@@ -63,7 +70,7 @@ func (mm *memoryManager) word(addr uint16) int {
 }
 
 func (mm *memoryManager) store(m *Computer, addr uint16, value byte) {
-	if addr >= MMRows && addr <= MMKey {
+	if addr >= MMRows && addr <= MMPal {
 		mm.rect[addr-MMRows] = value
 		return
 	}
@@ -82,8 +89,8 @@ func (mm *memoryManager) run(m *Computer, cmd byte) byte {
 	case MMMainMove, MMMainFill:
 		mm.runMain(m, cmd)
 		return MMOK
-	case MMRect, MMRectKey:
-		return mm.runRect(m, cmd == MMRectKey)
+	case MMRect, MMRectKey, MMRectPack:
+		return mm.runRect(m, cmd)
 	}
 	bank := m.Bank(int(mm.regs[MMBank-MMBase]))
 	if bank == nil || cmd > MMCopy {
@@ -165,7 +172,7 @@ func (mm *memoryManager) runMain(m *Computer, cmd byte) {
 }
 
 // runRect copies a rectangle, through a buffer so an overlap keeps its source.
-func (mm *memoryManager) runRect(m *Computer, keyed bool) byte {
+func (mm *memoryManager) runRect(m *Computer, cmd byte) byte {
 	source := int(mm.regs[MMBank-MMBase])
 	target := int(mm.regs[MMDBank-MMBase])
 	from, to := m.Bank(source), m.Bank(target)
@@ -179,11 +186,20 @@ func (mm *memoryManager) runRect(m *Computer, keyed bool) byte {
 	off, dst := mm.word(MMOff), mm.word(MMDst)
 	sstep := int(mm.rect[MMSStr-MMRows]) | int(mm.rect[MMSStr+1-MMRows])<<8
 	dstep := int(mm.rect[MMDStr-MMRows]) | int(mm.rect[MMDStr+1-MMRows])<<8
-	key := mm.rect[MMKey-MMRows]
+	keyed, key := cmd == MMRectKey, mm.rect[MMKey-MMRows]
+	if cmd == MMRectPack {
+		// An expanded pixel is 0 only when its nibble is.
+		keyed, key = true, 0
+	}
 	data := make([]byte, 0, rows*width)
 	for y := range rows {
+		at := off + y*sstep
 		for x := range width {
-			data = append(data, from[(off+y*sstep+x)&0xffff])
+			if cmd == MMRectPack {
+				data = append(data, packedPixel(from, at, x, mm.rect[MMPal-MMRows]))
+			} else {
+				data = append(data, from[(at+x)&0xffff])
+			}
 		}
 	}
 	video := false
@@ -200,6 +216,23 @@ func (mm *memoryManager) runRect(m *Computer, keyed bool) byte {
 		m.OnVideo()
 	}
 	return MMOK
+}
+
+// packedPixel expands pixel x of the packed row at off, or returns 0 for a
+// see-through one.
+func packedPixel(from *[65536]byte, off, x int, pal byte) byte {
+	if pal&MMPalLeft != 0 {
+		x = -x
+	}
+	at := 2*off + int(pal&MMPalLow) + x
+	b := from[(at>>1)&0xffff]
+	if at&1 == 0 {
+		b >>= 4
+	}
+	if b &= 0x0f; b == 0 {
+		return 0
+	}
+	return pal&0xf0 | b
 }
 
 // touchesVideo reports whether n bytes from off in bank change the picture.

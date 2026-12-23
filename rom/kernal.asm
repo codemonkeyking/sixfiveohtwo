@@ -1,4 +1,5 @@
 ; OVAL $E3F1 RECT $E3F4 FRECT $E3F7 POLY $E3FA FPOLY $E3FD (shapes, ADR 0118).
+; SPRPUT $EDF7 SPRPLOT $EDFA SPRDRAW $EDFD (sprites, ADR 0119).
 ; PRINT $E400 PRINTN $E403 MCOPY $E406 MFILL $E409 (block entries, ADR 0116).
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
@@ -20,7 +21,11 @@ MMDST  = $0889
 MMDBANK = $088B
 ; Rectangles (ADR 0116).
 MMROWS = $0860
+MMSSTR = $0861
+MMDSTR = $0863
 MMKEY  = $0865
+; Packed copy (ADR 0119): command 9 and its palette row and direction.
+MMPAL  = $0866
 BANKSEL = $0870
 ; Standard-I/O port (ADR 0068): bit 7 of STDSTAT routes CHROUT/COUT to
 ; STDPUT, bit 6 routes RDKEY to STDGET.
@@ -2567,4 +2572,235 @@ fr_l:
   DEC $34
   JMP fr_l
 fr_rts:
+  RTS
+
+; Sprites (ADR 0119): 32 pictures of 16x16 pixels, 4 bits a pixel, in bank 1
+; at $2000, 128 bytes each. The jump table ends at $EDFF and its routines end
+; where it starts. They change only $00-$09 in zero page, and return C=1,
+; having changed nothing, for a sprite above 31.
+* = $EDF7
+  JMP sprput
+  JMP sprplot
+  JMP sprdraw
+
+* = $EC7F
+; Point MMBANK and MMOFF at sprite X. C=1 when there is no such sprite.
+; Clobbers A.
+spraddr:
+  CPX #32
+  BCS spa_rts
+  TXA
+  LSR A
+  ORA #$20
+  STA MMOFF+1
+  LDA #0
+  ROR A
+  STA MMOFF
+  LDA #1
+  STA MMBANK
+spa_rts:
+  RTS
+
+; SPRPUT: copy 128 bytes from main $16/$17 to sprite A.
+sprput:
+  TAX
+  JSR spraddr
+  BCS spa_rts
+  LDA $16
+  STA MMMAIN
+  LDA $17
+  STA MMMAIN+1
+  LDA #128
+  STA MMLEN
+  LDA #0
+  STA MMLEN+1
+  STA MMCMD
+  RTS
+
+; SPRPLOT: pixel Y (row * 16 + column) of sprite X takes color A. The byte
+; holds two pixels, so it is fetched to $01, changed and stashed back.
+sprplot:
+  STA $00
+  JSR spraddr
+  BCS spa_rts
+  LDA #1
+  STA MMMAIN
+  STA MMLEN
+  LDA #0
+  STA MMMAIN+1
+  STA MMLEN+1
+  TYA
+  LSR A
+  ORA MMOFF
+  STA MMOFF
+  LDA #1
+  STA MMCMD
+  LDA $00
+  BCS spp_low
+  ASL A
+  ASL A
+  ASL A
+  ASL A
+  STA $00
+  LDA $01
+  AND #$0F
+  JMP spp_put
+spp_low:
+  AND #$0F
+  STA $00
+  LDA $01
+  AND #$F0
+spp_put:
+  ORA $00
+  STA $01
+  LDA #0
+  STA MMCMD
+  CLC
+  RTS
+
+; SPRDRAW: draw sprite A at column $12/$13 (signed) and row Y on the BANKSEL
+; hires bank. Rows 241-255 are -15 to -1. X holds the palette row in bits 7-4,
+; bit 0 mirrors left to right and bit 1 top to bottom. Color 0 is left out.
+; $00 = X, $01 = rows skipped at the top, $02 = first row on the page,
+; $04/$05 = first column on the page; then X = columns skipped, Y = width.
+sprdraw:
+  STX $00
+  TAX
+  JSR spraddr
+  BCS spa_rts
+  LDA BANKSEL
+  AND #3
+  STA MMDBANK
+  CMP #2
+  BCC spa_rts
+  LDX #0
+  CPY #241
+  BCS spd_top
+  STY $02
+  LDA #200
+  SEC
+  SBC $02
+  BEQ spd_none
+  BCC spd_none
+  CMP #16
+  BCC spd_rows
+  LDA #16
+  BNE spd_rows
+spd_none:
+  CLC
+  RTS
+spd_top:
+  TYA
+  SBC #240
+  LDY #0
+  STY $02
+  TAY
+  EOR #15
+  TAX
+  INX
+  TYA
+spd_rows:
+  STA MMROWS
+  STX $01
+  LDX #0
+  LDY #16
+  LDA $13
+  BEQ spd_in
+  BMI spd_left
+  CMP #1
+  BNE spd_none
+  LDA #$40
+  SBC $12
+  BEQ spd_none
+  BCC spd_none
+  CMP #16
+  BCS spd_in
+  TAY
+spd_in:
+  LDA $12
+  STA $04
+  LDA $13
+  STA $05
+  BPL spd_dst
+spd_left:
+  CMP #$FF
+  BNE spd_none
+  LDA $12
+  SBC #$F0
+  BEQ spd_none
+  BCC spd_none
+  TAY
+  EOR #15
+  TAX
+  INX
+  LDA #0
+  STA $04
+  STA $05
+; The page offset is row * 320 + column.
+spd_dst:
+  STY MMLEN
+  LDA #0
+  STA MMLEN+1
+  STA MMSSTR+1
+  STA $06
+  LDA $02
+  LSR A
+  ROR $06
+  LSR A
+  ROR $06
+  CLC
+  ADC $02
+  STA $07
+  CLC
+  LDA $06
+  ADC $04
+  STA MMDST
+  LDA $07
+  ADC $05
+  STA MMDST+1
+  LDA #$40
+  STA MMDSTR
+  LDA #1
+  STA MMDSTR+1
+; The source starts at the first pixel shown; a flipped axis counts from 15.
+  LDY #8
+  LDA $00
+  AND #2
+  BEQ spd_down
+  LDA #$FF
+  STA MMSSTR+1
+  LDY #$F8
+  LDA $01
+  EOR #15
+  STA $01
+spd_down:
+  STY MMSSTR
+  LDA $01
+  ASL A
+  ASL A
+  ASL A
+  ORA MMOFF
+  STA MMOFF
+  LDA $00
+  AND #$F0
+  LSR $00
+  BCC spd_pal
+  ORA #2
+  TAY
+  TXA
+  EOR #15
+  TAX
+  TYA
+spd_pal:
+  STA $03
+  TXA
+  LSR A
+  ORA MMOFF
+  STA MMOFF
+  LDA $03
+  ADC #0
+  STA MMPAL
+  LDA #9
+  STA MMCMD
+  CLC
   RTS
