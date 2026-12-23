@@ -109,7 +109,7 @@ static unsigned char aggspec(unsigned char isunion)
     next();
     f = tag[0] != 0 ? findtag(tag, isunion) : -1;
     if (f >= 0) {
-        if (tdone[f]) {
+        if (tflag[f] & T_ISDONE) {
             fail2("redefined: ", tag);
         }
         t = (unsigned char)f;
@@ -139,7 +139,7 @@ static unsigned char aggspec(unsigned char isunion)
         expect(';', "';'");
     }
     next();
-    tdone[t] = 1;
+    tflag[t] |= T_ISDONE;
     return t;
 }
 
@@ -286,7 +286,7 @@ static void rvalue(void)
         } else if (!isagg(t)) {
             if (tbytes[t] == 1) {
                 g_helper("MCLDB");
-                if (tsigned[t]) {
+                if (tflag[t]) {
                     g_helper("MCSEXT");
                 }
             } else {
@@ -308,9 +308,9 @@ static void convert(unsigned char from, unsigned char to)
             g_helper(isuns(from) ? "MCWU" : "MCWS");
         }
     } else if (tbytes[to] == 1 && tbytes[from] != 1) {
-        g_helper(tsigned[to] ? "MCSEXT" : "MCLOW");
-    } else if (tbytes[to] == 1 && tsigned[to] != tsigned[from]) {
-        g_helper(tsigned[to] ? "MCSEXT" : "MCLOW");
+        g_helper(tflag[to] ? "MCSEXT" : "MCLOW");
+    } else if (tbytes[to] == 1 && tflag[to] != tflag[from]) {
+        g_helper(tflag[to] ? "MCSEXT" : "MCLOW");
     }
 }
 
@@ -377,20 +377,83 @@ static unsigned char binop(unsigned char lv, int t, unsigned char lt, unsigned c
             g_helper(isuns(rt) ? "MCWU" : "MCWS");
         }
     }
-    sprintf(opbuf, "MC%s%s%s", lng ? "L" : "", isuns(ct) && usens(sfx) ? "U" : "", sfx);
+    strcpy(opbuf, lng ? "MCL" : "MC");
+    if (isuns(ct) && usens(sfx)) {
+        strcat(opbuf, "U");
+    }
+    strcat(opbuf, sfx);
     g_helper(opbuf);
     return lv == 4 || lv == 5 ? TY_INT : ct;
 }
 
-static void store(unsigned char k, unsigned char v, unsigned char t)
+/* An lvalue being assigned to is of kind 1, a local; 2, at an address that was
+ * pushed; or 3, at the address in h. target gets it out of the way. */
+static unsigned char target(struct hold* h)
 {
+    if (lvk == 2) {
+        if (tbytes[etype] <= 2 && !isagg(etype) && g_hold(h)) {
+            return 3;
+        }
+        g_push(TY_UINT);
+    }
+    return lvk;
+}
+
+/* reread loads the present value of that lvalue. */
+static void reread(unsigned char k, struct hold* h)
+{
+    lvk = k;
+    if (k == 3) {
+        pnd = *h;
+        lvk = 2;
+    }
+    rvalue();
+}
+
+/* constop is binop for a left side that is the constant left and was not
+ * pushed; the right side is at hand. With a constant there too it is worked out
+ * here. Else the sides change places, which only -, /, % and the shifts must
+ * undo when the program runs. */
+static unsigned char constop(unsigned char lv, int t, unsigned char lt, unsigned left)
+{
+    unsigned char rt = etype;
+    unsigned char ct;
+
+    if (pend == PEND_CONST && tkind[rt] == KIND_INT && !islong(rt) && (lv != 1 || pendv != 0)) {
+        ct = lv == 3 ? promote(lt) : usual(lt, rt);
+        pendv = (unsigned)cop(t, ccast(ct, left), ccast(lv == 3 ? TY_INT : ct, pendv));
+        return lv == 4 || lv == 5 ? TY_INT : ct;
+    }
+    g_push(rt);
+    g_const(left);
+    if (lv == 4) {
+        t = t == '<' ? '>' : t == '>' ? '<' : t == T_LE ? T_GE : T_LE;
+    } else if (lv == 3 || t == '-' || t == '/' || t == '%') {
+        if (islong(rt)) {
+            convert(lt, TY_LONG);
+            lt = TY_LONG;
+            g_helper("MCLXCH");
+        } else {
+            g_helper("MCXCH");
+        }
+        return binop(lv, t, lt, rt);
+    }
+    return binop(lv, t, rt, lt);
+}
+
+static void store(unsigned char k, unsigned char v, unsigned char t, struct hold* h)
+{
+    if (k == 3) {
+        g_storeat(h, tbytes[t]);
+        return;
+    }
     if (k == 1) {
         g_store(v);
         return;
     }
     if (tbytes[t] == 1) {
         g_helper("MCSTB");
-        if (tsigned[t]) {
+        if (tflag[t]) {
             g_helper("MCSEXT");
         }
     } else {
@@ -411,9 +474,7 @@ static void call(const char* name)
     if (f < 0) {
         fail2("call to undeclared function ", name);
     }
-    if (mm_fetch(fpt, NMBANK, NM_PTYS + f * MAXPARAMS, MAXPARAMS) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    bankget(fpt, NM_PTYS + f * MAXPARAMS, MAXPARAMS);
     next();
     if (tok != ')') {
         for (;;) {
@@ -527,23 +588,22 @@ static void primary(void)
  * MCAC; a postfix form then turns it back into the old value. */
 static void incdec(int op, unsigned char post)
 {
-    unsigned char k = lvk;
+    struct hold h;
+    unsigned char k;
     unsigned char v = lvv;
     unsigned char t = etype;
     unsigned char r;
 
-    if (k == 0 || isarr(t) || isagg(t)) {
+    if (lvk == 0 || isarr(t) || isagg(t)) {
         fail("invalid assignment");
     }
-    if (k == 2) {
-        g_push(TY_UINT);
-    }
-    rvalue();
+    k = target(&h);
+    reread(k, &h);
     g_push(t);
     g_const(1);
     r = binop(2, op == T_INC ? '+' : '-', t, TY_INT);
     convert(r, t);
-    store(k, v, t);
+    store(k, v, t, &h);
     if (post) {
         g_push(t);
         g_const(1);
@@ -584,6 +644,8 @@ static void sizeofexpr(void)
 /* postfix handles e[i], e.m, e->m, e++ and e--. */
 static void postfix(void)
 {
+    struct hold h;
+    unsigned char held;
     unsigned char t;
     int op;
     int m;
@@ -592,12 +654,19 @@ static void postfix(void)
         if (tok == '[') {
             rvalue();
             t = etype;
-            g_push(t);
+            held = g_hold(&h);
+            if (!held) {
+                g_push(t);
+            }
             next();
             expr();
             expect(']', "']'");
             g_scale(pointee(t));
-            g_helper("MCADD");
+            if (held) {
+                g_index(&h);
+            } else {
+                g_helper("MCADD");
+            }
             etype = ttarget[t];
             lvk = 2;
         } else if (tok == '.' || tok == T_ARROW) {
@@ -694,6 +763,7 @@ static void unary(void)
 
 static void level(unsigned char lv)
 {
+    unsigned left;
     unsigned char lt;
     int t;
 
@@ -707,6 +777,14 @@ static void level(unsigned char lv)
         rvalue();
         lt = etype;
         next();
+        if (!dry && pend == PEND_CONST && tkind[lt] == KIND_INT && !islong(lt)) {
+            left = pendv;
+            pend = PEND_NONE;
+            level((unsigned char)(lv - 1));
+            rvalue();
+            etype = constop(lv, t, lt, left);
+            continue;
+        }
         g_push(lt);
         level((unsigned char)(lv - 1));
         rvalue();
@@ -799,6 +877,7 @@ static const char coptok[] = "+-*/%&|^";
  * target the address waits on the soft stack under the value. */
 static void assign(void)
 {
+    struct hold h;
     unsigned char k;
     unsigned char v;
     unsigned char t;
@@ -814,13 +893,10 @@ static void assign(void)
         fail("invalid assignment");
     }
     op = tok;
-    k = lvk;
     v = lvv;
     t = etype;
     next();
-    if (k == 2) {
-        g_push(TY_UINT);
-    }
+    k = target(&h);
     if (op == '=') {
         assign();
         rvalue();
@@ -835,10 +911,7 @@ static void assign(void)
         }
         convert(etype, t);
     } else {
-        lvk = k;
-        lvv = v;
-        etype = t;
-        rvalue();
+        reread(k, &h);
         g_push(t);
         assign();
         rvalue();
@@ -852,7 +925,7 @@ static void assign(void)
         ct = binop(coplv[op - T_PLUSEQ], ot, t, etype);
         convert(ct, t);
     }
-    store(k, v, t);
+    store(k, v, t, &h);
     etype = t;
     lvk = 0;
 }
@@ -968,8 +1041,8 @@ static void ginit(unsigned char t)
     unsigned char i;
 
     if (isarr(t)) {
-        n = initarray(ttarget[t], tcount[t]);
-        epad((unsigned long)(tcount[t] - n) * tbytes[ttarget[t]]);
+        n = initarray(ttarget[t], TCOUNT(t));
+        epad((unsigned long)(TCOUNT(t) - n) * tbytes[ttarget[t]]);
         return;
     }
     if (isagg(t)) {
@@ -988,7 +1061,7 @@ static void ginit(unsigned char t)
             } else {
                 break;
             }
-            if (tunion[t]) {
+            if (tflag[t] & T_ISUNION) {
                 break;
             }
         }
@@ -1116,7 +1189,7 @@ static void declaration(void)
     unsigned char base = typespec();
     unsigned char sc = sclass;
     char name[MAXNAME];
-    char sname[4]; /* a static local's global: its number */
+    char sname[4]; /* a static local's global: its number, in letters after a 0 */
     unsigned char t;
     unsigned lab = 0;
     unsigned char skip;
@@ -1135,7 +1208,10 @@ static void declaration(void)
         } else if (sc == 2) {
             fail("unsupported: extern in a function");
         } else if (sc == 1) {
-            sprintf(sname, "%u", nglobs);
+            sname[0] = '0';
+            sname[1] = (char)('A' + (nglobs >> 4));
+            sname[2] = (char)('A' + (nglobs & 15));
+            sname[3] = 0;
             skip = (unsigned char)(tok == '=');
             if (skip) {
                 lab = newlabel(); /* the data sits in the code: jump over it */
@@ -1200,6 +1276,7 @@ static void statement(void)
     unsigned char i;
     unsigned char v;
 
+    g_fits();
     unsupported();
     if (istype()) {
         declaration();
@@ -1409,6 +1486,7 @@ static void statement(void)
             havepend = 1;
         }
         expr();
+        pend = PEND_NONE; /* the value is not used */
         expect(';', "';'");
     }
 }

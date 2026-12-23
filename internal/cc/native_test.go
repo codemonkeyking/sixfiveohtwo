@@ -117,7 +117,10 @@ func bothBuilds(t *testing.T, test func(t *testing.T, image []byte), path ...str
 		}
 		test(t, image)
 	})
-	t.Run("mcc", func(t *testing.T) { test(t, native(t, src)) })
+	t.Run("mcc", func(t *testing.T) {
+		t.Parallel()
+		test(t, native(t, src))
+	})
 }
 
 // Every program that includes <go65.h> holds all of go65.asm, so it stays small.

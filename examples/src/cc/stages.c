@@ -14,6 +14,7 @@ static char ipath[PATHLEN + 8];
 static char spath[PATHLEN + 8];
 static char line[QLEN + 1];
 static unsigned char dirty;
+static unsigned char overlay;   /* 1 to split the code into overlays (ADR 0091) */
 static const char* who;
 
 static void die(const char* msg, const char* arg)
@@ -137,7 +138,7 @@ static void plan(const char* src, const char* out, char stop, unsigned char upda
             return;
         }
         if (stale(update, ipath, spath)) {
-            queue("mcc ", ipath, "", "");
+            queue(overlay ? "mcc -overlay " : "mcc ", ipath, "", "");
             dirty = 1;
         }
         if (stop == 'S') {

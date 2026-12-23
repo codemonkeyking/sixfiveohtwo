@@ -5,7 +5,8 @@
  *
  * A constant or an address is not written at once: it stays pending until the
  * next construct, which either fuses with it (a push, a byte operand, a load
- * through the address) or writes it out first with g_flush. A push waits too
+ * through the address, or an offset or index added to it) or writes it out
+ * first with g_flush. A push waits too
  * (lazy), so an operator whose right side is a byte constant needs none: MCAC
  * still holds the left side, and MCxxC works on it there. Every function
  * that reads or changes MCAC, or ends a straight run of code, calls g_flush. */
@@ -31,11 +32,24 @@ static unsigned funcest; /* segest at the start of the function being written */
 #define PEND_CONST 1
 #define PEND_STR   2
 #define PEND_GLOB  3
+#define PEND_LOC   4 /* the word in local v & 255, plus v >> 8 */
+#define PEND_LOCB  5 /* the byte in local v, which is unsigned */
 
-static unsigned char pend;
-static unsigned pendv;
-static char pendglob[MAXNAME];
+/* A pending value: a constant v, string v, the address of a global plus v, or a
+ * local's value.
+ * g_hold keeps one aside while other code is written. */
+struct hold {
+    unsigned char kind;
+    unsigned v;
+    char name[MAXNAME];
+};
+static struct hold pnd;
+#define pend     pnd.kind
+#define pendv    pnd.v
+#define pendglob pnd.name
 static unsigned char lazy;    /* MCAC is to be pushed, before what is pending */
+
+static void g_addoff(unsigned off);
 
 static void g_unlazy(void)
 {
@@ -43,6 +57,18 @@ static void g_unlazy(void)
         lazy = 0;
         fputs("  JSR MCPUSH\n", outf);
     }
+}
+
+/* g_loc calls a helper for the pending local: Y is its slot, and for the MCP
+ * helpers, which go on from the pointer in it, X is what to add. */
+static void g_loc(struct hold* h, const char* helper)
+{
+    segest += 5;
+    varref("LDY", (unsigned char)h->v);
+    if (helper[2] == 'P') {
+        fprintf(outf, "  LDX #$%02X\n", h->v >> 8);
+    }
+    fprintf(outf, "  JSR %s\n", helper);
 }
 
 /* g_flush writes a pending constant or address as the four instructions that
@@ -53,12 +79,14 @@ static void g_flush(void)
     if (pend != PEND_NONE) {
         segest += 8;
     }
-    if (pend == PEND_CONST) {
+    if (pend >= PEND_LOC) {
+        g_loc(&pnd, pend == PEND_LOCB ? "MCLVB" : pendv < 256 ? "MCLVW" : "MCPLA");
+    } else if (pend == PEND_CONST) {
         fprintf(outf, "  LDA #$%02X\n  STA MCAC\n  LDA #$%02X\n  STA MCACH\n", pendv & 0xFF, pendv >> 8);
     } else if (pend == PEND_STR) {
         fprintf(outf, "  LDA #<S_%u\n  STA MCAC\n  LDA #>S_%u\n  STA MCACH\n", pendv, pendv);
     } else if (pend == PEND_GLOB) {
-        fprintf(outf, "  LDA #<GV_%s\n  STA MCAC\n  LDA #>GV_%s\n  STA MCACH\n", pendglob, pendglob);
+        fprintf(outf, "  LDA #<GV_%s+%u\n  STA MCAC\n  LDA #>GV_%s+%u\n  STA MCACH\n", pendglob, pendv, pendglob, pendv);
     }
     pend = PEND_NONE;
 }
@@ -71,7 +99,75 @@ static void g_pendword(void)
     } else if (pend == PEND_STR) {
         fprintf(outf, "  .byte <S_%u, >S_%u\n", pendv, pendv);
     } else {
-        fprintf(outf, "  .byte <GV_%s, >GV_%s\n", pendglob, pendglob);
+        fprintf(outf, "  .byte <GV_%s+%u, >GV_%s+%u\n", pendglob, pendv, pendglob, pendv);
+    }
+}
+
+/* g_hold takes an address that is known out of the way, so that it needs no
+ * push, and returns 1; or returns 0. */
+static unsigned char g_hold(struct hold* h)
+{
+    if (dry || (pend != PEND_GLOB && pend != PEND_CONST && pend != PEND_LOC)) {
+        return 0;
+    }
+    g_unlazy();
+    *h = pnd;
+    pend = PEND_NONE;
+    return 1;
+}
+
+/* g_abs writes an instruction for the byte off bytes past a held address. */
+static void g_abs(const char* op, struct hold* h, unsigned off)
+{
+    segest += 3;
+    off += h->v;
+    if (h->kind == PEND_CONST) {
+        fprintf(outf, "  %s$%04X\n", op, off);
+    } else {
+        fprintf(outf, "  %sGV_%s+%u\n", op, h->name, off);
+    }
+}
+
+/* g_index adds the value at hand to a held address. */
+static void g_index(struct hold* h)
+{
+    unsigned n;
+
+    if (pend == PEND_CONST) {
+        n = pendv;
+        pnd = *h;
+        g_addoff(n);
+        return;
+    }
+    g_flush();
+    if (h->kind == PEND_LOC) {
+        g_loc(h, "MCPIX");
+        return;
+    }
+    g_abs("LDA #<", h, 0);
+    g_abs("LDX #>", h, 0);
+    fputs("  JSR MCADAX\n", outf);
+}
+
+/* g_storeat stores the value at hand, of size 1 or 2, at a held address. */
+static void g_storeat(struct hold* h, unsigned size)
+{
+    if (h->kind == PEND_LOC) {
+        g_flush();
+        g_loc(h, size == 1 ? "MCPSB" : "MCPSW");
+        return;
+    }
+    if (pend == PEND_CONST && size == 1) {
+        fprintf(outf, "  LDA #$%02X\n", pendv & 0xFF);
+        g_abs("STA ", h, 0);
+        return;
+    }
+    g_flush();
+    fputs("  LDA MCAC\n", outf);
+    g_abs("STA ", h, 0);
+    if (size == 2) {
+        fputs("  LDA MCACH\n", outf);
+        g_abs("STA ", h, 1);
     }
 }
 
@@ -117,43 +213,41 @@ static void g_gaddr(const char* name)
     }
     g_flush();
     pend = PEND_GLOB;
+    pendv = 0;
     strcpy(pendglob, name);
 }
 
 /* g_load loads variable v by the size of its type. */
 static void g_load(unsigned char v)
 {
-    char o[28];
     unsigned char t = vtype[v];
 
     if (dry) {
         return;
     }
-    g_flush();
-    segest += 8;
-    varref(o, v);
-    if (tbytes[t] == 1) {
-        fprintf(outf, "  LDY #%s\n  JSR MCLVB\n", o);
-        if (tsigned[t]) {
+    if (tbytes[t] <= 2) {
+        if (pend != PEND_NONE) {
+            g_flush();
+        }
+        pend = tbytes[t] == 1 ? PEND_LOCB : PEND_LOC;
+        pendv = v;
+        if (tflag[t] && pend == PEND_LOCB) {
+            g_flush();
             fputs("  JSR MCSEXT\n", outf);
         }
         return;
     }
-    if (tbytes[t] == 2) {
-        fprintf(outf, "  LDY #%s\n  JSR MCLVW\n", o);
-        return;
-    }
-    segest += 20;
-    fprintf(outf, "  LDY #%s\n  LDA (MCFP),Y\n  STA MCAC\n", o);
+    g_flush();
+    varref("LDY", v);
+    segest += 28;
+    fputs("  LDA (MCFP),Y\n  STA MCAC\n", outf);
     fputs("  INY\n  LDA (MCFP),Y\n  STA MCACH\n", outf);
     fputs("  INY\n  LDA (MCFP),Y\n  STA MCHI\n  INY\n  LDA (MCFP),Y\n  STA MCHI+1\n", outf);
 }
 
-/* g_store saves MCAC in variable v. A char keeps only its low byte, and MCAC
- * is left as the value stored. */
+/* g_store saves MCAC, which has been converted to its type, in variable v. */
 static void g_store(unsigned char v)
 {
-    char o[28];
     unsigned char t = vtype[v];
 
     if (dry) {
@@ -161,16 +255,13 @@ static void g_store(unsigned char v)
     }
     g_flush();
     segest += 10;
-    varref(o, v);
-    if (tbytes[t] == 1) {
-        fputs(tsigned[t] ? "  JSR MCSEXT\n" : "  LDA #$00\n  STA MCACH\n", outf);
-    }
+    varref("LDY", v);
     if (tbytes[t] <= 2) {
-        fprintf(outf, "  LDY #%s\n  JSR %s\n", o, tbytes[t] == 1 ? "MCSVB" : "MCSVW");
+        fputs(tbytes[t] == 1 ? "  JSR MCSVB\n" : "  JSR MCSVW\n", outf);
         return;
     }
     segest += 20;
-    fprintf(outf, "  LDY #%s\n  LDA MCAC\n  STA (MCFP),Y\n", o);
+    fputs("  LDA MCAC\n  STA (MCFP),Y\n", outf);
     fputs("  INY\n  LDA MCACH\n  STA (MCFP),Y\n", outf);
     fputs("  INY\n  LDA MCHI\n  STA (MCFP),Y\n  INY\n  LDA MCHI+1\n  STA (MCFP),Y\n", outf);
 }
@@ -178,24 +269,30 @@ static void g_store(unsigned char v)
 /* g_addr puts the address of variable v in MCAC. */
 static void g_addr(unsigned char v)
 {
-    char o[28];
-
     if (dry) {
         return;
     }
     g_flush();
     segest += 5;
-    varref(o, v);
-    fprintf(outf, "  LDA #%s\n  JSR MCFPADD\n", o);
+    varref("LDA", v);
+    fputs("  JSR MCFPADD\n", outf);
 }
 
 /* g_addoff adds a constant to the address in MCAC. */
 static void g_addoff(unsigned off)
 {
     if (!dry && off != 0) {
+        if (pend == PEND_GLOB || pend == PEND_CONST) {
+            pendv += off;
+            return;
+        }
+        if (pend == PEND_LOC && (pendv >> 8) + off < 255) {
+            pendv += off << 8;
+            return;
+        }
         g_flush();
         segest += 14;
-        fprintf(outf, "  CLC\n  LDA MCAC\n  ADC #$%02X\n  STA MCAC\n  LDA MCACH\n  ADC #$%02X\n  STA MCACH\n", off & 0xFF, off >> 8);
+        fprintf(outf, "  LDA #$%02X\n  LDX #$%02X\n  JSR MCADAX\n", off & 0xFF, off >> 8);
     }
 }
 
@@ -214,7 +311,7 @@ static void g_push(unsigned char t)
         return;
     }
     segest += 5;
-    if (pend != PEND_NONE && !islong(t)) {
+    if (pend != PEND_NONE && pend < PEND_LOC && !islong(t)) {
         g_unlazy();
         if (pend == PEND_CONST && pendv == 0) {
             fputs("  JSR MCPZ\n", outf);
@@ -307,6 +404,14 @@ static void g_dataend(void)
     }
 }
 
+/* g_fits is called for every statement, before segest can wrap round. */
+static void g_fits(void)
+{
+    if (overlay && segest - funcest > FUNCMAX) {
+        fail2("function too large for an overlay: ", curfunc);
+    }
+}
+
 static void g_prologue(const char* name)
 {
     g_flush();
@@ -330,9 +435,6 @@ static void g_epilogue(const char* name, unsigned locals)
     segest += 5;
     fprintf(outf, "E_%s:\n  LDA #FS_%s\n  JMP MCLEAVE\nFS_%s = $%02X\n", name, name, name, locals);
     if (overlay) {
-        if (segest - funcest > FUNCMAX) {
-            fail2("function too large for an overlay: ", name);
-        }
         fprintf(outf, "FSEG_%s = %d\n", name, curseg);
     }
     fputs("\n", outf);
@@ -364,24 +466,26 @@ static void g_jump(unsigned n)
     }
 }
 
-/* A test is one helper call with the target after it: JSR MCJZ jumps when MCAC
- * is zero, JSR MCJNZ when it is not. */
-static void g_jumpfalse(unsigned n)
+/* A test is written out, as it is what loops do most: g_skip jumps to label n
+ * unless the branch op is taken. */
+static void g_skip(const char* op, unsigned n)
 {
     if (!dry) {
         g_flush();
-        segest += 5;
-        fprintf(outf, "  JSR MCJZ\n  .byte <L_%u, >L_%u\n", n, n);
+        segest += 9;
+        fprintf(outf, "  LDA MCAC\n  ORA MCACH\n  %s K_%u\n  JMP L_%u\nK_%u:\n", op, nskips, n, nskips);
+        ++nskips;
     }
+}
+
+static void g_jumpfalse(unsigned n)
+{
+    g_skip("BNE", n);
 }
 
 static void g_jumptrue(unsigned n)
 {
-    if (!dry) {
-        g_flush();
-        segest += 5;
-        fprintf(outf, "  JSR MCJNZ\n  .byte <L_%u, >L_%u\n", n, n);
-    }
+    g_skip("BEQ", n);
 }
 
 /* g_casejump jumps to label n when MCAC is v. */
@@ -395,15 +499,27 @@ static void g_casejump(unsigned v, unsigned n)
 }
 
 /* Helpers with a form that takes a byte constant in A: MCEQB for a pushed left
- * side, and MCEQC for one still in MCAC. */
+ * side, and MCEQC for one still in MCAC. MCEQD has the left side in MCT0. */
 static const char* byteops[] = {"MCEQ", "MCNE", "MCLT", "MCGT", "MCLE", "MCGE", "MCADD", "MCSUB", "MCMUL", "MCAND", "MCOR", "MCSTB", 0};
+
+static unsigned char isbyteop(const char* name)
+{
+    unsigned char i;
+
+    for (i = 0; byteops[i] != 0; ++i) {
+        if (strcmp(name, byteops[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 /* g_helper calls a crt.asm helper that combines the pushed word with MCAC. A
  * pending constant is folded into a cast, passed to one of the
  * byteops in A, or used as the address of a load. */
 static void g_helper(const char* name)
 {
-    unsigned char i;
+    struct hold h;
 
     if (dry) {
         return;
@@ -418,22 +534,36 @@ static void g_helper(const char* name)
             pendv = (pendv & 0x80) ? (pendv | 0xFF00) : (pendv & 0xFF);
             return;
         }
-        if (pendv < 256) {
-            for (i = 0; byteops[i] != 0; ++i) {
-                if (strcmp(name, byteops[i]) == 0) {
-                    fprintf(outf, "  LDA #$%02X\n  JSR %s%c\n", pendv, name, lazy ? 'C' : 'B');
-                    lazy = 0;
-                    pend = PEND_NONE;
-                    return;
-                }
-            }
+        if (pendv < 256 && isbyteop(name)) {
+            fprintf(outf, "  LDA #$%02X\n  JSR %s%c\n", pendv, name, lazy ? 'C' : 'B');
+            lazy = 0;
+            pend = PEND_NONE;
+            return;
         }
     }
-    if (pend == PEND_GLOB && (strcmp(name, "MCLDW") == 0 || strcmp(name, "MCLDB") == 0)) {
-        fprintf(outf, "  JSR %sG\n", name);
-        g_pendword();
+    if (pend == PEND_LOCB && strcmp(name, "MCLOW") == 0) {
+        return;
+    }
+    if (lazy && (pend == PEND_LOCB || (pend == PEND_LOC && pendv < 256)) && isbyteop(name)) {
+        lazy = 0;
+        g_loc(&pnd, pend == PEND_LOCB ? "MCMVB" : "MCMVW");
+        fprintf(outf, "  JSR %sD\n", name);
         pend = PEND_NONE;
         return;
+    }
+    if (strcmp(name, "MCLDW") == 0 || strcmp(name, "MCLDB") == 0) {
+        if (g_hold(&h)) {
+            if (h.kind == PEND_LOC) {
+                g_loc(&h, name[4] == 'W' ? "MCPLW" : "MCPLB");
+                return;
+            }
+            g_abs("LDA ", &h, 0);
+            if (name[4] == 'W') {
+                g_abs("LDX ", &h, 1);
+            }
+            fprintf(outf, "  JSR MCK%s\n", name + 4);
+            return;
+        }
     }
     g_flush();
     fprintf(outf, "  JSR %s\n", name);

@@ -298,3 +298,11 @@ Each puff of smoke MUST leave the chimney nearly white and grow and darken throu
 #### Scenario: Smoke at the edge
 - **WHEN** the chimney crosses the left or right edge
 - **THEN** puffs are cut off at the edge, and none appears on the opposite side
+
+### Requirement: The scene builds inside the machine
+`cc xmas.c` MUST build `xmas` with `cpp`, `mcc` and `asm`. That build MUST show the same page as the cc65 build on every frame and MUST take at most 2% longer.
+
+#### Scenario: Both builds side by side
+- **GIVEN** both builds of `xmas.c`, started at the same time of day
+- **WHEN** each has shown 1,500 frames
+- **THEN** every frame was the same in both, and the `mcc` build took at most 1,530 ticks

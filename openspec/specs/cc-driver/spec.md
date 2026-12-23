@@ -34,9 +34,17 @@ With `-u`, a stage MUST be skipped when its output exists and is not older than 
 - **THEN** no stage runs
 
 ### Requirement: A failed stage stops the line
-A queued stage that fails MUST leave its output unchanged and set a nonzero exit status, so the lines queued after it do not run. A usage error MUST make `cc` itself exit nonzero. `.overlay` and `GO` in the source MUST report `unsupported: name` from `asm`.
+A queued stage that fails MUST leave its output unchanged and set a nonzero exit status, so the lines queued after it do not run. A usage error MUST make `cc` itself exit nonzero. `GO` in the source MUST report `unsupported: GO` from `asm`.
 
 #### Scenario: Compile error
 - **GIVEN** `bad.c` has a syntax error
 - **WHEN** the operator enters `cc bad.c`
 - **THEN** the compiler's error is shown and the exit status is nonzero
+
+### Requirement: -overlay splits a large program
+`cc -overlay file.c` MUST compile with `mcc -overlay`, and the image MUST hold the segments and run.
+
+#### Scenario: The compiler builds itself
+- **GIVEN** a root with the source of `mcc`
+- **WHEN** the operator enters `cc -overlay -o /bin/mcc2 bin/mcc.c` and compiles a program with `mcc2`
+- **THEN** the output is the same as that of `mcc`

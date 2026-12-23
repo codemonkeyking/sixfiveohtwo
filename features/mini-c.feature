@@ -123,6 +123,12 @@ Feature: The mini-C compiler (ADR 0086)
     And the shell shows "0 0"
     And the shell shows "30000 0 0"
     And the shell shows "10 -5"
+    And the shell shows "n 14 20"
+    And the shell shows "n -3 -1 -3 1"
+    And the shell shows "n 16 -4 51 -6 10"
+    And the shell shows "n 0 0"
+    And the shell shows "n 30000 0 0"
+    And the shell shows "n 10 -5"
 
   Scenario: Comparison and logical operators give 0 or 1
     Given the root has the file "ops.c" from "examples/mcc/ops.c"
@@ -130,6 +136,8 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./ops.asm"
     Then the shell shows "1 1 0 0 1"
     And the shell shows "0 1 1 1"
+    And the shell shows "n 1 1 0 0 1"
+    And the shell shows "n 0 1 1 1"
 
   Scenario: if, else, and the conditional expression
     Given the root has the file "branch.c" from "examples/mcc/branch.c"
@@ -323,13 +331,28 @@ Feature: The mini-C compiler (ADR 0086)
     And there is a file "stage/mcc.asm"
 
   Scenario: Generated code uses fused helpers
-    Given the root has the file "ops.c" from "examples/mcc/ops.c"
-    When I enter the shell command "mcc ops.c"
-    And I enter the shell command "./ops.asm"
-    Then the shell shows "14 20"
-    And the shell shows "30000 0 0"
-    And the file "ops.asm" contains "JSR MCJZ"
-    And the file "ops.asm" does not contain "ORA MCACH"
+    Given I write the file "fused.c":
+      """
+      #include <stdio.h>
+      struct s { int a, b; };
+      struct s g;
+      int f(struct s* p, int v) {
+        p->b = v + 5;
+        return p->b + v;
+      }
+      int main(void) {
+        printf("fused %d %d\n", f(&g, 7), 200 * 3 + 1);
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc fused.c"
+    And I enter the shell command "./fused.asm"
+    Then the shell shows "fused 19 601"
+    And the file "fused.asm" contains "JSR MCADDC"
+    And the file "fused.asm" contains "JSR MCPSW"
+    And the file "fused.asm" contains "JSR MCPLW"
+    And the file "fused.asm" contains "JSR MCADDD"
+    And the file "fused.asm" does not contain "JSR MCMUL"
 
   Scenario: Calls across overlay segments
     Given the root has the file "many.c" from "examples/mcc/many.c"
@@ -464,6 +487,7 @@ Feature: The mini-C compiler (ADR 0086)
         struct seven* p = many;
         int n = 300;
         signed char s;
+        long big;
         printf("comma %d %d %d\n", 10 + (x++, 3), 10 - (x++, 3), x);
         printf("cmp %d %d %d %d %d\n", cmp(9), cmp(8), cmp(-3), cmp(265), cmp(-32768));
         printf("ops %d %d %d %d %d\n", n + 255, n - 45, n & 44, n | 3, n * 7);
@@ -476,6 +500,11 @@ Feature: The mini-C compiler (ADR 0086)
         s = -2;
         *(char*)&n = 9;
         printf("store %d %d %d %d %d\n", bytes[0], bytes[1], bytes[2], s, n);
+        big = 70000;
+        printf("left %d %d %d %d\\n", 1000 - n, 1000 / n, 1000 % n, 1 << (n & 3));
+        printf("less %d %d %d %d\\n", 5 < n, 5 > n, 5 <= n, 5 >= n);
+        printf("long %ld %ld %ld %ld\\n", 5 - big, 200000 / big, 2 * big, 1 + big);
+        printf("fold %u %d %d %d\\n", 200 * 320u + 5, (3 - 5) * 7, -1 < 1u, 7 / 2 - (9 >> 1));
         return (n + 1) * 2 - 2 * (n + 1);
       }
       """
@@ -487,6 +516,10 @@ Feature: The mini-C compiler (ADR 0086)
     And the shell shows "wrap 299 -1"
     And the shell shows "step 21 3"
     And the shell shows "store 0 7 200 -2 265"
+    And the shell shows "left 735 3 205 2"
+    And the shell shows "less 1 0 1 0"
+    And the shell shows "long -69995 2 140000 70001"
+    And the shell shows "fold 64005 -14 0 -1"
 
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"

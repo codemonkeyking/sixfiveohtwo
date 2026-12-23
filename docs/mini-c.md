@@ -28,9 +28,9 @@ answer: -8 x%
 - `#include "name.h"` is replaced by the text of `name.h`, read from the including file's directory, four files deep. `#include <name.h>` passes through for `mcc`. `#error` stops, `#line` sets the line and file, and `#pragma` is dropped.
 - Comments become a space, and every directive line becomes a blank line or a `#line N "file"` marker, so `mcc` reports errors against the original file and line.
 
-At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `go65.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 125 of the 256 macros.
+At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `go65.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 125 of the 512 macros.
 
-Limits: 256 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
+Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
 `cpp` is itself in the mini-C subset, so `mcc` can build it ([ADR 0094](adr/0094-compile-cpp-with-mcc.md)): `cpp bin/cpp.c > bin/cpp.i`, then `mcc bin/cpp.i`. The shell then runs `/bin/cpp.asm` instead of building `cpp.c` with cc65, and writes the same text.
 
@@ -97,15 +97,15 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Limits
 
-15 characters per name, 32 variables in view, 210 functions and 210 globals per program, 9 parameters, 64 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
+15 characters per name, 32 variables in view, 210 functions and 210 globals per program, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
 
 ## Fast code
 
-`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. An ordinary local takes about 27 cycles to read and a global or `static` about 100. A struct member through a local pointer is about three times faster than an array element. `if (n)` is one step, where `if (n != 0)` compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. `examples/bin/carols.h` is written that way and plays from both compilers; its `#pragma static-locals` keeps the locals fast for cc65, and `cpp` drops it.
+`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. A local or a global takes about 27 cycles to read, and a struct member through a local pointer about 60, which is less than an array element. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. `examples/bin/carols.h` is written that way and plays from both compilers; its `#pragma static-locals` keeps the locals fast for cc65, and `cpp` drops it.
 
 ## Compiling itself
 
-`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). The source uses macros, so it goes through `cpp` first: `cpp stage/bin/mcc.c > stage/mcc.i`, then `mcc -overlay stage/mcc.i`. Compiled plainly the result is too big for the 47,104 bytes a program can use, so it is compiled with `-overlay`. Moving the macros out of `mcc` took about 3.3 KB of estimated code off it (57,254 to 53,910 bytes).
+`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). The source uses macros, so it goes through `cpp` first: `cpp stage/bin/mcc.c > stage/mcc.i`, then `mcc -overlay stage/mcc.i`. Compiled plainly the result is too big for the 45,312 bytes a program can use, so it is compiled with `-overlay`. `cc -overlay -o mcc bin/mcc.c` does all of it and leaves an image ([ADR 0125](adr/0125-mini-c-builds-everything.md)). Moving the macros out of `mcc` took about 3.3 KB of estimated code off it (57,254 to 53,910 bytes).
 
 ## Conformance tests
 
@@ -113,10 +113,10 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Overlays
 
-`mcc -overlay file.c` puts each function into one of up to four segments of about 20 KB. The segments are kept in aux banks 2 and 3 and run from a window at `$7800`–`$C7FF`; a call into another segment goes through `MCFAR`, which loads the callee's segment and then the caller's again on return. `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCKB`, `MCLVW`, `MCJZ` and others) that take their operand from the bytes after the call, which makes the output about 30% smaller. The self-compiled `mcc` runs this way and produces the same assembly as the cc65-built one ([ADR 0091](adr/0091-mini-c-overlays.md)).
+`mcc -overlay file.c` puts each function into one of up to six segments of 16 KB. The segments are kept in aux banks 2 and 3 and run from a window at `$7800`–`$B7FF`; a call into another segment goes through `MCFAR`, which loads the callee's segment and then the caller's again on return. `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCLVW`, `MCADDC`, `MCPLW` and others) for what most statements do, which keeps the output small. The self-compiled `mcc` runs this way and produces the same assembly as the cc65-built one ([ADR 0091](adr/0091-mini-c-overlays.md)).
 
 ## The assembler
 
-`asm file.asm` assembles a source into the load image `file` (the origin as two bytes, then the bytes), written through `file.tmp` and a rename so a failed run leaves the old image alone. It takes the host assembler's syntax: every mnemonic and mode, labels, `name = value` (any name but an instruction's), `* =` and `.org`, `.byte`, `.text`, `<`, `>` and `+offset`, `.macro`, and `.include` (relative to the including file, or from the root when the path starts with `/`). Errors print as `file:line: message`. `.overlay` and `GO` are refused with `unsupported:`, and a value that does not fit a byte, or a write below an address already written, is an error where the host would quietly truncate or overwrite. A gap after `.org` is filled with zeros.
+`asm file.asm` assembles a source into the load image `file` (the origin as two bytes, then the bytes), written through `file.tmp` and a rename so a failed run leaves the old image alone. It takes the host assembler's syntax: every mnemonic and mode, labels, `name = value` (any name but an instruction's), `* =` and `.org`, `.byte`, `.text`, `<`, `>` and `+offset`, `.macro`, and `.include` (relative to the including file, or from the root when the path starts with `/`). Errors print as `file:line: message`. A source with `.overlay` sections becomes an extended image that holds the segments ([ADR 0125](adr/0125-mini-c-builds-everything.md)). `GO` is refused with `unsupported:`, and a value that does not fit a byte, or a write below an address already written, is an error where the host would quietly truncate or overwrite. A gap after `.org` is filled with zeros.
 
 `/bin/name` is run before `/bin/name.asm`, so `asm bin/cpp.asm` makes `cpp` run from the image. A natively assembled `cpp` writes the same output as the cc65 build, and `asm` itself compiles with `mcc` (25,841 bytes, no overlays) ([ADR 0096](adr/0096-native-assembler.md)).

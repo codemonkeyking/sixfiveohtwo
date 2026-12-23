@@ -11,6 +11,7 @@ import (
 // The two builds of a program draw the same screen on every frame, given the
 // same keys (ADR 0123).
 func TestBothBuildsDrawTheSame(t *testing.T) {
+	t.Parallel()
 	for _, p := range []struct {
 		name   string
 		frames int
@@ -22,6 +23,7 @@ func TestBothBuildsDrawTheSame(t *testing.T) {
 		{"swarm.c", 400, volley(400)},
 	} {
 		t.Run(p.name, func(t *testing.T) {
+			t.Parallel()
 			src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", p.name))
 			if err != nil {
 				t.Fatal(err)
@@ -55,6 +57,35 @@ func TestBothBuildsDrawTheSame(t *testing.T) {
 	}
 }
 
+// The Christmas scene from mcc shows what the one from cc65 does, frame for
+// frame, and keeps its pace: it loses no more than a tick in 50 (ADR 0125).
+func TestXmasBuiltByMcc(t *testing.T) {
+	t.Parallel()
+	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", "xmas.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, own := startShow(t, "xmas.c"), startImage(t, native(t, src), evening)
+	host.ready(t)
+	own.ready(t)
+	hostStart, ownStart := host.CPU.Cycles, own.CPU.Cycles
+	const frames = 1500 // the curtain, the train, its smoke and steam, and Santa
+	for i := range frames {
+		if *host.Bank(computer.Hires1) != *own.Bank(computer.Hires1) {
+			t.Fatalf("frame %d differs", i)
+		}
+		if !host.frame(t) || !own.frame(t) {
+			t.Fatalf("ended at frame %d", i)
+		}
+	}
+	a, b := host.CPU.Cycles-hostStart, own.CPU.Cycles-ownStart
+	t.Logf("%d frames took %d ticks from cc65 and %d from mcc", frames, a/jiffy, b/jiffy)
+	if b > a+a/50 {
+		t.Errorf("%d cycles, where the cc65 build takes %d", b, a)
+	}
+	quitsFrom(t, own)
+}
+
 // volley starts a game and shoots, first left and then right.
 func volley(frames int) map[int]byte {
 	keys := map[int]byte{1: 'x', 10: 'a', 60: 'd', 150: 'a', 260: 'd', frames - 2: 'q'}
@@ -68,9 +99,9 @@ func volley(frames int) map[int]byte {
 
 // Every C example builds inside the machine with cpp, mcc and asm.
 func TestEveryExampleBuildsWithMcc(t *testing.T) {
+	t.Parallel()
 	except := map[string]string{
-		"xmas.c": "too large for a program that mcc builds (docs/backlog.md)",
-		"mcc.c":  "needs mcc -overlay, which features/mini-c.feature runs",
+		"mcc.c": "needs cc -overlay, which features/native-build.feature runs",
 	}
 	built := 0
 	for _, dir := range []string{"", "bin", "mcc"} {
@@ -93,7 +124,7 @@ func TestEveryExampleBuildsWithMcc(t *testing.T) {
 			})
 		}
 	}
-	if built < 27 {
+	if built < 28 {
 		t.Fatalf("%d examples", built)
 	}
 }

@@ -760,9 +760,19 @@ func (w *world) imageMatchesHost(image, source string) error {
 		return err
 	}
 	c := cpu.New()
-	origin, err := assemble.AssembleRooted(c, string(text), filepath.Dir(src), w.fileDir, nil)
+	origin, segs, err := assemble.AssembleOverlays(c, string(text), filepath.Dir(src), w.fileDir, nil)
 	if err != nil {
 		return err
+	}
+	if len(segs) > 0 {
+		if len(body) < 8 {
+			return fmt.Errorf("%s is %d bytes, not an extended image", image, len(body))
+		}
+		end := int(origin) + (int(body[4]) | int(body[5])<<8)
+		if end > len(c.Memory) || !bytes.Equal(body, osfs.BuildImage(int(origin), c.Memory[origin:end], int(origin), segs)) {
+			return fmt.Errorf("%s is not the image the host builds with %d segments", image, len(segs))
+		}
+		return nil
 	}
 	if got := uint16(body[0]) | uint16(body[1])<<8; got != origin {
 		return fmt.Errorf("%s starts at $%04X, the host assembler at $%04X", image, got, origin)

@@ -3,7 +3,7 @@
  * demand. A value of a type of up to 2 bytes lives in MCAC; a long also uses
  * MCHI. */
 
-#define MAXTYPES 64
+#define MAXTYPES 160
 #define MAXMEM   96
 
 #define KIND_INT  0
@@ -22,12 +22,11 @@
 #define TY_FIXED 7
 
 static unsigned char tkind[MAXTYPES];
-static unsigned char tsigned[MAXTYPES];
+static unsigned char tflag[MAXTYPES];   /* 1 for a signed integer; for an aggregate, T_ISUNION and T_ISDONE */
+#define T_ISUNION 2
+#define T_ISDONE  4                     /* it has been defined */
 static unsigned tbytes[MAXTYPES];
 static unsigned char ttarget[MAXTYPES]; /* a pointer's or array's element */
-static unsigned tcount[MAXTYPES];       /* an array's length */
-static unsigned char tunion[MAXTYPES];
-static unsigned char tdone[MAXTYPES];   /* an aggregate that has been defined */
 static unsigned char ntypes;
 
 static unsigned char mtype[MAXMEM];
@@ -38,7 +37,7 @@ static void defint(unsigned char t, unsigned char kind, unsigned bytes, unsigned
 {
     tkind[t] = kind;
     tbytes[t] = bytes;
-    tsigned[t] = sgn;
+    tflag[t] = sgn;
 }
 
 static void inittypes(void)
@@ -60,11 +59,8 @@ static unsigned char newtype(unsigned char kind, unsigned bytes)
     }
     tkind[ntypes] = kind;
     tbytes[ntypes] = bytes;
-    tsigned[ntypes] = 0;
+    tflag[ntypes] = 0;
     ttarget[ntypes] = 0;
-    tcount[ntypes] = 0;
-    tunion[ntypes] = 0;
-    tdone[ntypes] = 1;
     SETTTAG(ntypes, "");
     return ntypes++;
 }
@@ -88,7 +84,7 @@ static unsigned char mkarr(unsigned char t, unsigned n)
     unsigned char i;
     unsigned long total;
 
-    if (tkind[t] == KIND_VOID || (tkind[t] == KIND_AGG && !tdone[t])) {
+    if (tkind[t] == KIND_VOID || (tkind[t] == KIND_AGG && !(tflag[t] & T_ISDONE))) {
         fail("array of an incomplete type");
     }
     total = (unsigned long)n * tbytes[t];
@@ -96,13 +92,13 @@ static unsigned char mkarr(unsigned char t, unsigned n)
         fail("array too large");
     }
     for (i = TY_FIXED; i < ntypes; ++i) {
-        if (tkind[i] == KIND_ARR && ttarget[i] == t && tcount[i] == n) {
+        if (tkind[i] == KIND_ARR && ttarget[i] == t && tbytes[i] == (unsigned)total && TCOUNT(i) == n) {
             return i;
         }
     }
     i = newtype(KIND_ARR, (unsigned)total);
     ttarget[i] = t;
-    tcount[i] = n;
+    SETTCOUNT(i, n);
     return i;
 }
 
@@ -112,7 +108,7 @@ static unsigned char isarr(unsigned char t) { return tkind[t] == KIND_ARR; }
 static unsigned char isagg(unsigned char t) { return tkind[t] == KIND_AGG; }
 static unsigned char islong(unsigned char t) { return tkind[t] == KIND_INT && tbytes[t] == 4; }
 /* A value of an unsigned integer type, or of a pointer, compares unsigned. */
-static unsigned char isuns(unsigned char t) { return tkind[t] != KIND_INT || !tsigned[t]; }
+static unsigned char isuns(unsigned char t) { return tkind[t] != KIND_INT || !tflag[t]; }
 
 /* pushsize is how many bytes a value of type t takes on the soft stack. */
 static unsigned char pushsize(unsigned char t)
@@ -155,7 +151,7 @@ static unsigned pointee(unsigned char t)
         fail("not a pointer");
     }
     e = ttarget[t];
-    if (tkind[e] == KIND_VOID || (isagg(e) && !tdone[e])) {
+    if (tkind[e] == KIND_VOID || (isagg(e) && !(tflag[e] & T_ISDONE))) {
         fail("not a pointer to a complete type");
     }
     return tbytes[e];
@@ -166,7 +162,7 @@ static int findtag(const char* name, unsigned char isunion)
     unsigned char i;
 
     for (i = TY_FIXED; i < ntypes; ++i) {
-        if (tkind[i] == KIND_AGG && tunion[i] == isunion && name[0] != 0 && strcmp(TTAG(i), name) == 0) {
+        if (tkind[i] == KIND_AGG && (tflag[i] & T_ISUNION) == (isunion ? T_ISUNION : 0) && name[0] != 0 && strcmp(TTAG(i), name) == 0) {
             return i;
         }
     }
@@ -177,8 +173,7 @@ static unsigned char newagg(const char* name, unsigned char isunion)
 {
     unsigned char t = newtype(KIND_AGG, 0);
 
-    tunion[t] = isunion;
-    tdone[t] = 0;
+    tflag[t] = isunion ? T_ISUNION : 0;
     SETTTAG(t, name);
     return t;
 }
@@ -188,7 +183,7 @@ static void addmember(unsigned char t, const char* name, unsigned char mt)
 {
     unsigned char i;
 
-    if (tkind[mt] == KIND_VOID || (isagg(mt) && !tdone[mt])) {
+    if (tkind[mt] == KIND_VOID || (isagg(mt) && !(tflag[mt] & T_ISDONE))) {
         fail("member of an incomplete type");
     }
     for (i = 0; i < nmem; ++i) {
@@ -202,7 +197,7 @@ static void addmember(unsigned char t, const char* name, unsigned char mt)
     SETMNAME(nmem, name);
     mtype[nmem] = mt;
     mowner[nmem] = t;
-    if (tunion[t]) {
+    if (tflag[t] & T_ISUNION) {
         SETMOFF(nmem, 0);
         if (tbytes[mt] > tbytes[t]) {
             tbytes[t] = tbytes[mt];

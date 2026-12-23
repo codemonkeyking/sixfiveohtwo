@@ -10,7 +10,7 @@
  * line, so mcc's errors name the original file and line.
  *
  * It is written in the mini-C subset, so mcc can compile it. Macro names and
- * texts live in aux bank 2, through the memory manager. */
+ * texts live in aux banks 2 and 3, through the memory manager. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,9 +21,9 @@
 #define MAXPATH   72
 #define SYSDIR    "/lib/mcc/"
 #define MAXNAME   32  /* longest macro name, with the NUL */
-#define MACBANK   2
-#define MACREC    256 /* bytes in bank 2 per macro: MAXMAC of them fill it */
-#define MAXMAC    256
+#define MACBANK   2   /* the first 256 macros; the others are in the next bank */
+#define MACREC    256 /* bytes in the bank per macro */
+#define MAXMAC    512
 #define MAXTEXT   222 /* MACREC less the name and the two counts */
 #define MAXPARAM  8
 #define OBJECT    255 /* a macro with no parameter list */
@@ -33,7 +33,7 @@
 #define IDMAX     64  /* longest name copied whole */
 #define MAXCOND   16
 #define LINESIZE  256
-#define NOMAC     255 /* a text that belongs to no macro */
+#define NOMAC     0xFFFFu /* a text that belongs to no macro */
 #define C_STR     14  /* in a macro text: #, then a parameter */
 #define C_PASTE   15  /* in a macro text: ## */
 
@@ -55,7 +55,7 @@ static int fpushed = -2;     /* a character given back to the file layer */
 static unsigned char xbuf[MAXX][XSIZE];
 static unsigned xlen[MAXX];
 static unsigned xpos[MAXX];
-static unsigned char xmac[MAXX];
+static unsigned xmac[MAXX];
 static unsigned char xend[MAXX];
 static int xafter[MAXX];           /* the character read after the name: it follows the text */
 static unsigned char xdepth;
@@ -142,6 +142,21 @@ static unsigned char hashname(const char* s)
     return h;
 }
 
+/* mread and mwrite copy len bytes at offset off of macro m's record. */
+static void mread(void* to, unsigned m, unsigned off, unsigned len)
+{
+    if (mm_fetch(to, (unsigned char)(MACBANK + (m >> 8)), (m << 8) + off, len) != 0) {
+        fail("cannot use the aux banks");
+    }
+}
+
+static void mwrite(unsigned m)
+{
+    if (mm_stash(grec, (unsigned char)(MACBANK + (m >> 8)), m << 8, MACREC) != 0) {
+        fail("cannot use the aux banks");
+    }
+}
+
 static int mfind(const char* name)
 {
     char rec[MAXNAME];
@@ -151,9 +166,7 @@ static int mfind(const char* name)
     h = hashname(name);
     for (i = 0; i < nmac; ++i) {
         if (mhash[i] == h) {
-            if (mm_fetch(rec, MACBANK, i * MACREC, MAXNAME) != 0) {
-                fail("cannot use aux bank 2");
-            }
+            mread(rec, i, 0, MAXNAME);
             if (strcmp(rec, name) == 0) {
                 return (int)i;
             }
@@ -165,18 +178,15 @@ static int mfind(const char* name)
 /* mrec reads macro m's record: the parameter count and the text length. */
 static void mhead(unsigned m, unsigned char* head)
 {
-    if (mm_fetch(head, MACBANK, m * MACREC + MAXNAME, 2) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    mread(head, m, MAXNAME, 2);
 }
 
 static void mremove(unsigned m)
 {
     --nmac;
     if (m != nmac) {
-        if (mm_fetch(grec, MACBANK, nmac * MACREC, MACREC) != 0 || mm_stash(grec, MACBANK, m * MACREC, MACREC) != 0) {
-            fail("cannot use aux bank 2");
-        }
+        mread(grec, nmac, 0, MACREC);
+        mwrite(m);
         mhash[m] = mhash[nmac];
     }
 }
@@ -567,9 +577,7 @@ static void define(unsigned char* p)
     memcpy(grec + MAXNAME + 2, gtext, n);
     m = mfind(name);
     if (m >= 0) {
-        if (mm_fetch(gold, MACBANK, (unsigned)m * MACREC, MACREC) != 0) {
-            fail("cannot use aux bank 2");
-        }
+        mread(gold, (unsigned)m, 0, MACREC);
         if (memcmp(gold, grec, MACREC) != 0) {
             fail2("redefined: ", name);
         }
@@ -578,9 +586,7 @@ static void define(unsigned char* p)
     if (nmac == MAXMAC) {
         fail("too many macros");
     }
-    if (mm_stash(grec, MACBANK, nmac * MACREC, MACREC) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    mwrite(nmac);
     mhash[nmac] = hashname(name);
     ++nmac;
 }
@@ -591,7 +597,7 @@ static void scan(unsigned char stop);
 static unsigned expand_text(unsigned char* s, unsigned n);
 
 /* push puts a text on the macro stack. */
-static void pushtext(unsigned char* s, unsigned n, unsigned char m)
+static void pushtext(unsigned char* s, unsigned n, unsigned m)
 {
     if (xdepth == MAXX) {
         fail("macros nest too deep");
@@ -779,8 +785,8 @@ static void callmacro(unsigned m, const char* name)
     out = pool + ptop;
     ptop += XSIZE;
     np = head[0];
-    if (mm_fetch(text, MACBANK, m * MACREC + MAXNAME + 2, head[1]) != 0) {
-        fail("cannot use aux bank 2");
+    if (head[1] > 0) {
+        mread(text, m, MAXNAME + 2, head[1]);
     }
     n = collect(aoff, alen);
     if (np == 0 && n == 1) {
@@ -872,7 +878,7 @@ static void callmacro(unsigned m, const char* name)
         }
     }
     ptop = save;
-    pushtext(out, o, (unsigned char)m);
+    pushtext(out, o, m);
 }
 
 /* expanding reports whether macro m is being expanded now. */
@@ -894,12 +900,12 @@ static void pushmac(unsigned m, unsigned char len)
     if (xdepth == MAXX) {
         fail("macros nest too deep");
     }
-    if (len > 0 && mm_fetch(xbuf[xdepth], MACBANK, m * MACREC + MAXNAME + 2, len) != 0) {
-        fail("cannot use aux bank 2");
+    if (len > 0) {
+        mread(xbuf[xdepth], m, MAXNAME + 2, len);
     }
     xlen[xdepth] = len;
     xpos[xdepth] = 0;
-    xmac[xdepth] = (unsigned char)m;
+    xmac[xdepth] = m;
     xend[xdepth] = 0;
     xafter[xdepth] = pushed;
     pushed = -1;

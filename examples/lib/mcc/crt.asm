@@ -382,6 +382,7 @@ MCPOPL:
 
 MCAND:
   JSR MCPOPL
+MCANDD:
   LDA MCT0
   AND MCAC
   STA MCAC
@@ -392,6 +393,7 @@ MCAND:
 
 MCOR:
   JSR MCPOPL
+MCORD:
   LDA MCT0
   ORA MCAC
   STA MCAC
@@ -463,6 +465,7 @@ MCTRUE:
 ; Signed compares. MCLT is left < right, MCGT is left > right.
 MCLT:
   JSR MCPOPL
+MCLTD:
   LDA MCT0
   CMP MCAC
   LDA MCT0+1
@@ -475,6 +478,7 @@ MCLT1:
 
 MCGT:
   JSR MCPOPL
+MCGTD:
   LDA MCAC
   CMP MCT0
   LDA MCACH
@@ -495,6 +499,7 @@ MCGE:
 
 MCEQ:
   JSR MCPOPL
+MCEQD:
   LDA MCT0
   CMP MCAC
   BNE MCFALSE
@@ -626,6 +631,96 @@ MCSTBB:
   JSR MCKB
   JMP MCSTB
 
+; MCMVW and MCMVB move the left side from MCAC to MCT0 and load the local word or
+; byte at frame offset Y, for the MCxxD forms.
+MCMVW:
+  JSR MCMV
+  JMP MCLVW
+MCMVB:
+  JSR MCMV
+  JMP MCLVB
+MCMV:
+  LDA MCAC
+  STA MCT0
+  LDA MCACH
+  STA MCT0+1
+  RTS
+MCADDD:
+  LDA MCT0
+  LDX MCT0+1
+  JMP MCADAX
+MCSUBD:
+  SEC
+  LDA MCT0
+  SBC MCAC
+  STA MCAC
+  LDA MCT0+1
+  SBC MCACH
+  STA MCACH
+  RTS
+MCNED:
+  JSR MCEQD
+  JMP MCLNOT
+MCLED:
+  JSR MCGTD
+  JMP MCLNOT
+MCGED:
+  JSR MCLTD
+  JMP MCLNOT
+
+; These go through the pointer in the local at frame offset Y, X bytes past
+; where it points: MCPLW and MCPLB load a word or byte from there, MCPSW and
+; MCPSB store MCAC there, MCPLA loads the address, and MCPIX adds it to MCAC.
+MCPLW:
+  JSR MCPTR
+  LDA (MCT0),Y
+  STA MCAC
+  INY
+  LDA (MCT0),Y
+  STA MCACH
+  RTS
+MCPLB:
+  JSR MCPTR
+  LDA (MCT0),Y
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  RTS
+MCPSW:
+  JSR MCPTR
+  LDA MCAC
+  STA (MCT0),Y
+  INY
+  LDA MCACH
+  STA (MCT0),Y
+  RTS
+MCPSB:
+  JSR MCPTR
+  LDA MCAC
+  STA (MCT0),Y
+  RTS
+MCPTR:
+  LDA (MCFP),Y
+  STA MCT0
+  INY
+  LDA (MCFP),Y
+  STA MCT0+1
+  TXA
+  TAY
+  RTS
+MCPLA:
+  LDA #$00
+  STA MCAC
+  STA MCACH
+MCPIX:
+  JSR MCPTR
+  TXA
+  LDX #$00
+  JSR MCADAX
+  LDA MCT0
+  LDX MCT0+1
+  JMP MCADAX
+
 ; The MCxxC forms take the left side from MCAC, where nothing was pushed, and
 ; the byte in A as the right side.
 MCADDC:
@@ -694,7 +789,7 @@ MCMULC:
   LDX MCACH
   STX MCT0+1
   JSR MCKB
-  JMP MCMUL0
+  JMP MCMULD
 ; MCSTBC stores the byte in A at the address in MCAC.
 MCSTBC:
   PHA
@@ -709,13 +804,19 @@ MCSTBC:
   STY MCACH
   RTS
 
-; MCLDWG and MCLDBG load the word or byte at the inline address.
-MCLDWG:
-  JSR MCIW
-  JMP MCLDW
-MCLDBG:
-  JSR MCIW
-  JMP MCLDB
+; MCKW sets MCAC to the word in A and X, low byte in A, and MCADAX adds it.
+MCADAX:
+  CLC
+  ADC MCAC
+  STA MCAC
+  TXA
+  ADC MCACH
+  STA MCACH
+  RTS
+MCKW:
+  STA MCAC
+  STX MCACH
+  RTS
 
 ; MCLVW and MCLVB load a local word or byte at frame offset Y; MCSVW and MCSVB
 ; store MCAC there.
@@ -742,39 +843,6 @@ MCSVW:
 MCSVB:
   LDA MCAC
   STA (MCFP),Y
-  RTS
-
-; MCJZ jumps to the inline address when MCAC is zero, MCJNZ when it is not.
-MCJZ:
-  LDA MCAC
-  ORA MCACH
-  BNE MCJNO
-MCJGO:
-  PLA
-  STA MCZA
-  PLA
-  STA MCZA+1
-  LDY #$01
-  LDA (MCZA),Y
-  STA MCT0
-  INY
-  LDA (MCZA),Y
-  STA MCT0+1
-  JMP (MCT0)
-MCJNZ:
-  LDA MCAC
-  ORA MCACH
-  BNE MCJGO
-; MCJNO goes on after the inline address.
-MCJNO:
-  TSX
-  CLC
-  LDA $0101,X
-  ADC #$02
-  STA $0101,X
-  BCC MCJNO1
-  INC $0102,X
-MCJNO1:
   RTS
 
 ; MCADDS sets MCAC to the pushed int, doubled, plus MCAC: n + p for int *p.
@@ -822,6 +890,7 @@ MCLDW:
 ; byte store leaves MCAC as that byte.
 MCSTB:
   JSR MCPOPL
+MCSTBD:
   LDY #$00
   LDA MCAC
   STA (MCT0),Y
@@ -873,7 +942,7 @@ MCUGE:
 ; done when no bit of the right operand is left, so a small one is quick there.
 MCMUL:
   JSR MCPOPL
-MCMUL0:
+MCMULD:
   LDA #$00
   STA MCT1
   STA MCT1+1
@@ -1114,6 +1183,23 @@ MCXCH:
   LDA MCACH
   STA (MCSP),Y
   STX MCACH
+  RTS
+
+; MCLXCH does so for a long: MCAC and MCHI with the four bytes there.
+MCLXCH:
+  JSR MCXCH
+  INY
+  LDA (MCSP),Y
+  TAX
+  LDA MCHI
+  STA (MCSP),Y
+  STX MCHI
+  INY
+  LDA (MCSP),Y
+  TAX
+  LDA MCHI+1
+  STA (MCSP),Y
+  STX MCHI+1
   RTS
 
 ; MCCOPY copies MCT1 bytes from the address in MCAC to the address pushed.

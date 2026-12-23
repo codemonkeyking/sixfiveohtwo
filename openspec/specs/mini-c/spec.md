@@ -565,7 +565,7 @@ A `main` declared `int main(int argc, char* argv[])` MUST receive the number of 
 - **THEN** the screen shows `bank`
 
 ### Requirement: Program limits
-mcc MUST accept at least 160 functions, 160 file-scope variables, 64 enum constants and 32 typedef names in one program. Going past a limit MUST be an error that names it.
+mcc MUST accept at least 160 functions, 160 file-scope variables, 64 enum constants, 32 typedef names and 128 types in one program. Going past a limit MUST be an error that names it.
 
 #### Scenario: Many functions
 - **GIVEN** a source with 150 small functions that `main` calls
@@ -582,13 +582,13 @@ mcc MUST compile its own source, `bin/mcc.c` with the `src/mcc/` files it includ
 - **AND** `/stage/mcc.asm` exists
 
 ### Requirement: Generated code uses fused helpers
-mcc MUST emit one runtime helper call, not four or more instructions, for pushing a constant, loading a global or local, jumping on the truth of a value, and applying a binary operator to a byte constant. A program compiled this way MUST print what it printed before.
+mcc MUST emit one runtime helper call for pushing a constant, loading a local, reading a member through a local pointer, and applying a binary operator to a byte constant, and MUST work out operators on two constants itself. A program compiled this way MUST print what it printed before.
 
 #### Scenario: A smaller image with the same output
 - **GIVEN** a root with the mini-C compiler and the sample `examples/mcc/ops.c`
 - **WHEN** the operator compiles and runs `ops.c`
 - **THEN** the output is unchanged
-- **AND** `ops.asm` holds no `LDA MCAC` followed by `ORA MCACH` and `BNE`
+- **AND** each line is the same whether its operands are constants or not
 
 ### Requirement: Overlay mode
 `mcc -overlay file.c` MUST write each function into a segment of at most 16 KB, in a resident part and `.overlay` sections, so that a program larger than the main-memory budget loads and runs. A call between functions in different segments MUST preserve the caller's segment across the call. Without `-overlay` the output MUST be one image as before.

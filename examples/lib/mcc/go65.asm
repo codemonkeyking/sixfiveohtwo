@@ -255,8 +255,35 @@ KBPLOT1:
   RTS
 ; unsigned char k_sprdraw(n, x, y, attr)
 F_k_sprdraw:
-  JSR KBGOC
-  .byte $08, $D2, $D5, $D3, $D4, $12, $13, $D1, $D5, <KBDRAW, >KBDRAW
+; Programs draw many sprites a frame, so this one does without the table.
+  LDY #$00
+  LDA (MCSP),Y
+  STA KBRX
+  LDY #$02
+  LDA (MCSP),Y
+  STA KBRY
+  INY
+  LDA (MCSP),Y
+  STA KBRH
+  INY
+  LDA (MCSP),Y
+  STA $12
+  INY
+  LDA (MCSP),Y
+  STA $13
+  INY
+  LDA (MCSP),Y
+  STA KBRA
+  LDX KBRX
+  LDY KBRY
+  JSR KBDRAW
+  LDA #$00
+  STA MCACH
+  BCC KBSPR1
+  LDA #$FF
+KBSPR1:
+  STA MCAC
+  RTS
 ; unsigned char k_trndraw(pic, x, y, attr)
 F_k_trndraw:
   JSR KBGOC

@@ -74,13 +74,14 @@ static int declfunc(const char* name, unsigned char variadic, unsigned char defi
         if (nfuncs == MAXFUNCS) {
             fail("too many functions");
         }
+        if (rtype > 127) {
+            fail("too many types"); /* frtype has 7 bits for it */
+        }
         i = nfuncs++;
         SETFNAME(i, name);
         fsig[i] = (unsigned char)(curparams | (variadic ? 16 : 0));
         frtype[i] = rtype;
-        if (mm_stash(pty, NMBANK, NM_PTYS + i * MAXPARAMS, MAXPARAMS) != 0) {
-            fail("cannot use aux bank 2");
-        }
+        bankput(pty, NM_PTYS + i * MAXPARAMS, MAXPARAMS);
     } else if (FNPARAMS(i) != curparams || FVARIADIC(i) != variadic) {
         fail2("conflicting declaration of ", name);
     }
@@ -120,7 +121,7 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
     if (nvars == MAXVARS) {
         fail("too many variables");
     }
-    if (tkind[type] == KIND_VOID || (isagg(type) && !tdone[type])) {
+    if (tkind[type] == KIND_VOID || (isagg(type) && !(tflag[type] & T_ISDONE))) {
         fail("a variable cannot have that type");
     }
     SETVNAME(nvars, name);
@@ -183,16 +184,16 @@ static int findvar(const char* name)
     return -1;
 }
 
-/* varref writes the assembler operand for the frame offset of variable v
+/* varref writes an instruction whose operand is the frame offset of variable v
  * from MCFP. The locals sit at the bottom, then the saved MCFP, then the
  * arguments, the last one lowest; the locals' size is the constant FS_name,
  * defined after the body, so a local may be declared anywhere. */
-static void varref(char* buf, unsigned char v)
+static void varref(const char* op, unsigned char v)
 {
     if (vparam[v]) {
-        sprintf(buf, "FS_%s+%u", curfunc, 2 + curpbytes - vpos[v]);
+        fprintf(outf, "  %s #FS_%s+%u\n", op, curfunc, 2 + curpbytes - vpos[v]);
     } else {
-        sprintf(buf, "$%02X", vpos[v]);
+        fprintf(outf, "  %s #$%02X\n", op, vpos[v]);
     }
 }
 

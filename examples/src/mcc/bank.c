@@ -13,12 +13,24 @@ static unsigned poolfill;  /* bytes waiting in poolbuf */
 static unsigned poolbase;  /* bank offset of poolbuf[0] */
 static unsigned long poollen;
 
+static void bankget(void* to, unsigned at, unsigned len)
+{
+    if (mm_fetch(to, POOLBANK, at, len) != 0) {
+        fail("cannot use aux bank 2");
+    }
+}
+
+static void bankput(const void* from, unsigned at, unsigned len)
+{
+    if (mm_stash(from, POOLBANK, at, len) != 0) {
+        fail("cannot use aux bank 2");
+    }
+}
+
 static void pool_flush(void)
 {
     if (poolfill != 0) {
-        if (mm_stash(poolbuf, POOLBANK, poolbase, poolfill) != 0) {
-            fail("cannot use aux bank 2");
-        }
+        bankput(poolbuf, poolbase, poolfill);
         poolbase += poolfill;
         poolfill = 0;
     }
@@ -40,7 +52,5 @@ static void pool_put(unsigned char c)
 static void pool_read(unsigned char* buf, unsigned off, unsigned len)
 {
     pool_flush();
-    if (mm_fetch(buf, POOLBANK, off, len) != 0) {
-        fail("cannot use aux bank 2");
-    }
+    bankget(buf, off, len);
 }
