@@ -38,7 +38,7 @@ Unit tests pin branches and edge cases. Keep tests next to packages as `*_test.g
 
 The pre-commit hook runs only the gates the staged files can affect ([ADR 0080](docs/adr/0080-path-aware-local-gates.md)); `GATES=all git commit` runs every gate, and CI runs only the jobs the changed files can affect ([ADR 0081](docs/adr/0081-path-aware-ci.md)).
 
-Run `make test` (90% statements on `internal/cpu`, `internal/computer`, `internal/assemble`, `internal/load`, `internal/display`, `internal/clock`, `internal/keyboard`, `internal/osfs`, `internal/cc`, `internal/text`, `internal/video`, `internal/monitor`, `cmd/go65`), `make lint`, and `make bdd` (Godog on `features/`). `make help` lists targets. Examples run as `go run ./cmd/go65 examples/hello.asm` or `examples/ttt.asm` (or `make hello` / `make ttt`). `make run` boots the OS shell with `examples/` mounted as `/`; its `mon` command enters the hex monitor.
+Run `make test` (90% statements on `internal/cpu`, `internal/computer`, `internal/assemble`, `internal/load`, `internal/display`, `internal/clock`, `internal/movie`, `internal/keyboard`, `internal/osfs`, `internal/cc`, `internal/text`, `internal/video`, `internal/monitor`, `cmd/go65`), `make lint`, and `make bdd` (Godog on `features/`). `make help` lists targets. Examples run as `go run ./cmd/go65 examples/hello.asm` or `examples/ttt.asm` (or `make hello` / `make ttt`). `make run` boots the OS shell with `examples/` mounted as `/`; its `mon` command enters the hex monitor.
 
 ```go
 func TestLDAZeroSetsZ(t *testing.T) {

@@ -139,6 +139,7 @@ test: clib ## Run unit tests with 90% statement coverage
 		"./internal/display ./internal/display" \
 		"./internal/clock ./internal/clock" \
 		"./internal/sound ./internal/sound" \
+		"./internal/movie ./internal/movie" \
 		"./internal/keyboard ./internal/keyboard" \
 		"./internal/osfs ./internal/osfs" \
 		"./internal/cc ./internal/cc" \
