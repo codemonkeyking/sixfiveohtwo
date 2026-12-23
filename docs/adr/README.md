@@ -121,3 +121,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0115](0115-second-sound-voice.md) | A second square-wave voice | Accepted |
 | [0116](0116-block-copy-and-print.md) | Block copies, rectangles and block printing | Accepted |
 | [0117](0117-record-video-with-ffmpeg.md) | Record a run as a video with ffmpeg | Accepted |
+| [0118](0118-hires-shapes.md) | Hires shapes, filled and outlined | Accepted |

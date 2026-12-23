@@ -271,3 +271,44 @@ func TestBlockBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestShapeBindings(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("testdata", "shapes.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := toolchain(t).Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.CPU
+	copy(c.Memory[0x0A00:], image[2:])
+	c.PC = 0x0700
+	cpu.CallFromMemory(c, 0x0A00, cpu.RunOptions{Limit: 20000000})
+	if c.Memory[0x0301] != 1 {
+		t.Fatalf("stopped early at $%04X with A=%02X", c.PC, c.A)
+	}
+	for _, p := range []struct {
+		x, y int
+		want byte
+	}{
+		{100, 100, 0}, {120, 100, 5}, {80, 100, 5}, // k_circle
+		{40, 40, 6}, {50, 40, 6}, {50, 50, 0}, // k_disc
+		{200, 40, 0}, {230, 40, 7}, {200, 50, 7}, // k_oval
+		{0, 150, 8}, {10, 160, 8}, {5, 155, 0}, // k_rect, clipped on the left
+		{25, 155, 9}, {30, 160, 9}, {31, 160, 0}, // k_frect
+		{200, 110, 10}, {200, 120, 0}, // k_poly
+		{260, 120, 11}, {260, 105, 0}, // k_fpoly
+	} {
+		if got := m.Banks[1][p.y*320+p.x]; got != p.want {
+			t.Errorf("pixel (%d, %d) is %d, want %d", p.x, p.y, got, p.want)
+		}
+	}
+	if got := m.Banks[1][0]; got != 0 {
+		t.Errorf("17 points drew color %d", got)
+	}
+}

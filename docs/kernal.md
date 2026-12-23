@@ -1,6 +1,6 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400` and the shape entries at `$E3F1`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
@@ -14,7 +14,12 @@ Text-aware user programs load at `$0A00`. The text page and palette live in aux 
 | RDKEY | `$FD0C` | Return one host key in A, or the next redirected input byte (`$04` at the end) |
 | UMUL | `$FFB0` | Unsigned 16×16 → 32-bit product |
 | SMUL | `$FFB3` | Signed 16×16 → 32-bit product |
-| FOVAL | `$FF00` | Filled 2·rx+1 by 2·ry+1 box on the `BANKSEL` hires bank |
+| FOVAL | `$FF00` | Fill an oval on the `BANKSEL` hires bank |
+| OVAL | `$E3F1` | Outline the same oval |
+| RECT | `$E3F4` | Outline a rectangle given two corners |
+| FRECT | `$E3F7` | Fill the same rectangle |
+| POLY | `$E3FA` | Outline a polygon from a table of points |
+| FPOLY | `$E3FD` | Fill the same polygon by the even-odd rule |
 | UDIV | `$FFB6` | Unsigned 32÷16 |
 | SDIV | `$FFB9` | Signed 32÷16 |
 | USQRT | `$FFBC` | Integer square-root |
@@ -43,7 +48,7 @@ Text-aware user programs load at `$0A00`. The text page and palette live in aux 
 | MCOPY | `$E406` | Copy `$14`/`$15` bytes from main `$16`/`$17` to main `$18`/`$19` |
 | MFILL | `$E409` | Store A in `$14`/`$15` bytes at main `$18`/`$19` |
 
-`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, `$FFF0`, `$FFF3`, and `$FFF6` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). HCHAR's body is at `$EF00` and LINE's at `$EE00`. The rest of the bodies sit from `$F800` upward.
+`$FF00`, `$FFB0`, `$FFB3`, `$FFB6`, `$FFB9`, `$FFBC`, `$FFC0`, `$FFC3`, `$FFC6`, `$FFC9`, `$FFCC`, `$FFCF`, `$FFD2`, `$FFD5`, `$FFD8`, `$FFDB`, `$FFDE`, `$FFE1`, `$FFE4`, `$FDED`, `$FFE7`, `$FFEA`, `$FFED`, `$FFF0`, `$FFF3`, `$FFF6`, and `$E3F1`–`$E3FD` are three-byte `JMP` stubs. `$FD0C` is the RDKEY body and `$FCA8` is the WAIT body; the host waits for a key at `$FD11`, after its standard-input check (ADR 0068). HCHAR's body is at `$EF00` and LINE's at `$EE00`. The rest of the bodies sit from `$F800` upward.
 
 IIe-style switches in the I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, PAGE2 `$0854`/`$0855`, status `$0813`/`$0814`/`$081C`. `BANKSEL` (`$0870`) names the aux bank (bits 1–0) and 32KiB half (bit 2) that the CPU window `$2000`–`$9FFF` reaches while RAMRD or RAMWRT is on. PAGE2 off shows hires page 1 (bank 2), on shows hires page 2 (bank 3).
 
@@ -79,10 +84,10 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$0E`/`$0F` | text pointer | Text for WRAP, PRINT and PRINTN |
 | `$10`/`$11` | WRAP margin / last column | Live WRAP state; SCROLL does not use these |
 | `$12`/`$13` | HPLOT/HLINE X | 16-bit column 0–319 |
-| `$14`/`$15` | HLINE length, block length, LINE X1 | Byte count to copy (also PRINTN, MCOPY, MFILL); line end X |
-| `$16`/`$17` | HLINE and MCOPY source, LINE Y1 and color | Pointer on main to the pixel indexes; LINE end Y in `$16`, scratch color in `$17` |
-| `$18`/`$19` | FOVAL rx, block destination | Horizontal radius (8-bit in `$18`); MCOPY and MFILL destination |
-| `$1A` | FOVAL ry | Vertical radius |
+| `$14`/`$15` | HLINE length, block length, LINE X1 | Byte count to copy (also PRINTN, MCOPY, MFILL); end X of LINE, RECT and FRECT |
+| `$16`/`$17` | HLINE and MCOPY source, LINE Y1 and color, POLY table | Pointer on main to the pixel indexes; LINE, RECT and FRECT end Y in `$16`, scratch color in `$17`; POLY and FPOLY point table |
+| `$18`/`$19` | FOVAL and OVAL rx, block destination, FPOLY work area | Horizontal radius (8-bit in `$18`); MCOPY and MFILL destination; pointer to 16 bytes a point |
+| `$1A` | FOVAL and OVAL ry | Vertical radius |
 | `$1B`/`$1C`/`$1D` | HCHAR ink, background, flags | Ink index, clear-pixel index, and bit 7 = paint clear pixels |
 | `$24` | column | 0–79 |
 | `$25` | row | 0–23 in range; CHROUT treats 24 as “scroll then write on row 23” |
@@ -92,7 +97,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$00`/`$01` | UMUL/SMUL A | 16-bit factor; also general scratch |
 | `$02`/`$03` | UMUL/SMUL B | 16-bit factor |
 | `$04`–`$07` | product | 32-bit little-endian result |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, and FOVAL |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, and the shapes |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -138,9 +143,38 @@ Signed 32÷16 using abs, UDIV, and sign restore. Zero divisor sets carry and doe
 
 `floor(sqrt(n))` of unsigned `$00`/`$01` back into `$00`/`$01`.
 
-## FOVAL — `$FF00`
+## Shapes
 
-Filled axis-aligned box of size `(2·rx+1)` by `(2·ry+1)` centered on `$12`/`$13` and Y, color A, clipped by HPLOT to 0–319 / 0–199. Equal radii cover the disk of that radius.
+FOVAL, OVAL, RECT, FRECT, POLY and FPOLY ([ADR 0118](adr/0118-hires-shapes.md)) draw in color A on the `BANKSEL` hires bank, and draw nothing when that is not bank 2 or 3. All are cut off at the page edge, so a shape may start or end off screen, and an outline gets no edge along the side of the screen. X is signed and 16 bits; a row in Y or `$16` is 0–255. All of them clobber A, X, Y, `$00`–`$09`, `$12`–`$23` and `$2F`, and keep the rest of zero page.
+
+### FOVAL — `$FF00`, OVAL — `$E3F1`
+
+An axis-aligned oval; equal radii give a circle. FOVAL sets the pixels at (dx, dy) from the center with dx²·ry² + dy²·rx² ≤ rx²·ry². OVAL sets those of them that have a neighbor outside. A radius of 0 gives a line or one pixel. A disk of radius 40 takes 29,965 cycles. Until ADR 0118 FOVAL filled the box around the oval; use FRECT for that.
+
+| | |
+| --- | --- |
+| In | A color; `$12`/`$13` center X; Y center row; `$18` rx and `$1A` ry, 0–255 (`$19` is ignored) |
+
+### RECT — `$E3F4`, FRECT — `$E3F7`
+
+The rectangle with two opposite corners, both included, in either order. FRECT is one fill and one rectangle copy, at most about 400 cycles for any size.
+
+| | |
+| --- | --- |
+| In | A color; `$12`/`$13` X0; Y row Y0; `$14`/`$15` X1; `$16` Y1 |
+
+### POLY — `$E3FA`, FPOLY — `$E3FD`
+
+POLY joins the points of a table in order, and the last to the first, with the pixels LINE would draw. Each point is four bytes: X low, X high, Y low, Y high, both signed and from -4096 to 4095. One point draws one pixel and none draws nothing.
+
+FPOLY also sets every pixel inside. The polygon may be concave or cross itself; the even-odd rule decides what is inside, so the middle of a star drawn as five crossing lines stays clear. It takes at most 16 points. With more it returns C=1 and draws nothing, and otherwise C=0.
+
+| | |
+| --- | --- |
+| In | A color; Y number of points; `$16`/`$17` table; FPOLY: `$18`/`$19` a work area in main memory, 16 bytes for each point |
+| Out | FPOLY: C=1 when refused |
+
+The table and the work area are reached through the CPU, so keep them outside `$2000`–`$9FFF` while RAMRD or RAMWRT is on. A side that runs far off screen is still stepped pixel by pixel, up to 8,192 steps, so clip such points first when speed matters.
 
 ## SMUL — `$FFB3`
 
@@ -180,7 +214,7 @@ Draws a straight line on the `BANKSEL` hires bank ([ADR 0076](adr/0076-kernal-li
 | --- | --- |
 | In | A color index; `$12`/`$13` X0; Y register Y0; `$14`/`$15` X1; `$16` Y1 |
 | Out | pixels written; `$12`/`$13` left at X1 |
-| Clobbers | A, X, Y, `$00`–`$03`, `$14`, `$15`, `$17`–`$1A`, `$1E`–`$23` |
+| Clobbers | A, X, Y, `$00`–`$08`, `$17`–`$1A`, `$1E`–`$23` |
 
 ## WRAP — `$FFCF`
 
@@ -399,13 +433,13 @@ The sound device is in the I/O page ([ADR 0114](adr/0114-sound-device.md)). Stor
 | Packed color or palette slot | JSR SETCOL / GETCOL / SETPAL / GETPAL |
 | Random byte | JSR RND |
 | 16×16 multiply, divide, sqrt | JSR UMUL / SMUL / UDIV / SDIV / USQRT |
-| Filled bitmap blob | JSR FOVAL |
+| Circle, oval, square, rectangle or polygon, filled or outlined | JSR FOVAL / OVAL / FRECT / RECT / FPOLY / POLY |
 | Key from stdin | JSR RDKEY; host fills `$27` |
 | Assemble the image | `internal/assemble` via `computer.New` |
 | Format the page for a terminal | `internal/display` `FormatTextPage` |
 | Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
 
-`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello-world.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
+`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello-world.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/shapes.asm` draws each shape filled and outlined, then RDKEY. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
 
 ## Not in this image
 

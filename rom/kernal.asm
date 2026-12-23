@@ -1,3 +1,4 @@
+; OVAL $E3F1 RECT $E3F4 FRECT $E3F7 POLY $E3FA FPOLY $E3FD (shapes, ADR 0118).
 ; PRINT $E400 PRINTN $E403 MCOPY $E406 MFILL $E409 (block entries, ADR 0116).
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
@@ -776,7 +777,7 @@ hline_n:
   STA MMCMD
   RTS
 
-; After COUT at $FDED. 16-pass UMUL so SDIV/USQRT/FOVAL fit before $FFB0.
+; After COUT at $FDED. 16-pass UMUL so SDIV and USQRT fit before $FFB0.
 * = $FE00
 umul:
   LDA #0
@@ -893,51 +894,6 @@ udiv_nx:
   DEX
   BNE udiv_bit
   CLC
-  RTS
-
-; Center $12/$13, Y, rx $18, ry $1A, A color. Filled 2r+1 box; HPLOT clips.
-foval:
-  STA $1C
-  STY $1B
-  LDA $12
-  STA $1E
-  LDA $13
-  STA $1F
-  LDA $1A
-  ASL A
-  CLC
-  ADC #1
-  STA $2F
-  LDA $1B
-  SEC
-  SBC $1A
-  STA $22
-fy:
-  LDA $1E
-  SEC
-  SBC $18
-  STA $12
-  LDA $1F
-  SBC #0
-  STA $13
-  LDA $18
-  ASL A
-  CLC
-  ADC #1
-  TAX
-fx:
-  LDA $1C
-  LDY $22
-  JSR hplot
-  INC $12
-  BNE fx1
-  INC $13
-fx1:
-  DEX
-  BNE fx
-  INC $22
-  DEC $2F
-  BNE fy
   RTS
 
 * = $FF00
@@ -1095,47 +1051,15 @@ hch_ok:
   STA $22
   JMP hchar_in
 
-; LINE: draw a line from (X0, Y0) to (X1, Y1) in color A on the BANKSEL hires
-; bank. X0 = $12/$13, Y0 = the Y register, X1 = $14/$15, Y1 = $16. A line with
-; an end outside X 0-319 or Y 0-199 draws nothing. Bresenham, one HPLOT per
-; pixel, both ends included. It leaves $12/$13 at X1 and clobbers A, X, Y, $00-$03, $14, $15, $17-$1A, and $1E-$23.
-; $17 = color, $18/$19 = dx, $1A = dy, $1E = direction bits (0 = X steps
-; down, 1 = Y steps down), $1F/$20 = error, $21/$22 = twice the error,
-; $23 = current Y.
+; Lines: LINE checks its ends, then runs lineseg, which POLY uses too.
+; lineseg draws from ($12/$13, $23/$07) to ($14/$15, $16/$08) in color $17,
+; all signed 16-bit from -4096 to 4095, and skips the pixels that are off
+; screen. Bresenham, one HPLOT per pixel, both ends included. It leaves the
+; start at the end point and clobbers A, X, Y, $00-$06, $18-$1A, $1E-$22.
+; $18/$19 = dx, $1A/$06 = dy, $1E = direction bits (0 = X steps down, 1 = Y
+; steps down), $1F/$20 = error, $21/$22 = twice the error.
 * = $EE00
-line:
-  JMP line_in
-line_rts:
-  RTS
-; A = X high, X = X low: C=1 when X is 320 or more.
-line_chkx:
-  CMP #1
-  BCC line_xok
-  BNE line_xbad
-  CPX #$40
-  BCC line_xok
-line_xbad:
-  SEC
-  RTS
-line_xok:
-  CLC
-  RTS
-line_in:
-  STA $17
-  STY $23
-  CPY #200
-  BCS line_rts
-  LDA $16
-  CMP #200
-  BCS line_rts
-  LDA $13
-  LDX $12
-  JSR line_chkx
-  BCS line_rts
-  LDA $15
-  LDX $14
-  JSR line_chkx
-  BCS line_rts
+lineseg:
   LDA #0
   STA $1E
   SEC
@@ -1145,7 +1069,7 @@ line_in:
   LDA $15
   SBC $13
   STA $19
-  BCS line_dy
+  BPL line_dy
   SEC
   LDA #0
   SBC $18
@@ -1153,33 +1077,41 @@ line_in:
   LDA #0
   SBC $19
   STA $19
-  LDA #1
-  STA $1E
+  INC $1E
 line_dy:
   SEC
   LDA $16
   SBC $23
-  BCS line_dyset
-  EOR #$FF
-  ADC #1
-  PHA
+  STA $1A
+  LDA $08
+  SBC $07
+  STA $06
+  BPL line_err
+  SEC
+  LDA #0
+  SBC $1A
+  STA $1A
+  LDA #0
+  SBC $06
+  STA $06
   LDA $1E
   ORA #2
   STA $1E
-  PLA
-line_dyset:
-  STA $1A
+line_err:
   SEC
   LDA $18
   SBC $1A
   STA $1F
   LDA $19
-  SBC #0
+  SBC $06
   STA $20
 line_loop:
+  LDA $07
+  BNE line_off
   LDA $17
   LDY $23
   JSR hplot
+line_off:
   LDA $12
   CMP $14
   BNE line_go
@@ -1188,6 +1120,9 @@ line_loop:
   BNE line_go
   LDA $23
   CMP $16
+  BNE line_go
+  LDA $07
+  CMP $08
   BNE line_go
   RTS
 line_go:
@@ -1202,7 +1137,7 @@ line_go:
   ADC $1A
   TAX
   LDA $22
-  ADC #0
+  ADC $06
   BMI line_nox
   STA $00
   TXA
@@ -1213,11 +1148,11 @@ line_go:
   SBC $1A
   STA $1F
   LDA $20
-  SBC #0
+  SBC $06
   STA $20
   LDA $1E
-  AND #1
-  BNE line_xdn
+  LSR A
+  BCS line_xdn
   INC $12
   BNE line_nox
   INC $13
@@ -1248,8 +1183,15 @@ line_ystep:
   AND #2
   BNE line_ydn
   INC $23
+  BNE line_ynx
+  INC $07
+line_ynx:
   JMP line_loop
 line_ydn:
+  LDA $23
+  BNE line_ylo
+  DEC $07
+line_ylo:
   DEC $23
   JMP line_loop
 
@@ -1644,4 +1586,985 @@ hci_cmd:
   STA MMDST+1
   DEC $08
   BNE hci_row
+  RTS
+
+; Shapes (ADR 0118): a jump table under the block entries, with the routines
+; below it. All draw on the BANKSEL hires bank, do nothing when that is not
+; bank 2 or 3, clip to the page, and change only $00-$09, $12-$23 and $2F in
+; zero page.
+* = $E3F1
+  JMP oval
+
+* = $E3F4
+  JMP rect
+
+* = $E3F7
+  JMP frect
+
+* = $E3FA
+  JMP poly
+
+* = $E3FD
+  JMP fpoly
+
+* = $DFD0
+; LINE: draw a line from (X0, Y0) to (X1, Y1) in color A on the BANKSEL hires
+; bank. X0 = $12/$13, Y0 = the Y register, X1 = $14/$15, Y1 = $16. A line with
+; an end outside X 0-319 or Y 0-199 draws nothing. It leaves $12/$13 at X1 and
+; clobbers A, X, Y, $00-$08, $17-$1A, and $1E-$23.
+line:
+  STA $17
+  STY $23
+  CPY #200
+  BCS line_rts
+  LDA $16
+  CMP #200
+  BCS line_rts
+  LDA $13
+  LDX $12
+  JSR line_chkx
+  BCS line_rts
+  LDA $15
+  LDX $14
+  JSR line_chkx
+  BCS line_rts
+  LDA #0
+  STA $07
+  STA $08
+  JMP lineseg
+; A = X high, X = X low: C=1 when X is 320 or more.
+line_chkx:
+  CMP #1
+  BNE line_rts
+  CPX #$40
+line_rts:
+  RTS
+
+; Make A the color and the BANKSEL bank the target. C=0 when that is not a
+; hires bank. Keeps A and Y.
+shbank:
+  TAX
+  STX MMFILL
+  LDA BANKSEL
+  AND #3
+  STA MMBANK
+  CMP #2
+  TXA
+  RTS
+
+; span: fill row $04/$05 from X $00/$01 to $02/$03, all signed, with MMFILL.
+; C=1 when any of it was on the page; $00-$03 are then clipped and MMOFF and
+; MMLEN describe it. Clobbers A, X, $06, $07.
+span:
+  LDA $05
+  BNE span_no
+  LDA $04
+  CMP #200
+  BCS span_no
+  LDA $03
+  BMI span_no
+  BEQ span_l
+  CMP #2
+  BCS span_r
+  LDA $02
+  CMP #$40
+  BCC span_l
+span_r:
+  LDA #$3F
+  STA $02
+  LDA #1
+  STA $03
+span_l:
+  LDA $01
+  BPL span_len
+  LDA #0
+  STA $00
+  STA $01
+span_len:
+  SEC
+  LDA $02
+  SBC $00
+  TAX
+  LDA $03
+  SBC $01
+  BCC span_no
+  INX
+  BNE span_n
+  ADC #0
+span_n:
+  STX MMLEN
+  STA MMLEN+1
+  LDA #0
+  STA $06
+  LDA $04
+  LSR A
+  ROR $06
+  LSR A
+  ROR $06
+  CLC
+  ADC $04
+  STA $07
+  CLC
+  LDA $06
+  ADC $00
+  STA MMOFF
+  LDA $07
+  ADC $01
+  STA MMOFF+1
+  LDA #2
+  STA MMCMD
+  SEC
+  RTS
+span_no:
+  CLC
+  RTS
+
+; box: fill X $00/$01 to $02/$03, rows $04 to $09. The first row is filled and
+; then copied down with a rectangle whose source does not advance.
+box:
+  LDA #0
+  STA $05
+  JSR span
+  BCC box_rts
+  LDA $09
+  CMP #200
+  BCC box_b
+  LDA #199
+box_b:
+  SEC
+  SBC $04
+  BEQ box_rts
+  STA MMROWS
+  LDA #0
+  STA MMROWS+1
+  STA MMROWS+2
+  LDA #$40
+  STA MMROWS+3
+  LDA #1
+  STA MMROWS+4
+  CLC
+  LDA MMOFF
+  ADC #$40
+  STA MMDST
+  LDA MMOFF+1
+  ADC #1
+  STA MMDST+1
+  LDA MMBANK
+  STA MMDBANK
+  LDA #7
+  STA MMCMD
+box_rts:
+  RTS
+
+; FRECT and RECT: corners ($12/$13, Y) and ($14/$15, $16), color A, X signed.
+; Both sort the corners first, so $14/$15 is the right edge, $16 the top row
+; and $17 the bottom one.
+frect:
+  JSR corners
+  LDX #0
+  LDY #2
+; X and Y pick the box's left and right edge, 0 = $12/$13 and 2 = $14/$15.
+box_all:
+  LDA $17
+  STA $09
+  LDA $16
+box_x:
+  STA $04
+  LDA $12,X
+  STA $00
+  LDA $13,X
+  STA $01
+  LDA $0012,Y
+  STA $02
+  LDA $0013,Y
+  STA $03
+  JMP box
+; A rectangle is outlined as four boxes, one pixel thick.
+rect:
+  JSR corners
+  LDX #0
+  LDY #0
+  JSR box_all
+  LDX #2
+  LDY #2
+  JSR box_all
+  LDA $16
+  JSR rect_row
+  LDA $17
+rect_row:
+  STA $09
+  LDX #0
+  LDY #2
+  BNE box_x
+corners:
+  JSR shbank
+  BCS corn_go
+  PLA
+  PLA
+  RTS
+corn_go:
+  LDX $16
+  STY $16
+  STX $17
+  CPX $16
+  BCS corn_x
+  STX $16
+  STY $17
+corn_x:
+  LDA $14
+  CMP $12
+  LDA $15
+  SBC $13
+  BVC corn_v
+  EOR #$80
+corn_v:
+  BPL corn_rts
+  LDX #1
+corn_sw:
+  LDA $12,X
+  LDY $14,X
+  STA $14,X
+  STY $12,X
+  DEX
+  BPL corn_sw
+corn_rts:
+  RTS
+
+; FOVAL and OVAL: center ($12/$13, Y), radii $18 and $1A, color A. Row dy of
+; the shape reaches w pixels each way, the largest w with
+; E = rx*rx*ry*ry - w*w*ry*ry - dy*dy*rx*rx not negative. Going a row out
+; subtracts (2*dy+1)*rx*rx from E; taking a pixel off w adds (2*w-1)*ry*ry.
+; $12/$13 = center X, $14 = center row, $15 = w, $16 = w of the next row out,
+; $17 = dy, $19 = bit 7 set to draw whole rows, $1B = nearest pixel of the
+; outline, $1C-$1F = 2*ry*ry, $30-$33 = E, $34-$37 = (2*dy+1)*rx*rx,
+; $38-$3B = (2*w-1)*ry*ry, $3C-$3F = 2*rx*rx.
+foval:
+  LDX #$80
+  BNE oval_in
+oval:
+  LDX #0
+oval_in:
+  STX $19
+  STY $14
+  JSR shbank
+  BCS oval_go
+  RTS
+oval_go:
+  LDA #0
+; shsave puts $30-$3F on the stack, runs the body A names (0 the oval, else
+; the polygon), puts them back and returns with C=0.
+shsave:
+  STA $08
+  LDX #15
+shs_l:
+  LDA $30,X
+  PHA
+  DEX
+  BPL shs_l
+  LDA $08
+  BNE shs_p
+  JSR oval_b
+  JMP shs_r
+shs_p:
+  JSR fpoly_b
+shs_r:
+  LDX #0
+shs_r1:
+  PLA
+  STA $30,X
+  INX
+  CPX #16
+  BNE shs_r1
+  CLC
+  RTS
+
+oval_b:
+  LDA #0
+  STA $17
+  LDX #3
+ov_z:
+  STA $30,X
+  DEX
+  BPL ov_z
+  LDA $18
+  STA $15
+  LDX #$34
+  JSR square
+  LDX #$3C
+  JSR twice
+  LDA $1A
+  LDX #$38
+  JSR square
+  LDX #$1C
+  JSR twice
+; ry*ry * 2*rx - ry*ry
+  LDA $38
+  STA $00
+  LDA $39
+  STA $01
+  LDA $18
+  ASL A
+  STA $02
+  LDA #0
+  ROL A
+  STA $03
+  JSR umul
+  SEC
+  LDX #0
+  LDY #4
+ov_s:
+  LDA $04,X
+  SBC $38,X
+  STA $38,X
+  INX
+  DEY
+  BNE ov_s
+ov_row:
+  LDA $17
+  CMP $1A
+  BNE ov_next
+  LDA #$80
+  STA $19
+  BNE ov_draw
+ov_next:
+  JSR ov_out
+  LDX $16
+  CPX $15
+  BEQ ov_m1
+  INX
+ov_m1:
+  STX $1B
+ov_draw:
+  CLC
+  LDA $14
+  ADC $17
+  STA $04
+  LDA #0
+  ROL A
+  STA $05
+  JSR ov_span
+  LDA $17
+  BEQ ov_step
+  SEC
+  LDA $14
+  SBC $17
+  STA $04
+  LDA #0
+  SBC #0
+  STA $05
+  JSR ov_span
+  LDA $17
+  CMP $1A
+  BEQ ov_rts
+ov_step:
+  LDA $1A
+  BEQ ov_rts
+  INC $17
+  LDA $16
+  STA $15
+  JMP ov_row
+ov_rts:
+  RTS
+
+; One row of the shape: whole, or from $1B to w on each side.
+ov_span:
+  LDA $15
+  LDX #0
+  JSR ov_sub
+  BIT $19
+  BMI ov_right
+  LDA $1B
+  LDX #2
+  JSR ov_sub
+  JSR span
+  LDA $1B
+  LDX #0
+  JSR ov_add
+ov_right:
+  LDA $15
+  LDX #2
+  JSR ov_add
+  JMP span
+; $00,X = center X minus A, or plus A.
+ov_sub:
+  STA $06
+  SEC
+  LDA $12
+  SBC $06
+  STA $00,X
+  LDA $13
+  SBC #0
+  STA $01,X
+  RTS
+ov_add:
+  CLC
+  ADC $12
+  STA $00,X
+  LDA $13
+  ADC #0
+  STA $01,X
+  RTS
+
+; $16 = w of the next row out.
+ov_out:
+  LDY $15
+  SEC
+  LDA $30
+  SBC $34
+  STA $30
+  LDA $31
+  SBC $35
+  STA $31
+  LDA $32
+  SBC $36
+  STA $32
+  LDA $33
+  SBC $37
+  STA $33
+  CLC
+  LDA $34
+  ADC $3C
+  STA $34
+  LDA $35
+  ADC $3D
+  STA $35
+  LDA $36
+  ADC $3E
+  STA $36
+  BCC ov_e
+  INC $37
+ov_e:
+  LDA $33
+  BPL ov_ok
+ov_in:
+  CLC
+  LDA $30
+  ADC $38
+  STA $30
+  LDA $31
+  ADC $39
+  STA $31
+  LDA $32
+  ADC $3A
+  STA $32
+  LDA $33
+  ADC $3B
+  STA $33
+  SEC
+  LDA $38
+  SBC $1C
+  STA $38
+  LDA $39
+  SBC $1D
+  STA $39
+  LDA $3A
+  SBC $1E
+  STA $3A
+  BCS ov_nb
+  DEC $3B
+ov_nb:
+  DEY
+  LDA $33
+  BMI ov_in
+ov_ok:
+  STY $16
+  RTS
+
+; $00,X to $03,X = A*A.
+square:
+  STA $00
+  STA $02
+  LDY #0
+  STY $01
+  STY $03
+  JSR umul
+  LDY #4
+sq_l:
+  LDA $0003,Y
+  PHA
+  DEY
+  BNE sq_l
+  LDY #4
+sq_s:
+  PLA
+  STA $00,X
+  INX
+  DEY
+  BNE sq_s
+  RTS
+; $00,X to $03,X = twice the product at $04-$07.
+twice:
+  LDA $04
+  ASL A
+  STA $00,X
+  LDA $05
+  ROL A
+  STA $01,X
+  LDA #0
+  ROL A
+  STA $02,X
+  LDA #0
+  STA $03,X
+  RTS
+
+; POLY: join the Y points at $16/$17 with lines in color A, the last to the
+; first. A point is a signed 16-bit X, then Y, low byte first, from -4096 to
+; 4095. $1B/$1C = the next point, $1D = points left, $2F/$09 = the first.
+poly:
+  CPY #0
+  BEQ poly_rts
+  JSR shbank
+  BCC poly_rts
+  STY $1D
+  PHA
+  LDA $16
+  STA $1B
+  STA $2F
+  LDA $17
+  STA $1C
+  STA $09
+  PLA
+  STA $17
+  JSR poly_pt
+  LDA $14
+  STA $12
+  LDA $15
+  STA $13
+  LDA $16
+  STA $23
+  LDA $08
+  STA $07
+poly_l:
+  DEC $1D
+  BEQ poly_z
+  JSR poly_pt
+  JSR lineseg
+  JMP poly_l
+poly_z:
+  LDA $2F
+  STA $1B
+  LDA $09
+  STA $1C
+  JSR poly_pt
+  JMP lineseg
+poly_rts:
+  RTS
+; Read a point into lineseg's end point and step over it.
+poly_pt:
+  LDY #0
+  LDA ($1B),Y
+  STA $14
+  INY
+  LDA ($1B),Y
+  STA $15
+  INY
+  LDA ($1B),Y
+  STA $16
+  INY
+  LDA ($1B),Y
+  STA $08
+  CLC
+  LDA $1B
+  ADC #4
+  STA $1B
+  BCC poly_ptr
+  INC $1C
+poly_ptr:
+  RTS
+
+; FPOLY: fill the polygon POLY would outline by the even-odd rule, then
+; outline it. $18/$19 = a work area of 16 bytes for each point. More than 16
+; points: C=1 and nothing changes. Otherwise C=0.
+; Each side that is not level and reaches the page has a record there: 0 =
+; first row, 1 = row after the last, 2-5 = X at the current row in 16.16
+; fixed point, 6-9 = X step for a row. Bytes 10-11 of the records hold the
+; row's crossings, sorted. A side does not cover its bottom row, so a corner
+; counts once. The outline covers level sides and the rounding.
+; $30 = sides, $31 = sides left, $32 = record offset, $33 = offset of the
+; next crossing, $34 = crossings, $35 = row, $36 = row after the last, $37 =
+; offset of a point, $38 = points left, $39 = sign of the step, $3A/$3B =
+; rows above the page, $3C = points, $3D = color, $3E/$3F = $18/$19 + 4.
+fpoly:
+  CPY #17
+  BCS poly_rts
+  CPY #0
+  BEQ fp_none
+  JSR shbank
+  BCS fp_go
+fp_none:
+  CLC
+  RTS
+fp_go:
+  STA $09
+  STY $02
+  LDA #1
+  JMP shsave
+fpoly_b:
+  LDA $02
+  STA $3C
+  STA $38
+  LDA $09
+  STA $3D
+  CLC
+  LDA $18
+  ADC #4
+  STA $3E
+  LDA $19
+  ADC #0
+  STA $3F
+  LDA #0
+  STA $30
+  STA $32
+  STA $36
+  STA $37
+  LDA #255
+  STA $35
+fp_side:
+  LDX #$20
+  JSR fp_pt
+  LDA $38
+  CMP #1
+  BNE fp_nx
+  LDY #0
+fp_nx:
+  LDX #$1C
+  JSR fp_pt
+  JSR fp_edge
+  CLC
+  LDA $37
+  ADC #4
+  STA $37
+  DEC $38
+  BNE fp_side
+  LDA $30
+  BEQ fp_line
+fp_row:
+  JSR fp_cross
+  JSR fp_pairs
+  INC $35
+  LDA $35
+  CMP $36
+  BCC fp_row
+fp_line:
+  LDY $3C
+  LDA $3D
+  JMP poly
+
+; Copy the point at offset $37 ($20) or Y ($1C) of the table to $00,X.
+fp_pt:
+  CPX #$20
+  BNE fp_ptl
+  LDY $37
+fp_ptl:
+  LDA ($16),Y
+  STA $00,X
+  INY
+  INX
+  TXA
+  AND #3
+  BNE fp_ptl
+  RTS
+
+; Add the step to X in the record at $32.
+fp_step:
+  LDA $32
+  ORA #2
+  TAY
+  LDX #4
+  CLC
+fs_l:
+  LDA ($18),Y
+  ADC ($3E),Y
+  STA ($18),Y
+  INY
+  DEX
+  BNE fs_l
+  RTS
+
+; The rest is behind the block entries' routines.
+* = $E624
+; Make the record for the side from $20-$23 to $1C-$1F.
+fp_edge:
+  LDA $1E
+  CMP $22
+  BNE fe_ne
+  LDA $1F
+  CMP $23
+  BEQ fe_rts
+fe_ne:
+  LDA $1E
+  CMP $22
+  LDA $1F
+  SBC $23
+  BPL fe_down
+  LDX #3
+fe_swap:
+  LDA $1C,X
+  LDY $20,X
+  STA $20,X
+  STY $1C,X
+  DEX
+  BPL fe_swap
+fe_down:
+  LDA $1F
+  BMI fe_rts
+  ORA $1E
+  BEQ fe_rts
+  LDA $23
+  BMI fe_ok
+  BNE fe_rts
+  LDA $22
+  CMP #200
+  BCC fe_ok
+fe_rts:
+  RTS
+fe_ok:
+; $08/$09, $04/$05 = the step: whole pixels, then the fraction.
+  SEC
+  LDA $1E
+  SBC $22
+  STA $00
+  LDA $1F
+  SBC $23
+  STA $01
+  LDA #0
+  STA $06
+  STA $07
+  SEC
+  LDA $1C
+  SBC $20
+  STA $04
+  LDA $1D
+  SBC $21
+  STA $05
+  STA $39
+  BPL fe_div
+  SEC
+  LDA #0
+  SBC $04
+  STA $04
+  LDA #0
+  SBC $05
+  STA $05
+fe_div:
+  JSR udiv
+  LDA $04
+  STA $08
+  LDA $05
+  STA $09
+  LDA #0
+  STA $04
+  STA $05
+  JSR udiv
+  LDA $39
+  BPL fe_put
+  SEC
+  LDA #0
+  SBC $04
+  STA $04
+  LDA #0
+  SBC $05
+  STA $05
+  LDA #0
+  SBC $08
+  STA $08
+  LDA #0
+  SBC $09
+  STA $09
+fe_put:
+; The rows, cut to the page.
+  LDX $1E
+  LDA $1F
+  BNE fe_low
+  CPX #200
+  BCC fe_bot
+fe_low:
+  LDX #200
+fe_bot:
+  CPX $36
+  BCC fe_top
+  STX $36
+fe_top:
+  LDA #0
+  STA $3A
+  STA $3B
+  LDY $22
+  LDA $23
+  BPL fe_min
+  SEC
+  LDA #0
+  SBC $22
+  STA $3A
+  LDA #0
+  SBC $23
+  STA $3B
+  LDY #0
+fe_min:
+  CPY $35
+  BCS fe_rec
+  STY $35
+fe_rec:
+  TYA
+  LDY $32
+  STA ($18),Y
+  INY
+  TXA
+  STA ($18),Y
+  LDA #0
+  INY
+  STA ($18),Y
+  INY
+  STA ($18),Y
+  INY
+  LDA $20
+  STA ($18),Y
+  INY
+  LDA $21
+  STA ($18),Y
+  INY
+  LDA $04
+  STA ($18),Y
+  INY
+  LDA $05
+  STA ($18),Y
+  INY
+  LDA $08
+  STA ($18),Y
+  INY
+  LDA $09
+  STA ($18),Y
+; Walk X down to the top of the page.
+fe_walk:
+  LDA $3A
+  ORA $3B
+  BEQ fe_done
+  JSR fp_step
+  LDA $3A
+  BNE fe_dec
+  DEC $3B
+fe_dec:
+  DEC $3A
+  JMP fe_walk
+fe_done:
+  INC $30
+fp_adv:
+  CLC
+  LDA $32
+  ADC #16
+  STA $32
+  RTS
+
+; Sort the crossings of row $35 into bytes 10-11 of the records.
+fp_cross:
+  LDA #0
+  STA $32
+  STA $33
+  STA $34
+  LDA $30
+  STA $31
+fc_side:
+  LDY $32
+  LDA $35
+  CMP ($18),Y
+  BCC fc_next
+  INY
+  CMP ($18),Y
+  BCS fc_next
+  INY
+  INY
+  INY
+  LDA ($18),Y
+  STA $00
+  INY
+  LDA ($18),Y
+  STA $01
+  LDX $33
+fc_sort:
+  TXA
+  BEQ fc_put
+  SEC
+  SBC #16
+  ORA #10
+  TAY
+  LDA $00
+  CMP ($18),Y
+  INY
+  LDA $01
+  SBC ($18),Y
+  BPL fc_put
+  LDA ($18),Y
+  STA $03
+  DEY
+  LDA ($18),Y
+  STA $02
+  TXA
+  ORA #10
+  TAY
+  LDA $02
+  STA ($18),Y
+  INY
+  LDA $03
+  STA ($18),Y
+  TXA
+  SEC
+  SBC #16
+  TAX
+  BCS fc_sort
+fc_put:
+  TXA
+  ORA #10
+  TAY
+  LDA $00
+  STA ($18),Y
+  INY
+  LDA $01
+  STA ($18),Y
+  INC $34
+  CLC
+  LDA $33
+  ADC #16
+  STA $33
+  JSR fp_step
+fc_next:
+  JSR fp_adv
+  DEC $31
+  BNE fc_side
+  RTS
+
+; Fill between each pair of crossings, right of the first one's pixel.
+fp_pairs:
+  LDA #0
+  STA $32
+fr_l:
+  LDA $34
+  BEQ fr_rts
+  LDA $32
+  ORA #10
+  TAY
+  CLC
+  LDA ($18),Y
+  ADC #1
+  STA $00
+  INY
+  LDA ($18),Y
+  ADC #0
+  STA $01
+  JSR fp_adv
+  ORA #10
+  TAY
+  LDA ($18),Y
+  STA $02
+  INY
+  LDA ($18),Y
+  STA $03
+  LDA $35
+  STA $04
+  LDA #0
+  STA $05
+  JSR span
+  JSR fp_adv
+  DEC $34
+  DEC $34
+  JMP fr_l
+fr_rts:
   RTS

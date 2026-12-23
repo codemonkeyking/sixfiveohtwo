@@ -41,7 +41,19 @@ void __fastcall__ k_printn(const void* buf, unsigned len);
 /* Copy (overlap-safe) and fill main memory in one step. */
 void __fastcall__ k_mcopy(void* dst, const void* src, unsigned len);
 void __fastcall__ k_mfill(void* dst, unsigned char value, unsigned len);
+/* Shapes (ADR 0118) in color on the BANKSEL bank, cut off at the page edge.
+ * k_foval, k_frect and k_fpoly fill; k_oval, k_rect and k_poly outline. */
 void __fastcall__ k_foval(unsigned x, unsigned char y, unsigned char rx, unsigned char ry, unsigned char color);
+void __fastcall__ k_oval(int x, unsigned char y, unsigned char rx, unsigned char ry, unsigned char color);
+#define k_circle(x, y, r, color) k_oval((x), (y), (r), (r), (color))
+#define k_disc(x, y, r, color)   k_foval((x), (y), (r), (r), (color))
+/* Opposite corners, both included. */
+void __fastcall__ k_rect(int x0, unsigned char y0, int x1, unsigned char y1, unsigned char color);
+void __fastcall__ k_frect(int x0, unsigned char y0, int x1, unsigned char y1, unsigned char color);
+/* pts is n points, x then y, each from -4096 to 4095. k_fpoly fills by the
+ * even-odd rule and returns 0, or 0xFF and draws nothing when n is over 16. */
+void __fastcall__ k_poly(const int* pts, unsigned char n, unsigned char color);
+unsigned char __fastcall__ k_fpoly(const int* pts, unsigned char n, unsigned char color);
 unsigned long __fastcall__ k_umul(unsigned a, unsigned b);
 long __fastcall__ k_smul(int a, int b);
 /* 32/16 divide; quotient returned, remainder to *rem unless rem is NULL.
