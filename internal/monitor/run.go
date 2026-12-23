@@ -67,6 +67,27 @@ func WithSoundAdvance(advance func(cycles uint64)) Option {
 	return func(h *Host) { h.advanceSound = advance }
 }
 
+// limitSlice is how often, in instructions, a session with a cycle limit
+// checks it.
+const limitSlice = 10000
+
+// WithCycleLimit ends the session at the first stop at or after limit cycles
+// from now. Until then the end of piped input does not stop a program.
+func WithCycleLimit(limit uint64) Option {
+	return func(h *Host) { h.limit, h.counted = limit, h.CPU.Cycles }
+}
+
+// countCycles adds the cycles since the last call. A GO puts the count back,
+// which adds nothing.
+func (h *Host) countCycles() {
+	if now := h.CPU.Cycles; now > h.counted {
+		h.elapsed += now - h.counted
+	}
+	h.counted = h.CPU.Cycles
+}
+
+func (h *Host) overLimit() bool { return h.limit != 0 && h.elapsed >= h.limit }
+
 func (h *Host) stopTimer() {
 	if h.resetTimer != nil {
 		h.resetTimer()

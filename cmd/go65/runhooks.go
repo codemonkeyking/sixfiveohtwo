@@ -16,6 +16,7 @@ type runHooks struct {
 	clk     *clock.Clock
 	screen  *display.Device
 	audio   *audio
+	cycles  uint64 // the session's -cycles limit, or 0
 	sig     chan os.Signal
 	brk     atomic.Bool
 	running atomic.Bool

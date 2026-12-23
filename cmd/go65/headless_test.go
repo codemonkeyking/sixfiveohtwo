@@ -71,7 +71,7 @@ func TestHeadlessFlags(t *testing.T) {
 	if err != nil || !l.headless || l.screenshot != "s.png" || l.cycles != 500 {
 		t.Fatalf("%+v %v", l, err)
 	}
-	for _, args := range [][]string{{"-cycles", "0", "a.asm"}, {"-cycles", "-1", "a.asm"}, {"-cycles", "100"}, {"-cycles", "100", "-root", "d"}} {
+	for _, args := range [][]string{{"-cycles", "0", "a.asm"}, {"-cycles", "-1", "a.asm"}, {"-cycles", "100"}} {
 		if _, _, err := parseArgs(args, &out); err == nil || !strings.Contains(err.Error(), "-cycles") {
 			t.Fatalf("%v: %v", args, err)
 		}
@@ -258,5 +258,37 @@ func TestBuildFlag(t *testing.T) {
 	}
 	if _, _, err := parseArgs([]string{"-build", "gcc"}, &out); err == nil || !strings.Contains(err.Error(), "-build") {
 		t.Fatalf("bad value: %v", err)
+	}
+}
+
+// A program that ends on any key runs to the bound: the end of piped input
+// is not a key.
+func TestCyclesBoundsAShellSession(t *testing.T) {
+	root := t.TempDir()
+	testroot.Install(t, root)
+	src := printA[:len(printA)-len("RTS\n")] + "lp:\n  BRK\n  LDA $27\n  BPL lp\n  LDA #$42\n  JMP $FFD2\n"
+	if err := os.WriteFile(filepath.Join(root, "p.asm"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	headlessSeams(t, false)
+	var machine *computer.Computer
+	newComputer = func() (*computer.Computer, error) {
+		m, err := computer.New()
+		machine = m
+		return m, err
+	}
+	var out bytes.Buffer
+	l, _, err := parseArgs([]string{"-headless", "-hz", "1000000000", "-cycles", "2000000", "-root", root}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := startMounted(strings.NewReader("./p.asm\n"), &out, false, l); err != nil {
+		t.Fatal(err)
+	}
+	if c := machine.CPU.Cycles; c < 2_000_000 || c > 2_200_000 {
+		t.Fatalf("stopped at %d cycles", c)
+	}
+	if got := out.String(); !strings.HasSuffix(got, "p.asm\nA") {
+		t.Fatalf("%q", got)
 	}
 }

@@ -236,3 +236,19 @@ Feature: OS shell on a mounted root
     And a mounted root
     When I enter the shell command "./tiny"
     Then the shell shows "not an executable"
+
+  Scenario: A cycle limit outlives piped input
+    Given I write the file "wait.asm":
+      """
+      * = $A000
+      loop:
+        BRK
+        LDA $27
+        BPL loop
+        LDA #$4B
+        JMP $FDED
+      """
+    When a shell session limited to 1000000 cycles reads "./wait.asm\r"
+    Then at least 1000000 cycles pass
+    And the shell does not show "interrupted"
+    And the shell does not show "K"
