@@ -68,7 +68,7 @@ type FileDev interface {
 	Stat(path string) (info FileInfo, errno int)
 	// Take hands over the open file h, with the bytes left in it, and frees
 	// the handle.
-	Take(h int) (file io.ReadCloser, left int64, errno int)
+	Take(h int) (file io.ReadSeekCloser, left int64, errno int)
 }
 
 // SetFileDev wires the port to d, or unwires it when d is nil.

@@ -183,6 +183,10 @@ func TestWAVPlayRefuses(t *testing.T) {
 		"nofmt":     whole[:12] + whole[36:],
 		"notwave":   whole[:8] + "AVI " + whole[12:],
 		"cut":       whole[:30],
+		"tiny":      mp3Body(t, "mono44100.mp3")[:11],
+		"11025.mp3": mp3Body(t, "mono11025.mp3"),
+		"layer2":    mp3Body(t, "layer2.mp3"),
+		"mp3inwav":  string(soundtest.WAV{Format: 0x55, Data: []byte(mp3Body(t, "mono44100.mp3"))}.Bytes()),
 	}
 	s := newOS(t, files)
 	if err := os.Mkdir(filepath.Join(s.dir, "dir"), 0o755); err != nil {
@@ -394,5 +398,48 @@ name:
 	}
 	if _, _, again := run(wav); !slices.Equal(heard, again) {
 		t.Fatal("two recordings differ")
+	}
+}
+
+func mp3Body(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "sound", "testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestWAVPlayTakesMP3(t *testing.T) {
+	for _, name := range []string{"mono16000.mp3", "mono22050.mp3", "stereo44100.mp3", "mono48000.mp3", "vbr44100.mp3", "tags44100.mp3"} {
+		t.Run(name, func(t *testing.T) {
+			// The name does not say what is in the file.
+			s := newOS(t, map[string]string{"a.wav": mp3Body(t, name)})
+			r := record(s.m)
+			s.m.CPU.S = 0xf0
+			zero := slices.Clone(s.m.CPU.Memory[0x0a:0x100])
+			zero[4], zero[5] = pathAt&0xff, pathAt>>8 // as playPath sets them
+			cycles := playPath(t, s.m, "a.wav")
+			if s.m.CPU.C || cycles > 5000 {
+				t.Fatalf("C=%v A=%d after %d cycles", s.m.CPU.C, s.m.CPU.A, cycles)
+			}
+			if !slices.Equal(zero, s.m.CPU.Memory[0x0a:0x100]) {
+				t.Error("changed zero page")
+			}
+			if n := freeHandles(t, s.m); n != osfs.Handles {
+				t.Errorf("%d handles are free", n)
+			}
+			r.pass(s.m, hertz/10)
+			if got := r.pass(s.m, hertz*8/10); waves(got) < 798 || waves(got) > 802 {
+				t.Errorf("%d waves in 0.8 s", waves(got))
+			}
+			if !sampling(s.m) {
+				t.Error("over early")
+			}
+			r.pass(s.m, hertz/4)
+			if quiet := r.pass(s.m, hertz/10); sampling(s.m) || top(quiet) != 0 {
+				t.Errorf("goes on, peak %d", top(quiet))
+			}
+		})
 	}
 }

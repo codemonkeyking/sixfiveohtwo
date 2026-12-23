@@ -1,6 +1,6 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`, the shape entries at `$E3F1`, the sprite entries at `$EDF1`, and the `.wav` entries at `$EA73`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`, the shape entries at `$E3F1`, the sprite entries at `$EDF1`, and the recorded sound entries at `$EA73`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
@@ -50,7 +50,7 @@ Text-aware user programs load at `$0A00`. The text page and palette live in aux 
 | SPRPUT | `$EDF7` | Copy 128 bytes from main `$16`/`$17` to sprite A |
 | SPRPLOT | `$EDFA` | Pixel Y of sprite X takes color A |
 | SPRDRAW | `$EDFD` | Draw sprite A at (`$12`/`$13`, Y); X is the palette row and flips |
-| WAVPLAY | `$EA73` | Play the `.wav` file named at `$0E`/`$0F` |
+| WAVPLAY | `$EA73` | Play the `.wav` or MP3 file named at `$0E`/`$0F` |
 | WAVSTOP | `$EA76` | Stop it |
 | MCOPY | `$E406` | Copy `$14`/`$15` bytes from main `$16`/`$17` to main `$18`/`$19` |
 | MFILL | `$E409` | Store A in `$14`/`$15` bytes at main `$18`/`$19` |
@@ -528,7 +528,7 @@ There is no kernal GETIN distinct from RDKEY, no CHRIN line editor, and no file 
 
 ## Recorded sound — `$EA73` and `$0940`
 
-WAVPLAY ([ADR 0122](adr/0122-play-wav-files.md)) plays a `.wav` file from the mounted root. Point `TXTPTR` at its NUL-terminated name and call it once. The sound device then plays the file to its end by itself: it takes no cycles from the program, no interrupt, no timer and no file handle, so an animation runs as it would without it.
+WAVPLAY ([ADR 0122](adr/0122-play-wav-files.md), [ADR 0126](adr/0126-play-mp3-files.md)) plays a `.wav` or MP3 file from the mounted root. Point `TXTPTR` at its NUL-terminated name and call it once. The sound device then plays the file to its end by itself: it takes no cycles from the program, no interrupt, no timer and no file handle, so an animation runs as it would without it.
 
 ```asm
   LDA #<name
@@ -545,7 +545,7 @@ WAVPLAY ([ADR 0122](adr/0122-play-wav-files.md)) plays a `.wav` file from the mo
 | Out | C=0, playing. C=1 with an error code in A when it cannot: `ENOENT`, `EISDIR`, `EMFILE`, `ENOSYS` with no root, or `EINVAL` for a file it cannot play. What played before then plays on |
 | Clobbers | A, X, Y, `$00`–`$09`, `IOBUF` (`$0400`–`$04FF`) and the file device's registers |
 
-It plays PCM of 8 or 16 bits, mono or stereo (heard as the average of both sides), at 4,000 to 44,100 Hz and of any length, and skips chunks it does not know. A new file replaces the one that plays. WAVSTOP ends it early and clobbers A. Do not call either from an interrupt handler.
+From a `.wav` file it plays PCM of 8 or 16 bits, mono or stereo (heard as the average of both sides), at 4,000 to 44,100 Hz and of any length, and skips chunks it does not know. Any other file has to be an MP3, whatever its name: MPEG-1 or MPEG-2 Layer III at 16,000, 22,050, 24,000, 32,000, 44,100 or 48,000 Hz, mono or stereo, at constant or variable bit rate, with or without ID3 tags. A new file replaces the one that plays. WAVSTOP ends it early and clobbers A. Do not call either from an interrupt handler.
 
 `SMPBUSY`, bit 7 of `SMPCTL`, reads 1 until the sound is over, so `LDA SMPCTL` and `BMI` wait for it. The sound stops when the program ends, and pauses while it waits in RDKEY. `SMPVOL` sets its level: 15, the power-on value, plays a file as loud as it was recorded, and 4 is about as loud as a voice, which suits a sound beside music.
 
@@ -557,6 +557,6 @@ A program can also play sound from memory, up to 8,192 bytes at a time:
 | `SMPVOL` | `$0941` | Level, 0 to 15 |
 | `SMPPER` | `$0942` | Period of a sample in 1/256 cycles: 261,888,000 / rate at the default clock. 0 holds the sound |
 | `SMPPTR`, `SMPLEN` | `$0944`, `$0946` | A block in main memory and its bytes |
-| `SMPCMD` | `$0948` | `SMPPUT` copies the block to the queue at once, `SMPCLR` drops everything, `SMPFILE` plays an open file. Reads 0, or `$FF` when refused: no room, a file is playing, or a bad handle |
+| `SMPCMD` | `$0948` | `SMPPUT` copies the block to the queue at once, `SMPCLR` drops everything, `SMPFILE` plays an open file of samples, and `SMPMP3` an open MP3 file from its start, for which it sets `SMPCTL` and `SMPPER`. Reads 0, or `$FF` when refused: no room, a file is playing, a bad handle, or not an MP3 file, which is then closed |
 | `SMPLEFT` | `$0949` | Bytes of the blocks still queued; read the low byte first |
-| `SMPHND`, `SMPSIZE` | `$094B`, `$094C` | For `SMPFILE`: the handle, and how many bytes to play from its position (4 bytes) |
+| `SMPHND`, `SMPSIZE` | `$094B`, `$094C` | For `SMPFILE`: the handle, and how many bytes to play from its position (4 bytes). `SMPMP3` needs the handle only |

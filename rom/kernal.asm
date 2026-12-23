@@ -2,7 +2,7 @@
 ; SPRPUT $EDF7 SPRPLOT $EDFA SPRDRAW $EDFD (sprites, ADR 0119).
 ; TRNDRAW $EDF1 SPRTURN $EDF4 (turned sprites, ADR 0120).
 ; PRINT $E400 PRINTN $E403 MCOPY $E406 MFILL $E409 (block entries, ADR 0116).
-; WAVPLAY $EA73 WAVSTOP $EA76 (.wav files, ADR 0122; the body is at $F69F).
+; WAVPLAY $EA73 WAVSTOP $EA76 (.wav and MP3 files, ADR 0122, 0126; the body is at $F69F).
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
 ; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
@@ -3117,10 +3117,10 @@ spt_done:
   CLC
   RTS
 
-; Recorded sound (ADR 0122). WAVPLAY opens the .wav file named at $0E/$0F,
-; reads its header and hands the open file to the sound device, which plays it
-; to its end by itself. It takes PCM of 8 or 16 bits, mono or stereo, 4,000 to
-; 44,100 Hz. C=1 and an error code in A when it cannot, with the file closed
+; Recorded sound (ADR 0122). WAVPLAY opens the file named at $0E/$0F and hands
+; it to the sound device, which plays it to its end by itself. It reads the
+; header of a .wav file: PCM of 8 or 16 bits, mono or stereo, 4,000 to 44,100
+; Hz. Any other file is for the device to take as an MP3 or refuse (ADR 0126). C=1 and an error code in A when it cannot, with the file closed
 ; and the sample channel as it was. Clobbers A, X, Y, $00-$09 and $0400-$04FF.
 ; $00/$01 = rate, $04-$07 = bytes left in the chunk, $08 = SMPCTL, 0 until the
 ; format is known.
@@ -3165,11 +3165,12 @@ wv_open:
   LDY #12
   JSR wv_read
   JSR wv_is         ; RIFF; X = 0
-  BNE wv_other      ; out of reach of wv_inval, so by way of others
+  BEQ wv_riff
+  JMP wv_mp3
+wv_riff:
   LDY #8
   JSR wv_id         ; WAVE
-wv_other:
-  BNE wv_no
+  BNE wv_no         ; out of reach of wv_inval, so by way of another
 wv_chunk:
   LDY #8
   JSR wv_read
@@ -3278,6 +3279,18 @@ wv_taken:
   STA SMPPER+1
   LDA $08
   STA SMPCTL
+  CLC
+  RTS
+
+; Not a RIFF file. The device takes it when it is an MP3, and sets the format
+; and the period itself (ADR 0126).
+wv_mp3:
+  LDA FILEHND
+  STA SMPHND
+  LDA #4
+  STA SMPCMD
+  LDA SMPCMD
+  BNE wv_inval
   CLC
   RTS
 

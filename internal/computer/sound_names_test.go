@@ -52,7 +52,7 @@ func TestKernalNamesTheSoundBits(t *testing.T) {
 		{"SNDLOW", sound.LowPass}, {"SNDBAND", sound.BandPass}, {"SNDHIGH", sound.HighPass}, {"SNDMUTE3", sound.Mute3},
 		{"SNDSMP", sound.FilterSamples},
 		{"SMPRUN", sound.SampleRun}, {"SMP16", sound.Sample16}, {"SMPSTER", sound.SampleStereo}, {"SMPBUSY", sound.SampleBusy},
-		{"SMPPUT", sound.SamplePut}, {"SMPCLR", sound.SampleClear}, {"SMPFILE", sound.SampleFile},
+		{"SMPPUT", sound.SamplePut}, {"SMPCLR", sound.SampleClear}, {"SMPFILE", sound.SampleFile}, {"SMPMP3", sound.SampleMP3},
 	}
 	for _, b := range bits {
 		c := runTimed(t, "  LDA #"+b.name+"\n  STA SNDFLT\n  BRK\n")

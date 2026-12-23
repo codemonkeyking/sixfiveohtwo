@@ -153,9 +153,9 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define SNDMUTE3 0x80
 #define SNDSMP   0x08
 
-/* Samples (ADR 0122): recorded sound beside the voices. k_wavplay starts a
- * .wav file (PCM of 8 or 16 bits, mono or stereo, 4000 to 44100 Hz) and
- * returns 0, or an OS error code (OS_EINVAL for a file it cannot play). The
+/* Samples (ADR 0122, 0126): recorded sound beside the voices. k_wavplay starts
+ * a .wav file (PCM of 8 or 16 bits, mono or stereo, 4000 to 44100 Hz) or an
+ * MP3 file (MPEG-1 or MPEG-2 Layer III, 16000 to 48000 Hz) and returns 0, or an OS error code (OS_EINVAL for a file it cannot play). The
  * file plays to its end by itself, and SMPCTL & SMPBUSY tells when it is over.
  * It stops when the program ends. SMPVOL 4 is about as loud as a voice. */
 unsigned char __fastcall__ k_wavplay(const char* path);
@@ -180,6 +180,7 @@ void k_wavstop(void);
 #define SMPPUT   1
 #define SMPCLR   2
 #define SMPFILE  3
+#define SMPMP3   4
 
 /* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */
 #define RAMRDF   (*(volatile unsigned char*)0x0802)

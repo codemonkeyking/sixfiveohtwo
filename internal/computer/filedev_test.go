@@ -17,11 +17,11 @@ type fakeFiles struct {
 	listed  bool
 	failErr int
 
-	take     io.ReadCloser // what handle 2 hands over
+	take     io.ReadSeekCloser // what handle 2 hands over
 	takeSize int64
 }
 
-func (f *fakeFiles) Take(h int) (io.ReadCloser, int64, int) {
+func (f *fakeFiles) Take(h int) (io.ReadSeekCloser, int64, int) {
 	if h != 2 {
 		return nil, 0, 9
 	}

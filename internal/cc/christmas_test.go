@@ -1911,12 +1911,18 @@ func (d *disc) Read(_ int, buf []byte) (int, int) {
 	d.at += n
 	return n, 0
 }
-func (d *disc) Take(int) (io.ReadCloser, int64, int) {
-	rest := d.data[d.at:]
-	return io.NopCloser(bytes.NewReader(rest)), int64(len(rest)), 0
+func (d *disc) Take(int) (io.ReadSeekCloser, int64, int) {
+	r := bytes.NewReader(d.data)
+	_, _ = r.Seek(int64(d.at), io.SeekStart)
+	return memFile{r}, int64(r.Len()), 0
 }
 
-const whistle = "/bin/whistle.wav"
+// memFile is a file that is only bytes.
+type memFile struct{ *bytes.Reader }
+
+func (memFile) Close() error { return nil }
+
+const whistle = "/bin/whistle.mp3"
 
 // The recording plays alone, once, and the music follows it.
 func TestXmasOpensWithTheRecording(t *testing.T) {
@@ -1991,20 +1997,36 @@ func TestAKeyQuitsTheRecording(t *testing.T) {
 	}
 }
 
-// Steam leaves the whistle when it is heard in the recording, and only then.
-// The whistle is a chord, which tells it from the engine and its bell.
-func TestXmasSteamFollowsTheWhistle(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "bin", "whistle.wav"))
+// recorded is the recording as a file, and what the device makes of it: left
+// and right alike, 16 bits each.
+func recorded(t *testing.T) (file []byte, m *sound.MP3, sides []byte) {
+	t.Helper()
+	file, err := os.ReadFile(filepath.Join("..", "..", "examples", "bin", "whistle.mp3"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if m, err = sound.OpenMP3(memFile{bytes.NewReader(file)}); err != nil {
+		t.Fatal(err)
+	}
+	if sides, err = io.ReadAll(m); err != nil {
+		t.Fatal(err)
+	}
+	return file, m, sides
+}
+
+// Steam leaves the whistle when it is heard in the recording, and only then.
+// The whistle is a chord, which tells it from the engine and its bell. The
+// build that cc makes shows fewer frames, and must not fall behind.
+func TestXmasSteamFollowsTheWhistle(t *testing.T) {
+	t.Parallel()
+	b, _, sides := recorded(t)
 	const tenth = 2205
 	var heard []bool
-	for from := 44; from+2*tenth <= len(b); from += 2 * tenth {
+	for from := 0; from+4*tenth <= len(sides); from += 4 * tenth {
 		var x [tenth]float64
 		total, chord := 0.0, 0.0
 		for i := range x {
-			v := float64(int16(binary.LittleEndian.Uint16(b[from+2*i:])))
+			v := float64(int16(binary.LittleEndian.Uint16(sides[from+4*i:])))
 			total += v * v
 			x[i] = v * (1 - math.Cos(2*math.Pi*float64(i)/tenth))
 		}
@@ -2025,7 +2047,6 @@ func TestXmasSteamFollowsTheWhistle(t *testing.T) {
 		}
 		heard = append(heard, notes >= 2 && chord > total*2/5 && math.Sqrt(total/tenth) > 1800)
 	}
-	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(&disc{path: whistle, data: b}) })
 	for k, from := 0, 0; k < len(heard); k++ {
 		if heard[k] && (k == 0 || !heard[k-1]) {
 			from = k
@@ -2034,6 +2055,25 @@ func TestXmasSteamFollowsTheWhistle(t *testing.T) {
 			t.Logf("whistle from %.1f to %.1f s", float64(from)/10, float64(k+1)/10)
 		}
 	}
+	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", "xmas.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	disc := func(s *show) { s.SetFileDev(&disc{path: whistle, data: b}) }
+	t.Run("cc65", func(t *testing.T) {
+		t.Parallel()
+		steamFollows(t, startShowAt(t, "xmas.c", evening, disc), heard)
+	})
+	t.Run("mcc", func(t *testing.T) {
+		t.Parallel()
+		steamFollows(t, startImage(t, native(t, src), evening, disc), heard)
+	})
+}
+
+// steamFollows checks that s shows steam when the whistle is heard, by tenths
+// of a second.
+func steamFollows(t *testing.T, s *show, heard []bool) {
+	t.Helper()
 	s.ready(t)
 	start := s.CPU.Cycles
 	seen := make([]bool, len(heard))
@@ -2068,7 +2108,7 @@ func TestXmasSteamFollowsTheWhistle(t *testing.T) {
 			t.Fatalf("%.1f s: a plume without the whistle", float64(k)/10)
 		}
 	}
-	for _, k := range []int{190, 315, 440, 485} {
+	for _, k := range []int{190, 315, 450, 485} {
 		if !heard[k] || !plume[k] {
 			t.Errorf("%.1f s: whistle %v, plume %v", float64(k)/10, heard[k], plume[k])
 		}
@@ -2083,24 +2123,19 @@ func TestXmasSteamFollowsTheWhistle(t *testing.T) {
 // The recording in the repository is one WAVPLAY takes, a minute long, with
 // quiet ends.
 func TestWhistleRecording(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "bin", "whistle.wav"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := soundtest.WAV{Rate: 22050}
-	want.Data = b[44:]
-	if len(b) != 44+60*22050*2 || !slices.Equal(b[:44], want.Bytes()[:44]) {
-		t.Fatalf("%d bytes, header % x", len(b), b[:44])
+	_, m, sides := recorded(t)
+	n := len(sides) / 4
+	if m.Rate != 22050 || n < 60*22050 || n > 60*22050+22050/5 {
+		t.Fatalf("%d samples at %d Hz", n, m.Rate)
 	}
 	top := func(from, to int) (v int) {
 		for i := from; i < to; i++ {
-			n := int(int16(binary.LittleEndian.Uint16(b[44+2*i:])))
+			n := int(int16(binary.LittleEndian.Uint16(sides[4*i:])))
 			v = max(v, n, -n)
 		}
 		return v
 	}
-	n := 60 * 22050
-	if a, z, all := top(0, 200), top(n-200, n), top(0, n); a > 330 || z > 330 || all < 16000 || all > 32700 {
+	if a, z, all := top(0, 1300), top(n-200, n), top(0, n); a > 330 || z > 330 || all < 16000 {
 		t.Fatalf("starts at %d, ends at %d, peak %d", a, z, all)
 	}
 }

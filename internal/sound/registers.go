@@ -47,6 +47,7 @@ const (
 	SamplePut   = 1 // queue a block
 	SampleClear = 2 // drop everything
 	SampleFile  = 3 // play an open file
+	SampleMP3   = 4 // play an open MP3 file (ADR 0126)
 )
 
 const (

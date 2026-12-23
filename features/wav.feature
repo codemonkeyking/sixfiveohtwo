@@ -1,4 +1,4 @@
-Feature: Playing .wav files (ADR 0122)
+Feature: Playing .wav and MP3 files (ADR 0122, 0126)
 
   Background:
     Given a reset processor
@@ -22,6 +22,23 @@ Feature: Playing .wav files (ADR 0122)
     Then the samples stop within 50 ms
     And the shell shows "play tone.wav\n/$ "
 
+  Scenario: play plays an MP3 file to its end
+    Given the root has the file "tone.mp3" from "internal/sound/testdata/mono22050.mp3"
+    And a mounted root
+    And the samples are recorded
+    When I enter the shell command "play tone.mp3"
+    And the program runs to its end
+    Then 1000 Hz is heard for 1000 ms
+    And the shell shows "play tone.mp3\n/$ "
+
+  Scenario: A key stops an MP3 file
+    Given the root has the file "tone.mp3" from "internal/sound/testdata/mono22050.mp3"
+    And a mounted root
+    And the samples are recorded
+    When I enter the shell command "play tone.mp3" and type "q"
+    Then the samples stop within 50 ms
+    And the shell shows "play tone.mp3\n/$ "
+
   Scenario: A name may hold a space
     Given the file "my tone.wav" is a 500 Hz tone of 200 ms
     And a mounted root
@@ -41,9 +58,9 @@ Feature: Playing .wav files (ADR 0122)
 
     Examples:
       | command        | message                                                                      |
-      | play           | usage: play file.wav                                                         |
+      | play           | usage: play file                                                             |
       | play none.wav  | play: none.wav: No such file or directory                                    |
-      | play notes.txt | play: notes.txt: Not a PCM WAV file of 8 or 16 bits, 4000 to 44100 Hz        |
+      | play notes.txt | play: notes.txt: Not a WAV or MP3 file that can be played                    |
       | play /bin      | play: /bin: Is a directory                                                   |
 
   Scenario: A C program plays a file beside its music
@@ -67,3 +84,23 @@ Feature: Playing .wav files (ADR 0122)
     When I enter the shell command "./both.c"
     Then 2000 Hz is heard for 600 ms
     And 500 Hz is heard for 800 ms
+
+  Scenario: A C program plays an MP3 file
+    Given the root has the file "tone.mp3" from "internal/sound/testdata/stereo44100.mp3"
+    And I write the file "one.c":
+      """
+      #include <go65.h>
+      int main(void) {
+        if (k_wavplay("tone.mp3")) {
+          return 1;
+        }
+        while (SMPCTL & SMPBUSY) {
+          k_wait(48);
+        }
+        return 0;
+      }
+      """
+    And a mounted root
+    And the samples are recorded
+    When I enter the shell command "./one.c"
+    Then 1000 Hz is heard for 1000 ms

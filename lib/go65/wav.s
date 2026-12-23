@@ -1,4 +1,4 @@
-; wav.s: .wav files for C (ADR 0122).
+; wav.s: .wav and MP3 files for C (ADR 0122, 0126).
 ;
 ; unsigned char __fastcall__ k_wavplay (const char* path);   WAVPLAY $EA73
 ; void k_wavstop (void);                                     WAVSTOP $EA76

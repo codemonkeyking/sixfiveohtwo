@@ -129,3 +129,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0123](0123-mcc-kernal-bindings.md) | The kernal from mini-C | Accepted |
 | [0124](0124-names-of-any-length.md) | Assembler names have any length | Accepted |
 | [0125](0125-mini-c-builds-everything.md) | Mini-C builds the largest programs | Accepted |
+| [0126](0126-play-mp3-files.md) | The sound device decodes MP3 files | Accepted |

@@ -2,7 +2,7 @@
  * (ADR 0115).
  *
  * Run it from the OS shell as `xmas`. It draws the scene and
- * plays whistle.wav, a minute of a steam train coming near, while its own
+ * plays whistle.mp3, a minute of a steam train coming near, while its own
  * train slowly pulls in. Then it plays the songs of carols.h in a random order.
  * A curtain lifts at the start and falls after the last song, which ends the
  * show. Any key ends it early.
@@ -1194,16 +1194,17 @@ static unsigned char eldest = PUFFS - 1;        /* its number, */
 static unsigned char eldest_age = AGES - APART; /* and age */
 
 /* The whistle blows steam while it is heard in the recording. These are the
- * ticks from the start of whistle.wav to the start and end of each blast; the
- * program and the recording both go by the cycles of the processor, so they
+ * ticks from the start of whistle.mp3 to the start and end of each blast. The
+ * timer counts them, not the frames, as a slow frame takes more than one: the
+ * timer and the recording both go by the cycles of the processor, so they
  * stay together. */
 #define BLASTS  5
 static const unsigned blast[BLASTS][2] = {
-    { 1074, 1356 }, { 1830, 2088 }, { 2322, 2352 }, { 2556, 2994 }, { 3306, 3336 }
+    { 1077, 1359 }, { 1833, 2091 }, { 2325, 2355 }, { 2559, 2997 }, { 3309, 3339 }
 };
 #define SETTLE  60      /* ticks before the music, at least */
 static unsigned char wait = SETTLE;     /* and those left, then 0 */
-static unsigned played;                 /* ticks since the recording began */
+static unsigned began;                  /* the timer's count as the recording did */
 static unsigned char blowing;           /* the whistle has steam */
 
 /* At the whistle the steam is a jet, in two pictures by turns, that is part of
@@ -1275,14 +1276,25 @@ static void clear_smoke(void)
     right = 0;
 }
 
+/* The ticks the timer has counted. The low byte comes first: it holds the high
+ * one still. */
+static unsigned ticked(void)
+{
+    unsigned char low = TMRCNT;
+
+    return low | (unsigned)TMRCNTH << 8;
+}
+
 /* Is the whistle heard now? */
 static unsigned char whistling(void)
 {
     static unsigned char n;
+    unsigned played;
 
     if (!(SMPCTL & SMPBUSY)) {
         return 0;
     }
+    played = ticked() - began;
     while (n < BLASTS && played >= blast[n][1]) {
         ++n;
     }
@@ -1771,12 +1783,12 @@ int main(void)
     SNDROOM = OUTSIDE;
     SNDVOL = FULL;
     SMPVOL = FULL;
-    k_wavplay("/bin/whistle.wav");
+    k_wavplay("/bin/whistle.mp3");
+    began = ticked();
     for (;;) {
         TMRHALT = 0;
         TMRSTAT = 0;
         if (wait) {
-            ++played;
             if (wait > 1) {
                 --wait;
             } else if (edge == 0 && !(SMPCTL & SMPBUSY)) {

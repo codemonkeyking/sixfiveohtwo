@@ -31,7 +31,7 @@ Feature: Christmas demos in C (examples/bin/carols.c and xmas.c, ADR 0115)
 
   Scenario: A key quits the tree while the recording plays
     Given the root has the file "bin/xmas.c" from "examples/bin/xmas.c"
-    And the root has the file "bin/whistle.wav" from "examples/bin/whistle.wav"
+    And the root has the file "bin/whistle.mp3" from "examples/bin/whistle.mp3"
     And a mounted root
     And the sound is recorded
     When I enter the shell command "xmas"
@@ -45,7 +45,7 @@ Feature: Christmas demos in C (examples/bin/carols.c and xmas.c, ADR 0115)
 
   Scenario: The music follows the recording
     Given the root has the file "bin/xmas.c" from "examples/bin/xmas.c"
-    And the root has the file "bin/whistle.wav" from "examples/bin/whistle.wav"
+    And the root has the file "bin/whistle.mp3" from "examples/bin/whistle.mp3"
     And a mounted root
     And the sound is recorded
     When I enter the shell command "xmas"

@@ -3,6 +3,7 @@ package computer
 import (
 	"io"
 
+	"github.com/codemonkeyking/sixfiveohtwo/internal/clock"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
 )
 
@@ -151,6 +152,8 @@ func (m *Computer) sampleCommand(cmd byte) byte {
 		done = true
 	case sound.SampleFile:
 		done = m.playFile()
+	case sound.SampleMP3:
+		done = m.playMP3()
 	}
 	if !done {
 		return 0xff
@@ -187,13 +190,39 @@ func (m *Computer) playFile() bool {
 	if errno != 0 {
 		return false
 	}
-	size = min(size, int64(m.soundWord(SMPSize))|int64(m.soundWord(SMPSize+2))<<16)
+	m.startFile(file, min(size, int64(m.soundWord(SMPSize))|int64(m.soundWord(SMPSize+2))<<16))
+	return true
+}
+
+func (m *Computer) startFile(file io.ReadCloser, size int64) {
 	m.clearSamples()
 	m.sound.file = file
 	m.sound.samples.File(m.CPU.Cycles, uint64(size))
 	if m.sound.sink != nil {
 		m.sound.sink.File(m.CPU.Cycles, file, size)
 	}
+}
+
+// playMP3 takes the open file SMPHand and plays it from its first frame, with
+// the format and the period it needs (ADR 0126). A file it refuses is closed.
+func (m *Computer) playMP3() bool {
+	if m.fdev == nil {
+		return false
+	}
+	file, _, errno := m.fdev.Take(int(m.sound.regs[SMPHand-SNDCtl]))
+	if errno != 0 {
+		return false
+	}
+	mp3, err := sound.OpenMP3(file)
+	if err != nil {
+		_ = file.Close()
+		return false
+	}
+	period := clock.DefaultHz * sound.PeriodOne / mp3.Rate
+	m.soundStore(SMPPer, byte(period))
+	m.soundStore(SMPPerH, byte(period>>8))
+	m.soundStore(SMPCtl, sound.SampleRun|sound.Sample16|sound.SampleStereo)
+	m.startFile(mp3, mp3.Size)
 	return true
 }
 
