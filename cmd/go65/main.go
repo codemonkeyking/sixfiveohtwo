@@ -194,6 +194,8 @@ type launch struct {
 	wav        string
 	video      string
 	cycles     uint64
+	// noBeep boots the monitor or the shell without the power-on beep.
+	noBeep bool
 	// build is "host", "native", or "" for the default (ADR 0100).
 	build string
 }
@@ -208,10 +210,11 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	screenshotFlag := fs.String("screenshot", "", "write the screen to this PNG file when the run ends")
 	wavFlag := fs.String("wav", "", "write the run's sound to this WAV file")
 	videoFlag := fs.String("video", "", "record the run's screen and sound to this MP4 file (needs ffmpeg)")
+	noBeepFlag := fs.Bool("nobeep", false, "boot the monitor or the OS shell without the power-on beep")
 	buildFlag := fs.String("build", "", "build .asm and .c programs with the host (host) or inside the machine (native); default host with -headless, else native")
 	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run or a -root session after about this many CPU cycles")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
+		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
 		fs.PrintDefaults()
 	}
@@ -226,7 +229,7 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	}
 	l := launch{
 		build: *buildFlag, files: fs.Args(), hz: *hzFlag, root: *rootFlag, cc65: cc65Dir(*cc65Flag),
-		headless: *headlessFlag, screenshot: *screenshotFlag, wav: *wavFlag, video: *videoFlag,
+		headless: *headlessFlag, screenshot: *screenshotFlag, wav: *wavFlag, video: *videoFlag, noBeep: *noBeepFlag,
 	}
 	cyclesSet := false
 	fs.Visit(func(f *flag.Flag) { cyclesSet = cyclesSet || f.Name == "cycles" })
@@ -476,7 +479,9 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 		done := make(chan struct{})
 		go func() {
 			<-w.Ready()
-			powerOn(machine, snd)
+			if !l.noBeep {
+				powerOn(machine, snd)
+			}
 			startWindowSession(machine, w, windowScreen{device: screen}, hooks)
 			w.Close()
 			close(done)
@@ -494,7 +499,9 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 		_, _ = fmt.Fprintln(out, "6502 monitor")
 	}
 	snd = listen(machine, clk.Hz, rec, false)
-	powerOn(machine, snd)
+	if !l.noBeep {
+		powerOn(machine, snd)
+	}
 	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1), audio: snd, cycles: l.cycles})
 	return finish(nil)
 }

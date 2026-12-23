@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -244,6 +245,86 @@ func TestPowerOnBeep(t *testing.T) {
 	}
 	if got := record(t, "", launch{files: []string{asmFile(t, "  RTS\n")}}); got != 0 {
 		t.Errorf("file run: %d loud samples", got)
+	}
+}
+
+func TestNoBeepFlag(t *testing.T) {
+	var out bytes.Buffer
+	l, _, err := parseArgs([]string{"-nobeep"}, &out)
+	if err != nil || !l.noBeep {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if l, _, err = parseArgs(nil, &out); err != nil || l.noBeep {
+		t.Fatalf("%+v %v", l, err)
+	}
+	if _, help, _ := parseArgs([]string{"-h"}, &out); !help || !strings.Contains(out.String(), "[-nobeep]") {
+		t.Fatalf("%q", out.String())
+	}
+}
+
+// -nobeep leaves out the boot beep and nothing else, with or without a window.
+func TestNoBeepBootsInSilence(t *testing.T) {
+	root := t.TempDir()
+	testroot.Install(t, root)
+	program := strings.Replace(toneThenReturn, "$0A00", "$A000", 1)
+	if err := os.WriteFile(filepath.Join(root, "p.asm"), []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		input  string
+		root   string
+		window bool
+		tenths int
+	}{
+		"monitor":           {input: "X\n"},
+		"shell":             {input: "exit\n", root: root},
+		"shell in a window": {input: "exit\r", root: root, window: true},
+		"program's tone":    {input: "./p.asm\nexit\n", root: root, tenths: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			headlessSeams(t, false)
+			speaker, _ := useSpeaker(t)
+			l := launch{root: c.root, headless: !c.window, noBeep: true, build: "host", wav: filepath.Join(t.TempDir(), "a.wav")}
+			if c.window {
+				fw := &fakeWindow{ready: make(chan struct{}), done: make(chan struct{}), keys: make(chan byte, len(c.input))}
+				useWindow(t, fw)
+				for _, k := range []byte(c.input) {
+					fw.keys <- k
+				}
+			}
+			var err error
+			if c.root != "" {
+				err = startMounted(strings.NewReader(c.input), io.Discard, c.window, l)
+			} else {
+				err = startLaunch(strings.NewReader(c.input), io.Discard, false, l)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := loud(readWAV(t, l.wav))
+			if c.tenths == 0 && got != 0 || c.tenths != 0 && !about(got, c.tenths) {
+				t.Errorf("%d loud samples", got)
+			}
+			if n := loud(speaker.samples); n != 0 {
+				t.Errorf("the speaker played %d loud samples", n)
+			}
+		})
+	}
+}
+
+func TestNoBeepLeavesAFileRunAlone(t *testing.T) {
+	headlessSeams(t, false)
+	useSpeaker(t)
+	src := asmFile(t, toneThenReturn)
+	record := func(args ...string) []int16 {
+		path := filepath.Join(t.TempDir(), "a.wav")
+		if err := run(append(args, "-headless", "-wav", path, src)); err != nil {
+			t.Fatal(err)
+		}
+		return readWAV(t, path)
+	}
+	if with, without := record("-nobeep"), record(); !slices.Equal(with, without) {
+		t.Fatalf("%d samples with -nobeep, %d without", len(with), len(without))
 	}
 }
 
