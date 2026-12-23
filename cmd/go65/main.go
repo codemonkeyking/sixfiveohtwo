@@ -114,11 +114,11 @@ func osOptions(m *computer.Computer) []monitor.Option {
 }
 
 var startSession = func(m *computer.Computer, in io.Reader, out io.Writer, hooks monitor.RunHooks) {
-	monitor.Start(m.CPU, in, out, append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(deviceReset(m)), soundAdvance(hooks))...)
+	monitor.Start(m.CPU, in, out, sessionOptions(m, hooks)...)
 }
 
 var startWindowSession = func(m *computer.Computer, keys keyboard.Source, screen monitor.Screen, hooks monitor.RunHooks) {
-	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(deviceReset(m)), soundAdvance(hooks))
+	opts := sessionOptions(m, hooks)
 	if t, ok := keys.(keyboard.Tryer); ok {
 		opts = append(opts, monitor.WithTryKey(t.TryRead))
 	}
@@ -136,12 +136,17 @@ func deviceReset(m *computer.Computer) func() {
 	}
 }
 
-// soundAdvance renders sound at the slices of a run with something to hear.
-func soundAdvance(hooks monitor.RunHooks) monitor.Option {
-	if r, ok := hooks.(*runHooks); ok && r.audio != nil {
-		return monitor.WithSoundAdvance(r.audio.advance)
+// sessionOptions are what a session has with or without a window. Sound is
+// rendered at the slices of a run only when there is something to hear.
+func sessionOptions(m *computer.Computer, hooks monitor.RunHooks) []monitor.Option {
+	opts := append(osOptions(m), monitor.WithRunHooks(hooks), monitor.WithBanks(m.Bank), monitor.WithTimerReset(deviceReset(m)))
+	if r, ok := hooks.(*runHooks); ok {
+		opts = append(opts, monitor.WithCycleLimit(r.cycles))
+		if r.audio != nil {
+			opts = append(opts, monitor.WithSoundAdvance(r.audio.advance))
+		}
 	}
-	return monitor.WithSoundAdvance(nil)
+	return opts
 }
 
 // powerOn sounds the ROM's beep, leaving the processor as it was.
@@ -195,7 +200,7 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 	screenshotFlag := fs.String("screenshot", "", "write the screen to this PNG file when the run ends")
 	wavFlag := fs.String("wav", "", "write the run's sound to this WAV file")
 	buildFlag := fs.String("build", "", "build .asm and .c programs with the host (host) or inside the machine (native); default host with -headless, else native")
-	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run after about this many CPU cycles")
+	cyclesFlag := fs.Int64("cycles", 0, "end a .asm run or a -root session after about this many CPU cycles")
 	fs.Usage = func() {
 		_, _ = fmt.Fprint(out, "Usage: go65 [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-build host|native] [-cycles n] [-root dir | file.asm ...]\n")
 		_, _ = fmt.Fprint(out, "Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.\n")
@@ -220,8 +225,8 @@ func parseArgs(args []string, out io.Writer) (launch, bool, error) {
 		if *cyclesFlag <= 0 {
 			return launch{}, false, fmt.Errorf("-cycles must be greater than 0, got %d", *cyclesFlag)
 		}
-		if len(l.files) == 0 {
-			return launch{}, false, fmt.Errorf("-cycles needs .asm files")
+		if len(l.files) == 0 && l.root == "" {
+			return launch{}, false, fmt.Errorf("-cycles needs .asm files or -root")
 		}
 		l.cycles = uint64(*cyclesFlag)
 	}
@@ -443,7 +448,7 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 		screen := newScreen(machine, out)
 		screen.Sink = w
 		snd = listen(machine, clk.Hz, wav, true)
-		hooks := &runHooks{clk: clk, screen: screen, audio: snd}
+		hooks := &runHooks{clk: clk, screen: screen, audio: snd, cycles: l.cycles}
 		if iw, ok := w.(interrupter); ok {
 			iw.SetInterrupt(hooks.Interrupt)
 		}
@@ -469,7 +474,7 @@ func startLaunch(in io.Reader, out io.Writer, tty bool, l launch) error {
 	}
 	snd = listen(machine, clk.Hz, wav, false)
 	powerOn(machine, snd)
-	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1), audio: snd})
+	startSession(machine, in, out, &runHooks{clk: clk, sig: make(chan os.Signal, 1), audio: snd, cycles: l.cycles})
 	return finish(nil)
 }
 

@@ -13,10 +13,10 @@ Write each test first and see it fail for the expected reason.
 
 ## 2. Bounded shell sessions
 
-- [ ] 2.1 Tests in `internal/monitor`, then code: a cycle limit closes a session whose program never returns, and still counts correctly after a GO puts the cycle count back
-- [ ] 2.2 Tests, then code: with a limit, the end of input does not stop a polling program, a later key wait ends the session, and Ctrl+C still interrupts; without one, the end of input interrupts as before
-- [ ] 2.3 Tests in `cmd/go65`, then code: `-cycles` is accepted with `-root`, still refused with neither files nor `-root`, and reaches the monitor
-- [ ] 2.4 Godog scenario in `features/`: a bounded shell session runs a program that ends on any key until the bound
+- [x] 2.1 Tests in `internal/monitor`, then code: a cycle limit closes a session whose program never returns, and still counts correctly after a GO puts the cycle count back
+- [x] 2.2 Tests, then code: with a limit, the end of input does not stop a polling program, a later key wait ends the session, and Ctrl+C still interrupts; without one, the end of input interrupts as before
+- [x] 2.3 Tests in `cmd/go65`, then code: `-cycles` is accepted with `-root`, still refused with neither files nor `-root`, and reaches the monitor
+- [x] 2.4 Godog scenario in `features/`: a bounded shell session runs a program that ends on any key until the bound
 
 ## 3. `-video` flag
 

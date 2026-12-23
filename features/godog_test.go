@@ -767,6 +767,18 @@ func (w *world) toolchain(dir string) error {
 	return nil
 }
 
+// limitedSession runs a session of its own on input that ends.
+func (w *world) limitedSession(limit int, input string) error {
+	if err := w.mountRoot(); err != nil {
+		return err
+	}
+	w.mark = len(w.out.String())
+	w.since = w.proc().Cycles
+	monitor.Start(w.proc(), strings.NewReader(unescapeKeys(input)), w.out, monitor.WithFS(w.fs), monitor.WithStart(monitor.Shell),
+		monitor.WithBanks(w.machine.Bank), monitor.WithPort(w.machine), monitor.WithCycleLimit(uint64(limit)))
+	return nil
+}
+
 func (w *world) shellPrompt(prompt string) error {
 	if got := w.out.String(); !strings.HasSuffix(got, prompt) {
 		return fmt.Errorf("output %q does not end in %q", got, prompt)
@@ -969,6 +981,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the root has the sample program "([^"]*)"$`, w.sample)
 	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)
 	ctx.Step(`^I enter the shell command "([^"]*)" and type "([^"]*)"$`, w.shellCommandKeys)
+	ctx.Step(`^a shell session limited to (\d+) cycles reads "([^"]*)"$`, w.limitedSession)
 	ctx.Step(`^the program runs to its end$`, w.programEnds)
 	ctx.Step(`^the shell shows "([^"]*)"$`, w.shellShows)
 	ctx.Step(`^the shell prompt is "([^"]*)"$`, w.shellPrompt)

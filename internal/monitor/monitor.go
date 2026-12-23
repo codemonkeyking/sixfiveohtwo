@@ -166,6 +166,8 @@ type Host struct {
 	resetTimer func()
 	// advanceSound renders sound up to a cycle at each slice.
 	advanceSound func(cycles uint64)
+	// limit ends the session once elapsed cycles reach it, unless 0.
+	limit, elapsed, counted uint64
 }
 
 func Attach(c *cpu.CPU, out io.Writer, opts ...Option) *Host {
@@ -224,9 +226,13 @@ func (h *Host) takeKey() (byte, bool) {
 }
 
 func (h *Host) hosted() computer.HostedOptions {
+	slice := MonSlice
+	if h.limit != 0 {
+		slice = limitSlice
+	}
 	return computer.HostedOptions{
 		Limit: computer.HostLimit,
-		Slice: MonSlice,
+		Slice: slice,
 		ReadKey: func() (byte, bool) {
 			return h.takeKey()
 		},
@@ -269,6 +275,11 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 	h.waitKey = waitKey
 	for !h.closed {
 		result := computer.RunHosted(h.CPU, 0xffff, hosted)
+		h.countCycles()
+		if h.overLimit() {
+			h.closed = true
+			return
+		}
 		if result.Stop == "slice" {
 			if h.advanceSound != nil {
 				h.advanceSound(h.CPU.Cycles)
@@ -329,6 +340,7 @@ func (h *Host) pump(wait bool, waitKey func() (byte, bool)) {
 		case 1:
 			ctx := captureGo(h.CPU, h.shadow)
 			goResult := cpu.CallFromMemory(h.CPU, ctx.addr, cpu.RunOptions{Limit: GOLimit})
+			h.countCycles()
 			h.shadow, _ = applyGoStop(h.CPU, ctx, goResult)
 			h.stopTimer()
 		case ReqScreenOn:
@@ -353,15 +365,17 @@ func Start(c *cpu.CPU, in io.Reader, out io.Writer, opts ...Option) *Session {
 	restore := tty.Raw(in)
 	defer restore()
 	keys := make(chan byte, 256)
+	var host *Host
 	poll := func() (byte, bool, bool) {
 		select {
 		case k, ok := <-keys:
-			return k, ok, !ok
+			// A session with a cycle limit outlives its input.
+			return k, ok, !ok && host.limit == 0
 		default:
 			return 0, false, false
 		}
 	}
-	host := Attach(c, out, append([]Option{WithTryKey(poll)}, opts...)...)
+	host = Attach(c, out, append([]Option{WithTryKey(poll)}, opts...)...)
 	host.Screen = ANSIScreen{Out: out, Text: host.textBank()}
 	go func() {
 		reader := bufio.NewReader(in)
