@@ -77,7 +77,7 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0071](0071-cc65-c-programs.md) | Compile C with a pinned cc65 build and a go65 target | Accepted |
 | [0072](0072-kernal-wait.md) | Kernal WAIT counts cycles in jiffies | Accepted |
 | [0073](0073-hires-font.md) | An 8×8 hires font in text bank 1 and a kernal HCHAR | Accepted |
-| [0074](0074-kernal-names-four-characters.md) | Kernal and zero-page names have four or more characters | Accepted |
+| [0074](0074-kernal-names-four-characters.md) | Kernal and zero-page names have four or more characters | Superseded by ADR 0124 |
 | [0075](0075-real-time-clock.md) | A real-time clock in the I/O page | Accepted |
 | [0076](0076-kernal-line.md) | A kernal LINE for hires lines | Accepted |
 | [0077](0077-dev-standard-streams.md) | A virtual /dev with the standard streams | Accepted |
@@ -126,3 +126,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0120](0120-turned-sprites.md) | Turned sprites are rendered to stored pictures | Accepted |
 | [0121](0121-c64-like-sound.md) | A C64-like sound device | Accepted |
 | [0122](0122-play-wav-files.md) | The sound device plays .wav files by itself | Accepted |
+| [0124](0124-names-of-any-length.md) | Assembler names have any length | Accepted |

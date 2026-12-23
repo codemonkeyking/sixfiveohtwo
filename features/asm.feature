@@ -29,6 +29,23 @@ Feature: The 6502 assembler (ADR 0096)
     When I enter the shell command "./hello"
     Then the shell shows "Hello, World!"
 
+  Scenario: Short names that are not instructions
+    Given I write the file "short.asm":
+      """
+      * = $0B00
+      HFG = $1B
+      hbg = $1C
+      N = 5
+      top:
+        LDA #N
+        STA HFG
+        LDX hbg
+        JMP top
+      """
+    When I enter the shell command "asm short.asm"
+    Then the file "short" holds the bytes "00 0B A9 05 85 1B A6 1C 4C 00 0B"
+    And the image "short" matches the host assembler on "short.asm"
+
   Scenario: Every addressing mode, forward labels and low and high bytes
     Given I write the file "modes.asm":
       """
@@ -158,6 +175,7 @@ Feature: The 6502 assembler (ADR 0096)
       | LDA #$1FF\n                         | 1    | value does not fit a byte: $1FF     |
       | NOP\n.overlay 0\n                   | 2    | unsupported: .overlay               |
       | GO\n                                | 1    | unsupported: GO                     |
+      | NOP\nLda = 5\n                      | 2    | a name cannot be an instruction: Lda |
       | X = later\nlater:\n                 | 1    | invalid constant: X                 |
       | .macro m\nNOP\n                     | 2    | missing .endmacro                   |
       | RTS\n.org $0A00\nNOP\n              | 3    | origin moves backwards              |

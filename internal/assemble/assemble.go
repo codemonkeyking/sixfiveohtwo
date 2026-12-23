@@ -92,13 +92,24 @@ var (
 	starOrigin       = regexp.MustCompile(`^\*\s*=\s*(.+)$`)
 	orgLine          = regexp.MustCompile(`(?i)^\.org\s+(.+)$`)
 	equateLine       = regexp.MustCompile(`^(\w+)\s*=\s*(.+)$`)
-	mnemonicName     = regexp.MustCompile(`^[A-Za-z]{3}$`)
 	byteLine         = regexp.MustCompile(`(?i)^\.byte\s+(.+)$`)
 	textLine         = regexp.MustCompile(`(?i)^\.text\s+(.+)$`)
 	labeledLine      = regexp.MustCompile(`^(\w+):\s*(.*)$`)
 	instructionLine  = regexp.MustCompile(`^([A-Za-z]{3})(?:\s+(.*))?$`)
 	labelPrefix      = regexp.MustCompile(`^(\w+):`)
 )
+
+// isMnemonic reports whether name is an instruction, in either case. Any other
+// name can stand before an = (ADR 0124).
+func isMnemonic(name string) bool {
+	name = strings.ToUpper(name)
+	for _, ops := range []map[string]byte{implied, imm, abs, rel} {
+		if _, ok := ops[name]; ok {
+			return true
+		}
+	}
+	return false
+}
 
 func fail(message string) error {
 	return fmt.Errorf("%s", message)
@@ -581,7 +592,7 @@ func emitBytes(line string, labels map[string]int, pc uint16, resolve bool) (emi
 		}
 		return emit{pc: uint16(addr)}, nil
 	}
-	if equ := equateLine.FindStringSubmatch(line); equ != nil && !mnemonicName.MatchString(equ[1]) {
+	if equ := equateLine.FindStringSubmatch(line); equ != nil {
 		return emit{pc: pc}, nil
 	}
 	if byt := byteLine.FindStringSubmatch(line); byt != nil {
@@ -768,7 +779,10 @@ func assembleOverlays(c *cpu.CPU, source, dir, root string, allow func(abs strin
 			pc = next
 			continue
 		}
-		if equ := equateLine.FindStringSubmatch(line); equ != nil && parseOrg(line) == "" && !mnemonicName.MatchString(equ[1]) {
+		if equ := equateLine.FindStringSubmatch(line); equ != nil && parseOrg(line) == "" {
+			if isMnemonic(equ[1]) {
+				return 0, nil, fail("a name cannot be an instruction: " + line)
+			}
 			value, err := mustParseValue(equ[2], labels)
 			if err != nil {
 				return 0, nil, fail("invalid constant: " + line)
