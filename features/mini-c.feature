@@ -383,6 +383,72 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./regs.asm"
     Then the shell shows "900 910 921"
 
+  Scenario: A function of nine parameters
+    Given I write the file "nine.c":
+      """
+      #include <stdio.h>
+      int nine(char a, int b, int c, char d, int e, int f, int g, char h, char i) {
+        return a + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8 + i * 9;
+      }
+      int main(void) {
+        printf("nine %d\n", nine(1, 2, 3, 4, 5, 6, 7, 8, 9));
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc nine.c"
+    And I enter the shell command "./nine.asm"
+    Then the shell shows "nine 285"
+
+  Scenario: Static locals with long names stay apart
+    Given I write the file "long.c":
+      """
+      #include <stdio.h>
+      int draw_mountains(void) {
+        static int height_one = 1, height_two = 2;
+        static int height_sum;
+        height_sum += height_one * 10 + height_two;
+        return height_sum;
+      }
+      int main(void) {
+        draw_mountains();
+        printf("tall %d\n", draw_mountains());
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc long.c"
+    And I enter the shell command "./long.asm"
+    Then the shell shows "tall 24"
+
+  Scenario: The kernal bindings from mini-C
+    Given the root has the file "kernal.c" from "internal/cc/testdata/kernal.c"
+    When I enter the shell command "cpp kernal.c > kernal.i"
+    And I enter the shell command "mcc kernal.i"
+    And I enter the shell command "./kernal.asm"
+    Then the shell shows "120000 -120000 300 1 31"
+    And bank 2 offset $190A is $05
+    And memory $0028 is $00
+
+  Scenario: Keys and .wav files from mini-C
+    Given the file "tone.wav" is a 2000 Hz tone of 200 ms
+    And I write the file "keys.c":
+      """
+      #include <stdio.h>
+      #include <go65.h>
+      int main(void) {
+        int c = k_rdkey();
+        printf("key %x wav %d", c & 0x7F, k_wavplay("none.wav"));
+        printf(" %d", k_wavplay("tone.wav"));
+        printf(" %d", (SMPCTL & SMPBUSY) != 0);
+        k_wavstop();
+        printf(" %d\n", (SMPCTL & SMPBUSY) != 0);
+        return 0;
+      }
+      """
+    When I enter the shell command "cpp keys.c > keys.i"
+    And I enter the shell command "mcc keys.i"
+    And I enter the shell command "./keys.asm" and type "q"
+    Then the shell shows "key 71 wav 2 0 1 0"
+
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"
     When I enter the shell command "mcc bad.c"
@@ -406,6 +472,7 @@ Feature: The mini-C compiler (ADR 0086)
       | int main(void) {\n  goto nowhere;\n}\n                  | bad.c:3: undefined label: nowhere            |
       | extern int ghost;\nint main(void) {\n  return 0;\n}\n   | bad.c:5: undefined: ghost                    |
       | int main(void) {\n  int n;\n  switch (1) { case n: ; }\n}\n | bad.c:3: not a constant                 |
+      | int f(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j);\n | bad.c:1: too many parameters |
       | int n;\nint* p = &(n + 1);\nint main(void) { return 0; }\n | bad.c:2: not a constant                 |
       | int main(void) {\n  int big[200];\n}\n                  | bad.c:2: too many variables for one function |
       | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |

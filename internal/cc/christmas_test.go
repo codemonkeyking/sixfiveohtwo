@@ -273,6 +273,12 @@ func startShowAt(t *testing.T, name string, at time.Time, prepare ...func(*show)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return startImage(t, image, at, prepare...)
+}
+
+// startImage is startShowAt for a program already built.
+func startImage(t *testing.T, image []byte, at time.Time, prepare ...func(*show)) *show {
+	t.Helper()
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -651,7 +657,11 @@ func TestCarolsShufflesByTheTime(t *testing.T) {
 // quits presses a key in the middle of a note.
 func quits(t *testing.T, name string) *show {
 	t.Helper()
-	s := startShow(t, name)
+	return quitsFrom(t, startShow(t, name))
+}
+
+func quitsFrom(t *testing.T, s *show) *show {
+	t.Helper()
 	s.ready(t)
 	for !s.ear.On[0] || s.CPU.Cycles-s.ear.Notes[0][0].Start < 5*jiffy {
 		if !s.frame(t) {
@@ -678,6 +688,55 @@ func quits(t *testing.T, name string) *show {
 }
 
 func TestAKeyQuitsCarols(t *testing.T) { quits(t, "carols.c") }
+
+// voices is what the three voices are told to play.
+type voices [3]struct {
+	period  uint16
+	control byte
+}
+
+func (s *show) voices() (v voices) {
+	for i := range v {
+		at := computer.SNDCtl + uint16(i)*sound.VoiceStride
+		v[i].control = cpu.Load(s.CPU, at)
+		v[i].period = uint16(cpu.Load(s.CPU, at+2)) | uint16(cpu.Load(s.CPU, at+3))<<8
+	}
+	return v
+}
+
+// The build that cc makes inside the machine plays the first song as the cc65
+// build does, tick for tick, and is never a tick late (ADR 0123).
+func TestCarolsBuiltByMcc(t *testing.T) {
+	src, err := filepath.Abs(filepath.Join("..", "..", "examples", "bin", "carols.c"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := native(t, src)
+	t.Logf("%d bytes", len(image))
+	host, own := startShow(t, "carols.c"), startImage(t, image, evening)
+	host.ready(t)
+	own.ready(t)
+	hostStart, ownStart := host.CPU.Cycles, own.CPU.Cycles
+	sounded := false
+	for tick := range 60 * 45 {
+		a, b := host.voices(), own.voices()
+		if a != b {
+			t.Fatalf("tick %d: cc65 plays %v, mcc plays %v", tick, a, b)
+		}
+		sounded = sounded || a[0].control != 0
+		x, y := int64(host.CPU.Cycles-hostStart), int64(own.CPU.Cycles-ownStart)
+		if d := y - x; d > jiffy || d < -jiffy {
+			t.Fatalf("tick %d comes %d cycles apart", tick, d)
+		}
+		if !host.frame(t) || !own.frame(t) {
+			t.Fatalf("ended at tick %d", tick)
+		}
+	}
+	if !sounded {
+		t.Fatal("no notes")
+	}
+	quitsFrom(t, startImage(t, image, evening))
+}
 
 // Palette slots xmas.c draws with.
 const (

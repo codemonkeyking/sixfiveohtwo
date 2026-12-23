@@ -1,0 +1,127 @@
+/* go65.def: the macros of include/go65.h (ADR 0123), where each is described.
+ * cpp reads them at #include <go65.h>, because mcc has no #define. */
+#define k_circle(x, y, r, color) k_oval((x), (y), (r), (r), (color))
+#define k_disc(x, y, r, color) k_foval((x), (y), (r), (r), (color))
+#define SPRFLIPH 0x01
+#define SPRFLIPV 0x02
+#define CURCOL (*(volatile unsigned char*)0x24)
+#define CURROW (*(volatile unsigned char*)0x25)
+#define PACKCOL (*(volatile unsigned char*)0x26)
+#define KEYLAT (*(volatile unsigned char*)0x27)
+#define VIDMOD (*(volatile unsigned char*)0x28)
+#define RNDSEED (*(volatile unsigned*)0x0C)
+#define HCHINK (*(volatile unsigned char*)0x1B)
+#define HCHBACK (*(volatile unsigned char*)0x1C)
+#define HCHFLAG (*(volatile unsigned char*)0x1D)
+#define RTCSNAP (*(volatile unsigned char*)0x08B0)
+#define RTCYEARL (*(volatile unsigned char*)0x08B1)
+#define RTCYEARH (*(volatile unsigned char*)0x08B2)
+#define RTCMONTH (*(volatile unsigned char*)0x08B3)
+#define RTCDAY (*(volatile unsigned char*)0x08B4)
+#define RTCHOUR (*(volatile unsigned char*)0x08B5)
+#define RTCMIN (*(volatile unsigned char*)0x08B6)
+#define RTCSEC (*(volatile unsigned char*)0x08B7)
+#define TMRCTL (*(volatile unsigned char*)0x0890)
+#define TMRSTAT (*(volatile unsigned char*)0x0891)
+#define TMRPER (*(volatile unsigned*)0x0892)
+#define TMRCNT (*(volatile unsigned char*)0x0894)
+#define TMRCNTH (*(volatile unsigned char*)0x0895)
+#define TMRHALT (*(volatile unsigned char*)0x0896)
+#define TMRVEC (*(volatile unsigned*)0x0898)
+#define TMRRUN 0x01
+#define TMRIRQ 0x02
+#define SNDCTL (*(volatile unsigned char*)0x0900)
+#define SNDDUTY (*(volatile unsigned char*)0x0901)
+#define SNDPER (*(volatile unsigned*)0x0902)
+#define SNDAD (*(volatile unsigned char*)0x0904)
+#define SNDSR (*(volatile unsigned char*)0x0905)
+#define SNDCTL2 (*(volatile unsigned char*)0x0910)
+#define SNDDUTY2 (*(volatile unsigned char*)0x0911)
+#define SNDPER2 (*(volatile unsigned*)0x0912)
+#define SNDAD2 (*(volatile unsigned char*)0x0914)
+#define SNDSR2 (*(volatile unsigned char*)0x0915)
+#define SNDCTL3 (*(volatile unsigned char*)0x0920)
+#define SNDDUTY3 (*(volatile unsigned char*)0x0921)
+#define SNDPER3 (*(volatile unsigned*)0x0922)
+#define SNDAD3 (*(volatile unsigned char*)0x0924)
+#define SNDSR3 (*(volatile unsigned char*)0x0925)
+#define SNDVOL (*(volatile unsigned char*)0x0930)
+#define SNDFLT (*(volatile unsigned char*)0x0931)
+#define SNDCUT (*(volatile unsigned*)0x0932)
+#define SNDRES (*(volatile unsigned char*)0x0934)
+#define SNDROOM (*(volatile unsigned char*)0x0935)
+#define SNDGATE 0x01
+#define SNDSYNC 0x02
+#define SNDRING 0x04
+#define SNDTEST 0x08
+#define SNDTRI 0x10
+#define SNDSAW 0x20
+#define SNDPUL 0x40
+#define SNDNOI 0x80
+#define SNDON (SNDPUL | SNDGATE)
+#define SNDLOW 0x10
+#define SNDBAND 0x20
+#define SNDHIGH 0x40
+#define SNDMUTE3 0x80
+#define SNDSMP 0x08
+#define SMPCTL (*(volatile unsigned char*)0x0940)
+#define SMPVOL (*(volatile unsigned char*)0x0941)
+#define SMPPER (*(volatile unsigned*)0x0942)
+#define SMPPTR (*(const void* volatile*)0x0944)
+#define SMPLEN (*(volatile unsigned*)0x0946)
+#define SMPCMD (*(volatile unsigned char*)0x0948)
+#define SMPLEFT (*(volatile unsigned char*)0x0949)
+#define SMPLEFTH (*(volatile unsigned char*)0x094A)
+#define SMPHND (*(volatile unsigned char*)0x094B)
+#define SMPSIZE (*(volatile unsigned long*)0x094C)
+#define SMPRUN 0x01
+#define SMP16 0x02
+#define SMPSTER 0x04
+#define SMPBUSY 0x80
+#define SMPPUT 1
+#define SMPCLR 2
+#define SMPFILE 3
+#define RAMRDF (*(volatile unsigned char*)0x0802)
+#define RAMRDO (*(volatile unsigned char*)0x0803)
+#define RAMWRF (*(volatile unsigned char*)0x0804)
+#define RAMWRO (*(volatile unsigned char*)0x0805)
+#define PAGE1SW (*(volatile unsigned char*)0x0854)
+#define PAGE2SW (*(volatile unsigned char*)0x0855)
+#define BANKSEL (*(volatile unsigned char*)0x0870)
+#define MMMAIN (*(volatile unsigned*)0x0880)
+#define MMOFF (*(volatile unsigned*)0x0882)
+#define MMBANK (*(volatile unsigned char*)0x0884)
+#define MMLEN (*(volatile unsigned*)0x0885)
+#define MMCMD (*(volatile unsigned char*)0x0887)
+#define MMFILL (*(volatile unsigned char*)0x0888)
+#define MMDST (*(volatile unsigned*)0x0889)
+#define MMDBANK (*(volatile unsigned char*)0x088B)
+#define MMROWS (*(volatile unsigned char*)0x0860)
+#define MMSSTR (*(volatile unsigned*)0x0861)
+#define MMDSTR (*(volatile unsigned*)0x0863)
+#define MMKEY (*(volatile unsigned char*)0x0865)
+#define MMMAINM 5
+#define MMMAINF 6
+#define MMRECT 7
+#define MMRECTK 8
+#define MMPAL (*(volatile unsigned char*)0x0866)
+#define MMRECTP 9
+#define TXGLYPH 0x0400u
+#define TXCOLOR 0x0B80u
+#define TXPAL 0x1300u
+#define TXSPRITE 0x2000u
+#define TXTURNED 0x3000u
+#define OS_EXITST (*(unsigned char*)0xAD)
+#define OS_EIO 5
+#define OS_ENOENT 2
+#define OS_ENOEXEC 8
+#define OS_EBADF 9
+#define OS_EACCES 13
+#define OS_EEXIST 17
+#define OS_ENOTDIR 20
+#define OS_EISDIR 21
+#define OS_EINVAL 22
+#define OS_EMFILE 24
+#define OS_EBUILD 200
+#define OS_EFBIG 27
+#define OS_ENOSYS 38

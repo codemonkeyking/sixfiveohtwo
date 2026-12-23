@@ -105,14 +105,10 @@ func TestCompileMissingSource(t *testing.T) {
 }
 
 func TestKWaitSpendsCyclesAndKeepsLocals(t *testing.T) {
-	src, err := filepath.Abs(filepath.Join("testdata", "wait.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := toolchain(t).Compile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bothBuilds(t, kWaitSpendsCyclesAndKeepsLocals, "testdata", "wait.c")
+}
+
+func kWaitSpendsCyclesAndKeepsLocals(t *testing.T, image []byte) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -161,14 +157,10 @@ func TestCompileClockFits(t *testing.T) {
 }
 
 func TestKHcharDrawsAndRTCReads(t *testing.T) {
-	src, err := filepath.Abs(filepath.Join("testdata", "hchar.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := toolchain(t).Compile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bothBuilds(t, kHcharDrawsAndRTCReads, "testdata", "hchar.c")
+}
+
+func kHcharDrawsAndRTCReads(t *testing.T, image []byte) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -196,14 +188,10 @@ func TestKHcharDrawsAndRTCReads(t *testing.T) {
 }
 
 func TestSoundNamesBuild(t *testing.T) {
-	src, err := filepath.Abs(filepath.Join("testdata", "sound.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := toolchain(t).Compile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bothBuilds(t, soundNamesBuild, "testdata", "sound.c")
+}
+
+func soundNamesBuild(t *testing.T, image []byte) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -229,14 +217,10 @@ func TestSoundNamesBuild(t *testing.T) {
 }
 
 func TestBlockBindings(t *testing.T) {
-	src, err := filepath.Abs(filepath.Join("testdata", "blocks.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := toolchain(t).Compile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bothBuilds(t, blockBindings, "testdata", "blocks.c")
+}
+
+func blockBindings(t *testing.T, image []byte) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -282,14 +266,10 @@ func TestBlockBindings(t *testing.T) {
 }
 
 func TestShapeBindings(t *testing.T) {
-	src, err := filepath.Abs(filepath.Join("testdata", "shapes.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := toolchain(t).Compile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bothBuilds(t, shapeBindings, "testdata", "shapes.c")
+}
+
+func shapeBindings(t *testing.T, image []byte) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -323,14 +303,10 @@ func TestShapeBindings(t *testing.T) {
 }
 
 func TestSpriteBindings(t *testing.T) {
-	src, err := filepath.Abs(filepath.Join("testdata", "sprites.c"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := toolchain(t).Compile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bothBuilds(t, spriteBindings, "testdata", "sprites.c")
+}
+
+func spriteBindings(t *testing.T, image []byte) {
 	m, err := computer.New()
 	if err != nil {
 		t.Fatal(err)
@@ -357,6 +333,60 @@ func TestSpriteBindings(t *testing.T) {
 	} {
 		if got := m.Banks[1][p.y*320+p.x]; got != p.want {
 			t.Errorf("pixel (%d, %d) is %d, want %d", p.x, p.y, got, p.want)
+		}
+	}
+}
+
+func TestCallBindings(t *testing.T) { bothBuilds(t, callBindings, "testdata", "calls.c") }
+
+func callBindings(t *testing.T, image []byte) {
+	m, err := computer.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.CPU
+	copy(c.Memory[0x0A00:], image[2:])
+	c.PC = 0x0700
+	cpu.CallFromMemory(c, 0x0A00, cpu.RunOptions{Limit: 20000000})
+	if c.Memory[0x0301] != 1 {
+		t.Fatalf("stopped early at $%04X with A=%02X", c.PC, c.A)
+	}
+	result := func(i int) uint16 {
+		return uint16(c.Memory[0x0310+2*i]) | uint16(c.Memory[0x0311+2*i])<<8
+	}
+	for i, want := range map[int]uint16{
+		0: 0x21, 1: 4, 2: 1 + 2*16 + 3*256 + 1,
+		5: 1, 6: 0,
+		7: 0xFFFE, 8: 1, 9: 0xFFFE, 10: 300, 11: 1, 12: 14, 13: 0xFFFF, 14: 77,
+		15: 0xFF9C, 16: 1, 17: 255, // SDIV gives the remainder without its sign
+		18: 0, 19: 9*256 + 2, 20: 0xFF, 21: 0xFF, 22: 0xFF, 23: 0xFF,
+	} {
+		if got := result(i); got != want {
+			t.Errorf("result %d is %d, want %d", i, got, want)
+		}
+	}
+	if result(3) == result(4) {
+		t.Errorf("k_rnd gave %d twice", result(3))
+	}
+	// The page went up, down and up again, a row in all.
+	page := m.Text()[0x0400:]
+	for _, p := range []struct {
+		x, y int
+		want string
+	}{{5, 2, "P"}, {0, 22, "Z"}, {70, 9, "one two"}, {70, 10, "three"}} {
+		if got := string(page[p.y*80+p.x : p.y*80+p.x+len(p.want)]); got != p.want {
+			t.Errorf("column %d row %d is %q, want %q", p.x, p.y, got, p.want)
+		}
+	}
+	for _, p := range []struct {
+		x, y int
+		want byte
+	}{
+		{319, 199, 5}, {256, 0, 6}, {300, 2, 9}, {307, 2, 2}, {308, 2, 0},
+		{10, 10, 4}, {300, 10, 4}, {301, 10, 0}, {270, 100, 3}, {282, 100, 3}, {283, 100, 0}, {270, 107, 0},
+	} {
+		if a, b := m.Banks[1][p.y*320+p.x], m.Banks[2][p.y*320+p.x]; a != p.want || b != p.want {
+			t.Errorf("pixel (%d, %d) is %d, and %d on page 2, want %d", p.x, p.y, a, b, p.want)
 		}
 	}
 }

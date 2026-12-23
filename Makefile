@@ -106,7 +106,7 @@ cc65: ## Build the pinned cc65 C toolchain into tools/cc65 (ADR 0071)
 CLIB_SRC := $(wildcard lib/go65/*.s lib/go65/*.c)
 CLIB_OUT := $(CC65_DIR)/go65
 
-clib: cc65 ## Build the go65 C runtime into tools/cc65/go65 (go65.lib, go65.cfg, go65.h)
+clib: cc65 ## Build the go65 C runtime into tools/cc65/go65 (go65.lib, go65.cfg, go65.h, go65sys.h)
 	@set -e; \
 	bin="$(CC65_DIR)/bin"; out="$(CLIB_OUT)"; obj="$$out/obj"; \
 	mkdir -p "$$obj" "$$out/include"; \
@@ -118,7 +118,7 @@ clib: cc65 ## Build the go65 C runtime into tools/cc65/go65 (go65.lib, go65.cfg,
 	"$$bin/ar65" a "$$out/go65.lib.tmp" "$$obj"/*.o; \
 	mv "$$out/go65.lib.tmp" "$$out/go65.lib"; \
 	cp lib/go65/go65.cfg "$$out/go65.cfg"; \
-	cp include/go65.h "$$out/include/go65.h"; \
+	cp include/go65.h include/go65sys.h "$$out/include/"; \
 	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  go65 C runtime in tools/cc65/go65\n'
 
 # The packages test in parallel, each with its own coverage profile and floor.

@@ -1116,7 +1116,7 @@ static void declaration(void)
     unsigned char base = typespec();
     unsigned char sc = sclass;
     char name[MAXNAME];
-    char sname[2 * MAXNAME];
+    char sname[4]; /* a static local's global: its number */
     unsigned char t;
     unsigned lab = 0;
     unsigned char skip;
@@ -1135,9 +1135,7 @@ static void declaration(void)
         } else if (sc == 2) {
             fail("unsupported: extern in a function");
         } else if (sc == 1) {
-            strcpy(sname, curfunc);
-            strcat(sname, "_");
-            strcat(sname, name);
+            sprintf(sname, "%u", nglobs);
             skip = (unsigned char)(tok == '=');
             if (skip) {
                 lab = newlabel(); /* the data sits in the code: jump over it */
@@ -1147,7 +1145,7 @@ static void declaration(void)
             if (skip) {
                 g_label(lab);
             }
-            addalias(name, (unsigned char)findglobal(sname));
+            addalias(name, (unsigned char)(nglobs - 1));
         } else if (tok == '=') {
             next();
             localinit(name, t);
