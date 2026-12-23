@@ -218,7 +218,7 @@ If a word has no space before the last column, WRAP MUST write up to that column
 - **AND** row 1 columns 0–1 are `cd`
 
 ### Requirement: Kernal lives in high memory below the vectors
-Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries and the routines behind them, which MUST lie within `$E400`–`$E7FF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write the palette at text bank `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write text bank `$1700` or above, and MUST NOT write any address in the ROM `$D000`–`$FFFF` other than the I/O-page switches and `BANKSEL`.
+Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries and the routines behind them, which MUST lie within `$E400`–`$E7FF`, and the shape entries and the routines behind them, which MUST lie within `$DF8E`–`$E7FF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write the palette at text bank `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write text bank `$1700` or above, and MUST NOT write any address in the ROM `$D000`–`$FFFF` other than the I/O-page switches and `BANKSEL`.
 
 #### Scenario: Vector bytes untouched
 - **GIVEN** a reset processor
@@ -230,6 +230,10 @@ Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries a
 #### Scenario: Block entries have a jump table
 - **WHEN** the kernal is loaded
 - **THEN** `$E400`, `$E403`, `$E406` and `$E409` each hold a JMP opcode
+
+#### Scenario: Shape entries have a jump table
+- **WHEN** the kernal is loaded
+- **THEN** `$E3F1`, `$E3F4`, `$E3F7`, `$E3FA` and `$E3FD` each hold a JMP opcode
 
 ### Requirement: Shared kernal include documents entries and zero page
 The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses, including `KWAIT` for WAIT at `$FCA8`, and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$D002`–`$D005` and `$D054`/`$D055` in the I/O page, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
@@ -377,3 +381,10 @@ CHROUT MUST return with X and Y as they were at entry.
 #### Scenario: Include names PRINT
 - **WHEN** a program uses `.include` of `include/kernal.asm` then `JSR KPRINT`
 - **THEN** the assembled JSR operand is `$E400`
+
+### Requirement: Include names the shape entries
+`include/kernal.asm` MUST define `KOVAL` `$E3F1`, `KRECT` `$E3F4`, `KFRECT` `$E3F7`, `KPOLY` `$E3FA` and `KFPOLY` `$E3FD`, and names for the polygon table and work-area pointers, each with a comment. It MUST still emit no bytes.
+
+#### Scenario: Include names FPOLY
+- **WHEN** a program uses `.include` of `include/kernal.asm` then `JSR KFPOLY`
+- **THEN** the assembled JSR operand is `$E3FD`
