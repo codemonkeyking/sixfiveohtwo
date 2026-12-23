@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Plays `.wav` files from the file system through the sound device's sample channel, for assembly programs, C programs and the shell user.
+Plays `.wav` and MP3 files from the file system through the sound device's sample channel, for assembly programs, C programs and the shell user.
 
 ## Requirements
 
 ### Requirement: WAVPLAY starts a file
-WAVPLAY (`$EA73`) SHALL open the file named by the NUL-terminated path at `$0E`/`$0F`, set the sample channel's format and period from its header, start it and return. It SHALL replace a file that is playing, and SHALL NOT change the level, the volume or the filter. It SHALL return C=0, or C=1 with an error code in A, its handle closed and the sample channel as it was.
+WAVPLAY (`$EA73`) SHALL open the file named by the NUL-terminated path at `$0E`/`$0F`, set the sample channel's format and period from it, start it and return. It SHALL replace a file that is playing, and SHALL NOT change the level, the volume or the filter. It SHALL return C=0, or C=1 with an error code in A, its handle closed and the sample channel as it was.
 
 #### Scenario: Missing file
 - **WHEN** the path names no file
@@ -41,15 +41,23 @@ After WAVPLAY returns, the file SHALL play to the end of its data with no furthe
 - **THEN** what is there is heard and the channel then stops
 
 ### Requirement: Accepted files
-WAVPLAY SHALL accept RIFF WAVE files that hold PCM (format 1) of 8 or 16 bits, in one or two channels, at 4,000 to 44,100 Hz, and SHALL skip chunks it does not know. Any other file SHALL give C=1 with `EINVAL` (22) in A.
+WAVPLAY SHALL accept RIFF WAVE files that hold PCM (format 1) of 8 or 16 bits, in one or two channels, at 4,000 to 44,100 Hz, and SHALL skip chunks it does not know. A file that does not start with `RIFF` SHALL be played when the sound device accepts it as MP3. Any other file SHALL give C=1 with `EINVAL` (22) in A.
 
 #### Scenario: Extra chunks
 - **WHEN** a file has a `LIST` chunk of odd length before its `data` chunk
 - **THEN** it plays from the first byte of the data
 
 #### Scenario: Refused files
-- **WHEN** a file is text, holds 24-bit samples, floating-point samples or three channels, has a rate of 48,000 Hz, or ends before its `data` chunk
+- **WHEN** a file is text, holds 24-bit samples, floating-point samples or three channels, is a WAVE file with a rate of 48,000 Hz or with MP3 data, or ends before its `data` chunk
 - **THEN** C=1, A is 22 and the file is closed
+
+#### Scenario: MP3 file
+- **WHEN** the path names an MP3 file, whatever its name ends in
+- **THEN** C=0, the handle is free and the file plays to its end
+
+#### Scenario: Refused MP3 file
+- **WHEN** the path names an MP3 file at 11,025 Hz
+- **THEN** C=1, A is 22, the file is closed and the sample channel is as it was
 
 ### Requirement: WAVSTOP ends a file early
 WAVSTOP (`$EA76`) SHALL silence the sample channel and drop the file. Calling it when nothing plays SHALL do no harm.
@@ -85,4 +93,8 @@ The two entries SHALL clobber only A, X, Y, `$00`–`$09`, `IOBUF`, the file dev
 
 #### Scenario: Errors
 - **WHEN** the user enters `play`, `play none.wav` and `play notes.txt`
-- **THEN** the lines are `usage: play file.wav`, `play: none.wav: No such file or directory` and `play: notes.txt: Not a PCM WAV file of 8 or 16 bits, 4000 to 44100 Hz`
+- **THEN** the lines are `usage: play file`, `play: none.wav: No such file or directory` and `play: notes.txt: Not a WAV or MP3 file that can be played`
+
+#### Scenario: MP3 from the shell
+- **WHEN** the user enters `play tone.mp3` for a file of one second
+- **THEN** one second of sound is heard and the prompt returns
