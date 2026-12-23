@@ -11,7 +11,13 @@
  *
  * Hires page 2 is never shown. It holds the stars, the score and any message.
  * Each frame copies it over page 1, which wipes the old sprites, and draws
- * them all again. The timer gives a frame two ticks of 1/60 s. */
+ * them all again. The timer gives a frame two ticks of 1/60 s.
+ *
+ * The aliens move as one, so they are drawn one by one only when a wave
+ * begins: into two pictures of the whole swarm, one for each step, in the free
+ * part of bank 1. A frame copies one of them, see-through, in a single call,
+ * and an alien that is hit is wiped from both. That leaves time to spare in
+ * each frame, also for the slower code of mcc (ADR 0123). */
 
 #include <go65.h>
 
@@ -28,6 +34,10 @@
 #define GAPY     18
 #define TOP      20             /* first row of a new swarm */
 #define STEPX    3
+#define SWARMW   ((COLS - 1) * GAPX + 16)       /* the swarm's picture */
+#define SWARMH   ((RANKS - 1) * GAPY + 16)
+#define SWARMS   0x7800u        /* the two of them, in bank 1 */
+#define BANKTX   1
 #define DROP     6
 #define SHIPY    178
 #define SHIPV    3
@@ -229,12 +239,15 @@ static unsigned char swarmy;
 static signed char heading;             /* 1 right, -1 left */
 static unsigned char pose;              /* 0 or 1, the aliens' picture */
 static unsigned char march;             /* frames until the next step */
+static unsigned char first, last, low;  /* columns and rank its aliens reach */
+static unsigned char incol[COLS], inrank[RANKS];        /* aliens left in each */
+static const unsigned char blank[16];
 
 static int shipx;
 static signed char shipv;
 static unsigned char hurt;              /* frames until the ship is back */
 static unsigned char lives;
-static unsigned score;
+static char score[6];                   /* five digits: a hit adds to the tens */
 static unsigned char wave;
 
 static int shotx;
@@ -245,6 +258,8 @@ static int boomx[BOOMS];
 static unsigned char boomy[BOOMS];
 static unsigned char burn[BOOMS];       /* frames left, 0 when free */
 static unsigned char nextboom;
+static unsigned char booms;             /* frames until the last one is gone */
+static unsigned char bombs;             /* bombs falling */
 static unsigned char noise;             /* frames of sound left */
 
 /* Write s at (x, y) on page 2, over a black background. */
@@ -257,22 +272,31 @@ static void text(unsigned x, unsigned char y, const char* s)
     }
 }
 
-/* Write n in five digits. */
-static void number(unsigned x, unsigned char y, unsigned n)
-{
-    static char digits[6];
-    unsigned char i = 5;
-
-    do {
-        digits[--i] = (char)('0' + n % 10);
-        n /= 10;
-    } while (i);
-    text(x, y, digits);
-}
-
 static void draw_score(void)
 {
-    number(56, 2, score);
+    text(56, 2, score);
+}
+
+/* Add tens to the score, digit by digit, which needs no division, and draw only
+ * the digits that change. */
+static void add_score(unsigned char tens)
+{
+    char* p = score + 3;
+    unsigned x = 56 + 3 * 8;
+    unsigned char carry;
+
+    BANKSEL = BANKP2;
+    do {
+        *p += tens;
+        carry = 0;
+        if (*p > '9') {
+            *p -= 10;
+            carry = 1;
+        }
+        k_hchar(x, 2, *p);
+        x -= 8;
+        tens = 1;
+    } while (carry && p-- != score);
 }
 
 static void draw_lives(void)
@@ -301,10 +325,57 @@ static void background(void)
     draw_lives();
 }
 
+/* Draw the whole swarm in both poses on page 1, which the next frame covers,
+ * and keep the pictures in bank 1. */
+static void picture_swarm(void)
+{
+    unsigned char step, rank, i, attr, y;
+    unsigned at = SWARMS;
+    int x;
+
+    BANKSEL = BANKP1;
+    for (step = 0; step < 2; ++step) {
+        k_bcls();
+        y = 0;
+        attr = 0x10;
+        for (rank = 0; rank < RANKS; ++rank) {
+            x = 0;
+            for (i = COLS; i; --i) {
+                k_sprdraw(((rank & 1) ? ALIEN2 : ALIEN1) + step, x, y, attr);
+                x += GAPX;
+            }
+            y += GAPY;
+            attr += 0x10;
+        }
+        mm_rect(BANKP1, 0, 320, BANKTX, at, SWARMW, SWARMW, SWARMH);
+        at += SWARMW * SWARMH;
+    }
+}
+
+/* Wipe the alien in column c of rank r from both pictures. */
+static void wipe(unsigned char c, unsigned char r)
+{
+    unsigned at = SWARMS + r * (unsigned)(GAPY * SWARMW) + c * GAPX;
+
+    mm_rect(0, (unsigned)blank, 0, BANKTX, at, SWARMW, 16, 16);
+    mm_rect(0, (unsigned)blank, 0, BANKTX, at + SWARMW * SWARMH, SWARMW, 16, 16);
+}
+
 static void new_wave(void)
 {
     unsigned char i;
 
+    picture_swarm();
+    first = 0;
+    last = COLS - 1;
+    low = RANKS - 1;
+    for (i = 0; i < COLS; ++i) {
+        incol[i] = RANKS;
+    }
+    for (i = 0; i < RANKS; ++i) {
+        inrank[i] = COLS;
+    }
+    bombs = 0;
     for (i = 0; i < ALIENS; ++i) {
         alive[i] = 1;
     }
@@ -323,12 +394,15 @@ static void new_game(void)
 {
     unsigned char i;
 
-    score = 0;
+    for (i = 0; i < 5; ++i) {
+        score[i] = '0';
+    }
     lives = LIVES;
     wave = 0;
     hurt = 0;
     shipx = 152;
     shipv = 0;
+    booms = 0;
     for (i = 0; i < BOOMS; ++i) {
         burn[i] = 0;
     }
@@ -349,6 +423,7 @@ static void explode(int x, unsigned char y)
     boomx[nextboom] = x;
     boomy[nextboom] = y;
     burn[nextboom] = BURN;
+    booms = BURN;
     if (++nextboom == BOOMS) {
         nextboom = 0;
     }
@@ -358,30 +433,21 @@ static void explode(int x, unsigned char y)
 /* Copy the background to page 1 and draw every sprite on it. */
 static void draw(void)
 {
-    unsigned char i, rank, attr;
-    unsigned char y = swarmy;
-    unsigned char* p = alive;
+    unsigned char i;
+    unsigned skip = first * GAPX;
 
     BANKSEL = BANKP2;
     k_bcopy();
     BANKSEL = BANKP1;
-    attr = 0x10;
-    for (rank = 0; rank < RANKS; ++rank) {
-        unsigned char picture = ((rank & 1) ? ALIEN2 : ALIEN1) + pose;
-        int x = swarmx;
-        for (i = COLS; i; --i) {
-            if (*p++) {
-                k_sprdraw(picture, x, y, attr);
-            }
-            x += GAPX;
-        }
-        y += GAPY;
-        attr += 0x10;
+    if (left) {
+        mm_rectkey(BANKTX, (pose ? SWARMS + SWARMW * SWARMH : SWARMS) + skip, SWARMW,
+                   BANKP1, swarmy * 320u + swarmx + skip, 320,
+                   (last - first) * GAPX + 16, low * GAPY + 16, 0);
     }
     if (shoty) {
         k_sprdraw(SHOT, shotx, shoty, A_SHOT);
     }
-    for (i = 0; i < BOMBS; ++i) {
+    for (i = bombs ? 0 : BOMBS; i < BOMBS; ++i) {
         if (bomby[i]) {
             /* Mirrored every few rows, so the bolt wriggles. */
             k_sprdraw(BOMB, bombx[i], bomby[i], A_BOMB | ((bomby[i] >> 3) & 1));
@@ -390,7 +456,7 @@ static void draw(void)
     if (!hurt && lives) {
         k_sprdraw(SHIP, shipx, SHIPY, A_SHIP);
     }
-    for (i = 0; i < BOOMS; ++i) {
+    for (i = booms ? 0 : BOOMS; i < BOOMS; ++i) {
         if (burn[i]) {
             k_sprdraw(BOOM, boomx[i], boomy[i], A_BOOM | ((burn[i] >> 1) & 3));
         }
@@ -401,8 +467,6 @@ static void draw(void)
  * an alien lands. */
 static unsigned char move_swarm(void)
 {
-    unsigned char c, r, first, last, low;
-    unsigned char* p;
     int edge;
 
     if (--march) {
@@ -410,21 +474,14 @@ static unsigned char move_swarm(void)
     }
     march = left / 5 + 1;       /* fewer are faster */
     pose ^= 1;
-    first = COLS;
-    last = low = 0;
-    p = alive;
-    for (r = 0; r < RANKS; ++r) {
-        for (c = 0; c < COLS; ++c) {
-            if (*p++) {
-                if (c < first) {
-                    first = c;
-                }
-                if (c > last) {
-                    last = c;
-                }
-                low = r;
-            }
-        }
+    while (!incol[first]) {
+        ++first;
+    }
+    while (!incol[last]) {
+        --last;
+    }
+    while (!inrank[low]) {
+        --low;
     }
     if (heading > 0) {
         edge = swarmx + last * GAPX;
@@ -447,7 +504,7 @@ static unsigned char move_swarm(void)
 /* Move the shot and take out the alien it meets. */
 static void move_shot(void)
 {
-    unsigned char c, r, y;
+    unsigned char c, r, y, col;
     int dx;
 
     if (!shoty) {
@@ -467,24 +524,27 @@ static void move_shot(void)
         return;
     }
     c = (unsigned)dx / GAPX;
-    if (c >= COLS || (unsigned)dx % GAPX > 15) {
+    if (c >= COLS || dx - c * GAPX > 15) {
         return;
     }
     y = shoty < swarmy ? 0 : shoty - swarmy;
     r = y / GAPY;
-    if (r >= RANKS || y % GAPY > 10) {
+    if (r >= RANKS || y - r * GAPY > 10) {
         return;
     }
+    col = c;
     c += r * COLS;
     if (!alive[c]) {
         return;
     }
     alive[c] = 0;
+    wipe(col, r);
     --left;
     shoty = 0;
-    score += (RANKS - r) * 10;
-    draw_score();
-    explode(swarmx + (c % COLS) * GAPX, swarmy + r * GAPY);
+    --incol[col];
+    --inrank[r];
+    add_score(RANKS - r);
+    explode(swarmx + col * GAPX, swarmy + r * GAPY);
 }
 
 /* Move the bombs, and drop one from the lowest alien of a random column.
@@ -493,15 +553,17 @@ static unsigned char move_bombs(void)
 {
     unsigned char i, c;
 
-    for (i = 0; i < BOMBS; ++i) {
+    for (i = bombs ? 0 : BOMBS; i < BOMBS; ++i) {
         if (!bomby[i]) {
             continue;
         }
         bomby[i] += BOMBV;
         if (bomby[i] > 196) {
             bomby[i] = 0;
+            --bombs;
         } else if (!hurt && bomby[i] >= SHIPY - 2 && bombx[i] > shipx - 7 && bombx[i] < shipx + 7) {
             bomby[i] = 0;
+            --bombs;
             hurt = 40;
             shipv = 0;
             explode(shipx, SHIPY);
@@ -529,6 +591,7 @@ static unsigned char move_bombs(void)
     }
     for (i = 0; i < BOMBS; ++i) {
         if (!bomby[i]) {
+            ++bombs;
             bombx[i] = swarmx + (c % COLS) * GAPX;
             bomby[i] = swarmy + (c / COLS) * GAPY + 10;
             break;
@@ -542,9 +605,12 @@ static void fade(void)
 {
     unsigned char i;
 
-    for (i = 0; i < BOOMS; ++i) {
-        if (burn[i]) {
-            --burn[i];
+    if (booms) {
+        --booms;
+        for (i = 0; i < BOOMS; ++i) {
+            if (burn[i]) {
+                --burn[i];
+            }
         }
     }
     if (noise && !--noise) {

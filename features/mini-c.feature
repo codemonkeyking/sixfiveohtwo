@@ -449,6 +449,45 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./keys.asm" and type "q"
     Then the shell shows "key 71 wav 2 0 1 0"
 
+  Scenario: Operators with a constant on the right
+    Given I write the file "consts.c":
+      """
+      #include <stdio.h>
+      struct seven { char c[7]; };
+      struct seven many[4];
+      char bytes[4];
+      int x = 5;
+      int cmp(int v) {
+        return (v == 9) + (v != 9) * 2 + (v < 9) * 4 + (v > 9) * 8 + (v <= 9) * 16 + (v >= 9) * 32;
+      }
+      int main(void) {
+        struct seven* p = many;
+        int n = 300;
+        signed char s;
+        printf("comma %d %d %d\n", 10 + (x++, 3), 10 - (x++, 3), x);
+        printf("cmp %d %d %d %d %d\n", cmp(9), cmp(8), cmp(-3), cmp(265), cmp(-32768));
+        printf("ops %d %d %d %d %d\n", n + 255, n - 45, n & 44, n | 3, n * 7);
+        printf("wrap %d %d\n", -1 + 1 * n, (n - 255) - 46);
+        ++p;
+        p += 2;
+        printf("step %d %d\n", (char*)p - (char*)many, p - many);
+        *(bytes + 1) = 7;
+        bytes[2] = 200;
+        s = -2;
+        *(char*)&n = 9;
+        printf("store %d %d %d %d %d\n", bytes[0], bytes[1], bytes[2], s, n);
+        return (n + 1) * 2 - 2 * (n + 1);
+      }
+      """
+    When I enter the shell command "mcc consts.c"
+    And I enter the shell command "./consts.asm"
+    Then the shell shows "comma 13 7 7"
+    And the shell shows "cmp 49 22 22 42 22"
+    And the shell shows "ops 555 255 44 303 2100"
+    And the shell shows "wrap 299 -1"
+    And the shell shows "step 21 3"
+    And the shell shows "store 0 7 200 -2 265"
+
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"
     When I enter the shell command "mcc bad.c"

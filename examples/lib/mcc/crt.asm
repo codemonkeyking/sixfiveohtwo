@@ -606,25 +606,12 @@ MCLEB:
 MCGEB:
   JSR MCKB
   JMP MCGE
-; MCAC still holds the word that was just pushed, so these two leave it there.
 MCADDB:
-  CLC
-  ADC MCAC
-  STA MCAC
-  BCC MCPOP2
-  INC MCACH
-MCPOP2:
-  LDA #$02
-  JMP MCDROP
+  JSR MCKB
+  JMP MCADD
 MCSUBB:
-  STA MCT0
-  SEC
-  LDA MCAC
-  SBC MCT0
-  STA MCAC
-  BCS MCPOP2
-  DEC MCACH
-  JMP MCPOP2
+  JSR MCKB
+  JMP MCSUB
 MCMULB:
   JSR MCKB
   JMP MCMUL
@@ -634,6 +621,93 @@ MCANDB:
 MCORB:
   JSR MCKB
   JMP MCOR
+
+MCSTBB:
+  JSR MCKB
+  JMP MCSTB
+
+; The MCxxC forms take the left side from MCAC, where nothing was pushed, and
+; the byte in A as the right side.
+MCADDC:
+  CLC
+  ADC MCAC
+  STA MCAC
+  BCC MCADDC1
+  INC MCACH
+MCADDC1:
+  RTS
+MCSUBC:
+  STA MCT0
+  SEC
+  LDA MCAC
+  SBC MCT0
+  STA MCAC
+  BCS MCADDC1
+  DEC MCACH
+  RTS
+MCANDC:
+  AND MCAC
+  JMP MCKB
+MCORC:
+  ORA MCAC
+  STA MCAC
+  RTS
+MCEQC:
+  CMP MCAC
+  BNE MCNO
+  LDA MCACH
+  BNE MCNO
+MCYES:
+  JMP MCTRUE
+MCNEC:
+  CMP MCAC
+  BNE MCYES
+  LDA MCACH
+  BNE MCYES
+MCNO:
+  JMP MCFALSE
+MCGEC:
+  JSR MCLTC
+  JMP MCLNOT
+MCLTC:
+  STA MCT0
+  LDA MCACH
+  BMI MCYES
+  BNE MCNO
+  LDA MCAC
+  CMP MCT0
+  BCC MCYES
+  BCS MCNO
+MCLEC:
+  JSR MCGTC
+  JMP MCLNOT
+MCGTC:
+  LDX MCACH
+  BMI MCNO
+  BNE MCYES
+  CMP MCAC
+  BCC MCYES
+  BCS MCNO
+MCMULC:
+  LDX MCAC
+  STX MCT0
+  LDX MCACH
+  STX MCT0+1
+  JSR MCKB
+  JMP MCMUL0
+; MCSTBC stores the byte in A at the address in MCAC.
+MCSTBC:
+  PHA
+  LDA MCAC
+  STA MCT0
+  LDA MCACH
+  STA MCT0+1
+  LDY #$00
+  PLA
+  STA (MCT0),Y
+  STA MCAC
+  STY MCACH
+  RTS
 
 ; MCLDWG and MCLDBG load the word or byte at the inline address.
 MCLDWG:
@@ -799,6 +873,7 @@ MCUGE:
 ; done when no bit of the right operand is left, so a small one is quick there.
 MCMUL:
   JSR MCPOPL
+MCMUL0:
   LDA #$00
   STA MCT1
   STA MCT1+1

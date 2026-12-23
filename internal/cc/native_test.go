@@ -22,7 +22,7 @@ var tools struct {
 }
 
 // native builds a C file inside the machine with cpp, mcc and asm, as cc does,
-// and returns the load image. The headers beside it come along.
+// and returns the load image. The headers beside it and examples/src come along.
 func native(t *testing.T, src string) []byte {
 	t.Helper()
 	chain := toolchain(t)
@@ -72,12 +72,15 @@ func native(t *testing.T, src string) []byte {
 		}
 	}
 	copyAll(filepath.Join("..", "..", "examples", "lib", "mcc", "*"), filepath.Join("lib", "mcc"))
-	copyAll(filepath.Join(filepath.Dir(src), "*.h"), "")
+	copyAll(filepath.Join(filepath.Dir(src), "*.h"), "bin")
+	for _, dir := range []string{"asm", "cc", "mcc"} {
+		copyAll(filepath.Join("..", "..", "examples", "src", dir, "*.c"), filepath.Join("src", dir))
+	}
 	body, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	put("prog.c", body)
+	put(filepath.Join("bin", "prog.c"), body)
 
 	fsys, err := osfs.Open(root)
 	if err != nil {
@@ -90,7 +93,7 @@ func native(t *testing.T, src string) []byte {
 	var out bytes.Buffer
 	host := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(m.Bank), monitor.WithPort(m))
 	host.Keys("")
-	for _, line := range []string{"cpp prog.c > prog.i", "mcc prog.i", "asm prog.asm"} {
+	for _, line := range []string{"cpp bin/prog.c > prog.i", "mcc prog.i", "asm prog.asm"} {
 		host.Type(line)
 	}
 	image, err := os.ReadFile(filepath.Join(root, "prog"))

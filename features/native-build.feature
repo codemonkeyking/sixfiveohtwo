@@ -143,3 +143,21 @@ Feature: Native build (ADR 0100)
     Then there is a file "carols.img"
     And the shell does not show ".c:"
     And the shell does not show ".h:"
+
+  Scenario: cc, run and make built by mcc do their work
+    Given the root has the file "bin/cc.c" from "examples/bin/cc.c"
+    And the root has the file "bin/run.c" from "examples/bin/run.c"
+    And the root has the file "bin/make.c" from "examples/bin/make.c"
+    And the root has the file "src/cc/stages.c" from "examples/src/cc/stages.c"
+    And the root has the file "hello.c" from "examples/mcc/hello.c"
+    And I write text "again: hello.img\n\t./hello.img\n" to "Makefile"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -o /bin/cc2 bin/cc.c"
+    And I enter the shell command "cc -o /bin/run2 bin/run.c"
+    And I enter the shell command "cc -o /bin/make2 bin/make.c"
+    And I enter the shell command "cc2 -o hello.img hello.c"
+    Then there is a file "hello.img"
+    When I enter the shell command "make2"
+    Then the shell shows "Hello, World!"
+    When I enter the shell command "run2 /hello.c"
+    Then the shell shows "Hello, World!"

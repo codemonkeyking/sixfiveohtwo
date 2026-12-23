@@ -101,7 +101,7 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Fast code
 
-`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. An ordinary local takes about 27 cycles to read and a global or `static` about 100. A struct member through a local pointer is about three times faster than an array element. `if (n)` is one step, where `if (n != 0)` pushes and compares. `examples/bin/carols.h` is written that way and plays from both compilers; its `#pragma static-locals` keeps the locals fast for cc65, and `cpp` drops it.
+`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. An ordinary local takes about 27 cycles to read and a global or `static` about 100. A struct member through a local pointer is about three times faster than an array element. `if (n)` is one step, where `if (n != 0)` compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. `examples/bin/carols.h` is written that way and plays from both compilers; its `#pragma static-locals` keeps the locals fast for cc65, and `cpp` drops it.
 
 ## Compiling itself
 
