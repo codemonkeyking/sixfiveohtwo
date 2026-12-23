@@ -7,8 +7,8 @@
  *    forward label is always absolute (the host does the same).
  *  - A value is `<` or `>` and a number or name and `+number`, with no other
  *    arithmetic and no spaces; a name is looked up with its exact spelling.
- *  - `name = value` is a constant unless the name is three letters, which
- *    would look like a mnemonic; its value must be known at that line.
+ *  - `name = value` is a constant, whose value must be known at that line. The
+ *    name may be anything but an instruction (ADR 0124).
  *  - ASL, LSR, ROL and ROR need the operand A for the accumulator; `A` is
  *    only recognized in capitals.
  *  - A label may be followed by an instruction on the same line, but not by a
@@ -435,8 +435,7 @@ static char* orgexpr(char* s)
 }
 
 /* equsplit finds `name = value` in s. It cuts the name off, returns the value
- * text, and sets *name. It returns NULL for any other line, and for a
- * three-letter name. */
+ * text, and sets *name. It returns NULL for any other line. */
 static char* equsplit(char* s, char** name)
 {
     char* p;
@@ -463,8 +462,8 @@ static char* equsplit(char* s, char** name)
     if (*p == 0) {
         return NULL;
     }
-    if (n == 3 && isletter(s[0]) && isletter(s[1]) && isletter(s[2])) {
-        return NULL;
+    if (n == 3 && findmnem(s) != 255) {
+        die("a name cannot be an instruction: ", s);
     }
     *name = s;
     s[n] = 0;
