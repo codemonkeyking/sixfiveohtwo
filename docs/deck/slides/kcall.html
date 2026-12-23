@@ -15,7 +15,7 @@
   JSR KRDKEY     <span class="c">; wait for a key</span>
   RTS</div>
 <div class="col grow" style="gap:28px">
-<div class="rise" style="--i:1"><p class="addr">$0E · $24 · $25 · $26</p><p class="body">Text pointer for PRINT, then cursor column, row and packed color.</p></div>
+<div class="rise" style="--i:1"><p class="addr">$0E · $24 · $25 · $26</p><p class="body">Text pointer for PRINT and file name for WAVPLAY, then cursor column, row and packed color.</p></div>
 <div class="rise" style="--i:2"><p class="addr">$00–$07</p><p class="body">Maths operands and the 32-bit product.</p></div>
 <div class="rise" style="--i:3"><p class="addr">$12–$1D</p><p class="body">Bitmap X, block length, source and destination (LINE end, oval radii, polygon table), HCHAR colors.</p></div>
 <div class="rise" style="--i:4"><p class="addr">$00–$09 scratch</p><p class="body">Clobbered by most routines: keep no live pointers there.</p></div>

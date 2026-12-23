@@ -63,7 +63,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is compiled with cc65 ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `play`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
 
@@ -133,6 +133,7 @@ flowchart LR
 | `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
 | `examples/bin/echo.asm` | Prints its arguments (`echo one two`) |
 | `examples/bin/sleep.asm` | Waits `n` seconds on the interval timer (`sleep 2`) |
+| `examples/bin/play.asm` | Plays a `.wav` file until its end or a key (`play tone.wav`); `-wav` makes one |
 | `examples/ticks.asm` | Counts 1 to 5 seconds with a timer interrupt |
 | `examples/beep.asm` | Plays three notes on the sound device |
 | `examples/bin/carols.c`, `xmas.c`, `carols.h` | A dozen Christmas songs for organ, in three parts and random order (`carols`), and a hires tree with blinking lights and a moving train of presents that plays them until a key (`xmas`); `carols.h` holds the songs and the player |

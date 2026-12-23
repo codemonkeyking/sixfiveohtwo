@@ -33,6 +33,7 @@ type world struct {
 	prevDir string
 	fs      *osfs.FS
 	mark    int
+	track   *track
 	since   uint64 // cycle total when the last shell command was entered
 	cc65    string
 	hooks   monitor.RunHooks
@@ -981,6 +982,10 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^a mounted root$`, w.mountRoot)
 	ctx.Step(`^the root has the sample program "([^"]*)"$`, w.sample)
 	ctx.Step(`^I enter the shell command "([^"]*)"$`, w.shellCommand)
+	ctx.Step(`^the file "([^"]*)" is a (\d+) Hz tone of (\d+) ms$`, w.toneFile)
+	ctx.Step(`^the samples are recorded$`, w.recordSamples)
+	ctx.Step(`^(\d+) Hz is heard for (\d+) ms$`, w.heard)
+	ctx.Step(`^the samples stop within (\d+) ms$`, w.stopped)
 	ctx.Step(`^I enter the shell command "([^"]*)" and type "([^"]*)"$`, w.shellCommandKeys)
 	ctx.Step(`^a shell session limited to (\d+) cycles reads "([^"]*)"$`, w.limitedSession)
 	ctx.Step(`^the program runs to its end$`, w.programEnds)

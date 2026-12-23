@@ -584,7 +584,7 @@ func TestUnusedRegistersDoNothing(t *testing.T) {
 		}
 	}
 	s := newSynth()
-	for _, reg := range []uint8{0x06, 0x0f, 0x26, 0x36, 0x3f, 0x40, 0xff} {
+	for _, reg := range []uint8{0x06, 0x0f, 0x26, 0x36, 0x3f, 0x50, 0xff} {
 		s.set(reg, 0xff)
 	}
 	if peak(s.run(10*ms)) != 0 {
@@ -638,6 +638,20 @@ func TestSamplesAreTheSameOnEveryHost(t *testing.T) {
 func BenchmarkSecond(b *testing.B) {
 	for b.Loop() {
 		everything()
+	}
+}
+
+// BenchmarkSampledSecond adds a file of the largest format to them.
+func BenchmarkSampledSecond(b *testing.B) {
+	data := tone(cd, 440, 44100, 44100, 1)
+	for b.Loop() {
+		s := newSynth()
+		s.set(sound.RegFilter, 0x0f|sound.LowPass)
+		s.set(sound.RegRoom, 0x48)
+		for v := range sound.Voices {
+			s.play(v, a4+v*300, pulse)
+		}
+		playFile(s, cd, rate44, data, hz)
 	}
 }
 

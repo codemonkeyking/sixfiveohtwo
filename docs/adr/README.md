@@ -125,3 +125,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0119](0119-packed-sprites.md) | Packed 4-bit sprites | Accepted |
 | [0120](0120-turned-sprites.md) | Turned sprites are rendered to stored pictures | Accepted |
 | [0121](0121-c64-like-sound.md) | A C64-like sound device | Accepted |
+| [0122](0122-play-wav-files.md) | The sound device plays .wav files by itself | Accepted |

@@ -1,6 +1,6 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`, the shape entries at `$E3F1`, and the sprite entries at `$EDF1`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`, the shape entries at `$E3F1`, the sprite entries at `$EDF1`, and the `.wav` entries at `$EA73`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
@@ -50,6 +50,8 @@ Text-aware user programs load at `$0A00`. The text page and palette live in aux 
 | SPRPUT | `$EDF7` | Copy 128 bytes from main `$16`/`$17` to sprite A |
 | SPRPLOT | `$EDFA` | Pixel Y of sprite X takes color A |
 | SPRDRAW | `$EDFD` | Draw sprite A at (`$12`/`$13`, Y); X is the palette row and flips |
+| WAVPLAY | `$EA73` | Play the `.wav` file named at `$0E`/`$0F` |
+| WAVSTOP | `$EA76` | Stop it |
 | MCOPY | `$E406` | Copy `$14`/`$15` bytes from main `$16`/`$17` to main `$18`/`$19` |
 | MFILL | `$E409` | Store A in `$14`/`$15` bytes at main `$18`/`$19` |
 
@@ -87,7 +89,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | --- | --- | --- |
 | `$0A`/`$0B` | palette pointer | Source for SETPAL, destination for GETPAL |
 | `$0C`/`$0D` | RND seed | 16-bit xorshift state; a zero seed becomes 1 |
-| `$0E`/`$0F` | text pointer | Text for WRAP, PRINT and PRINTN |
+| `$0E`/`$0F` | text pointer | Text for WRAP, PRINT and PRINTN; file name for WAVPLAY |
 | `$10`/`$11` | WRAP margin / last column | Live WRAP state; SCROLL does not use these |
 | `$12`/`$13` | HPLOT/HLINE X | 16-bit column 0–319 |
 | `$14`/`$15` | HLINE length, block length, LINE X1 | Byte count to copy (also PRINTN, MCOPY, MFILL); end X of LINE, RECT and FRECT |
@@ -103,7 +105,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$00`/`$01` | UMUL/SMUL A | 16-bit factor; also general scratch |
 | `$02`/`$03` | UMUL/SMUL B | 16-bit factor |
 | `$04`–`$07` | product | 32-bit little-endian result |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, the shapes, and the sprites |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, the shapes, the sprites, and WAVPLAY |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -494,7 +496,7 @@ The names of voices 2 and 3 end in the voice, as in `SNDCTL2` and `SNDPER2H`. Th
 | Shared register | Holds |
 | --- | --- |
 | `SNDVOL` `$0930` | Volume, 0 to 15 |
-| `SNDFLT` `$0931` | Bits 0–2 send voices 1–3 through the filter; `SNDLOW`, `SNDBAND` and `SNDHIGH` choose its outputs; `SNDMUTE3` silences voice 3 beside the filter |
+| `SNDFLT` `$0931` | Bits 0–2 send voices 1–3 through the filter, and `SNDSMP` the samples; `SNDLOW`, `SNDBAND` and `SNDHIGH` choose its outputs; `SNDMUTE3` silences voice 3 beside the filter |
 | `SNDCUT` `$0932` | Cutoff, as the period of its frequency; 0 is fully open (16 kHz) |
 | `SNDRES` `$0934` | Resonance, 0 to 15 |
 | `SNDROOM` `$0935` | Reverb: how long the room rings in the high four bits, how loud in the low; a low half of 0 turns it off |
@@ -523,3 +525,38 @@ To play a note again, close the gate and open it: the attack starts from the lev
 ## Not in this image
 
 There is no kernal GETIN distinct from RDKEY, no CHRIN line editor, and no file I/O (save and load are monitor host requests). Decimal CHROUT of numbers is a program concern.
+
+## Recorded sound — `$EA73` and `$0940`
+
+WAVPLAY ([ADR 0122](adr/0122-play-wav-files.md)) plays a `.wav` file from the mounted root. Point `TXTPTR` at its NUL-terminated name and call it once. The sound device then plays the file to its end by itself: it takes no cycles from the program, no interrupt, no timer and no file handle, so an animation runs as it would without it.
+
+```asm
+  LDA #<name
+  STA TXTPTR
+  LDA #>name
+  STA TXTPTRH
+  JSR KWAVPLAY
+  BCS failed
+```
+
+| | |
+| --- | --- |
+| In | `$0E`/`$0F` = the name |
+| Out | C=0, playing. C=1 with an error code in A when it cannot: `ENOENT`, `EISDIR`, `EMFILE`, `ENOSYS` with no root, or `EINVAL` for a file it cannot play. What played before then plays on |
+| Clobbers | A, X, Y, `$00`–`$09`, `IOBUF` (`$0400`–`$04FF`) and the file device's registers |
+
+It plays PCM of 8 or 16 bits, mono or stereo (heard as the average of both sides), at 4,000 to 44,100 Hz and of any length, and skips chunks it does not know. A new file replaces the one that plays. WAVSTOP ends it early and clobbers A. Do not call either from an interrupt handler.
+
+`SMPBUSY`, bit 7 of `SMPCTL`, reads 1 until the sound is over, so `LDA SMPCTL` and `BMI` wait for it. The sound stops when the program ends, and pauses while it waits in RDKEY. `SMPVOL` sets its level: 15, the power-on value, plays a file as loud as it was recorded, and 4 is about as loud as a voice, which suits a sound beside music.
+
+A program can also play sound from memory, up to 8,192 bytes at a time:
+
+| Name | Address | Meaning |
+| --- | --- | --- |
+| `SMPCTL` | `$0940` | `SMPRUN` plays, `SMP16` takes signed 16-bit samples (low byte first) and not unsigned bytes, `SMPSTER` takes a left and a right value for each |
+| `SMPVOL` | `$0941` | Level, 0 to 15 |
+| `SMPPER` | `$0942` | Period of a sample in 1/256 cycles: 261,888,000 / rate at the default clock. 0 holds the sound |
+| `SMPPTR`, `SMPLEN` | `$0944`, `$0946` | A block in main memory and its bytes |
+| `SMPCMD` | `$0948` | `SMPPUT` copies the block to the queue at once, `SMPCLR` drops everything, `SMPFILE` plays an open file. Reads 0, or `$FF` when refused: no room, a file is playing, or a bad handle |
+| `SMPLEFT` | `$0949` | Bytes of the blocks still queued; read the low byte first |
+| `SMPHND`, `SMPSIZE` | `$094B`, `$094C` | For `SMPFILE`: the handle, and how many bytes to play from its position (4 bytes) |

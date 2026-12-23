@@ -2,6 +2,7 @@
 ; SPRPUT $EDF7 SPRPLOT $EDFA SPRDRAW $EDFD (sprites, ADR 0119).
 ; TRNDRAW $EDF1 SPRTURN $EDF4 (turned sprites, ADR 0120).
 ; PRINT $E400 PRINTN $E403 MCOPY $E406 MFILL $E409 (block entries, ADR 0116).
+; WAVPLAY $EA73 WAVSTOP $EA76 (.wav files, ADR 0122; the body is at $F69F).
 ; TEXT $FFC0 GRAPH $FFC3 BCLS $FFC6 HPLOT $FFC9 HLINE $FFCC WRAP $FFCF CHROUT $FFD2
 ; RSCROLL $FFD5 SETCOL $FFD8 GETCOL $FFDB SETPAL $FFDE GETPAL $FFE1 RND $FFE4
 ; COUT $FDED CLS $FFE7 SCROLL $FFEA PLOT $FFED UMUL $FFB0 SMUL $FFB3 UDIV $FFB6
@@ -881,6 +882,7 @@ udiv_bit:
   ROL $05
   ROL $06
   ROL $07
+  BCS udiv_sub      ; a 17th bit is more than any divisor
   LDA $07
   CMP $01
   BNE udiv_hi
@@ -888,6 +890,7 @@ udiv_bit:
   CMP $00
 udiv_hi:
   BCC udiv_nx
+udiv_sub:
   SEC
   LDA $06
   SBC $00
@@ -3113,3 +3116,231 @@ spt_load:
 spt_done:
   CLC
   RTS
+
+; Recorded sound (ADR 0122). WAVPLAY opens the .wav file named at $0E/$0F,
+; reads its header and hands the open file to the sound device, which plays it
+; to its end by itself. It takes PCM of 8 or 16 bits, mono or stereo, 4,000 to
+; 44,100 Hz. C=1 and an error code in A when it cannot, with the file closed
+; and the sample channel as it was. Clobbers A, X, Y, $00-$09 and $0400-$04FF.
+; $00/$01 = rate, $04-$07 = bytes left in the chunk, $08 = SMPCTL, 0 until the
+; format is known.
+FILECMD = $08C0
+FILEERR = $08C1
+FILEHND = $08C2
+FILEMOD = $08C3
+FILEPTH = $08C4
+FILEBUF = $08C6
+FILECNT = $08C8
+SMPCTL  = $0940
+SMPPER  = $0942
+SMPCMD  = $0948
+SMPHND  = $094B
+SMPSIZE = $094C
+IOBUF   = $0400
+
+* = $EA73
+  JMP wavplay
+  JMP wavstop
+
+* = $F69F
+wavplay:
+  LDA $0E
+  STA FILEPTH
+  LDA $0F
+  STA FILEPTH+1
+  LDX #0
+  STX $08
+  STX FILEMOD
+  STX FILEBUF
+  STX FILECNT+1
+  LDA #>IOBUF
+  STA FILEBUF+1
+  INX               ; 1, open
+  STX FILECMD
+  LDA FILEERR
+  BEQ wv_open
+  SEC
+  RTS
+wv_open:
+  LDY #12
+  JSR wv_read
+  JSR wv_is         ; RIFF; X = 0
+  BNE wv_other      ; out of reach of wv_inval, so by way of others
+  LDY #8
+  JSR wv_id         ; WAVE
+wv_other:
+  BNE wv_no
+wv_chunk:
+  LDY #8
+  JSR wv_read
+  LDX #3
+wv_size:
+  LDA IOBUF+4,X
+  STA $04,X
+  STA SMPSIZE,X
+  DEX
+  BPL wv_size
+  LDX #8
+  JSR wv_is         ; fmt
+  BEQ wv_fmt
+  LDX #12
+  JSR wv_is         ; data
+  BEQ wv_data
+; Read past the chunk, by 254 bytes at a time and then by 2, which takes the
+; byte that pads an odd one and leaves -1.
+wv_skip:
+  LDY #2
+  LDA $07
+  BMI wv_chunk
+  ORA $06
+  ORA $05
+  BEQ wv_near
+  LDY #254
+wv_near:
+  ORA $04
+  BEQ wv_chunk
+  JSR wv_part
+  BEQ wv_skip
+
+wv_fmt:
+  LDY #16
+  JSR wv_part
+  LDA IOBUF+1
+  ORA IOBUF+3
+  ORA IOBUF+6
+  ORA IOBUF+7
+  ORA IOBUF+15
+wv_no:
+  BNE wv_inval
+  LDX IOBUF         ; 1 is PCM
+  DEX
+  BNE wv_inval
+  LDA IOBUF+14      ; bits: 8 gives 0 and 16 gives $18
+  EOR #8
+  BEQ wv_width
+  CMP #$18
+  BNE wv_inval
+  LSR A
+  LSR A
+  LSR A             ; SMPRUN and SMP16
+wv_width:
+  ORA #1
+  LDX IOBUF+2       ; channels
+  DEX
+  BEQ wv_mono
+  DEX
+  BNE wv_inval
+  ORA #4
+wv_mono:
+  STA $08
+  LDA IOBUF+4
+  STA $00
+  CMP #$A0          ; 4,000 is $0FA0
+  LDA IOBUF+5
+  STA $01
+  SBC #$0F
+  BCC wv_inval
+  LDA #$44          ; 44,100 is $AC44
+  CMP $00
+  LDA #$AC
+  SBC $01
+  BCS wv_skip
+wv_inval:
+  JSR wv_wrong      ; does not come back
+
+wv_data:
+  LDA $08
+  BEQ wv_inval
+  LDA FILEHND
+  STA SMPHND
+; Hold the channel, so that nothing of the file is taken in the old format.
+  LDY SMPCTL
+  STX SMPCTL        ; X = 16 has none of its bits
+  LDA #3            ; play the file
+  STA SMPCMD
+  LDA SMPCMD
+  BEQ wv_taken
+  STY SMPCTL
+  BNE wv_inval
+; The period is 1,023,000 * 256 ($0F9C1800) / rate, in 1/256 cycles.
+wv_taken:
+  STA $04
+  LDA #$18
+  STA $05
+  LDA #$9C
+  STA $06
+  LDA #$0F
+  STA $07
+  JSR udiv
+  LDA $04
+  STA SMPPER
+  LDA $05
+  STA SMPPER+1
+  LDA $08
+  STA SMPCTL
+  CLC
+  RTS
+
+* = $E9C2
+; WAVSTOP: drop what the sample channel plays. Clobbers A.
+wavstop:
+  LDA #2
+  STA SMPCMD
+  RTS
+
+; Count Y bytes off the size of the chunk and read them.
+wv_part:
+  STY $09
+  SEC
+  LDA $04
+  SBC $09
+  STA $04
+  LDX #$FD          ; $05 to $07, as $08,X wraps in zero page
+wv_borrow:
+  LDA $08,X
+  SBC #0
+  STA $08,X
+  INX
+  BNE wv_borrow
+
+; Read Y bytes to IOBUF. When they are not all there, close the file and
+; return from WAVPLAY with the error. Keeps Y. X = 0 and Z=1. The count's
+; high byte stays 0, as Y is all that is ever asked for.
+wv_read:
+  STY FILECNT
+  LDA #2            ; read
+  STA FILECMD
+  LDX FILEERR
+  BNE wv_fail
+  CPY FILECNT
+  BEQ wv_done
+wv_wrong:
+  LDX #22           ; EINVAL
+wv_fail:
+  PLA               ; the caller does not go on
+  PLA
+; Close the file and return the error X from WAVPLAY.
+wv_close:
+  LDA #4            ; close
+  STA FILECMD
+  TXA
+  SEC
+wv_done:
+  RTS
+
+; Z=1 when the four bytes at IOBUF (wv_id: at IOBUF+Y) are name X of the
+; table. X then points at the next name.
+wv_is:
+  LDY #0
+wv_id:
+  LDA wv_names,X
+  CMP IOBUF,Y
+  BNE wv_done
+  INX
+  INY
+  TYA
+  AND #3
+  BNE wv_id
+  RTS
+wv_names:
+  .text "RIFFWAVEfmt data"

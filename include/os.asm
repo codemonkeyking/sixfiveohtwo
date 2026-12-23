@@ -75,6 +75,7 @@ EACCES   = 13 ; outside the mounted root
 EEXIST   = 17 ; file exists
 ENOTDIR  = 20 ; not a directory
 EISDIR   = 21 ; is a directory
+EINVAL   = 22 ; bad argument, or not a file KWAVPLAY can play
 EMFILE   = 24 ; no free handle
 EBUILD   = 200 ; SYSEXEC: a .asm or .c file; its path is in IOBUF (the shell queues run)
 EFBIG    = 27 ; file too large

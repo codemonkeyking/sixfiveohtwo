@@ -5,7 +5,10 @@
 // samples.
 package sound
 
-import "math"
+import (
+	"io"
+	"math"
+)
 
 const (
 	// Rate is the sample rate in Hertz. Samples are mono signed 16-bit.
@@ -40,6 +43,7 @@ type Renderer struct {
 	part    uint64 // fraction of a cycle left over by the steps, in 1/stepRate
 	regs    [Registers]byte
 	voices  [Voices]voice
+	samples samples
 	filter  filter
 	room    room
 	sum     int64 // of the steps of the sample being made
@@ -64,12 +68,14 @@ func (r *Renderer) powerOn() {
 		r.setVoice(i)
 	}
 	r.setFilter()
+	r.samples.reset(r.last)
 	r.room.set(0)
 }
 
 // Rebase moves to cycle without making any sound for the jump.
 func (r *Renderer) Rebase(cycle uint64) {
 	r.base, r.n, r.last = cycle, 0, cycle
+	r.samples.line.since = cycle
 }
 
 // Advance renders the sound up to cycle. A cycle that went backwards moves
@@ -84,7 +90,7 @@ func (r *Renderer) Advance(cycle uint64) {
 		return
 	}
 	for r.n*r.hz < (cycle-r.base)*stepRate {
-		r.sum += r.step()
+		r.sum += r.step(r.base + r.n*r.hz/stepRate)
 		if r.steps++; r.steps == oversample {
 			r.buf[r.used] = r.sample()
 			r.sum, r.steps = 0, 0
@@ -101,9 +107,9 @@ func (r *Renderer) Advance(cycle uint64) {
 	r.flush()
 }
 
-// step moves the device on by one step and returns its level, in units of
-// 1/filterOne of a voice's.
-func (r *Renderer) step() int64 {
+// step moves the device on by one step, which is at cycle, and returns its
+// level, in units of 1/filterOne of a voice's.
+func (r *Renderer) step(cycle uint64) int64 {
 	r.part += r.hz
 	cycles := r.part / stepRate
 	r.part %= stepRate
@@ -125,6 +131,11 @@ func (r *Renderer) step() int64 {
 		case i != 2 || routed&Mute3 == 0:
 			direct += level
 		}
+	}
+	if sampled := r.samples.step(cycle); routed&FilterSamples != 0 {
+		filtered += sampled
+	} else {
+		direct += sampled
 	}
 	return direct*filterOne + r.filter.step(filtered*filterOne, routed)
 }
@@ -165,8 +176,32 @@ func (r *Renderer) Store(cycle uint64, reg uint8, value byte) {
 		r.setVoice(int(reg / VoiceStride))
 		return
 	}
-	r.setFilter()
-	r.room.set(r.regs[RegRoom])
+	switch reg {
+	case RegSampleControl, RegSamplePeriod, RegSamplePeriodH:
+		r.samples.set(cycle, r.regs[RegSampleControl], uint16(word(r.regs[RegSamplePeriod:])))
+	case RegSampleVolume:
+		r.samples.level = int64(r.regs[reg])
+	case RegSampleCommand:
+		if value == SampleClear {
+			r.samples.clear(cycle)
+		}
+	default:
+		r.setFilter()
+		r.room.set(r.regs[RegRoom])
+	}
+}
+
+// Queue adds a block to the sample channel at cycle.
+func (r *Renderer) Queue(cycle uint64, block []byte) {
+	r.Advance(cycle)
+	r.samples.queue(cycle, block)
+}
+
+// File plays the next size bytes of file on the sample channel from cycle, in
+// place of what it held. The renderer closes the file.
+func (r *Renderer) File(cycle uint64, file io.ReadCloser, size int64) {
+	r.Advance(cycle)
+	r.samples.play(cycle, file, size)
 }
 
 // Reset silences the device at cycle and puts its registers back.

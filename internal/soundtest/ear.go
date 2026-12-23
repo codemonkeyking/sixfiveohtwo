@@ -1,7 +1,11 @@
 // Package soundtest hears notes in the stores to the sound device, for tests.
 package soundtest
 
-import "github.com/codemonkeyking/sixfiveohtwo/internal/sound"
+import (
+	"io"
+
+	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
+)
 
 // Note is a voice's gate being on, with a waveform and a pitch. It ends when
 // the gate does, though its release sounds on.
@@ -36,6 +40,12 @@ func (e *Ear) Store(cycle uint64, reg uint8, value byte) {
 		e.Notes[v] = append(e.Notes[v], Note{Start: cycle, Period: period})
 	}
 }
+
+// Queue ignores samples.
+func (e *Ear) Queue(uint64, []byte) {}
+
+// File ignores a file, and closes it.
+func (e *Ear) File(_ uint64, file io.ReadCloser, _ int64) { _ = file.Close() }
 
 func (e *Ear) end(cycle uint64, voice int) {
 	e.On[voice] = false

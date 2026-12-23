@@ -218,6 +218,9 @@ func TestSoundNamesBuild(t *testing.T) {
 		computer.SNDPer3: 0x46, computer.SNDPer3H: 0x0f, computer.SNDCtl3: 0x15,
 		computer.SNDCut: 0xe8, computer.SNDCutH: 3, computer.SNDRes: 8,
 		computer.SNDFlt: 0x11, computer.SNDVol: 12, computer.SNDRoom: 0xc6,
+		computer.SMPVol: 4, computer.SMPPer: 0xc8, computer.SMPPerH: 0x5c,
+		computer.SMPPtr: 0x56, computer.SMPPtr + 1: 0x34, computer.SMPLen: 2, computer.SMPLen + 1: 1,
+		computer.SMPSize: 4, computer.SMPSize + 3: 1, computer.SMPCtl: 3, computer.SMPHand: 38, computer.SMPCmd: 0,
 	} {
 		if got := cpu.Load(m.CPU, a); got != want {
 			t.Errorf("$%04X reads %02X, want %02X", a, got, want)

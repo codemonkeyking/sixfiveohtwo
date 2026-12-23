@@ -1,6 +1,8 @@
 package monitor
 
 import (
+	"io"
+
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 )
@@ -25,6 +27,11 @@ func (d fileDev) Read(h int, buf []byte) (int, int) {
 func (d fileDev) Write(h int, data []byte) int { return int(d.fs.Write(h, data)) }
 func (d fileDev) Close(h int) int              { return int(d.fs.CloseHandle(h)) }
 func (d fileDev) CloseAll()                    { d.fs.CloseAll() }
+
+func (d fileDev) Take(h int) (io.ReadCloser, int64, int) {
+	file, left, e := d.fs.Take(h)
+	return file, left, int(e)
+}
 
 func (d fileDev) ReadDir(h int) (computer.FileInfo, bool, int) {
 	e, ok, err := d.fs.ReadDir(h)

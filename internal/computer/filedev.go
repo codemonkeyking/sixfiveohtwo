@@ -1,5 +1,7 @@
 package computer
 
+import "io"
+
 // The file device (ADR 0099) lets any program run file operations on the
 // mounted root. Set the registers, then store a command to FileCmd; the
 // command runs at once, adds no cycles, and leaves the CPU registers alone.
@@ -64,6 +66,9 @@ type FileDev interface {
 	Remove(path string) int
 	Rename(src, dst string) int
 	Stat(path string) (info FileInfo, errno int)
+	// Take hands over the open file h, with the bytes left in it, and frees
+	// the handle.
+	Take(h int) (file io.ReadCloser, left int64, errno int)
 }
 
 // SetFileDev wires the port to d, or unwires it when d is nil.

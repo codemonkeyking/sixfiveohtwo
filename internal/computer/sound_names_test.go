@@ -23,6 +23,9 @@ var soundNames = []struct {
 	{"SNDPER3H", computer.SNDPer3H}, {"SNDAD3", computer.SNDAd3}, {"SNDSR3", computer.SNDSr3},
 	{"SNDVOL", computer.SNDVol}, {"SNDFLT", computer.SNDFlt}, {"SNDCUT", computer.SNDCut},
 	{"SNDCUTH", computer.SNDCutH}, {"SNDRES", computer.SNDRes}, {"SNDROOM", computer.SNDRoom},
+	{"SMPVOL", computer.SMPVol}, {"SMPPER", computer.SMPPer}, {"SMPPERH", computer.SMPPerH},
+	{"SMPPTR", computer.SMPPtr}, {"SMPPTRH", computer.SMPPtr + 1}, {"SMPLEN", computer.SMPLen},
+	{"SMPLENH", computer.SMPLen + 1}, {"SMPHND", computer.SMPHand}, {"SMPSIZE", computer.SMPSize},
 }
 
 func TestKernalNamesDriveTheSound(t *testing.T) {
@@ -47,11 +50,31 @@ func TestKernalNamesTheSoundBits(t *testing.T) {
 		{"SNDTRI", sound.Triangle}, {"SNDSAW", sound.Sawtooth}, {"SNDPUL", sound.Pulse}, {"SNDNOI", sound.Noise},
 		{"SNDON", sound.Pulse | sound.Gate},
 		{"SNDLOW", sound.LowPass}, {"SNDBAND", sound.BandPass}, {"SNDHIGH", sound.HighPass}, {"SNDMUTE3", sound.Mute3},
+		{"SNDSMP", sound.FilterSamples},
+		{"SMPRUN", sound.SampleRun}, {"SMP16", sound.Sample16}, {"SMPSTER", sound.SampleStereo}, {"SMPBUSY", sound.SampleBusy},
+		{"SMPPUT", sound.SamplePut}, {"SMPCLR", sound.SampleClear}, {"SMPFILE", sound.SampleFile},
 	}
 	for _, b := range bits {
 		c := runTimed(t, "  LDA #"+b.name+"\n  STA SNDFLT\n  BRK\n")
 		if got := cpu.Load(c, computer.SNDFlt); got != b.want {
 			t.Errorf("%s is %02X, want %02X", b.name, got, b.want)
 		}
+	}
+}
+
+func TestKernalNamesTheSampleCommands(t *testing.T) {
+	c := runTimed(t, `
+  LDA #SMPRUN
+  STA SMPCTL
+  LDA #3
+  STA SMPLEN
+  LDA #SMPPUT
+  STA SMPCMD
+  LDA SMPLEFT
+  LDX SMPLEFTH
+  BRK
+`)
+	if c.A != 3 || c.X != 0 {
+		t.Fatalf("%02X%02X bytes left", c.X, c.A)
 	}
 }

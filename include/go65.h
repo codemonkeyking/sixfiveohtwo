@@ -151,6 +151,35 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define SNDBAND  0x20
 #define SNDHIGH  0x40
 #define SNDMUTE3 0x80
+#define SNDSMP   0x08
+
+/* Samples (ADR 0122): recorded sound beside the voices. k_wavplay starts a
+ * .wav file (PCM of 8 or 16 bits, mono or stereo, 4000 to 44100 Hz) and
+ * returns 0, or an OS error code (OS_EINVAL for a file it cannot play). The
+ * file plays to its end by itself, and SMPCTL & SMPBUSY tells when it is over.
+ * It stops when the program ends. SMPVOL 4 is about as loud as a voice. */
+unsigned char __fastcall__ k_wavplay(const char* path);
+void k_wavstop(void);
+/* To play sound from memory, set the format in SMPCTL, SMPPER (1/256 cycles a
+ * sample), SMPPTR and SMPLEN, then store SMPPUT to SMPCMD, which reads 0xFF
+ * when the 8192-byte queue has no room. */
+#define SMPCTL   (*(volatile unsigned char*)0x0940)
+#define SMPVOL   (*(volatile unsigned char*)0x0941)
+#define SMPPER   (*(volatile unsigned*)0x0942)
+#define SMPPTR   (*(const void* volatile*)0x0944)
+#define SMPLEN   (*(volatile unsigned*)0x0946)
+#define SMPCMD   (*(volatile unsigned char*)0x0948)
+#define SMPLEFT  (*(volatile unsigned char*)0x0949)
+#define SMPLEFTH (*(volatile unsigned char*)0x094A)
+#define SMPHND   (*(volatile unsigned char*)0x094B)
+#define SMPSIZE  (*(volatile unsigned long*)0x094C)
+#define SMPRUN   0x01
+#define SMP16    0x02
+#define SMPSTER  0x04
+#define SMPBUSY  0x80
+#define SMPPUT   1
+#define SMPCLR   2
+#define SMPFILE  3
 
 /* Soft switches and BANKSEL (ADR 0064, 0067). A store to a switch flips it. */
 #define RAMRDF   (*(volatile unsigned char*)0x0802)
@@ -242,6 +271,7 @@ unsigned char __fastcall__ go65_sys(unsigned entry);
 #define OS_EEXIST  17
 #define OS_ENOTDIR 20
 #define OS_EISDIR  21
+#define OS_EINVAL  22
 #define OS_EMFILE  24
 #define OS_EBUILD  200
 #define OS_EFBIG   27
