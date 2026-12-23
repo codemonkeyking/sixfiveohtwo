@@ -51,6 +51,24 @@ The shell MUST print the absolute current directory followed by `$ ` and read on
 - **WHEN** the operator enters `ls | cat`
 - **THEN** the shell prints `a`, `b` and `bin/` on a line each
 
+### Requirement: ls hides names that start with a dot
+When `ls` lists a directory, it MUST leave out the names that start with `.` unless `-a` is given, on the screen, with `-l`, and into a file or a pipe. Hidden names MUST NOT count for the columns. `-a` and `-l` MAY be joined as `-la` or `-al`. A path that names a hidden file or directory MUST be listed without `-a`.
+
+#### Scenario: Hidden names
+- **GIVEN** a directory `d` holding `.x`, `a` and `b`
+- **WHEN** the operator enters `ls d`
+- **THEN** the shell prints `a  b`
+
+#### Scenario: All names
+- **GIVEN** the same directory
+- **WHEN** the operator enters `ls -a d`
+- **THEN** the shell prints `.x  a   b`
+
+#### Scenario: A hidden file by name
+- **GIVEN** the same directory
+- **WHEN** the operator enters `ls d/.x`
+- **THEN** the shell prints `d/.x`
+
 ### Requirement: ls prints columns on the screen
 On the screen, `ls` of a directory MUST print the names in equal columns, each as wide as the longest name (with its `/`) plus two spaces. It MUST use as many columns as fit in 79 characters, not counting the two spaces after the last one, and the fewest rows that hold all names in that many columns. Names MUST run in order down each column, then on to the next. A row MUST NOT end in spaces or be followed by a blank row. An empty directory MUST print nothing.
 

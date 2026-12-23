@@ -125,3 +125,32 @@ func TestLsOffTheScreenStaysOneNameALine(t *testing.T) {
 	s.want("ls -l d", "ls -l d\n-        5 a\n-        0 b\nd        - bin/\n/$ ")
 	s.want("ls d/a", "ls d/a\nd/a\n/$ ")
 }
+
+func TestLsHidesDotFilesWithoutA(t *testing.T) {
+	s := newOS(t, map[string]string{"d/.x": "1", "d/a": "22", "d/.git/": "", "d/b": "", "e/.only": ""})
+	for _, c := range []struct{ line, want string }{
+		{"ls d", "a  b\n"},
+		{"ls -a d", ".git/  .x     a      b\n"},
+		{"ls d -a", ".git/  .x     a      b\n"},
+		{"ls -l d", "-        2 a\n-        0 b\n"},
+		{"ls -la d", "d        - .git/\n-        1 .x\n-        2 a\n-        0 b\n"},
+		{"ls -al d", "d        - .git/\n-        1 .x\n-        2 a\n-        0 b\n"},
+		{"ls -a -l e", "-        0 .only\n"},
+		{"ls d | cat", "a\nb\n"},
+		{"ls -a d | cat", ".git/\n.x\na\nb\n"},
+		{"ls e", ""},
+		{"ls d/.x", "d/.x\n"}, // named, so not hidden
+		{"ls d e", "d:\na  b\ne:\n"},
+		{"ls -a e d/a", "d/a\ne:\n.only\n"},
+	} {
+		s.want(c.line, c.line+"\n"+c.want+"/$ ")
+	}
+	// The next ls hides them again, and wildcards still find them.
+	s.want("ls d", "ls d\na  b\n/$ ")
+	s.want("ls d/.x*", "ls d/.x*\nd/.x\n/$ ")
+}
+
+// A hidden name neither widens the columns nor makes ls give them up.
+func TestLsHiddenNamesDoNotCountForColumns(t *testing.T) {
+	newOS(t, inDir("a", "b", "."+strings.Repeat("h", 60))).want("ls d", "ls d\na  b\n/$ ")
+}
