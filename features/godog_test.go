@@ -579,6 +579,34 @@ func (w *world) fileAge(name string, n int) error {
 	return os.Chtimes(filepath.Join(w.fileDir, filepath.FromSlash(name)), at, at)
 }
 
+// macroText is the text of macro i, size characters that end in its number.
+func macroText(i, size int) string {
+	n := fmt.Sprintf("+%d", i)
+	return strings.Repeat("9", size-len(n)) + n
+}
+
+// writeMacros writes a source that defines count macros, then uses each.
+func (w *world) writeMacros(count, size int, name string) error {
+	var b strings.Builder
+	for i := range count {
+		fmt.Fprintf(&b, "#define M%d %s\n", i, macroText(i, size))
+	}
+	for i := range count {
+		fmt.Fprintf(&b, "x%d M%d;\n", i, i)
+	}
+	return os.WriteFile(filepath.Join(w.fileDir, name), []byte(b.String()), 0o644)
+}
+
+// macrosExpanded checks that name holds the text of every macro of writeMacros.
+func (w *world) macrosExpanded(name string, count, size int) error {
+	for i := range count {
+		if err := w.fileHas(name, fmt.Sprintf("x%d %s", i, macroText(i, size))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // makeProgram puts make, cpp and mcc and the mini-C library in the root.
 func (w *world) makeProgram() error {
 	if err := w.miniC(); err != nil {
@@ -976,6 +1004,8 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the monitor reports "([^"]*)"$`, w.reports)
 	ctx.Step(`^the monitor reports an error$`, w.reportsError)
 	ctx.Step(`^a file workspace$`, w.workspace)
+	ctx.Step(`^I write a C file of (\d+) macros of (\d+) characters to "([^"]*)"$`, w.writeMacros)
+	ctx.Step(`^the file "([^"]*)" expands all (\d+) macros of (\d+) characters$`, w.macrosExpanded)
 	ctx.Step(`^I write text "([^"]*)" to "([^"]*)"$`, w.writeText)
 	ctx.Step(`^I write the file "([^"]*)":$`, w.writeDoc)
 	ctx.Step(`^the file "([^"]*)" contains:$`, w.fileHasDoc)

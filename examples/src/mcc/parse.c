@@ -959,6 +959,7 @@ static unsigned initarray(unsigned char elem, unsigned limit)
 static void ginit(unsigned char t)
 {
     unsigned char braces = 0;
+    unsigned char amp = 0;       /* 1 after an & */
     unsigned char m;
     unsigned wrote = 0;
     unsigned n;
@@ -1002,21 +1003,20 @@ static void ginit(unsigned char t)
     if (tok == T_STR && isptr(t)) {
         eaddr("S_", tokval, 0);
         next();
-    } else if (tok == '&' && isptr(t)) {
-        next();
-        if (tok != T_ID || (g = findglobal(tokname)) < 0) {
-            fail("not a constant");
-        }
-        eaddr(0, 0, GNAME(g));
-        next();
-    } else if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && isarr(gtype[g])) {
-        eaddr(0, 0, GNAME(g));
-        next();
     } else {
-        v = cexpr();
-        for (i = 0; i < tbytes[t]; ++i) {
-            ebyte((unsigned char)v);
-            v >>= 8;
+        if (tok == '&' && isptr(t)) {
+            next();
+            amp = 1;
+        }
+        if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && (amp || isarr(gtype[g]))) {
+            eaddr(0, 0, GNAME(g));
+            next();
+        } else {
+            v = amp ? caddr() : cexpr();
+            for (i = 0; i < tbytes[t]; ++i) {
+                ebyte((unsigned char)v);
+                v >>= 8;
+            }
         }
     }
     if (braces) {

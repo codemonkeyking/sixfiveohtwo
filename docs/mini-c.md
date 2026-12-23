@@ -28,7 +28,7 @@ answer: -8 x%
 - `#include "name.h"` is replaced by the text of `name.h`, read from the including file's directory, four files deep. `#include <name.h>` passes through for `mcc`. `#error` stops, `#line` sets the line and file, and `#pragma` is dropped.
 - Comments become a space, and every directive line becomes a blank line or a `#line N "file"` marker, so `mcc` reports errors against the original file and line.
 
-Limits: 256 macros of up to 150 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
+Limits: 256 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
 `cpp` is itself in the mini-C subset, so `mcc` can build it ([ADR 0094](adr/0094-compile-cpp-with-mcc.md)): `cpp bin/cpp.c > bin/cpp.i`, then `mcc bin/cpp.i`. The shell then runs `/bin/cpp.asm` instead of building `cpp.c` with cc65, and writes the same text.
 
@@ -65,7 +65,7 @@ Limits: 256 macros of up to 150 bytes of text, 8 parameters, 8 macros expanding 
 - An array decays to a pointer to its first element, so `a[i]`, `*(a + i)` and passing `a` to a function agree. `int a[] = {1, 2, 3}` and `char s[] = "hi"` take their length from the initializer.
 - A `struct` or `union` has members at cumulative offsets (a union overlays them); `.` and `->` reach them, and `s = t` copies the bytes. A struct cannot be passed or returned by value; pass a pointer.
 - A global without an initializer is zero at every start. Initialized globals sit in the program. Globals together are limited to about 40,000 bytes; a local frame is limited to 250 bytes, so put a big array at file scope.
-- `case` labels, array lengths, enum values and global initializers may be constant expressions, with `sizeof`, enum names and casts.
+- `case` labels, array lengths, enum values and global initializers may be constant expressions, with `sizeof`, enum names, casts, and the address of a fixed place such as a hardware register, `&*(unsigned char*)0x0900`.
 - `examples/mcc/types.c`, `data.c`, `structs.c` and `goto.c` print one line for each rule.
 
 ## stdio

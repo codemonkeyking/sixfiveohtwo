@@ -20,9 +20,9 @@
 #define MAXPATH   72
 #define MAXNAME   32  /* longest macro name, with the NUL */
 #define MACBANK   2
-#define MACREC    192 /* bytes in bank 2 per macro */
+#define MACREC    256 /* bytes in bank 2 per macro: MAXMAC of them fill it */
 #define MAXMAC    256
-#define MAXTEXT   150
+#define MAXTEXT   222 /* MACREC less the name and the two counts */
 #define MAXPARAM  8
 #define OBJECT    255 /* a macro with no parameter list */
 #define MAXX      8   /* macros expanding inside one another */
@@ -768,14 +768,14 @@ static void callmacro(unsigned m, const char* name)
     unsigned j;
 
     save = ptop;
-    if (ptop + MAXTEXT + XSIZE + 64 > POOLSIZE) {
+    mhead(m, head);
+    if (ptop + head[1] + XSIZE + 64 > POOLSIZE) {
         fail("macros nest too deep");
     }
     text = pool + ptop;
-    ptop += MAXTEXT;
+    ptop += head[1];
     out = pool + ptop;
     ptop += XSIZE;
-    mhead(m, head);
     np = head[0];
     if (mm_fetch(text, MACBANK, m * MACREC + MAXNAME + 2, head[1]) != 0) {
         fail("cannot use aux bank 2");

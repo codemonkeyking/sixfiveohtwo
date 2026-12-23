@@ -366,6 +366,23 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell does not show "stopped"
     And the file "noio.asm" contains "MCFCLOSEALL:\n  RTS\nMCEND:"
 
+  Scenario: The address of a fixed register is a constant
+    Given I write the file "regs.c":
+      """
+      #include <stdio.h>
+      static volatile unsigned char* const reg[2] = {
+        &(*(volatile unsigned char*)0x0900), &*(volatile unsigned char*)0x0910
+      };
+      unsigned next = (unsigned)&(*(unsigned char*)0x0920) + 1;
+      int main(void) {
+        printf("%x %x %x\n", (unsigned)reg[0], (unsigned)reg[1], next);
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc regs.c"
+    And I enter the shell command "./regs.asm"
+    Then the shell shows "900 910 921"
+
   Scenario Outline: A statement or operand that cannot work is reported
     Given I write text "<source>" to "bad.c"
     When I enter the shell command "mcc bad.c"
@@ -389,6 +406,7 @@ Feature: The mini-C compiler (ADR 0086)
       | int main(void) {\n  goto nowhere;\n}\n                  | bad.c:3: undefined label: nowhere            |
       | extern int ghost;\nint main(void) {\n  return 0;\n}\n   | bad.c:5: undefined: ghost                    |
       | int main(void) {\n  int n;\n  switch (1) { case n: ; }\n}\n | bad.c:3: not a constant                 |
+      | int n;\nint* p = &(n + 1);\nint main(void) { return 0; }\n | bad.c:2: not a constant                 |
       | int main(void) {\n  int big[200];\n}\n                  | bad.c:2: too many variables for one function |
       | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |
       | struct s { int a; };\nint main(void) {\n  struct s v;\n  return v.zz;\n}\n | bad.c:4: no such member: zz |

@@ -115,8 +115,6 @@ static int getch(void)
 {
     struct infile* in;
     int c;
-    unsigned char i;
-    unsigned char n;
 
     if (pushed >= 0) {
         c = pushed;
@@ -158,6 +156,15 @@ static void ungetch(int c)
     pushed = c;
 }
 
+/* skipblank returns c, or the first character after it that is no blank. */
+static int skipblank(int c)
+{
+    while (c == ' ' || c == '\t') {
+        c = getch();
+    }
+    return c;
+}
+
 static void add_lib(const char* base)
 {
     unsigned char i;
@@ -197,16 +204,12 @@ static void directive(void)
     if (strcmp(word, "line") == 0) {
         /* #line N "name": the next line is line N of name (cpp writes these) */
         v = 0;
-        while (c == ' ' || c == '\t') {
-            c = getch();
-        }
+        c = skipblank(c);
         while (c >= '0' && c <= '9') {
             v = v * 10 + c - '0';
             c = getch();
         }
-        while (c == ' ' || c == '\t') {
-            c = getch();
-        }
+        c = skipblank(c);
         n = 0;
         if (c == '"') {
             for (;;) {
@@ -240,9 +243,7 @@ static void directive(void)
         }
         fail2("unsupported: #", word);
     }
-    while (c == ' ' || c == '\t') {
-        c = getch();
-    }
+    c = skipblank(c);
     if (c == '"') {
         fail("run cpp first");
     }

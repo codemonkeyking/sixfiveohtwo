@@ -119,6 +119,25 @@ static long cprimary(void)
     return 0;
 }
 
+/* caddr is the address in &*(type*)n, after the &: a fixed place in memory,
+ * such as a hardware register. The * may be in parentheses. */
+static long caddr(void)
+{
+    long v;
+
+    if (tok == '(') {
+        next();
+        v = caddr();
+        expect(')', "')'");
+        return v;
+    }
+    if (tok != '*') {
+        fail("not a constant");
+    }
+    next();
+    return cunary();
+}
+
 static long cunary(void)
 {
     long v;
@@ -128,6 +147,10 @@ static long cunary(void)
         next();
         v = cunary();
         return op == '-' ? -v : op == '~' ? ~v : op == '!' ? (long)(v == 0) : v;
+    }
+    if (op == '&') {
+        next();
+        return caddr();
     }
     return cprimary();
 }
