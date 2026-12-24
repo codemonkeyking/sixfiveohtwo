@@ -331,3 +331,19 @@ Built with `mcc`, `xmas` MUST keep the code that sets its scene and moves its cu
 #### Scenario: The whole show
 - **WHEN** the `mcc` build runs to its end
 - **THEN** its notes are those of the cc65 build, the curtain is down at the end, and no file is left open
+
+### Requirement: The scene is loaded from a file
+`xmas` MUST read its finished scene from `/lib/xmas/scene`, and MUST be ready to lift the curtain within 2.5 seconds, built by cc65 or by `mcc`. That file MUST be what `/lib/xmas/scene.c` writes, built by either compiler.
+
+#### Scenario: A quick start
+- **WHEN** either build of `xmas` starts
+- **THEN** the closed curtain shows within half a second and the scene behind it is ready within 2.5 seconds
+
+#### Scenario: The scene is drawn again
+- **WHEN** `./lib/xmas/scene.c` runs in the shell
+- **THEN** it prints `scene: done` and `lib/xmas/scene` is unchanged
+
+#### Scenario: No scene file
+- **GIVEN** a root whose `/lib/xmas/scene` is missing or too short
+- **WHEN** `xmas` runs
+- **THEN** it prints `xmas: cannot read the scene` on the text page and returns
