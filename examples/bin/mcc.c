@@ -64,6 +64,7 @@ static void finish(void)
     if (overlay) {
         fputs(".overlay\n", outf); /* the rest is resident */
     }
+    fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, nseg > FILESEG ? "ovfile" : "ovnone");
     for (i = 0; i < nlibs; ++i) {
         fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, libs[i]);
     }
@@ -95,6 +96,11 @@ static void finish(void)
         fputs("MCFCLOSEALL:\n  RTS\n", outf);
     }
     fprintf(outf, "MCEND:\n");
+    if (nseg > FILESEG) {
+        /* ovfile.asm's table: 26 rows of 5 bytes */
+        fprintf(outf, "MCOVTAB = MCEND+%u\n", (unsigned)bssoff);
+        bssoff += 130;
+    }
     if (streams) {
         /* four 256-byte stream buffers, then four 16-byte records (ADR 0090) */
         fprintf(outf, "MCFBUF = MCEND+%u\nMCFTAB = MCEND+%u\n", (unsigned)bssoff, (unsigned)bssoff + 1024);
@@ -125,6 +131,9 @@ int main(int argc, char* argv[])
     for (i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "-overlay") == 0) {
             overlay = 1;
+        } else if (strcmp(argv[i], "-paged") == 0) {
+            overlay = 1;
+            nseg = FILESEG;
         } else if (strcmp(argv[i], "-segsize") == 0 && i + 1 < argc) {
             ++i;
             segcap = 0;
@@ -139,7 +148,7 @@ int main(int argc, char* argv[])
         }
     }
     if (src == 0) {
-        puts("usage: mcc [-overlay] [-segsize bytes] file.c|file.i");
+        puts("usage: mcc [-overlay|-paged] [-segsize bytes] file.c|file.i");
         return 1;
     }
     if (strlen(src) > MAXPATH - 8 || strlen(src) < 3 || (strcmp(src + strlen(src) - 2, ".c") != 0 && strcmp(src + strlen(src) - 2, ".i") != 0)) {

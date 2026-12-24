@@ -11,7 +11,7 @@ How the machine could be built from real chips. This is a paper design for the m
 - **CPU board**, classic parts: an NMOS 6502 (the simulator models NMOS decimal mode, so not a 65C02), a 64K×8 SRAM for main memory, a 16KiB flash or EPROM for `$D000`–`$FFFF`, two GALs for decode and banking, and two small latches.
 - **Video and DMA board**: one small FPGA (about 5k LUTs, a few block RAMs), a 256K×8 10 ns SRAM holding banks 1–3, and a resistor DAC or video DAC for VGA. The FPGA holds the memory manager, the palette, the line buffers, the alpha blend and the video timing.
 
-A bridge microcontroller behind the I/O page serves what the simulator gets from the host: the file device (slot `$08C0`, an SD card with a FAT driver), the standard-I/O port (`$08A0`, a UART), the keyboard (PS/2 into the key latch), and the clock (`$08B0`, an RTC chip).
+A bridge microcontroller behind the I/O page serves what the simulator gets from the host: the file device (slot `$08C0`, an SD card with a FAT driver; it keeps a position for each of the four handles, which reads move and seek sets, [ADR 0130](adr/0130-segments-in-the-image-file.md)), the standard-I/O port (`$08A0`, a UART), the keyboard (PS/2 into the key latch), and the clock (`$08B0`, an RTC chip).
 
 ## Address decoding
 
@@ -138,6 +138,6 @@ The sample channel ([ADR 0122](adr/0122-play-wav-files.md)) is a queue of 8 KB, 
 4. **The memory manager stalls the CPU.** Keep "done before the next instruction"; do not add a busy flag. Cycle counts differ from the simulator by the stall. Its write gate must cover the I/O page as well as ROM.
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.
 6. **Palette writes need a snoop.** Any future DMA command that writes bank 1 must go through the same write path as the CPU window.
-7. **Host-served devices need a bridge.** The file device, standard-I/O port, keyboard and clock become microcontroller services, so their register protocols are the contract; do not add commands that need host-side state beyond that.
+7. **Host-served devices need a bridge.** The file device, standard-I/O port, keyboard and clock become microcontroller services, so their register protocols are the contract; do not add commands that need host-side state beyond that. Seek (ADR 0130) needs none: the bridge has the position of each handle already. A program that runs its code from the image file reads up to 16 KB at a call between two segments, 64 commands. The simulator does that at no cost but the loop; an SD card takes milliseconds, so such a program is slower on hardware unless its busy functions share a segment or a bank keeps them.
 8. **The design tracks the map.** Revisit this document whenever a range changes.
 

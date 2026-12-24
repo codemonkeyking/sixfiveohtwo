@@ -23,5 +23,5 @@
 <div class="mapcell rom" style="height:60px"><p class="mono">$F800–$FFFF</p><p>ROM: kernal, ls columns, then vectors</p></div>
 </div>
 </div>
-<aside>Source: docs/memory-map.md, ADR 0067. Orange rows are program space, violet rows OS RAM and I/O, cyan rows ROM. Bank 1 holds the text page, the palette, 32 sprites, 64 turned pictures and, while ls runs, its names at $7800–$B7FF (ADR 0127); banks 2 and 3 are hires pages 1 and 2. mcc overlays: ADR 0091; the shell in RAM: ADR 0110.</aside>
+<aside>Source: docs/memory-map.md, ADR 0067. Orange rows are program space, violet rows OS RAM and I/O, cyan rows ROM. Bank 1 holds the text page, the palette, 32 sprites, 64 turned pictures and, while ls runs, its names at $7800–$B7FF (ADR 0127); banks 2 and 3 are hires pages 1 and 2. mcc overlays run at $7800–$B7FF: segments 0–5 wait in banks 2 and 3 (ADR 0091), 6–31 in the image file (ADR 0130); the shell in RAM: ADR 0110.</aside>
 </section>

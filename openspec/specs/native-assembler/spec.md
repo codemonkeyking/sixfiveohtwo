@@ -54,9 +54,9 @@ On the first error `asm` MUST print `file:line: message` (the included file's ow
 - **AND** the file `bad` is not created or changed
 
 #### Scenario: An overlay without a slot
-- **GIVEN** a source with `.overlay 6`
+- **GIVEN** a source with `.overlay 32`
 - **WHEN** `asm` assembles it
-- **THEN** `asm` prints `file:line: an overlay is 0 to 5: .overlay 6` and writes nothing
+- **THEN** `asm` prints `file:line: an overlay is 0 to 31: .overlay 32` and writes nothing
 
 #### Scenario: Main bytes in the window
 - **GIVEN** a source with an overlay whose main bytes go past `$7800`
@@ -90,3 +90,12 @@ After `asm bin/name.asm` writes `bin/name`, entering `name` at the shell MUST ru
 - **GIVEN** `LDA #'HI'`
 - **WHEN** `asm` assembles it
 - **THEN** it prints `file:line: message` and writes no image
+
+### Requirement: asm writes up to 32 segments
+`asm` MUST accept `.overlay 0` to `.overlay 31` and write the same extended image as the host assembler. It MUST leave no temporary segment file behind, on success or failure.
+
+#### Scenario: First and last file segment
+- **GIVEN** a source with `.overlay 6` and `.overlay 31` sections
+- **WHEN** `asm` assembles it
+- **THEN** the image equals the one the host builds
+- **AND** the directory holds only the source and the image

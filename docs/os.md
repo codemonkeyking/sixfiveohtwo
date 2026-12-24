@@ -129,7 +129,7 @@ Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7
 | `$0700`–`$07FF` | Reserved for the OS (vi keeps its path here) |
 | `$0800`–`$09FF` | I/O page (soft switches, `BANKSEL`, memory manager, standard I/O, file device, clock) |
 | `$0A00`–`$CFFF` | `/bin` programs (load at `$0A00`) |
-| `$7800`–`$B7FF` | The overlay window of a program with `.overlay` segments (16 KB); the loader keeps the segments in aux banks 2 and 3 ([ADR 0091](adr/0091-mini-c-overlays.md), [ADR 0110](adr/0110-shell-in-bin.md)) |
+| `$7800`–`$B7FF` | The overlay window of a program with `.overlay` segments (16 KB); the loader puts segments 0 to 5 in aux banks 2 and 3, and the program reads 6 to 31 from its image ([ADR 0091](adr/0091-mini-c-overlays.md), [ADR 0110](adr/0110-shell-in-bin.md), [ADR 0130](adr/0130-segments-in-the-image-file.md)) |
 | `$BB00`–`$C7FF` | The resident shell, `/bin/sh`; programs may not write it |
 | `$D900`–`$EFFF` | Syscall and loader ROM |
 

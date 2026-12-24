@@ -175,26 +175,32 @@ static unsigned bytevalue(const char* text)
  * image, because main memory has no room for them. finish adds them to it. */
 #define OVBASE  0x7800
 #define OVEND   0xB800
-#define SEGS    6             /* slots in aux memory (ADR 0110) */
+#define SEGS    32            /* 0-5 have a slot in aux memory, the others stay
+                               * in the image file (ADR 0130) */
 #define NOSEG   255
 
 static unsigned char seg = NOSEG;
-static unsigned char segseen;    /* a bit for each segment there is */
-static unsigned char segmade;    /* and for each whose file was begun */
+#define SEEN    1
+#define MADE    2
+static unsigned char segs;       /* how many segments there are */
+static unsigned char segis[SEGS]; /* SEEN: there is one; MADE: its file was begun */
 static unsigned mainpc;
 static unsigned segpc[SEGS];
 static FILE* segf;
 
-/* segname names the file of segment n in tmppath: prog.tm0 for prog.tmp. */
+/* segname names the file of segment n in tmppath: prog.t06 for prog.tmp. */
 static void segname(unsigned char n)
 {
-    char c;
+    char* p;
 
-    c = 'p';
-    if (n != NOSEG) {
-        c = (char)('0' + n);
+    p = tmppath + strlen(tmppath) - 2;
+    if (n == NOSEG) {
+        p[0] = 'm';
+        p[1] = 'p';
+    } else {
+        p[0] = (char)('0' + n / 10);
+        p[1] = (char)('0' + n % 10);
     }
-    tmppath[strlen(tmppath) - 1] = c;
 }
 
 /* leaveseg goes back to main memory. */
@@ -213,20 +219,20 @@ static void leaveseg(void)
 
 static void enterseg(unsigned n)
 {
-    unsigned char bit;
-
     if (n >= SEGS) {
-        die("an overlay is 0 to 5: ", line);
+        die("an overlay is 0 to 31: ", line);
     }
-    bit = (unsigned char)(1 << n);
     mainpc = pc;
     seg = (unsigned char)n;
-    segseen |= bit;
+    if (segis[n] == 0) {
+        segis[n] = SEEN;
+        ++segs;
+    }
     pc = segpc[n];
     if (pass == 2) {
         segname(seg);
-        segf = fopen(tmppath, (segmade & bit) ? "a" : "w");
-        segmade |= bit;
+        segf = fopen(tmppath, (segis[n] & MADE) ? "a" : "w");
+        segis[n] |= MADE;
         segname(NOSEG);
         if (segf == NULL) {
             die("cannot write an overlay's file", "");

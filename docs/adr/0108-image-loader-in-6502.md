@@ -4,7 +4,7 @@ Date: 2026-12-21
 
 ## Status
 
-Accepted
+Accepted. [ADR 0130](0130-segments-in-the-image-file.md) lets an image hold segments 6 to 31, which the loader leaves in the file.
 
 Supersedes the host-side image load and overlay placement of [ADR 0065](0065-lightweight-os.md) and [ADR 0091](0091-mini-c-overlays.md) (the `PutBank` hook). Everything else in those records stands.
 

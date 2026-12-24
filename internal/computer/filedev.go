@@ -20,7 +20,7 @@ const (
 	FileBuf  = 0x08c6 // buffer pointer lo (hi at $08C7)
 	FileCnt  = 0x08c8 // byte count lo (hi at $08C9)
 	FileDir  = 0x08ca // result: $80 for a directory
-	FileSize = 0x08cb // result: size, 3 bytes little-endian
+	FileSize = 0x08cb // result: size, 3 bytes little-endian; position for FSeek
 	FileLast = 0x08cf
 
 	FileBlock = 256
@@ -37,6 +37,7 @@ const (
 	FRemove   = 10
 	FRename   = 11
 	FStat     = 12
+	FSeek     = 13 // the next read starts at FileSize
 
 	fileEINVAL = 22
 	fileENOSYS = 38
@@ -57,6 +58,7 @@ type FileDev interface {
 	Open(path string, mode int) (h int, info FileInfo, errno int)
 	Read(h int, buf []byte) (n int, errno int)
 	Write(h int, data []byte) int
+	Seek(h int, at int64) int
 	Close(h int) int
 	CloseAll()
 	ReadDir(h int) (info FileInfo, ok bool, errno int)
@@ -190,6 +192,9 @@ func (m *Computer) fileDo(cmd byte) int {
 			data[i] = m.CPU.Memory[buf+uint16(i)]
 		}
 		return d.Write(h, data)
+	case FSeek:
+		i := FileSize - FileBase
+		return d.Seek(h, int64(m.freg[i])|int64(m.freg[i+1])<<8|int64(m.freg[i+2])<<16)
 	case FClose:
 		return d.Close(h)
 	case FCloseAll:
