@@ -110,6 +110,7 @@ static const int kwtok[] = {
 static const char cops[] = "+-*/%&|^";
 
 static void next(void);
+static void g_pragma(const char* word);
 
 static int getch(void)
 {
@@ -179,8 +180,30 @@ static void add_lib(const char* base)
     strcpy(libs[nlibs++], base);
 }
 
-/* directive reads a line that began with '#': #include <name.h> or #line.
- * The others cpp has already dealt with, so they are errors here. */
+/* rest reads up to stop, or to the end of the line for '\n', into buf, which has
+ * room for size characters. Returns how many there are, or size when they do not
+ * fit or the line ended first. */
+static unsigned char rest(char* buf, unsigned char size, int stop)
+{
+    int c;
+    unsigned char n;
+
+    for (n = 0; n < size; ++n) {
+        c = getch();
+        if (c == stop || (stop == '\n' && c < 0)) {
+            buf[n] = 0;
+            return n;
+        }
+        if (c < 0 || c == '\n') {
+            break;
+        }
+        buf[n] = (char)c;
+    }
+    return size;
+}
+
+/* directive reads a line that began with '#': #include <name.h>, #line or
+ * #pragma. The others cpp has already dealt with, so they are errors here. */
 static void directive(void)
 {
     char word[12];
@@ -191,93 +214,72 @@ static void directive(void)
     int c;
     struct infile* in;
 
-    errline = ins[depth - 1].line;
-    do {
-        c = getch();
-    } while (c == ' ' || c == '\t');
+    in = &ins[depth - 1];
+    errline = in->line;
+    c = skipblank(getch());
     n = 0;
     while (c >= 'a' && c <= 'z' && n < sizeof(word) - 1) {
         word[n++] = (char)c;
         c = getch();
     }
     word[n] = 0;
+    c = skipblank(c);
+    bol = 1;
     if (strcmp(word, "line") == 0) {
         /* #line N "name": the next line is line N of name (cpp writes these) */
         v = 0;
-        c = skipblank(c);
         while (c >= '0' && c <= '9') {
             v = v * 10 + c - '0';
             c = getch();
         }
         c = skipblank(c);
-        n = 0;
         if (c == '"') {
-            for (;;) {
-                c = getch();
-                if (c == '"') {
-                    break;
-                }
-                if (c < 0 || c == '\n' || n >= MAXPATH - 1) {
-                    fail("bad #line");
-                }
-                name[n++] = (char)c;
+            if (rest(name, MAXPATH, '"') == MAXPATH) {
+                fail("bad #line");
             }
-            name[n] = 0;
-            c = getch();
+            strcpy(in->name, name);
         }
         while (c >= 0 && c != '\n') {
             c = getch();
         }
-        if (n > 0) {
-            strcpy(ins[depth - 1].name, name);
-        }
-        ins[depth - 1].line = v;
-        bol = 1;
+        in->line = v;
         return;
     }
-    if (strcmp(word, "include") != 0) {
-        if (strcmp(word, "define") == 0 || strcmp(word, "undef") == 0 || strcmp(word, "if") == 0 ||
-            strcmp(word, "ifdef") == 0 || strcmp(word, "ifndef") == 0 || strcmp(word, "elif") == 0 ||
-            strcmp(word, "else") == 0 || strcmp(word, "endif") == 0) {
-            fail("run cpp first");
+    if (strcmp(word, "pragma") == 0) {
+        ungetch(c);
+        if (rest(word, sizeof(word), '\n') < sizeof(word)) {
+            g_pragma(word);
+            return;
         }
-        fail2("unsupported: #", word);
+        do {
+            c = getch();
+        } while (c >= 0 && c != '\n');
+        return;
     }
-    c = skipblank(c);
-    if (c == '"') {
+    if (strcmp(word, "include") != 0 || c == '"') {
         fail("run cpp first");
     }
     if (c != '<') {
         fail("bad #include");
     }
-    n = 0;
-    for (;;) {
-        c = getch();
-        if (c == '>') {
-            break;
-        }
-        if (c < 0 || c == '\n' || n >= MAXPATH - 1) {
-            fail("bad #include");
-        }
-        name[n++] = (char)c;
+    n = rest(name, MAXPATH, '>');
+    if (n == MAXPATH) {
+        fail("bad #include");
     }
-    name[n] = 0;
     do {
         c = getch();
     } while (c >= 0 && c != '\n');
-    bol = 1;
     if (depth >= MAXDEPTH) {
         fail("#include nested too deep");
     }
     strcpy(path, LIBDIR);
     strcat(path, name);
-    in = &ins[depth];
+    ++in;
     in->f = fopen(path, "r");
     if (in->f == NULL) {
         path[0] = '<';
         strcpy(path + 1, name);
-        path[n + 1] = '>';
-        path[n + 2] = 0;
+        strcat(path, ">");
         fail2("cannot open ", path);
     }
     strcpy(in->name, name);
@@ -285,7 +287,7 @@ static void directive(void)
     in->len = 0;
     in->line = 1;
     ++depth;
-    if (n < 3 || name[n - 2] != '.' || name[n - 1] != 'h') {
+    if (n < 3 || strcmp(name + n - 2, ".h") != 0) {
         fail2("not a header: ", name);
     }
     name[n - 2] = 0;

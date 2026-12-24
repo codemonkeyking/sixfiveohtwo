@@ -22,7 +22,15 @@
  * Eleven sprites (ADR 0119) are the balls on the tree, its star, the smoke, and
  * Santa with his reindeer, who fly past the greeting. A palette row colors each
  * kind of ball and each gray of the smoke, so they share pictures. All the smoke is erased by one copy from page 2, and then
- * drawn again. */
+ * drawn again.
+ *
+ * What runs only at the start or at the end is paged: built by mcc, it stays in
+ * the program's file until it is called (ADR 0131). The opening is what draws
+ * the scene, and the curtain is for the start and the finale. What runs in
+ * between stays in memory, so the show never waits for the file. cc65 knows no
+ * paging and leaves all of it in memory. */
+
+#pragma resident
 
 #include <string.h>
 #include <go65.h>
@@ -542,6 +550,8 @@ static const unsigned char shine[PULSES][3][4] = {
     { { 33, 47,  98, 255 }, { 82, 99, 154, 255 }, { 252, 253, 255, 255 } }
 };
 
+#pragma paged
+
 /* Fill len pixels from column x of row y, on the page of BANKSEL. */
 static void bar(unsigned x, unsigned char y, unsigned char len, unsigned char color)
 {
@@ -886,33 +896,6 @@ static void draw_shine(void)
     }
 }
 
-/* Set the glow for a step: up through the colors, then down again. */
-static void pulse(unsigned char step)
-{
-    static const unsigned char wave[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
-    unsigned char i, at;
-
-    at = wave[step & 7];
-    for (i = 0; i < 3; ++i) {
-        k_setpal(HALO + i, shine[at][i]);
-    }
-}
-
-/* Let the garland, the tinsel and the star on the tree glitter. */
-static void sparkle(unsigned char step)
-{
-    unsigned char i, on;
-
-    on = step & 1;
-    for (i = 0; i < 2; ++i) {
-        k_setpal(BEADS + i, glitter[0][i ^ on]);
-        k_setpal(TINSEL + i, glitter[1][i ^ on]);
-    }
-    for (i = 0; i < 3; ++i) {
-        k_setpal(A_STAR + 1 + i, gleam[on][i]);
-    }
-}
-
 /* Rail and ties, below the rows the train covers. */
 static void draw_track(void)
 {
@@ -1028,6 +1011,35 @@ static void make_curtain(void)
     }
 }
 
+#pragma resident
+
+/* Set the glow for a step: up through the colors, then down again. */
+static void pulse(unsigned char step)
+{
+    static const unsigned char wave[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
+    unsigned char i, at;
+
+    at = wave[step & 7];
+    for (i = 0; i < 3; ++i) {
+        k_setpal(HALO + i, shine[at][i]);
+    }
+}
+
+/* Let the garland, the tinsel and the star on the tree glitter. */
+static void sparkle(unsigned char step)
+{
+    unsigned char i, on;
+
+    on = step & 1;
+    for (i = 0; i < 2; ++i) {
+        k_setpal(BEADS + i, glitter[0][i ^ on]);
+        k_setpal(TINSEL + i, glitter[1][i ^ on]);
+    }
+    for (i = 0; i < 3; ++i) {
+        k_setpal(A_STAR + 1 + i, gleam[on][i]);
+    }
+}
+
 /* The train's left column, below 0 as it leaves. It starts at the right edge
  * with the locomotive and the tender in view. */
 #define TRAINX  214
@@ -1078,6 +1090,9 @@ static void show_train(void)
     }
     mm_rect(BANKP2, from, WIDTH, BANKP1, to, WIDTH, len, BANDROWS - top);
 }
+
+/* The curtain, for the start and the finale. */
+#pragma paged
 
 /* Copy rows of the scene from page 2, with the track as snow: the train is
  * drawn after it. */
@@ -1131,6 +1146,8 @@ static void hang(unsigned char to)
     rows = (to > ROWS ? ROWS : to) - top;
     mm_rectkey(BANKTX, HEMAT + skip * WIDTH, WIDTH, BANKP1, top * WIDTH, WIDTH, WIDTH, rows, 0);
 }
+
+#pragma resident
 
 /* Put the rods where the wheels have them in the train's picture. */
 static void set_rods(void)
@@ -1509,24 +1526,6 @@ static unsigned char tail[TAILW * TAILH];       /* 0 is see-through */
 static unsigned sky_at;                         /* where the star is on the page */
 static unsigned char fly, left_to_fly, dark = 45;
 
-static void draw_tail(void)
-{
-    unsigned char x, shade;
-    unsigned char* p;
-
-    for (x = 0; x < TAILW; ++x) {
-        shade = METEOR + (x < 4 ? 0 : x < 12 ? 1 : x < 23 ? 2 : 3);
-        p = tail + (unsigned)(TAILH - 2 - x * 2 / 5) * TAILW + x;
-        *p = shade;
-        if (x < 12) {
-            *(p - TAILW) = shade;       /* thicker near the head */
-        }
-        if (x == 1 || x == 2) {
-            *(p + TAILW) = shade;
-        }
-    }
-}
-
 /* Its brightness: it flares up, and burns out at the end. */
 static void burn(unsigned char fade)
 {
@@ -1690,6 +1689,28 @@ static void blink(unsigned char step)
     }
 }
 
+/* The rest of the opening. */
+#pragma paged
+
+/* The picture of a shooting star. */
+static void draw_tail(void)
+{
+    unsigned char x, shade;
+    unsigned char* p;
+
+    for (x = 0; x < TAILW; ++x) {
+        shade = METEOR + (x < 4 ? 0 : x < 12 ? 1 : x < 23 ? 2 : 3);
+        p = tail + (unsigned)(TAILH - 2 - x * 2 / 5) * TAILW + x;
+        *p = shade;
+        if (x < 12) {
+            *(p - TAILW) = shade;       /* thicker near the head */
+        }
+        if (x == 1 || x == 2) {
+            *(p + TAILW) = shade;
+        }
+    }
+}
+
 /* Load the sprites and the colors of their palette rows. */
 static void load_sprites(void)
 {
@@ -1767,6 +1788,8 @@ static void draw(void)
     }
     set_rods();
 }
+
+#pragma resident
 
 #define OUTSIDE 0       /* SNDROOM: no room */
 #define FULL    15      /* SNDVOL and SMPVOL: as loud as it was recorded */

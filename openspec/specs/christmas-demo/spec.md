@@ -311,3 +311,23 @@ Each puff of smoke MUST leave the chimney nearly white and grow and darken throu
 - **GIVEN** both builds of `xmas.c`, started at the same time of day
 - **WHEN** each has shown 1,500 frames
 - **THEN** every frame was the same in both, and the `mcc` build took at most 1,530 ticks
+
+### Requirement: The songs are read from a file
+`carols` and `xmas` MUST read each song from `/lib/carols/songs` when it is about to play, and hold one at a time. That file MUST be what `asm` makes of `/lib/carols/songs.asm`.
+
+#### Scenario: The file matches its source
+- **WHEN** `asm lib/carols/songs.asm` runs in the shell
+- **THEN** `lib/carols/songs` is unchanged
+
+#### Scenario: No song file
+- **GIVEN** a root without `/lib/carols/songs`
+- **WHEN** `carols` runs
+- **THEN** it prints `carols: cannot read the songs` and returns
+- **AND** `xmas` shows its scene in silence and ends by itself
+
+### Requirement: xmas pages its opening and its curtain
+Built with `mcc`, `xmas` MUST keep the code that sets its scene and moves its curtain in segments of its image, and the code of its frame loop in main memory. It MUST show the same frames and play the same notes as the cc65 build.
+
+#### Scenario: The whole show
+- **WHEN** the `mcc` build runs to its end
+- **THEN** its notes are those of the cc65 build, the curtain is down at the end, and no file is left open

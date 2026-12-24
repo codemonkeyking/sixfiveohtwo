@@ -23,6 +23,10 @@ static unsigned char dry;
 #define SEGCAP   16000
 #define FUNCMAX  20800 /* estimated bytes: a function may not be larger than the window */
 static unsigned char overlay;
+static unsigned char want;     /* what the last pragma asked for, until the next function */
+static unsigned char resident; /* functions go to main memory */
+#define PAGED    1
+#define RESIDENT 2
 static unsigned segcap = SEGCAP;
 static int curseg = -1;
 static unsigned char nseg;
@@ -356,8 +360,8 @@ static void g_call(const char* name, unsigned bytes)
     g_flush();
     segest += 15;
     f = findfunc(name);
-    if (overlay && !(f >= 0 && FHERE(f))) {
-        /* another segment, or the library: through MCFAR */
+    if (overlay && !(f >= 0 && FNEAR(f))) {
+        /* another segment, or not known yet: through MCFAR */
         fprintf(outf, "  LDA #$%02X\n  JSR MCFAR\n  .byte <F_%s, >F_%s, FSEG_%s\n", bytes, name, name, name);
     } else {
         fprintf(outf, "  LDA #$%02X\n  JSR F_%s\n", bytes, name);
@@ -365,6 +369,40 @@ static void g_call(const char* name, unsigned bytes)
     if (bytes != 0) {
         fprintf(outf, "  LDA #$%02X\n  JSR MCDROP\n", bytes);
     }
+}
+
+/* g_datastart and g_dataend put file-scope data in main memory, where it stays
+ * while segments come and go, then return to the segment. */
+static void g_datastart(void)
+{
+    if (curseg >= 0) {
+        fputs(".overlay\n", outf);
+    }
+}
+
+static void g_dataend(void)
+{
+    if (curseg >= 0) {
+        fprintf(outf, ".overlay %d\n", curseg);
+    }
+}
+
+/* g_pragma takes what follows #pragma: the functions after `paged` go into a
+ * segment of their own in the image file, and those after `resident` stay in
+ * main memory (ADR 0131). */
+static void g_pragma(const char* word)
+{
+    if (strcmp(word, "paged") == 0) {
+        want = PAGED;
+    } else if (strcmp(word, "resident") == 0) {
+        want = RESIDENT;
+    } else {
+        return;
+    }
+    if (!overlay && curfunc[0] != 0) {
+        fail("#pragma after the first function"); /* it may call one that is paged */
+    }
+    overlay = 1;
 }
 
 /* g_funcstart opens a segment when the current one is full, and says which
@@ -376,41 +414,40 @@ static void g_funcstart(const char* name)
     if (!overlay) {
         return;
     }
-    if (curseg < 0 || segest > segcap) {
-        if (nseg >= MAXSEG) {
-            fail("program needs more than 32 overlay segments");
-        }
-        curseg = nseg++;
-        segest = 0;
+    if (want != 0 || (!resident && (curseg < 0 || segest > segcap))) {
         for (i = 0; i < nfuncs; ++i) {
-            fsig[i] &= 31;
+            fsig[i] &= 95; /* it is not in the segment to come */
         }
-        fprintf(outf, ".overlay %d\n", curseg);
+        if (want != 0) {
+            g_datastart(); /* leave the segment */
+            curseg = -1;
+            resident = want - PAGED;
+            if (!resident && nseg < FILESEG) {
+                nseg = FILESEG;
+            }
+            want = 0;
+        }
+        if (!resident) {
+            if (nseg >= MAXSEG) {
+                fail("program needs more than 32 overlay segments");
+            }
+            curseg = nseg++;
+            segest = 0;
+            fprintf(outf, ".overlay %d\n", curseg);
+        }
+    }
+    funcest = segest;
+    if (resident) {
+        fsig[findfunc(name)] |= 64;
+        return;
     }
     fsig[findfunc(name)] |= 32;
-    funcest = segest;
-}
-
-/* g_datastart and g_dataend put file-scope data in main memory, where it stays
- * while segments come and go, then return to the segment. */
-static void g_datastart(void)
-{
-    if (overlay && curseg >= 0) {
-        fputs(".overlay\n", outf);
-    }
-}
-
-static void g_dataend(void)
-{
-    if (overlay && curseg >= 0) {
-        fprintf(outf, ".overlay %d\n", curseg);
-    }
 }
 
 /* g_fits is called for every statement, before segest can wrap round. */
 static void g_fits(void)
 {
-    if (overlay && segest - funcest > FUNCMAX) {
+    if (curseg >= 0 && segest - funcest > FUNCMAX) {
         fail2("function too large for an overlay: ", curfunc);
     }
 }
@@ -438,7 +475,7 @@ static void g_epilogue(const char* name, unsigned locals)
     segest += 5;
     fprintf(outf, "E_%s:\n  LDA #FS_%s\n  JMP MCLEAVE\nFS_%s = $%02X\n", name, name, name, locals);
     if (overlay) {
-        fprintf(outf, "FSEG_%s = %d\n", name, curseg);
+        fprintf(outf, "FSEG_%s = %d\n", name, curseg & 255); /* 255: resident */
     }
     fputs("\n", outf);
 }

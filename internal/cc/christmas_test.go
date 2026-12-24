@@ -16,6 +16,7 @@ import (
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/computer"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/osfs"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/sound"
 	"github.com/codemonkeyking/sixfiveohtwo/internal/soundtest"
 )
@@ -252,6 +253,13 @@ type show struct {
 	ear    ear
 	start  uint64
 	result cpu.Result
+	disc   *disc
+}
+
+// setDisc puts a disc in the machine.
+func (s *show) setDisc(d *disc) {
+	s.disc = d
+	s.SetFileDev(d)
 }
 
 var hosted = computer.HostedOptions{Halts: true}
@@ -286,12 +294,20 @@ func startImage(t *testing.T, image []byte, at time.Time, prepare ...func(*show)
 	m.SetNow(func() time.Time { return at })
 	s := &show{Computer: m}
 	m.SetSound(&s.ear)
-	copy(m.CPU.Memory[0x0A00:], image[2:])
-	m.CPU.PC = caller
-	s.start = m.CPU.Cycles
+	s.setDisc(&disc{})
 	for _, f := range prepare {
 		f(s)
 	}
+	if image[0] == 0xff && image[1] == 0xff { // it has segments (ADR 0108)
+		size := int(image[4]) | int(image[5])<<8
+		copy(m.CPU.Memory[0x0A00:], image[8:8+size])
+		copy(m.CPU.Memory[0x0400:], imageFile+"\x00") // as the loader leaves it
+		s.disc.image = image
+	} else {
+		copy(m.CPU.Memory[0x0A00:], image[2:])
+	}
+	m.CPU.PC = caller
+	s.start = m.CPU.Cycles
 	s.result = computer.CallFromMemory(m.CPU, 0x0A00, hosted)
 	return s
 }
@@ -1711,7 +1727,7 @@ func TestXmasSantaFliesPastTheGreeting(t *testing.T) {
 // watchSanta checks every frame of a run and returns the flights.
 func watchSanta(t *testing.T, at time.Time, minutes int) (flights []flight) {
 	b := soundtest.WAV{Rate: 8000}.Tone(440, 0.1, 8000*60).Bytes()
-	s := startShowAt(t, "xmas.c", at, func(s *show) { s.SetFileDev(&disc{path: whistle, data: b}) })
+	s := startShowAt(t, "xmas.c", at, func(s *show) { s.setDisc(&disc{path: whistle, data: b}) })
 	s.open(t)
 	const last = 21 // row
 	first := slices.Clone(s.Bank(computer.Hires1)[:(last+1)*320])
@@ -1887,33 +1903,76 @@ func TestXmasSmokeTurnsGray(t *testing.T) {
 	}
 }
 
-// disc is a file port that holds one file.
+// disc is a file port that holds the songs, the program that runs when it has
+// segments in its image, and one more file.
 type disc struct {
 	computer.FileDev
 	path   string
 	data   []byte
-	at     int
-	opened int
+	opened int // how often that one was
+
+	noSongs bool
+	image   []byte
+	open    [osfs.Handles]*bytes.Reader
 }
 
-func (d *disc) CloseAll()     {}
-func (d *disc) Close(int) int { return 0 }
+const (
+	songFile  = "/lib/carols/songs"
+	imageFile = "/bin/prog.img"
+)
+
+func (d *disc) CloseAll() { clear(d.open[:]) }
+
+func (d *disc) Close(h int) int {
+	d.open[h] = nil
+	return 0
+}
+
 func (d *disc) Open(p string, _ int) (int, computer.FileInfo, int) {
-	d.opened++
-	if p != d.path {
+	var data []byte
+	switch {
+	case p == songFile && !d.noSongs:
+		b, err := os.ReadFile(filepath.Join("..", "..", "examples", p))
+		if err != nil {
+			panic(err)
+		}
+		data = b
+	case p == imageFile && d.image != nil:
+		data = d.image
+	case p == d.path:
+		d.opened++
+		data = d.data
+	default:
+		d.opened++
 		return 0, computer.FileInfo{}, 2 // ENOENT
 	}
-	d.at = 0
-	return 1, computer.FileInfo{Size: int64(len(d.data))}, 0
+	h := slices.Index(d.open[:], nil)
+	if h < 0 {
+		return 0, computer.FileInfo{}, 24 // EMFILE
+	}
+	d.open[h] = bytes.NewReader(data)
+	return h, computer.FileInfo{Size: int64(len(data))}, 0
 }
-func (d *disc) Read(_ int, buf []byte) (int, int) {
-	n := copy(buf, d.data[d.at:])
-	d.at += n
+
+func (d *disc) Read(h int, buf []byte) (int, int) {
+	if d.open[h] == nil {
+		return 0, 9 // EBADF
+	}
+	n, _ := d.open[h].Read(buf)
 	return n, 0
 }
-func (d *disc) Take(int) (io.ReadSeekCloser, int64, int) {
-	r := bytes.NewReader(d.data)
-	_, _ = r.Seek(int64(d.at), io.SeekStart)
+
+func (d *disc) Seek(h int, at int64) int {
+	if d.open[h] == nil {
+		return 9
+	}
+	_, _ = d.open[h].Seek(at, io.SeekStart)
+	return 0
+}
+
+func (d *disc) Take(h int) (io.ReadSeekCloser, int64, int) {
+	r := d.open[h]
+	d.open[h] = nil
 	return memFile{r}, int64(r.Len()), 0
 }
 
@@ -1927,7 +1986,7 @@ const whistle = "/bin/whistle.mp3"
 // The recording plays alone, once, and the music follows it.
 func TestXmasOpensWithTheRecording(t *testing.T) {
 	d := &disc{path: whistle, data: soundtest.WAV{Rate: 8000}.Tone(440, 0.5, 8000*7).Bytes()}
-	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(d) })
+	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.setDisc(d) })
 	s.ready(t)
 	first := s.CPU.Cycles
 	busy := func() bool { return cpu.Load(s.CPU, computer.SMPCtl)&0x80 != 0 }
@@ -1967,7 +2026,7 @@ func TestXmasOpensWithTheRecording(t *testing.T) {
 }
 
 func TestXmasStartsWithoutTheRecording(t *testing.T) {
-	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(&disc{}) })
+	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.setDisc(&disc{}) })
 	s.ready(t)
 	first := s.CPU.Cycles
 	for !s.ear.On[0] {
@@ -1979,7 +2038,7 @@ func TestXmasStartsWithoutTheRecording(t *testing.T) {
 
 func TestAKeyQuitsTheRecording(t *testing.T) {
 	d := &disc{path: whistle, data: soundtest.WAV{Rate: 8000}.Tone(440, 0.5, 8000*7).Bytes()}
-	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.SetFileDev(d) })
+	s := startShowAt(t, "xmas.c", evening, func(s *show) { s.setDisc(d) })
 	s.ready(t)
 	for range 90 {
 		s.frame(t)
@@ -2059,7 +2118,7 @@ func TestXmasSteamFollowsTheWhistle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	disc := func(s *show) { s.SetFileDev(&disc{path: whistle, data: b}) }
+	disc := func(s *show) { s.setDisc(&disc{path: whistle, data: b}) }
 	t.Run("cc65", func(t *testing.T) {
 		t.Parallel()
 		steamFollows(t, startShowAt(t, "xmas.c", evening, disc), heard)

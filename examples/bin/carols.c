@@ -9,6 +9,8 @@
 #include <go65.h>
 #include "carols.h"
 
+#define READY 3         /* ticks to get a song ready */
+
 /* Sleep to the next tick. */
 static void sleep_tick(void)
 {
@@ -25,12 +27,18 @@ static unsigned char key(void)
 
 static void play(void)
 {
-    unsigned char n, i;
+    unsigned char n, i, from;
 
     for (n = 0; n < SONGS; ++n) {
-        puts(songs[order[n]].title);
-        TMRSTAT = 0;    /* printing can outlast a tick: wait for a fresh one */
-        carol_start(order[n]);
+        from = TMRCNT;
+        if (!carol_start(order[n])) {
+            puts("carols: cannot read the songs");
+            return;
+        }
+        puts(carol_title);
+        do {            /* reading and printing can outlast a tick */
+            sleep_tick();
+        } while ((unsigned char)(TMRCNT - from) < READY);
         for (;;) {
             sleep_tick();
             if (carol_tick()) {

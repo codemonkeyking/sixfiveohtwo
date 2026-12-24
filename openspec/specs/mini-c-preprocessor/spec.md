@@ -101,3 +101,11 @@ At `#include <name.h>`, `cpp` MUST define the macros in `/lib/mcc/name.def` when
 - **GIVEN** `main.c` and the `defs.h` it includes, which both include `<go65.h>`
 - **WHEN** `main.c` is preprocessed
 - **THEN** no error is shown
+
+### Requirement: The pragmas of mcc pass through
+`cpp` MUST write `#pragma paged` and `#pragma resident` to its output, and MUST drop every other pragma.
+
+#### Scenario: Three pragmas
+- **GIVEN** a source with `#pragma resident`, `#pragma static-locals (push, on)` and `#pragma paged`
+- **WHEN** `cpp` reads it
+- **THEN** the output holds the first and the last, and not `static-locals`
