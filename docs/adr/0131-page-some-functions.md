@@ -23,4 +23,4 @@ Accepted
 - The self-compiled `mcc` compiles `hello.c` in 8.1 million cycles, from 8.4, because its library calls are direct.
 - `carols` and `xmas` need the song file. Without it `carols` says so, and `xmas` is silent.
 - `mcc` says `run cpp first` for every directive it does not know, not only for those of `cpp`. That and a shorter reader for directives made room: its cc65 build has 146 bytes left.
-- Paging does not make the opening faster. `xmas` is slow to start because `mcc`'s code takes 16 seconds to draw the scene behind the curtain.
+- Paging does not make the opening faster. `xmas` is slow to start because `mcc`'s code takes 16 seconds to draw the scene behind the curtain. [ADR 0132](0132-xmas-loads-its-scene.md) ends that by loading the scene from a file, which also takes the drawing code out of the segments counted here.

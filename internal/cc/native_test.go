@@ -109,6 +109,7 @@ func workshop(t *testing.T, src string) *shop {
 	}
 	copyAll(filepath.Join("..", "..", "examples", "lib", "mcc", "*"), filepath.Join("lib", "mcc"))
 	copyAll(filepath.Join(filepath.Dir(src), "*.h"), "bin")
+	copyAll(filepath.Join("..", "..", "examples", "lib", "xmas", "*.h"), filepath.Join("lib", "xmas"))
 	for _, dir := range []string{"asm", "cc", "mcc"} {
 		copyAll(filepath.Join("..", "..", "examples", "src", dir, "*.c"), filepath.Join("src", dir))
 	}

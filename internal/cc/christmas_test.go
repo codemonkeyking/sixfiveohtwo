@@ -1903,7 +1903,7 @@ func TestXmasSmokeTurnsGray(t *testing.T) {
 	}
 }
 
-// disc is a file port that holds the songs, the program that runs when it has
+// disc is a file port that holds the songs and the scene, the program that runs when it has
 // segments in its image, and one more file.
 type disc struct {
 	computer.FileDev
@@ -1911,13 +1911,16 @@ type disc struct {
 	data   []byte
 	opened int // how often that one was
 
-	noSongs bool
-	image   []byte
-	open    [osfs.Handles]*bytes.Reader
+	noSongs  bool
+	badScene bool // scene is there instead of the real one
+	scene    []byte
+	image    []byte
+	open     [osfs.Handles]*bytes.Reader
 }
 
 const (
 	songFile  = "/lib/carols/songs"
+	sceneFile = "/lib/xmas/scene"
 	imageFile = "/bin/prog.img"
 )
 
@@ -1931,7 +1934,9 @@ func (d *disc) Close(h int) int {
 func (d *disc) Open(p string, _ int) (int, computer.FileInfo, int) {
 	var data []byte
 	switch {
-	case p == songFile && !d.noSongs:
+	case p == sceneFile && d.badScene && d.scene != nil:
+		data = d.scene
+	case p == songFile && !d.noSongs || p == sceneFile && !d.badScene:
 		b, err := os.ReadFile(filepath.Join("..", "..", "examples", p))
 		if err != nil {
 			panic(err)

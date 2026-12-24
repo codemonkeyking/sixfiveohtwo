@@ -153,6 +153,16 @@ static void carol_close(void)
 #define FILECMD FILEREG(0)
 #define FILEERR FILEREG(1)
 
+/* Open a file to read. Returns 0 when it cannot. */
+static unsigned char file_open(const char* path)
+{
+    FILEREG(4) = (unsigned)path;
+    FILEREG(5) = (unsigned)path >> 8;
+    FILEREG(3) = 0;             /* for reading */
+    FILECMD = 1;                /* open */
+    return !FILEERR;
+}
+
 /* Read len bytes from file_at to the score. Returns 0 when they are not there. */
 static unsigned char carol_read(unsigned len)
 {
@@ -213,11 +223,7 @@ static unsigned char carol_start(unsigned char n)
     struct part* p;
     unsigned char good;
 
-    FILEREG(4) = (unsigned)SONGFILE;
-    FILEREG(5) = (unsigned)SONGFILE >> 8;
-    FILEREG(3) = 0;             /* for reading */
-    FILECMD = 1;                /* open */
-    good = !FILEERR;
+    good = file_open(SONGFILE);
     if (good) {
         good = carol_load(n);
         FILECMD = 4;            /* close */
