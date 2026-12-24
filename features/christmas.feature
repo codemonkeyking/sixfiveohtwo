@@ -4,6 +4,7 @@ Feature: Christmas demos in C (examples/bin/carols.c and xmas.c, ADR 0115)
     Given a reset processor
     And a file workspace
     And the root has the file "bin/carols.h" from "examples/bin/carols.h"
+    And the root has the file "lib/carols/songs" from "examples/lib/carols/songs"
 
   Scenario: carols plays its songs and returns
     Given the root has the file "bin/carols.c" from "examples/bin/carols.c"

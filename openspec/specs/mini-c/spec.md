@@ -626,7 +626,7 @@ The assembly `mcc` writes for its own source, compiled with `-overlay`, MUST loa
 - **THEN** the message starts with `orig.c:40:`
 
 ### Requirement: Preprocessor directives need cpp
-`#define`, `#undef`, `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else` and `#endif` MUST be an error that says to run `cpp` first.
+Every directive but `#include <name.h>`, `#line` and `#pragma` MUST be an error that says to run `cpp` first.
 
 #### Scenario: A define without cpp
 - **GIVEN** a source whose line 1 is `#define N 1`
@@ -716,3 +716,24 @@ When a program cannot open its image, find its segments there, or read one in fu
 - **GIVEN** a paged program that stores the close-all command and then calls into another segment
 - **WHEN** it runs
 - **THEN** the message is shown and the shell prompts again
+
+### Requirement: Pragmas page some functions
+The functions after `#pragma paged` MUST go into a new segment that stays in the image file, and those after `#pragma resident` into main memory, without an option on the command line. Calls MUST work between them in every direction. File-scope data MUST stay in main memory. Any other pragma MUST be ignored.
+
+#### Scenario: Calls in every direction
+- **GIVEN** a program whose resident and paged functions call each other, also a paged one that calls a resident one that calls another segment
+- **WHEN** it is built with `cc`, which is given no option, and run
+- **THEN** it prints what it prints without the pragmas
+- **AND** the assembly holds an `.overlay` line for each `#pragma paged`
+
+#### Scenario: A pragma after a function
+- **GIVEN** a source whose first `#pragma paged` or `#pragma resident` comes after a function
+- **WHEN** mcc compiles it
+- **THEN** it reports `#pragma after the first function`
+
+### Requirement: What stays in memory is called directly
+In a program with segments, a call to a library function or to a resident function defined before it MUST be a plain `JSR`, without a segment load.
+
+#### Scenario: printf from an overlay program
+- **WHEN** a program with segments calls `printf`
+- **THEN** its assembly holds `JSR F_printf`

@@ -12,13 +12,14 @@
 #define MAXPARAMS 9 /* fsig has room for 15 */
 
 /* A function costs two bytes: fsig holds nparams in bits 0-3, variadic in bit 4
- * and in bit 5 whether the function is in the segment being written (ADR 0130),
+ * in bit 5 whether the function is in the segment being written (ADR 0130), in bit
+ * 6 whether it stays in main memory (ADR 0131),
  * and frtype the return type in bits 0-6 with defined in bit 7. mcc must fit below
  * the resident shell (ADR 0110). */
 #define FNPARAMS(i)   (fsig[i] & 15)
 #define FVARIADIC(i)  ((fsig[i] >> 4) & 1)
 #define FDEFINED(i)   (frtype[i] >> 7)
-#define FHERE(i)      (fsig[i] & 32)
+#define FNEAR(i)      (fsig[i] & 96) /* a plain JSR reaches it */
 #define FRTYPE(i)     (frtype[i] & 127)
 
 static unsigned char pty[MAXPARAMS]; /* the parameter types of the function being declared */
@@ -79,7 +80,7 @@ static int declfunc(const char* name, unsigned char variadic, unsigned char defi
         }
         i = nfuncs++;
         SETFNAME(i, name);
-        fsig[i] = (unsigned char)(curparams | (variadic ? 16 : 0));
+        fsig[i] = (unsigned char)(curparams | (variadic ? 16 : 0) | (depth > 1 ? 64 : 0)); /* the library stays */
         frtype[i] = rtype;
         bankput(pty, NM_PTYS + i * MAXPARAMS, MAXPARAMS);
     } else if (FNPARAMS(i) != curparams || FVARIADIC(i) != variadic) {

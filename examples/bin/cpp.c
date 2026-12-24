@@ -1838,6 +1838,10 @@ static void directive_line(void)
     } else if (strcmp(dname, "error") == 0) {
         fail2("#error ", (char*)p);
     } else if (strcmp(dname, "pragma") == 0) {
+        word(p, dname, 16);
+        if (strcmp(dname, "paged") == 0 || strcmp(dname, "resident") == 0) {
+            printf("#pragma %s", dname);        /* these are for mcc (ADR 0131) */
+        }
         newline();
     } else {
         fail2("unknown directive: #", dname);

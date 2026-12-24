@@ -268,3 +268,52 @@ func TestSelfCompiledMccFromBanksAndFile(t *testing.T) {
 		})
 	}
 }
+
+// #pragma paged and #pragma resident say which functions wait in the file (ADR
+// 0131). Calls work in every direction, and only the marked ones are loaded.
+func TestPragmaPagesSomeFunctions(t *testing.T) {
+	t.Parallel()
+	w := paged(t, "", `#pragma resident
+#include <stdio.h>
+int late(int n);
+int twice(int n) { return 2 * n; }
+#pragma paged
+static const char name[] = "one";
+int one(int n) { return twice(n) + 1; }     /* calls what stays */
+int both(int n) { return one(n) + late(n); } /* and another segment */
+#pragma resident
+int calls_paged(int n) { return one(n); }
+#pragma paged
+int late(int n) { return calls_paged(n) * 100; }  /* through what stays */
+#pragma resident
+#pragma unheard of
+int main(void) {
+  int i;
+  for (i = 0; i < 3; ++i) { printf("%d %s\n", both(i), name); }
+  return 0;
+}
+`)
+	w.wants(t, "./prog", "101 one\n303 one\n505 one\n")
+	b, err := os.ReadFile(filepath.Join(w.root, "prog.asm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	asm := string(b)
+	for _, want := range []string{"FSEG_one = 6\n", "FSEG_both = 6\n", "FSEG_late = 7\n", "FSEG_main = 255\n", "FSEG_twice = 255\n", "  JSR F_printf\n", "  JSR F_twice\n"} {
+		if !strings.Contains(asm, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	if n := strings.Count(asm, "JSR MCFAR"); n != 4 { // both to late, calls_paged to one, late to it, main to both
+		t.Errorf("%d far calls", n)
+	}
+}
+
+func TestPragmaPagedComesFirst(t *testing.T) {
+	t.Parallel()
+	w := workshop(t, source(t, "p.c", "int f(void) { return 1; }\n#pragma paged\nint main(void) { return 0; }\n"))
+	w.enter("cpp bin/prog.c > prog.i")
+	if got := w.enter("mcc prog.i"); !strings.Contains(got, "prog.c:2: #pragma after the first function") {
+		t.Fatalf("%q", got)
+	}
+}

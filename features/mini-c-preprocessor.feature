@@ -56,7 +56,7 @@ Feature: The mini-C preprocessor (ADR 0093)
     When I enter the shell command "cpp t.c"
     Then the shell shows "t.c:2: redefined: A"
 
-  Scenario: The macros of the Christmas songs fit
+  Scenario: The player of the Christmas songs fits
     Given the root has the file "carols.h" from "examples/bin/carols.h"
     And I write the file "t.c":
       """
@@ -64,8 +64,15 @@ Feature: The mini-C preprocessor (ADR 0093)
       """
     When I enter the shell command "cpp t.c > t.i"
     Then the shell does not show "too long"
-    And the file "t.i" contains "wish1[]"
-    And the file "t.i" contains "jolly3 }"
+    And the file "t.i" contains "periods[]"
+    And the file "t.i" contains "carol_tick(void)"
+
+  Scenario: The pragmas for mcc pass through and the others do not
+    Given I write text "#pragma resident\n#pragma static-locals (push, on)\nint a;\n#pragma paged\n" to "t.c"
+    When I enter the shell command "cpp t.c > t.i"
+    Then the file "t.i" contains "#pragma resident"
+    And the file "t.i" contains "#pragma paged"
+    And the file "t.i" does not contain "static-locals"
 
   Scenario: 512 long macros keep their texts apart
     Given I write a C file of 512 macros of 200 characters to "t.c"

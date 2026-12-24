@@ -134,3 +134,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0128](0128-shell-wildcards.md) | The shell expands wildcards before it runs a line | Accepted |
 | [0129](0129-startup-screen.md) | A startup screen that the host types into the shell | Accepted |
 | [0130](0130-segments-in-the-image-file.md) | Program segments that stay in the image file | Accepted |
+| [0131](0131-page-some-functions.md) | A pragma that pages some functions, and songs in a data file | Accepted |

@@ -180,6 +180,13 @@ Feature: Native build (ADR 0100)
     Then the shell shows "sum 11175"
     And the file ".many.asm" contains ".overlay 6"
 
+  Scenario: The song file is built in the machine
+    Given the root has the file "lib/carols/songs.asm" from "examples/lib/carols/songs.asm"
+    And the root has the file "want" from "examples/lib/carols/songs"
+    And native build is on with the toolchain installed
+    When I enter the shell command "asm lib/carols/songs.asm"
+    Then the file "lib/carols/songs" is the same as "want"
+
   Scenario: cc takes one of the overlay options
     Given the root has the file "many.c" from "examples/mcc/many.c"
     And native build is on with the toolchain installed
