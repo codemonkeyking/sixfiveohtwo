@@ -625,7 +625,7 @@ func (w *world) miniC() error {
 		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
 		"lib/mcc/string.asm", "lib/mcc/string.h", "lib/mcc/stdlib.asm", "lib/mcc/stdlib.h",
 		"lib/mcc/go65.asm", "lib/mcc/go65.h", "lib/mcc/go65.def",
-		"lib/mcc/go65sys.asm", "lib/mcc/go65sys.h",
+		"lib/mcc/go65sys.asm", "lib/mcc/go65sys.h", "lib/mcc/ovfile.asm", "lib/mcc/ovnone.asm",
 	} {
 		if err := w.rootFile(f, "examples/"+f); err != nil {
 			return err
@@ -671,7 +671,7 @@ func (w *world) nativeBuild() error {
 		"lib/mcc/crt.asm", "lib/mcc/stdio.asm", "lib/mcc/stdio.h",
 		"lib/mcc/string.asm", "lib/mcc/string.h", "lib/mcc/stdlib.asm", "lib/mcc/stdlib.h",
 		"lib/mcc/go65.asm", "lib/mcc/go65.h", "lib/mcc/go65.def",
-		"lib/mcc/go65sys.asm", "lib/mcc/go65sys.h",
+		"lib/mcc/go65sys.asm", "lib/mcc/go65sys.h", "lib/mcc/ovfile.asm", "lib/mcc/ovnone.asm",
 	} {
 		if err := w.rootFile(f, "examples/"+f); err != nil {
 			return err
@@ -953,6 +953,19 @@ func (w *world) noFile(name string) error {
 	return nil
 }
 
+func (w *world) noFileLike(dir, prefix string) error {
+	entries, err := os.ReadDir(filepath.Join(w.fileDir, dir))
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), prefix) {
+			return fmt.Errorf("%s exists", e.Name())
+		}
+	}
+	return nil
+}
+
 // claim reports whether this process is the one to run scenario id. make bdd
 // runs several copies of the suite that share dir, and each scenario goes to
 // the first copy to create its file. An empty dir runs everything.
@@ -1030,6 +1043,7 @@ func InitializeScenario(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the editor is (open|closed)$`, w.editorState)
 	ctx.Step(`^the file "([^"]*)" holds text "([^"]*)"$`, w.fileText)
 	ctx.Step(`^there is no file "([^"]*)"$`, w.noFile)
+	ctx.Step(`^the directory "([^"]*)" holds no file that starts with "([^"]*)"$`, w.noFileLike)
 	ctx.Step(`^the host time is "([^"]*)"$`, w.hostTime)
 	ctx.Step(`^the root has the example program "([^"]*)"$`, w.example)
 	ctx.Step(`^at least (\d+) cycles pass$`, w.cyclesPassed)

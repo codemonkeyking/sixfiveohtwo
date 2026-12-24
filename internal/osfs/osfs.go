@@ -39,6 +39,7 @@ const (
 	EINVAL  Errno = 22
 	EMFILE  Errno = 24
 	EFBIG   Errno = 27
+	ESPIPE  Errno = 29
 	ENOSYS  Errno = 38
 	// EBUILD tells the shell that a source file must be built by run (ADR
 	// 0100). It is not a Linux error.
@@ -414,6 +415,27 @@ func (f *FS) Read(h int, buf []byte) (int, Errno) {
 		err = nil
 	}
 	return n, errno(err)
+}
+
+// Seek sets the position of the next read from h, counted from the start of
+// the file. A position past the end is allowed, and a read there gives 0 bytes.
+func (f *FS) Seek(h int, at int64) Errno {
+	hd, e := f.get(h)
+	switch {
+	case e != OK:
+		return e
+	case hd.dir:
+		return EISDIR
+	case hd.dev == imageDev:
+		hd.off = int(at)
+		return OK
+	case hd.dev != "":
+		return ESPIPE
+	case hd.writes:
+		return EBADF
+	}
+	_, err := hd.file.Seek(at, io.SeekStart)
+	return errno(err)
 }
 
 // Write writes data to h.

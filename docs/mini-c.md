@@ -105,7 +105,7 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Compiling itself
 
-`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). The source uses macros, so it goes through `cpp` first: `cpp stage/bin/mcc.c > stage/mcc.i`, then `mcc -overlay stage/mcc.i`. Compiled plainly the result is too big for the 45,312 bytes a program can use, so it is compiled with `-overlay`. `cc -overlay -o mcc bin/mcc.c` does all of it and leaves an image ([ADR 0125](adr/0125-mini-c-builds-everything.md)). Moving the macros out of `mcc` took about 3.3 KB of estimated code off it (57,254 to 53,910 bytes).
+`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). The source uses macros, so it goes through `cpp` first: `cpp stage/bin/mcc.c > stage/mcc.i`, then `mcc -overlay stage/mcc.i`. Compiled plainly the result is too big for the 45,312 bytes a program can use, so it is compiled with `-overlay`. `cc -overlay -o mcc bin/mcc.c` does all of it and leaves an image, and so does `cc -paged` ([ADR 0125](adr/0125-mini-c-builds-everything.md)). Moving the macros out of `mcc` took about 3.3 KB of estimated code off it (57,254 to 53,910 bytes).
 
 ## Conformance tests
 
@@ -113,7 +113,18 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Overlays
 
-`mcc -overlay file.c` puts each function into one of up to six segments of 16 KB. The segments are kept in aux banks 2 and 3 and run from a window at `$7800`–`$B7FF`; a call into another segment goes through `MCFAR`, which loads the callee's segment and then the caller's again on return. `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCLVW`, `MCADDC`, `MCPLW` and others) for what most statements do, which keeps the output small. The self-compiled `mcc` runs this way and produces the same assembly as the cc65-built one ([ADR 0091](adr/0091-mini-c-overlays.md)).
+A program that is too big for main memory is split into segments of up to 16 KB, a function at a time. They run from a window at `$7800`–`$B7FF`; a call into another segment goes through `MCFAR`, which loads the callee's segment and then the caller's again on return. There are two options, for `mcc` and for `cc`:
+
+| Option | Where the segments wait | Use it when |
+| --- | --- | --- |
+| `-overlay` | The first six in aux banks 2 and 3, up to 26 more in the image file | The program does not draw in hires. A load from a bank is cheaper |
+| `-paged` | All in the image file, up to 26 | The program draws in hires or keeps its own data in banks 2 and 3 |
+
+A segment in the file costs about 2,600 cycles more to load than one in a bank, at 16 KB; `mcc` compiled by itself takes 8.4 million cycles for `hello.c` with `-overlay` and 16.6 million with `-paged` ([ADR 0130](adr/0130-segments-in-the-image-file.md)). Segments are filled in source order, so keep functions that call each other in a loop next to each other, and put the busiest first for `-overlay`.
+
+A program with segments in the file opens its own image when it starts and keeps it open, so it has three file handles left, not four. It ends with `mcc: cannot read the program's segments` and status 1 when the image cannot be read, for example after it closes every handle through the file port, or when it is started from the monitor and `IOBUF` no longer has its path. The library, the strings and all file-scope data, constant tables too, stay in main memory and must end below `$7800`; a large table can be read from a data file with the file port's seek command.
+
+ `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCLVW`, `MCADDC`, `MCPLW` and others) for what most statements do, which keeps the output small. The self-compiled `mcc` runs this way and produces the same assembly as the cc65-built one ([ADR 0091](adr/0091-mini-c-overlays.md)).
 
 ## The assembler
 

@@ -15,10 +15,11 @@
 static unsigned char dry;
 
 /* Overlay mode (mcc -overlay, ADR 0091): each function goes into a segment of
- * about segcap bytes, which the assembler keeps in aux memory and which runs
- * from a window in main memory. segest counts the bytes written to the
+ * about segcap bytes, which waits in aux memory or in the image file and runs
+ * from a window in main memory. With mcc -paged they all wait in the file. segest counts the bytes written to the
  * segment so far, from the size each g_ function writes. */
-#define MAXSEG   6
+#define MAXSEG   32
+#define FILESEG  6     /* from here on a segment stays in the image file (ADR 0130) */
 #define SEGCAP   16000
 #define FUNCMAX  20800 /* estimated bytes: a function may not be larger than the window */
 static unsigned char overlay;
@@ -355,7 +356,7 @@ static void g_call(const char* name, unsigned bytes)
     g_flush();
     segest += 15;
     f = findfunc(name);
-    if (overlay && !(f >= 0 && FDEFINED(f) && FSEG(f) == curseg)) {
+    if (overlay && !(f >= 0 && FHERE(f))) {
         /* another segment, or the library: through MCFAR */
         fprintf(outf, "  LDA #$%02X\n  JSR MCFAR\n  .byte <F_%s, >F_%s, FSEG_%s\n", bytes, name, name, name);
     } else {
@@ -370,21 +371,23 @@ static void g_call(const char* name, unsigned bytes)
  * segment the function is in. */
 static void g_funcstart(const char* name)
 {
-    int f;
+    unsigned char i;
 
     if (!overlay) {
         return;
     }
     if (curseg < 0 || segest > segcap) {
         if (nseg >= MAXSEG) {
-            fail("program needs more than 6 overlay segments");
+            fail("program needs more than 32 overlay segments");
         }
         curseg = nseg++;
         segest = 0;
+        for (i = 0; i < nfuncs; ++i) {
+            fsig[i] &= 31;
+        }
         fprintf(outf, ".overlay %d\n", curseg);
     }
-    f = findfunc(name);
-    fsig[f] = (unsigned char)((fsig[f] & 31) | (curseg << 5));
+    fsig[findfunc(name)] |= 32;
     funcest = segest;
 }
 

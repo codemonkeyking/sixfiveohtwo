@@ -78,6 +78,29 @@ func usedBytes(t *testing.T, source string) []bool {
 	return used
 }
 
+// The shell's blocks are in one source, so one that grows into the next would
+// only overwrite it. The system calls and the loader end below the texts.
+func TestLoaderEndsBelowTheTexts(t *testing.T) {
+	source, err := rom.Shell()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, ok := strings.Cut(source, "* = $D870")
+	if !ok {
+		t.Fatal("no block at $D870")
+	}
+	end := 0
+	for addr, used := range usedBytes(t, first) {
+		if used {
+			end = addr + 1
+		}
+	}
+	t.Logf("the loader ends at $%04X, %d bytes below the texts", end, 0xdf8e-end)
+	if end > 0xdf8e {
+		t.Fatalf("the loader runs into the texts at $DF8E: it ends at $%04X", end)
+	}
+}
+
 func TestFirmwareImagesDoNotOverlap(t *testing.T) {
 	kernal, err := rom.Kernal()
 	if err != nil {

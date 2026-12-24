@@ -4,7 +4,7 @@ Date: 2026-12-19
 
 ## Status
 
-Accepted
+Accepted. [ADR 0130](0130-segments-in-the-image-file.md) raises the limit on segments and keeps those above 5 in the image file.
 
 ## Context
 

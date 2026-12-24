@@ -114,18 +114,10 @@ sys_getcwd:
   BNE filecall
 sys_exec:
   LDA #21
-  JSR syscall
-  BCC sx_ok
-  CMP #EIMAGE
-  BNE sx_fail
-  JSR ldrun
-  BCC sx_ok
-sx_fail:
-  SEC
-sx_ok:
-  RTS
+  BNE sl_call
 sys_load:
   LDA #24
+sl_call:
   JSR syscall
   BCC sl_ret
   CMP #EIMAGE
@@ -376,7 +368,8 @@ m_colon:
 ; length, the entry, the bytes, a segment count, and per segment its number,
 ; length and bytes. Pass 0 reads the whole file and checks it; pass 1 reads
 ; it again and writes, so a refused image changes nothing. Segments go to
-; their overlay slot through the memory manager. Zero page $50-$5A and
+; their overlay slot through the memory manager, but 6 to 31 stay in the file,
+; where the program reads them (ADR 0130). Zero page $50-$5A and
 ; $A4/$A5/$A7 are scratch; the block buffer is $0700.
 LDBI     = $50 ; next byte in the block
 LDBC     = $51 ; bytes in the block
@@ -394,6 +387,8 @@ LDEL     = $5D
 LDSO     = $A4 ; segment offset ($A4/$A5)
 LDSB     = $A7 ; segment bank, 0 while the main bytes are read
 LDBF     = $0700
+LDSLOTS  = 6 ; segments below this have a bank slot, the others stay in the file (ADR 0130)
+LDSEGS   = 32
 
 ; Load the image the host named: PATHPTR to IOBUF, then ldimg. On failure the
 ; machine forgets the program the host started, and the text is in IOBUF.
@@ -613,7 +608,7 @@ ld_sloop:
   JSR ld_word
   BCS ld_tk
   LDA LDSB
-  CMP #6
+  CMP #LDSEGS
   BCC ld_slot
   LDA #<m_lsl
   LDX #>m_lsl
@@ -633,14 +628,25 @@ ld_toobig:
   LDX #>m_lbg
   JMP ld_ovl
 ld_fits:
+  LDA LDPS
+  PHA
   LDX LDSB
+  CPX #LDSLOTS
+  BCC ld_bank
+  LDA #0          ; a segment that stays in the file: skip it in pass 1 too
+  STA LDPS
+  BEQ ld_seat
+ld_bank:
   LDA #0
   STA LDSO
   LDA ld_soff,X
   STA LDSO+1
   LDA ld_sbnk,X
   STA LDSB
+ld_seat:
   JSR ld_eat
+  PLA
+  STA LDPS
   BCS ld_tk
   DEC LDSC
   JMP ld_sloop
@@ -822,8 +828,6 @@ ld_eadv:
   DEC LDRH
 ld_eat2:
   JMP ld_eat
-ld_eret:
-  RTS
 
 ; Error text: A/X = the message. ld_errh adds LDT1/LDT0 as four hex digits,
 ; ld_ovl adds the segment number LDSB and the tail at ld_ovt.
@@ -852,7 +856,6 @@ ld_ovl:
   TAX
   PLA
   JSR ld_msg
-  JMP ld_fin
 ld_fin:
   LDX LDNN
   LDA #0

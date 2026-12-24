@@ -104,7 +104,7 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "cc hello.asm"
     Then the file "a.out" holds the bytes "00 0A 60"
     When I enter the shell command "cc -E hello.asm"
-    Then the shell shows "usage: cc [-E] [-S] [-u] [-overlay] [-o out] file.c|file.asm"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-overlay|-paged] [-o out] file.c|file.asm"
 
   Scenario: A full build leaves a hand-written .asm beside the source alone
     Given I write the file "hi.asm":
@@ -171,3 +171,18 @@ Feature: Native build (ADR 0100)
     And I enter the shell command "mv hello.asm hello.cc65.asm"
     And I enter the shell command "mcc2 hello.c"
     Then the file "hello.asm" is the same as "hello.cc65.asm"
+
+  Scenario: cc -paged builds a program whose segments stay in its image
+    Given the root has the file "many.c" from "examples/mcc/many.c"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -paged -o /bin/many many.c"
+    And I enter the shell command "many"
+    Then the shell shows "sum 11175"
+    And the file ".many.asm" contains ".overlay 6"
+
+  Scenario: cc takes one of the overlay options
+    Given the root has the file "many.c" from "examples/mcc/many.c"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -paged -overlay many.c"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-overlay|-paged] [-o out] file.c|file.asm"
+    And there is no file "a.out"

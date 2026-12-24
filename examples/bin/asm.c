@@ -48,7 +48,7 @@ static void dropsegs(void)
     unsigned char n;
 
     for (n = 0; n < SEGS; ++n) {
-        if (segmade & (1 << n)) {
+        if (segis[n] & MADE) {
             segname(n);
             remove(tmppath);
         }
@@ -69,13 +69,9 @@ static void addsegs(void)
     unsigned char n;
     unsigned got;
 
-    got = 0;
+    fputc(segs, outf);
     for (n = 0; n < SEGS; ++n) {
-        got += (segseen >> n) & 1;
-    }
-    fputc((int)got, outf);
-    for (n = 0; n < SEGS; ++n) {
-        if (segseen & (1 << n)) {
+        if (segis[n]) {
             fputc(n, outf);
             word(segpc[n] - OVBASE);
             segname(n);
@@ -184,7 +180,7 @@ int main(int argc, char* argv[])
         return 1;
     }
     end = pc;
-    if (segseen) {
+    if (segs) {
         if (end > OVBASE) {
             die("the program passes the overlay window at $7800", "");
         }
@@ -197,7 +193,7 @@ int main(int argc, char* argv[])
     pass = 2;
     sawOrg = 0;
     runpass(src);
-    if (segseen) {
+    if (segs) {
         while (outpc < (long)end) {
             fputc(0, outf);
             ++outpc;

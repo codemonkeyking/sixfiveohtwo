@@ -14,7 +14,7 @@ The I/O page MUST hold a file port at `$D0C0`–`$D0CF`. Its registers MUST be: 
 - **THEN** status reads `ENOSYS` (38)
 
 ### Requirement: A command runs at once
-A store to the command register MUST run the operation before the next instruction, add no cycles, and leave the CPU registers unchanged. Status MUST read 0 on success and the Linux errno on failure; a failed command MUST leave files, handles and memory unchanged. Commands: open, read, write, close, close-all, readdir, chdir, mkdir, getcwd, remove, rename, stat. An unknown command MUST set status `EINVAL`.
+A store to the command register MUST run the operation before the next instruction, add no cycles, and leave the CPU registers unchanged. Status MUST read 0 on success and the Linux errno on failure; a failed command MUST leave files, handles and memory unchanged. Commands: open, read, write, close, close-all, readdir, chdir, mkdir, getcwd, remove, rename, stat, seek. An unknown command MUST set status `EINVAL`.
 
 #### Scenario: Read a block into a buffer
 - **GIVEN** an open file of 300 bytes at handle 0 and the buffer pointer at `$2000`
@@ -39,3 +39,25 @@ The port MUST use the same root confinement, handle limit (4), `/dev` streams, a
 #### Scenario: A path outside the root
 - **WHEN** open is given `/../etc/passwd`
 - **THEN** status reads `EACCES` (13) or resolves inside the root, as the open syscall does
+
+### Requirement: Seek sets the read position
+Command 13 MUST set the read position of the file at the handle register to the 24-bit little-endian value in the size registers, so that the next read starts there. It MUST work for a file open for reading and for `/dev/image`. A position past the end MUST be accepted. A failed seek MUST leave the position unchanged.
+
+#### Scenario: Read from the middle
+- **GIVEN** a file of 70,000 bytes open for reading
+- **WHEN** a program seeks to 66,000 and reads
+- **THEN** the buffer holds the 256 bytes from offset 66,000 on
+
+#### Scenario: Back to the start
+- **GIVEN** a file that has been read to its end
+- **WHEN** a program seeks to 0 and reads
+- **THEN** the buffer holds the first bytes of the file
+
+#### Scenario: Past the end
+- **WHEN** a program seeks past the end of a file and reads
+- **THEN** status reads 0 after both commands and count reads 0
+
+#### Scenario: Handles that cannot seek
+- **WHEN** a program seeks on a closed handle or on a file open for writing
+- **THEN** status reads `EBADF` (9)
+- **AND** on a directory it reads `EISDIR` (21), and on `/dev/zero` `ESPIPE` (29)

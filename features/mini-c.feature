@@ -111,7 +111,7 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: No argument prints the usage
     When I enter the shell command "mcc"
-    Then the shell shows "usage: mcc [-overlay] [-segsize bytes] file.c|file.i"
+    Then the shell shows "usage: mcc [-overlay|-paged] [-segsize bytes] file.c|file.i"
 
   Scenario: Arithmetic and bitwise operators
     Given the root has the file "ops.c" from "examples/mcc/ops.c"
@@ -368,6 +368,32 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./many.asm"
     Then the shell shows "sum 11175"
     And the file "many.asm" contains ".overlay 1"
+
+  Scenario Outline: Segments that stay in the image file
+    Given the root has the file "many.c" from "examples/mcc/many.c"
+    When I enter the shell command "mcc <options> many.c"
+    And I enter the shell command "./many.asm"
+    Then the shell shows "sum 11175"
+    And the file "many.asm" contains ".overlay <segment>"
+    And the file "many.asm" contains "ovfile.asm"
+
+    Examples:
+      | options                | segment |
+      | -overlay -segsize 400  | 0       |
+      | -overlay -segsize 400  | 6       |
+      | -paged -segsize 400    | 6       |
+      | -paged                 | 6       |
+
+  Scenario: A paged program has nothing in the banks
+    Given the root has the file "many.c" from "examples/mcc/many.c"
+    When I enter the shell command "mcc -paged many.c"
+    Then the file "many.asm" does not contain ".overlay 0"
+
+  Scenario: Too many segments
+    Given the root has the file "many.c" from "examples/mcc/many.c"
+    When I enter the shell command "mcc -overlay -segsize 1 many.c"
+    Then the shell shows "program needs more than 32 overlay segments"
+    And there is no file "many.asm"
 
   Scenario: A function larger than the overlay window
     Given I write a C function of 4000 statements to "big.c"

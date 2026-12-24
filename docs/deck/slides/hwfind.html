@@ -7,5 +7,5 @@
 <div class="card grow rise" style="--i:2"><p class="tag hot">WATCH</p><p class="body" style="margin-top:20px">The memory manager must not write the I/O page now that it sits in RAM. Palette writes must update the FPGA shadow.</p></div>
 </div>
 <p class="lede" style="margin-top:44px">Video is two SRAMs and a line buffer: main-memory code never stalls for the display.</p>
-<aside>Source: docs/hardware.md. This is a paper design for the built map (ADR 0105); no schematic or HDL exists. Update it whenever the memory map changes.</aside>
+<aside>Source: docs/hardware.md. This is a paper design for the built map (ADR 0105); no schematic or HDL exists. Seek on the file device (ADR 0130) needs only the position the bridge keeps for each handle; a program that pages code from an SD card would be much slower than in the simulator. Update it whenever the memory map changes.</aside>
 </section>

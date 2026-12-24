@@ -12,13 +12,13 @@
 #define MAXPARAMS 9 /* fsig has room for 15 */
 
 /* A function costs two bytes: fsig holds nparams in bits 0-3, variadic in bit 4
- * and the overlay segment a defined function is in in bits 5-7 (ADR 0091), and
- * frtype the return type in bits 0-6 with defined in bit 7. mcc must fit below
+ * and in bit 5 whether the function is in the segment being written (ADR 0130),
+ * and frtype the return type in bits 0-6 with defined in bit 7. mcc must fit below
  * the resident shell (ADR 0110). */
 #define FNPARAMS(i)   (fsig[i] & 15)
 #define FVARIADIC(i)  ((fsig[i] >> 4) & 1)
 #define FDEFINED(i)   (frtype[i] >> 7)
-#define FSEG(i)       (fsig[i] >> 5)
+#define FHERE(i)      (fsig[i] & 32)
 #define FRTYPE(i)     (frtype[i] & 127)
 
 static unsigned char pty[MAXPARAMS]; /* the parameter types of the function being declared */

@@ -25,6 +25,42 @@ var tools struct {
 // and returns the load image. The headers beside it and examples/src come along.
 func native(t *testing.T, src string) []byte {
 	t.Helper()
+	w := workshop(t, src)
+	for _, line := range []string{"cpp bin/prog.c > prog.i", "mcc prog.i", "asm prog.asm"} {
+		w.host.Type(line)
+	}
+	return w.image(t)
+}
+
+// shop is a machine at the shell prompt with the tools in /bin and a source in
+// /bin/prog.c.
+type shop struct {
+	root string
+	fs   *osfs.FS
+	m    *computer.Computer
+	host *monitor.Host
+	out  *bytes.Buffer
+}
+
+// enter types a line and returns what the machine prints for it.
+func (w *shop) enter(line string) string {
+	start := w.out.Len()
+	w.host.Type(line)
+	return w.out.String()[start:]
+}
+
+// image returns the program that asm wrote.
+func (w *shop) image(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(w.root, "prog"))
+	if err != nil {
+		t.Fatalf("no program:\n%s", strings.TrimSpace(w.out.String()))
+	}
+	return b
+}
+
+func workshop(t *testing.T, src string) *shop {
+	t.Helper()
 	chain := toolchain(t)
 	tools.Do(func() {
 		tools.images = map[string][]byte{}
@@ -93,14 +129,7 @@ func native(t *testing.T, src string) []byte {
 	var out bytes.Buffer
 	host := monitor.Attach(m.CPU, &out, monitor.WithFS(fsys), monitor.WithStart(monitor.Shell), monitor.WithBanks(m.Bank), monitor.WithPort(m))
 	host.Keys("")
-	for _, line := range []string{"cpp bin/prog.c > prog.i", "mcc prog.i", "asm prog.asm"} {
-		host.Type(line)
-	}
-	image, err := os.ReadFile(filepath.Join(root, "prog"))
-	if err != nil {
-		t.Fatalf("%s does not build:\n%s", filepath.Base(src), strings.TrimSpace(out.String()))
-	}
-	return image
+	return &shop{root: root, fs: fsys, m: m, host: host, out: &out}
 }
 
 // bothBuilds runs test on a C file built by cc65 and built inside the machine.

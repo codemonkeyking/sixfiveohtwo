@@ -67,6 +67,7 @@ FGETCWD  = 9
 FREMOVE  = 10
 FRENAME  = 11
 FSTAT    = 12
+FSEEK    = 13 ; the next read starts at FILESIZ
 
 IOBUF    = $0400 ; 256-byte I/O buffer
 CWDBUF   = $0500 ; current directory text from SYSGETCWD

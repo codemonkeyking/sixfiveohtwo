@@ -136,13 +136,14 @@ MCZERO2:
   DEC MCT1
   JMP MCZERO
 MCZDONE:
+  JSR MCOVOPEN    ; before anything writes MCIOBUF, which has the image's path
   JSR MCARGS
   LDA #$04
   JSR MCCALLMAIN
   LDA #$04
   JSR MCDROP
   JSR MCFCLOSEALL
-  RTS
+  JMP MCOVCLOSE
 
 ; MCSAVSP is the hardware stack pointer at entry, so exit can return to the
 ; shell from anywhere.
@@ -1887,6 +1888,7 @@ MCLUS2:
 ; loads the segment of the callee when it is not the one in the window, calls
 ; it, and loads the caller's segment back before returning. FSEG_name is $FF
 ; for a function that is not in a segment (the library). A is passed through.
+; Segments 0 to 5 are in aux memory, 6 to 31 in the image file (ADR 0130).
 MCOVCUR:
   .byte $FF
 MCFARA:
@@ -1948,6 +1950,10 @@ MCFGO:
 ; MCOVLOAD copies segment A into the window.
 MCOVLOAD:
   STA MCOVCUR
+  CMP #$06
+  BCC MCOVLD1
+  JMP MCOVREAD
+MCOVLD1:
   TAX
   LDA #<MCOVBASE
   STA MCMMMAIN

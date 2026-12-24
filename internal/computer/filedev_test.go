@@ -1,6 +1,7 @@
 package computer_test
 
 import (
+	"fmt"
 	"io"
 	"testing"
 
@@ -26,6 +27,11 @@ func (f *fakeFiles) Take(h int) (io.ReadSeekCloser, int64, int) {
 		return nil, 0, 9
 	}
 	return f.take, f.takeSize, 0
+}
+
+func (f *fakeFiles) Seek(h int, at int64) int {
+	f.note(fmt.Sprintf("seek %d %d", h, at))
+	return f.failErr
 }
 
 func (f *fakeFiles) note(s string) { f.calls = append(f.calls, s) }
@@ -251,5 +257,30 @@ func TestFilePortStatWritesTime(t *testing.T) {
 func TestFilePortIsDevice(t *testing.T) {
 	if !computer.IsDevice(computer.FileCmd) || !computer.IsDevice(computer.FileLast) || computer.IsDevice(0x08e0) {
 		t.Fatal("IsDevice")
+	}
+}
+
+func TestFilePortSeek(t *testing.T) {
+	m := newMachine(t)
+	c := m.CPU
+	seek := func() byte {
+		cpu.Store(c, computer.FileHand, 2)
+		for i, b := range []byte{0x56, 0x34, 0x12} {
+			cpu.Store(c, computer.FileSize+uint16(i), b)
+		}
+		cpu.Store(c, computer.FileCmd, computer.FSeek)
+		return cpu.Load(c, computer.FileErr)
+	}
+	if e := seek(); e != 38 {
+		t.Fatalf("without a root: errno %d", e)
+	}
+	f := &fakeFiles{}
+	m.SetFileDev(f)
+	if e := seek(); e != 0 || len(f.calls) != 1 || f.calls[0] != "seek 2 1193046" {
+		t.Fatalf("errno %d, calls %q", e, f.calls)
+	}
+	f.failErr = 29
+	if e := seek(); e != 29 {
+		t.Fatalf("a failed seek: errno %d", e)
 	}
 }

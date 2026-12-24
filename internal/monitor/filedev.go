@@ -25,6 +25,7 @@ func (d fileDev) Read(h int, buf []byte) (int, int) {
 }
 
 func (d fileDev) Write(h int, data []byte) int { return int(d.fs.Write(h, data)) }
+func (d fileDev) Seek(h int, at int64) int     { return int(d.fs.Seek(h, at)) }
 func (d fileDev) Close(h int) int              { return int(d.fs.CloseHandle(h)) }
 func (d fileDev) CloseAll()                    { d.fs.CloseAll() }
 

@@ -54,8 +54,19 @@ Feature: The 6502 assembler (ADR 0096)
     When I enter the shell command "asm parts.asm"
     Then the file "parts" holds the bytes "FF FF 00 0A 09 00 00 0A 20 00 78 11 22 00 00 00 33 02 00 01 00 60 01 09 00 A9 00 4C 00 78 AD 03 0A 60"
     And the image "parts" matches the host assembler on "parts.asm"
-    And there is no file "parts.tm0"
-    And there is no file "parts.tm1"
+    And the directory "." holds no file that starts with "parts.t"
+
+  Scenario: Segments that stay in the file
+    Given I write text "* = $0A00\n  RTS\n.overlay 31\n  LDA #$31\n.overlay 6\nsix:\n  JMP six\n.overlay 31\n  LDX #$32\n" to "far.asm"
+    When I enter the shell command "asm far.asm"
+    Then the image "far" matches the host assembler on "far.asm"
+    And the directory "." holds no file that starts with "far.t"
+
+  Scenario: A failed assembly leaves no segment files
+    Given I write text "* = $0A00\n.overlay 6\n  NOP\n.overlay 31\n  BNE far\n.org $0B00\nfar: NOP\n" to "bad.asm"
+    When I enter the shell command "asm bad.asm"
+    Then the shell shows "bad.asm:5: "
+    And the directory "." holds no file that starts with "bad.t"
 
   Scenario: A program split over overlays runs from its image
     Given the root has the mini-C compiler
@@ -216,7 +227,7 @@ Feature: The 6502 assembler (ADR 0096)
       | NOP\nZZZ\n                          | 2    | unknown mnemonic: ZZZ               |
       | BNE far\n.org $0B00\nfar: NOP\n     | 1    | branch out of range: far            |
       | LDA #$1FF\n                         | 1    | value does not fit a byte: $1FF     |
-      | NOP\n.overlay 6\n                   | 2    | an overlay is 0 to 5: .overlay 6    |
+      | NOP\n.overlay 32\n                  | 2    | an overlay is 0 to 31: .overlay 32  |
       | GO\n                                | 1    | unsupported: GO                     |
       | NOP\nLda = 5\n                      | 2    | a name cannot be an instruction: Lda |
       | X = later\nlater:\n                 | 1    | invalid constant: X                 |
