@@ -825,3 +825,40 @@ fn cat_refuses_its_own_output() {
     assert_eq!(s.root.read("a"), b + "cat: a: File is the output\n");
     s.want("cat a | rm b", "");
 }
+
+/// Writes every byte of $C800-$CFFF, where the second part of the shell runs.
+const FILLS: &str = "\
+* = $0A00
+  LDX #0
+  LDA #2
+page:
+  STA $C800,X
+  INX
+  BNE page
+  INC page+2
+  LDY page+2
+  CPY #$D0
+  BNE page
+";
+
+#[test]
+fn the_shell_survives_a_program_that_uses_its_second_part() {
+    let mut s = os(&[
+        ("a.asm", "x"),
+        ("b.txt", "x"),
+        ("bin/fill.asm", &format!("{FILLS}  RTS\n")),
+        ("bin/crash.asm", &format!("{FILLS}  .byte 2\n")),
+    ]);
+    let part = s.bytes(0xc800, 0x800).to_vec();
+    assert!(part == s.text_bank()[0x1700..0x1f00], "stashed at boot");
+    s.want("fill", "");
+    assert!(part == s.bytes(0xc800, 0x800), "back at the prompt");
+    s.want("ls *.asm", "a.asm\n");
+    assert!(s.enter("crash").contains("(unknown)"));
+    s.want("ls *.txt", "b.txt\n");
+    s.want("fill | ls *.txt", "b.txt\n");
+    s.want("rm b.txt", "");
+    s.want("mkdir d", "");
+    s.want("mv a.asm d", "");
+    s.want("ls d", "a.asm\n");
+}

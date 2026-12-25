@@ -8,7 +8,7 @@
 </div>
 <div class="row" style="gap:32px;margin-top:32px">
 <div class="card hl grow rise" style="--i:3"><p class="addr">banks 2 and 3</p><h3>Two hires pages</h3><p class="body">320×200 at 8 bpp. PAGE2 picks the page shown, BANKSEL the page drawn.</p></div>
-<div class="card grow rise" style="--i:6"><p class="addr">bank 1 · $F000–$F501</p><h3>Shell queue</h3><p class="body">16 lines of 80 bytes that a program leaves for the shell to run.</p></div>
+<div class="card grow rise" style="--i:6"><p class="addr">bank 1 · $F000–$F501</p><h3>Shell queue</h3><p class="body">16 lines of 80 bytes that a program leaves for the shell to run. At $1700 waits the shell’s second part.</p></div>
 <div class="card grow rise" style="--i:5"><p class="addr">bank 1 · $F800–$FAFF</p><h3>Hires font</h3><p class="body">96 glyphs of 8×8 in RAM, so they can change. HCHAR draws them.</p></div>
 <div class="card grow rise" style="--i:7"><p class="addr">bank 1 · $2000–$77FF</p><h3>Sprites</h3><p class="body">32 of 16×16 at 4 bits a pixel, then 64 turned pictures of 24×24 from $3000.</p></div>
 <div class="card grow rise" style="--i:4"><p class="addr">$0800–$09FF</p><h3>Soft switches</h3><p class="body">Apple IIe style: RAMRD, RAMWRT, PAGE2 and BANKSEL, beside the devices.</p></div>

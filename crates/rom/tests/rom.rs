@@ -201,17 +201,31 @@ fn the_monitor_does_not_call_the_shell() {
     }
 }
 
-/// /bin/sh ends inside its region (ADR 0110).
+/// The resident part of /bin/sh ends inside its region (ADR 0110), and the
+/// second part below the ROM (ADR 0144). The assembler lets the first run into
+/// the second, so this puts a mark in place of the origin between them.
 #[test]
 fn the_shell_of_bin_fits() {
-    let used = used(&shell());
-    let first = used.iter().position(|&used| used).unwrap();
-    let last = used.iter().rposition(|&used| used).unwrap();
+    let origin = format!("\n* = ${SHELL_END:04X}\n");
+    let source = shell();
+    assert_eq!(source.matches(&origin).count(), 1);
+    let first = used(&source).iter().position(|&used| used).unwrap();
     assert!(
         first >= usize::from(SHELL_BASE),
         "it starts at ${first:04X}"
     );
-    assert!(last < usize::from(SHELL_END), "it ends at ${last:04X}");
+
+    let mark = [0xfb, 0xf3, 0xfb, 0xf3];
+    let marked = source.replace(&origin, "\n  .byte $FB, $F3, $FB, $F3\n");
+    let mut c = Cpu::new();
+    assemble(&mut c, marked.as_bytes()).unwrap();
+    let image = &c.core.memory[usize::from(SHELL_BASE)..];
+    let resident = image.windows(4).position(|w| w == mark).unwrap();
+    let end = image.iter().rposition(|&b| b != 0).unwrap() + 1;
+    let second = end - resident - mark.len();
+    println!("the parts of the shell are {resident} and {second} bytes");
+    assert!(resident <= usize::from(SHELL_END - SHELL_BASE));
+    assert!(second <= 0xd000 - usize::from(SHELL_END));
 }
 
 /// The shell's region is named in places that must agree (ADR 0110): SHBASE and
