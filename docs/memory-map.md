@@ -9,7 +9,7 @@ How the map could be built from real chips: [hardware.md](hardware.md) ([ADR 010
 ```
 $0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`, cc65 C runtime `$C0`–`$FF` ([ADR 0071](adr/0071-cc65-c-programs.md)))
 $0100 ─┼─ $01FF   hardware stack (S)
-$0200 ─┼─ $02FF   monitor line buffer
+$0200 ─┼─ $02FF   monitor line buffer (from `$0280` vi's search text while vi runs)
 $0300 ─┼─ $03FF   shell pipeline table, then the offsets of the words of a line (ADR 0128), while the shell runs; free RAM otherwise (vi yank buffer while vi runs)
 $0400 ─┼─ $04FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
 $0500 ─┼─ $05FF   OS current directory text (CWDBUF)
@@ -35,7 +35,7 @@ $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code); `$FFFE` points 
 ```
 bank 1  text   $0000–$03FF OS history (8×128 bytes, ADR 0145) · $0400–$0B7F glyphs · $0B80–$12FF colors · $1300–$16FF palette · $1700–$1EFF second part of the shell (ADR 0144) · $1F00–$1FFF OS variables · $2000–$2FFF 32 sprites (16×16, 4bpp) · $3000–$77FF 64 turned pictures (24×24, 4bpp) · $7800–$B7FF names while `ls` runs (255 slots of 64 bytes, scratch otherwise, ADR 0127) · $F000–$F4FF OS command queue (16×80 bytes) · $F500–$F501 queue head and count · $F502 scripts running · $F600–$F7FF their records (4×128 bytes) · $F800–$FAFF hires font · $FC00–$FFFF OS stage list
 bank 2  hires page 1   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is off, blended over page 2 by palette alpha; mcc's string literals, macro text and name tables, and overlay segments 4 and 5 from `$8000`, ADR 0091, ADR 0110)
-bank 3  hires page 2   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is on, blended over page 1; vi's text buffer; overlay segments 0–3, ADR 0091; segments 6–31 stay in the image file, ADR 0130)
+bank 3  hires page 2   $0000–$F9FF  320×200 8bpp   (shown while PAGE2 is on, blended over page 1; vi's text buffer at `$0000`–`$7FFF` and its copy for undo above, ADR 0146; overlay segments 0–3, ADR 0091; segments 6–31 stay in the image file, ADR 0130)
 ```
 
 The CPU reaches a bank two ways:

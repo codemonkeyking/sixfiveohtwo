@@ -591,3 +591,181 @@ fn the_shell_and_vi_store_nothing_into_rom() {
     assert_eq!(fs::read_to_string(s.root.join("m.txt")).unwrap(), "hi\n");
     assert_eq!(s.h.computer.cpu.bus.lost_stores(), 0);
 }
+
+#[test]
+fn undo() {
+    let mut s = open("one\ntwo\nthree\n");
+    s.says("u", "nothing to undo");
+    s.gives("jdd", "one\nthree");
+    s.gives("u", "one\ntwo\nthree");
+    s.at("", 1, 0);
+    s.gives("u", "one\nthree");
+    s.gives("u", "one\ntwo\nthree");
+    // Everything typed until Escape is one change, and so is a count.
+    s.gives("ggihello\rx\x7fy\x1b", "hello\nyone\ntwo\nthree");
+    s.gives("u", "one\ntwo\nthree");
+    s.at("", 0, 0);
+    s.gives("2x", "e\ntwo\nthree");
+    s.gives("lllu", "one\ntwo\nthree");
+    s.gives("rX", "Xne\ntwo\nthree");
+    s.gives("u", "one\ntwo\nthree");
+    s.gives("yyp", "one\none\ntwo\nthree");
+    // Moving, copying and writing are not changes; nor is one that does nothing.
+    s.gives("Gyy0r\x1b:w\r", "one\none\ntwo\nthree");
+    s.gives("u", "one\ntwo\nthree");
+    s.says("", "[+]");
+    s.gives("ggdG", "one\ntwo\nthree");
+    let mut s = open("a\n\n");
+    s.gives("x", "\n");
+    s.gives("jx", "\n");
+    s.gives("u", "a\n");
+}
+
+#[test]
+fn undo_of_a_whole_buffer() {
+    let text = lines(3000);
+    let mut s = open(&text);
+    let whole = text.trim_end();
+    s.keys("G255dd");
+    s.gives("u", whole);
+    s.at("", 2999, 0);
+    s.keys("gg255dd255dd");
+    let rest: Vec<&str> = whole.lines().skip(255).collect();
+    s.gives("u", &rest.join("\n"));
+}
+
+#[test]
+fn search() {
+    let mut s = open("ab\ncab xab\nx\naab\n");
+    s.at("/ab\r", 1, 1);
+    s.at("n", 1, 5);
+    s.at("n", 3, 1);
+    s.at("n", 0, 0);
+    s.at("N", 3, 1);
+    s.at("2N", 1, 1);
+    s.at("?x\r", 2, 0);
+    s.at("gg?x\r", 2, 0);
+    s.at("n", 1, 4);
+    s.at("N", 2, 0);
+    s.at("/\r", 1, 4);
+    s.says("/zz\r", "not found");
+    s.at("", 1, 4);
+    s.at("/ca\x1b", 1, 4);
+    s.at("/cab\x7f\r", 1, 0);
+    // The only match is where the cursor is.
+    s.at("/cab\r", 1, 0);
+    assert!(!s.status().contains("not found"));
+    assert_eq!(s.text(), "ab\ncab xab\nx\naab");
+    // Not over the end of a line, and not over the end of the file.
+    s.says("/bc\r", "not found");
+    s.says("/abb\r", "not found");
+    let mut s = open("");
+    s.says("n", "not found");
+    s.says("/a\r", "not found");
+    s.says("?a\r", "not found");
+    let mut s = open("aaa\n");
+    s.at("/aa\r", 0, 1);
+    s.at("n", 0, 0);
+    s.at("N", 0, 1);
+}
+
+#[test]
+fn substitutes() {
+    let mut s = open("aa\nb\na\n");
+    s.gives(":%s/a/xy/g\r", "xyxy\nb\nxy");
+    s.at("", 2, 0);
+    s.gives("u", "aa\nb\na");
+    s.gives("gg:s/a/b\r", "ba\nb\na");
+    s.gives(":%s/a//\r", "b\nb\n");
+    s.at("", 2, 0);
+    s.gives("u:%s,b,/,\r", "/a\n/\na");
+    s.gives("gg:s/a/aa/g\r", "/aa\n/\na");
+    s.gives(":%s/a/a/g\r", "/aa\n/\na");
+    s.at("ggl:s/zz/y/\r", 0, 1);
+    s.says("", "not found");
+    // The pattern is shared with the search.
+    s.at("gg/a\r", 0, 1);
+    s.gives(":s//c/\r", "/ca\n/\na");
+    s.gives(":s/c/d/\r", "/da\n/\na");
+    s.says("n", "not found");
+    for bad in [
+        ":s\r",
+        ":sa\r",
+        ":%\r",
+        ":%q\r",
+        ":s/a/b/x\r",
+        ":set\r",
+        ":s/a\r",
+    ] {
+        s.says(bad, "unknown command");
+    }
+}
+
+#[test]
+fn a_substitution_that_does_not_fit_changes_nothing() {
+    let text = "a\n".repeat(12_000);
+    let mut s = open(&text);
+    s.says(":%s/a/abc/\r", "buffer full");
+    assert_eq!(s.text(), text.trim_end());
+    s.at("", 0, 0);
+    s.keys(":%s/a/b/\r");
+    assert_eq!(s.text(), text.replace('a', "b").trim_end());
+}
+
+#[test]
+fn deletes_and_changes_by_part() {
+    let mut s = open("one two  three\nfour\nfive\n");
+    s.gives("dw", "two  three\nfour\nfive");
+    s.register(2, "one ");
+    s.gives("2dw", "\nfour\nfive");
+    s.gives("P", "two  three\nfour\nfive");
+    s.gives("0wD", "two  \nfour\nfive");
+    s.register(2, "three");
+    s.gives("p0wd$", "two  \nfour\nfive");
+    let mut s = open("one two  three\nfour\nfive\n");
+    s.gives("cwsix\x1b", "six two  three\nfour\nfive");
+    s.register(2, "one");
+    s.at("", 0, 2);
+    s.gives("u", "one two  three\nfour\nfive");
+    s.gives("02cwx\x1b", "x  three\nfour\nfive");
+    s.gives("lcwy\x1b", "xythree\nfour\nfive");
+    s.gives("0Cab\x1b", "ab\nfour\nfive");
+    s.gives("0lc$z\x1b", "az\nfour\nfive");
+    s.gives("ccq\x1b", "q\nfour\nfive");
+    s.register(1, "az");
+    s.gives("j2ccr\x1b", "q\nr");
+    s.register(1, "four\nfive");
+    s.gives("u", "q\nfour\nfive");
+    s.gives("Gddccnew\x1b", "q\nnew");
+    // On an empty line there is nothing to delete.
+    let mut s = open("\na\n");
+    s.gives("dwDd$", "\na");
+    s.gives("cwb\x1b", "b\na");
+    s.gives("dx", "b\na");
+    s.gives("cx", "b\na");
+    assert_eq!(s.mode(), 0);
+    let long = "w".repeat(300);
+    let mut s = open(format!("{long}\nb\n"));
+    s.gives("D", "\nb");
+    s.register(2, &long[..255]);
+}
+
+#[test]
+fn joins_lines() {
+    let mut s = open("if x\n    y\n\nz \nq\n)\n");
+    s.gives("J", "if x y\n\nz \nq\n)");
+    s.at("", 0, 4);
+    s.gives("J", "if x y\nz \nq\n)");
+    s.gives("j3J", "if x y\nz q )");
+    s.gives("J", "if x y\nz q )");
+    s.gives("u", "if x y\nz \nq\n)");
+    s.gives("ggO\x1bJ", "if x y\nz \nq\n)");
+}
+
+/// The row buffers are at $1F00.
+#[test]
+fn it_ends_below_its_row_buffers() {
+    let end = usize::from(u16::from_le_bytes([VI[0], VI[1]])) + VI.len() - 2;
+    println!("vi ends at ${end:04X}");
+    assert!(end <= 0x1f00, "it ends at ${end:04X}");
+}

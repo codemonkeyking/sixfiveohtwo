@@ -14,7 +14,8 @@
 ; 256-byte blocks through IOBUF. CR before LF is dropped on open, one
 ; trailing LF is removed, and :w ends the file in LF. SYSSCREEN puts the
 ; terminal in full screen while vi runs.
-; Zero page $60-$8F belongs to vi while it runs.
+; Zero page $60-$8F belongs to vi while it runs. The upper half of aux bank 3
+; keeps the text from before the last change, for u (ADR 0146).
 
 .include "../../include/kernal.asm"
 .include "../../include/os.asm"
@@ -35,6 +36,11 @@ BUFLO    = $20 ; buffer start page
 BUFHI    = $A0 ; buffer end page (exclusive)
 MAXHI    = $80 ; largest file: $8000 bytes
 PATHMAX  = 127
+PAT      = $0280 ; text of the last search, 78 characters at most
+MMDST    = $0889
+MMFETCH  = 1
+MMMOVE   = 3
+SAVEHI   = $80 ; the copy for u is this many pages up in bank 3
 CHCR     = $0D
 CHLF     = $0A
 CHSP     = $20
@@ -72,7 +78,7 @@ WCLS     = $89
 VCOUNT   = $8A
 REPT     = $8C
 LCOUNT   = $8D
-NREP     = 13
+NREP     = 15
 
 * = $0A00
 vi:
@@ -357,6 +363,7 @@ insa:
   SEC
   RTS
 ia_go:
+  JSR usave
   LDY #0
   STA (GAPS),Y
   INC GAPS
@@ -371,6 +378,7 @@ ia_a:
 deln:
   JSR peekn
   BCS dn_out
+  JSR usave
   INC GAPE
   BNE dn_a
   INC GAPE+1
@@ -384,6 +392,7 @@ dn_out:
 delp:
   JSR peekp
   BCS dp_out
+  JSR usave
   LDX PTRA
   STX GAPS
   LDX PTRA+1
@@ -751,6 +760,8 @@ kb_run:
 ; ---- normal mode ----
 
 norm_key:
+  LDA #0
+  STA USAVED      ; the next change is a new one for u
   LDA PEND
   BEQ nk_one
   LDX #0
@@ -810,6 +821,31 @@ nk_call:
 
 ; Second key of a pair: A = the first key.
 nk_pair:
+  LDX EDKEY
+  CMP #$63
+  BNE np_del
+  CPX #$77
+  BNE np_c2
+  JMP do_cw
+np_c2:
+  CPX #$24
+  BNE np_c3
+  JMP k_bigc
+np_c3:
+  CPX #$63
+  BNE nk_out
+  JMP do_cc
+np_del:
+  CMP #$64
+  BNE np_old
+  CPX #$77
+  BNE np_d2
+  JMP do_dw
+np_d2:
+  CPX #$24
+  BNE np_old
+  JMP k_bigd
+np_old:
   CMP #$72
   BEQ k_rch
   CMP #$79
@@ -1238,6 +1274,501 @@ back_yank:
 by_out:
   RTS
 
+; ---- deletes and changes by part (ADR 0146) ----
+
+; dw: what yw copies.
+do_dw:
+  JSR do_yw
+; Delete as many bytes as the register has.
+del_y:
+  LDA YLEN
+  BEQ dy_out
+  STA CNTR
+dy_lp:
+  JSR deln
+  DEC CNTR
+  BNE dy_lp
+dy_out:
+  RTS
+
+; D, d$: to the end of the line, also what the register cannot hold.
+k_bigd:
+  JSR do_ydol
+kd_lp:
+  JSR peekn
+  BCS dy_out
+  CMP #$0A
+  BEQ dy_out
+  JSR deln
+  JMP kd_lp
+
+k_bigc:
+  JSR k_bigd
+  JMP k_ins
+
+; cw: as dw, but the blanks after the word stay, unless it began on one.
+do_cw:
+  JSR do_yw
+  LDX YLEN
+  BEQ cw_ins
+cw_trim:
+  LDA YANKEND,X
+  CMP #$21
+  BCS cw_del
+  DEX
+  BNE cw_trim
+  LDX YLEN
+cw_del:
+  STX YLEN
+  JSR del_y
+cw_ins:
+  JMP k_ins
+
+; cc: empty the lines and leave one.
+do_cc:
+  JSR do_yy
+  JSR line_start
+  JSR cnt8
+  STA LCOUNT
+cc_dl:
+  JSR peekn
+  BCS cw_ins
+  CMP #$0A
+  BNE cc_d1
+  DEC LCOUNT
+  BEQ cw_ins
+cc_d1:
+  JSR deln
+  JMP cc_dl
+
+; J: join lines, two or as many as the count.
+k_bigj:
+  JSR cnt8
+  STA LCOUNT
+  DEC LCOUNT
+  BNE kj_lp
+  INC LCOUNT
+kj_lp:
+  JSR line_end
+  JSR deln        ; the line end
+  BCS kj_out
+kj_bl:
+  JSR peekn
+  BCS kj_nx
+  CMP #$0A
+  BEQ kj_nx
+  CMP #$21
+  BCS kj_sp
+  JSR deln
+  JMP kj_bl
+kj_sp:
+  JSR peekp
+  BCS kj_nx
+  CMP #$21
+  BCC kj_nx
+  LDA #CHSP
+  JSR insa
+  BCS kj_out
+  JSR left1
+kj_nx:
+  DEC LCOUNT
+  BNE kj_lp
+kj_out:
+  RTS
+
+; ---- undo (ADR 0146) ----
+
+; Before the first byte that a command changes: copy the buffer to the upper half
+; of bank 3, and the gap and the line. Keeps A.
+usave:
+  LDX USAVED
+  BNE us_out
+  INC USAVED
+  PHA
+  LDA #0
+  STA MMOFF
+  STA MMOFF+1
+  STA MMDST
+  STA MMLEN
+  LDA #SAVEHI
+  STA MMDST+1
+  STA MMLEN+1
+  STA UVALID
+  LDA #3
+  STA MMBANK
+  LDA #MMMOVE
+  STA MMCMD
+  LDX #3
+us_gap:
+  LDA GAPS,X
+  STA USTATE,X
+  DEX
+  BPL us_gap
+  LDA LINE
+  STA USTATE+4
+  LDA LINE+1
+  STA USTATE+5
+  PLA
+us_out:
+  RTS
+
+; u: trade places with the copy, so that a second u brings the change back.
+k_undo:
+  LDA UVALID
+  BNE ku_go
+  LDA #<s_noundo
+  LDX #>s_noundo
+  JMP set_msg
+ku_go:
+  LDX #0
+  STX MMMAIN
+  STX MMOFF
+  STX MMDST
+  STX MMLEN
+  LDA #>IOBUF
+  STA MMMAIN+1
+  LDA #1
+  STA MMLEN+1
+  LDA #3
+  STA MMBANK
+ku_page:
+  STX MMOFF+1
+  STX MMDST+1
+  LDA #MMFETCH
+  STA MMCMD
+  TXA
+  ORA #SAVEHI
+  STA MMOFF+1
+  LDA #MMMOVE
+  STA MMCMD
+  LDA #MMSTASH
+  STA MMCMD
+  INX
+  BPL ku_page
+  LDX #3
+ku_gap:
+  LDA GAPS,X
+  LDY USTATE,X
+  STY GAPS,X
+  STA USTATE,X
+  DEX
+  BPL ku_gap
+  LDX #1
+  STX DIRTY
+ku_line:
+  LDA LINE,X
+  LDY USTATE+4,X
+  STY LINE,X
+  STA USTATE+4,X
+  DEX
+  BPL ku_line
+  RTS
+
+; ---- search and replace (ADR 0146) ----
+
+k_find:
+  JSR cm_read
+  BCS kf_out
+  LDX #0
+  LDA CMDCH
+  CMP #$2F
+  BEQ kf_dir
+  INX
+kf_dir:
+  STX SDIR
+  LDX LINELEN
+  BEQ k_n         ; no text: the last one
+  STX PLEN
+kf_cp:
+  DEX
+  LDA LINEBUF,X
+  STA PAT,X
+  TXA
+  BNE kf_cp
+k_n:
+  LDA SDIR
+  JMP find
+k_bign:
+  LDA SDIR
+  EOR #1
+; Search forward (A = 0) or back. PTRA runs through the text, and WRAP counts
+; its ends.
+find:
+  LDX PLEN
+  BEQ not_found
+  LDX GAPE
+  STX PTRA
+  LDX GAPE+1
+  STX PTRA+1
+  LDX #0
+  STX WRAP
+  CMP #0
+  BNE fb_lp
+  JSR lget
+  BCS ff_wrap
+ff_adv:
+  JSR ladv
+ff_lp:
+  JSR lget
+  BCS ff_wrap
+  JSR match_at
+  BCS goto_ptr
+  LDA WRAP
+  BEQ ff_adv
+  JSR at_cursor
+  BNE ff_adv
+  BEQ not_found
+ff_wrap:
+  LDA WRAP
+  BNE not_found
+  INC WRAP
+  LDA #0
+  STA PTRA
+  LDA #BUFLO
+  STA PTRA+1
+  BNE ff_lp
+not_found:
+  LDA #<s_nofind
+  LDX #>s_nofind
+  JMP set_msg
+kf_out:
+  RTS
+
+fb_lp:
+  JSR at_cursor   ; a step back, over the gap
+  BNE fb_st
+  LDA GAPS
+  STA PTRA
+  LDA GAPS+1
+  STA PTRA+1
+fb_st:
+  LDA PTRA
+  BNE fb_dec
+  LDA PTRA+1
+  CMP #BUFLO
+  BEQ fb_wrap
+  DEC PTRA+1
+fb_dec:
+  DEC PTRA
+  LDY #0
+  LDA (PTRA),Y
+  JSR match_at
+  BCS goto_ptr
+  LDA WRAP
+  BEQ fb_lp
+  JSR at_cursor
+  BNE fb_lp
+  BEQ not_found
+fb_wrap:
+  LDA WRAP
+  BNE not_found
+  INC WRAP
+  LDA #0
+  STA PTRA
+  LDA #BUFHI
+  STA PTRA+1
+  BNE fb_lp
+
+; Move the cursor to PTRA. Bytes keep their place until the gap reaches them.
+goto_ptr:
+  LDA PTRA
+  CMP GAPE
+  LDA PTRA+1
+  SBC GAPE+1
+  BCC gp_back
+gp_fwd:
+  JSR at_cursor
+  BEQ kf_out
+  JSR wstep
+  JMP gp_fwd
+gp_back:
+  LDA PTRA
+  CMP GAPS
+  BNE gp_b1
+  LDA PTRA+1
+  CMP GAPS+1
+  BEQ kf_out
+gp_b1:
+  JSR bstep
+  JMP gp_back
+
+; Z set when PTRA is at the byte under the cursor.
+at_cursor:
+  LDA PTRA
+  CMP GAPE
+  BNE ac_ne
+  LDA PTRA+1
+  CMP GAPE+1
+ac_ne:
+  RTS
+
+; Carry set when the text from PTRA on, whose first byte is in A, is PAT.
+; Keeps PTRA.
+match_at:
+  CMP PAT
+  BNE ma_no
+  LDA PTRA
+  STA PTRB
+  LDA PTRA+1
+  STA PTRB+1
+  LDX #0
+ma_lp:
+  JSR lget
+  BCS ma_end
+  CMP PAT,X
+  BNE ma_end
+  JSR ladv
+  INX
+  CPX PLEN
+  BNE ma_lp
+ma_end:
+  LDA PTRB
+  STA PTRA
+  LDA PTRB+1
+  STA PTRA+1
+  CPX PLEN        ; carry set when all of it was there
+  RTS
+ma_no:
+  CLC
+  RTS
+
+; :s/old/new/ and :%s/old/new/, with g or without. X = the place of the s in
+; LINEBUF, which is 1 for all lines.
+do_sub:
+  STX SALL
+  LDA #0
+  STA SGLOB
+  STA SUBN
+  INX
+  CPX LINELEN
+  BEQ sb_bad
+  LDA LINEBUF,X
+  STA DELIM
+  JSR wclass
+  CMP #2
+  BNE sb_bad
+  LDY #0
+sb_old:
+  INX
+  CPX LINELEN
+  BEQ sb_cut
+  LDA LINEBUF,X
+  CMP DELIM
+  BEQ sb_new
+  STA PAT,Y
+  INY
+  BNE sb_old
+sb_cut:
+  STY PLEN
+sb_bad:
+  JMP cm_bad
+sb_new:
+  TYA
+  BEQ sb_n0       ; no text: the last one
+  STY PLEN
+sb_n0:
+  INX
+  STX RPOS
+sb_n1:
+  STX REND
+  CPX LINELEN
+  BEQ sb_go
+  LDA LINEBUF,X
+  INX
+  CMP DELIM
+  BNE sb_n1
+  CPX LINELEN
+  BEQ sb_go
+  LDA LINEBUF,X
+  CMP #$67
+  BNE sb_bad
+  STA SGLOB
+  INX
+  CPX LINELEN
+  BNE sb_bad
+sb_go:
+  LDA PLEN
+  BNE sb_go1
+  JMP not_found
+sb_go1:
+  JSR colcalc
+  LDA COLN
+  STA SUBC
+  JSR sb_mark
+  LDA SALL
+  BEQ sb_one
+  JSR to_start
+sb_one:
+  JSR line_start
+sb_lp:
+  JSR peekn
+  BCS sb_end
+  CMP #$0A
+  BEQ sb_next
+  LDX GAPE
+  STX PTRA
+  LDX GAPE+1
+  STX PTRA+1
+  JSR match_at
+  BCS sb_hit
+  JSR right1
+  JMP sb_lp
+sb_hit:
+  LDA PLEN
+  STA CNTR
+sb_del:
+  JSR deln
+  DEC CNTR
+  BNE sb_del
+  LDX RPOS
+sb_ins:
+  CPX REND
+  BEQ sb_did
+  STX TMPA
+  LDA LINEBUF,X
+  JSR insa
+  BCS sb_full
+  LDX TMPA
+  INX
+  BNE sb_ins
+sb_did:
+  INC SUBN
+  BNE sb_d1
+  INC SUBN        ; it only has to stay above 0
+sb_d1:
+  JSR sb_mark
+  LDA SGLOB
+  BNE sb_lp
+  JSR line_end
+  JMP sb_lp
+sb_next:
+  LDA SALL
+  BEQ sb_end
+  JSR right1
+  JSR incline
+  JMP sb_lp
+sb_end:
+  LDA SUBL
+  STA NUMV
+  LDA SUBL+1
+  STA NUMV+1
+  JSR goto_line
+  LDA SUBN
+  BNE sb_out
+  LDA SUBC
+  STA SCOL
+  JSR adv_col
+  JMP not_found
+sb_full:
+  JMP ku_go       ; put the copy back; the message stays
+sb_mark:
+  LDA LINE
+  STA SUBL
+  LDA LINE+1
+  STA SUBL+1
+sb_out:
+  RTS
+
 ; ---- insert mode ----
 
 ins_key:
@@ -1332,7 +1863,11 @@ ik_tl:
 
 ; ---- command line ----
 
-k_colon:
+; Read a line on the status row after the key that began it. Carry set when
+; Escape or Backspace left it.
+cm_read:
+  LDA EDKEY
+  STA CMDCH
   LDA #0
   STA VCOUNT
   STA VCOUNT+1
@@ -1341,13 +1876,13 @@ cm_lp:
   JSR draw_cmd
   JSR KRDKEY
   CMP #$1B
-  BEQ cm_out
+  BEQ cm_left
   CMP #$0D
-  BEQ cm_exec
+  BEQ cm_done
   CMP #$7F
   BNE cm_ch
   LDX LINELEN
-  BEQ cm_out
+  BEQ cm_left
   DEC LINELEN
   JMP cm_lp
 cm_ch:
@@ -1361,9 +1896,17 @@ cm_ch:
   STA LINEBUF,X
   INC LINELEN
   JMP cm_lp
+cm_done:
+  CLC
+  RTS
+cm_left:
+  SEC
 cm_out:
   RTS
-cm_exec:
+
+k_colon:
+  JSR cm_read
+  BCS cm_out
   LDX LINELEN
   BEQ cm_out
   LDA LINEBUF
@@ -1400,7 +1943,21 @@ cm_dec:
 cm_gl:
   JMP goto_line
 cm_word:
+  LDX #0
   LDA LINEBUF
+  CMP #$73
+  BEQ cm_sub
+  CMP #$25
+  BNE cm_wrd2
+  INX
+  CPX LINELEN
+  BEQ cm_wrd2
+  LDY LINEBUF+1
+  CPY #$73
+  BNE cm_wrd2
+cm_sub:
+  JMP do_sub
+cm_wrd2:
   LDX LINELEN
   CMP #$71
   BNE cm_w
@@ -1840,7 +2397,7 @@ status_row:
 
 draw_cmd:
   JSR status_row
-  LDA #$3A
+  LDA CMDCH
   JSR putc
   LDX #0
 dc_lp:
@@ -2109,20 +2666,24 @@ pd_nx:
 
 nkeys:
   .byte $68, $08, $6C, $15, $6A, $0E, $6B, $10, $77, $62, $78, $70, $50
+  .byte $6E, $4E
   .byte $30, $24, $67, $47, $69, $61, $49, $41, $6F, $4F, $64, $79, $3A
-  .byte $06, $02, $48, $4C, $52, $72, $0F, $59, 0
+  .byte $06, $02, $48, $4C, $52, $72, $0F, $59
+  .byte $2F, $3F, $75, $63, $43, $44, $4A, 0
 nlo:
   .byte <k_left, <k_left, <k_right, <k_right, <down, <down, <up, <up
-  .byte <k_w, <k_b, <k_x, <k_p, <k_bigp
+  .byte <k_w, <k_b, <k_x, <k_p, <k_bigp, <k_n, <k_bign
   .byte <line_start, <line_end, <k_pend, <k_bigg, <k_ins, <k_app, <k_bigi, <k_biga
   .byte <k_o, <k_bigo, <k_pend, <k_pend, <k_colon
   .byte <k_pgdn, <k_pgup, <k_bigh, <k_bigl, <k_bigr, <k_pend, <k_ins, <do_yy
+  .byte <k_find, <k_find, <k_undo, <k_pend, <k_bigc, <k_bigd, <k_bigj
 nhi:
   .byte >k_left, >k_left, >k_right, >k_right, >down, >down, >up, >up
-  .byte >k_w, >k_b, >k_x, >k_p, >k_bigp
+  .byte >k_w, >k_b, >k_x, >k_p, >k_bigp, >k_n, >k_bign
   .byte >line_start, >line_end, >k_pend, >k_bigg, >k_ins, >k_app, >k_bigi, >k_biga
   .byte >k_o, >k_bigo, >k_pend, >k_pend, >k_colon
   .byte >k_pgdn, >k_pgup, >k_bigh, >k_bigl, >k_bigr, >k_pend, >k_ins, >do_yy
+  .byte >k_find, >k_find, >k_undo, >k_pend, >k_bigc, >k_bigd, >k_bigj
 
 rowlo:
   .byte $00, $50, $A0, $F0, $40, $90, $E0, $30, $80, $D0, $20, $70
@@ -2159,6 +2720,12 @@ s_unsaved:
   .byte 0
 s_unknown:
   .text "unknown command"
+  .byte 0
+s_nofind:
+  .text "not found"
+  .byte 0
+s_noundo:
+  .text "nothing to undo"
   .byte 0
 s_written:
   .text "written"
@@ -2207,3 +2774,35 @@ m_mfile:
 m_io:
   .text "I/O error"
   .byte 0
+
+; What does not fit in zero page.
+CMDCH:
+  .byte 0 ; the key that began the command line
+PLEN:
+  .byte 0 ; length of PAT, 0 for none
+SDIR:
+  .byte 0 ; direction of the last search: 0 forward, 1 back
+WRAP:
+  .byte 0
+USAVED:
+  .byte 0 ; 1 once this command has made the copy for u
+UVALID:
+  .byte 0 ; not 0 when there is one
+USTATE:
+  .byte 0, 0, 0, 0, 0, 0 ; its GAPS, GAPE and LINE
+SALL:
+  .byte 0 ; :%s
+SGLOB:
+  .byte 0 ; g
+DELIM:
+  .byte 0
+RPOS:
+  .byte 0 ; the new text in LINEBUF, from RPOS up to REND
+REND:
+  .byte 0
+SUBN:
+  .byte 0 ; not 0 once a line has changed
+SUBL:
+  .byte 0, 0 ; the last such line
+SUBC:
+  .byte 0 ; the column before the command
