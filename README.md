@@ -161,8 +161,8 @@ flowchart LR
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |
-| `crates/` | Rust versions of the Go packages: `cpu`, `assemble`, `load`, `text`, `video`, `clock`, `display`, `sound`, `rom`, `computer`, `keyboard`, `osfs`, `tty`, `monitor`, `cc`, `movie`, `window`, `speaker` and `go65` itself |
-| `features/` | Gherkin scenarios (`make bdd`, Godog) |
+| `crates/` | Rust versions of the Go packages: `cpu`, `assemble`, `load`, `text`, `video`, `clock`, `display`, `sound`, `rom`, `computer`, `keyboard`, `osfs`, `tty`, `monitor`, `cc`, `movie`, `window`, `speaker` and `go65` itself; `features` runs the scenarios |
+| `features/` | Gherkin scenarios (`make bdd` runs them with Godog, `make rust` on the Rust host) |
 | `docs/adr/` | Architecture decisions |
 
 ## Tests
@@ -175,7 +175,7 @@ mise exec -- make bdd
 mise exec -- make rust
 ```
 
-Go tests use `testing` with a 90% statement floor (`make test`). Gherkin under `features/` runs with Godog (`make bdd`). `make rust` checks the Rust packages in `crates/`: format, clippy, tests with a 90% line floor, and the same results as the Go ones on the same inputs (`make parity`).
+Go tests use `testing` with a 90% statement floor (`make test`). Gherkin under `features/` runs with Godog (`make bdd`). `make rust` checks the Rust packages in `crates/`: format, clippy, tests with a 90% line floor, the same Gherkin scenarios, and the same results as the Go ones on the same inputs (`make parity`).
 
 ## License
 

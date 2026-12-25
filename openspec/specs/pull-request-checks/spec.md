@@ -103,7 +103,7 @@ All four checks MUST run when the pull request changes the workflow or `scripts/
 - **THEN** all four checks run
 
 ### Requirement: Rust checks must pass
-A pull-request check MUST pass only when the documented Rust command exits 0: the Rust code is formatted, the linter reports nothing, the tests pass with at least 90% of lines covered, and the parity check finds no difference from Go, the functional test included.
+A pull-request check MUST pass only when the documented Rust command exits 0: the Rust code is formatted, the linter reports nothing, the tests pass with at least 90% of lines covered, every scenario under `features/` and the c-testsuite pass on the Rust host, and the parity check finds no difference from Go, the functional test included.
 
 #### Scenario: Passing Rust
 - **WHEN** the Rust command exits 0 on the pull request commit

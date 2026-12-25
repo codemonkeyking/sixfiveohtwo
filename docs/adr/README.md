@@ -144,3 +144,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0138](0138-rust-files-session-and-c.md) | Files, the session and C in Rust | Accepted |
 | [0139](0139-rust-headless-program.md) | The headless program in Rust, compared by whole runs | Accepted |
 | [0140](0140-rust-window-and-speaker.md) | The window and the speaker in Rust, with JetBrains Mono | Accepted |
+| [0141](0141-rust-feature-runner.md) | The features and the c-testsuite on the Rust host, with a reader of our own | Accepted |

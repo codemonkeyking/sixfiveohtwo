@@ -17,5 +17,5 @@
 <div class="card hl rise" style="--i:7;padding:22px 28px"><p class="addr">$D000 rom/monext.asm</p><p class="body">Disassembler, one-line assembler, CLS.</p></div>
 </div>
 </div>
-<aside>Dependency inversion: the launcher and host adapter depend on the processor; the processor imports nothing above it. The host is being ported to Rust one layer at a time (ADR 0133); go65 stays the Go program until every layer is done. ROM code reaches the host by storing a request code at $93 and calling the yield at $F7F0.</aside>
+<aside>Dependency inversion: the launcher and host adapter depend on the processor; the processor imports nothing above it. Every layer of the host is in Rust too (ADR 0133), and the feature files run on both; go65 stays the Go program until Go is removed. ROM code reaches the host by storing a request code at $93 and calling the yield at $F7F0.</aside>
 </section>
