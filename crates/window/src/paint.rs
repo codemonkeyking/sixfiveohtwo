@@ -1,6 +1,6 @@
 use fontdue::{Font, FontSettings};
-use go65_display::{Cell, Image, opaque};
-use go65_text::{TEXT_COLUMNS, TEXT_ROWS};
+use six_display::{Cell, Image, opaque};
+use six_text::{TEXT_COLUMNS, TEXT_ROWS};
 
 use crate::Picture;
 

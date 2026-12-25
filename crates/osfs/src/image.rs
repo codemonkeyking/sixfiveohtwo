@@ -3,7 +3,7 @@
 //! length, the entry, the bytes, a segment count, and per segment its number,
 //! length and bytes, all lengths and addresses little-endian.
 
-use go65_assemble::Segment;
+use six_assemble::Segment;
 
 /// The path the shell opens to read the image the host staged.
 pub const IMAGE_STAGE: &str = "/dev/image";

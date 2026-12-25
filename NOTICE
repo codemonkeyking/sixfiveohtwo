@@ -26,10 +26,10 @@ Klaus Dormann's 6502 functional test (crates/cpu/tests/functional.rs)
   https://github.com/Klaus2m5/6502_65C02_functional_tests, GPLv3. It is
   downloaded by `make functional-rom` and is not part of this repository.
 
-cc65 V2.19 (Makefile, lib/go65, include/go65.h)
+cc65 V2.19 (Makefile, lib/six, include/six.h)
   https://github.com/cc65/cc65, zlib-style license. It is built from source
   into tools/cc65 and is not committed. If a release bundles cc65 or a
-  go65.lib that embeds the cc65 runtime, include cc65's license text with it.
+  six.lib that embeds the cc65 runtime, include cc65's license text with it.
 
 c-testsuite (crates/features/src/suite.rs, ADR 0092)
   https://github.com/c-testsuite/c-testsuite at commit 5c72756. The runner is

@@ -1,7 +1,7 @@
 mod common;
 
 use common::{CD, RUN_8, RUN_16};
-use go65_sound::*;
+use six_sound::*;
 
 /// 100 cycles a sample.
 const HUNDRED: u16 = 100 * PERIOD_ONE as u16;

@@ -1,7 +1,7 @@
-/* calls.c: the go65.h functions the other binding tests leave out. It keeps
+/* calls.c: the six.h functions the other binding tests leave out. It keeps
  * each result in memory from $0310, two bytes each. */
 
-#include <go65.h>
+#include <six.h>
 
 #define DONE (*(volatile unsigned char*)0x0301)
 #define RESULT ((unsigned*)0x0310)

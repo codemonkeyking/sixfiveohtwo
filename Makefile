@@ -55,7 +55,7 @@ CC65_VERSION := V2.19
 CC65_REPO    := https://github.com/cc65/cc65.git
 CC65_DIR     := $(CURDIR)/tools/cc65
 CC65_STAMP   := $(CC65_DIR)/.version
-export GO65_CC65 ?= $(CC65_DIR)
+export SIX_CC65 ?= $(CC65_DIR)
 
 cc65: ## Build the pinned cc65 C toolchain into tools/cc65 (ADR 0071)
 	@if [ -f "$(CC65_STAMP)" ] && [ "$$(cat "$(CC65_STAMP)")" = "$(CC65_VERSION)" ]; then \
@@ -73,10 +73,10 @@ cc65: ## Build the pinned cc65 C toolchain into tools/cc65 (ADR 0071)
 	printf '%s' "$(CC65_VERSION)" > "$(CC65_STAMP)" && \
 	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  cc65 $(CC65_VERSION) in tools/cc65\n'
 
-CLIB_SRC := $(wildcard lib/go65/*.s lib/go65/*.c)
-CLIB_OUT := $(CC65_DIR)/go65
+CLIB_SRC := $(wildcard lib/six/*.s lib/six/*.c)
+CLIB_OUT := $(CC65_DIR)/six
 
-clib: cc65 ## Build the go65 C runtime into tools/cc65/go65 (go65.lib, go65.cfg, go65.h, go65sys.h)
+clib: cc65 ## Build the C runtime of six into tools/cc65/six (six.lib, six.cfg, six.h, sixsys.h)
 	@set -e; \
 	bin="$(CC65_DIR)/bin"; out="$(CLIB_OUT)"; obj="$$out/obj"; \
 	mkdir -p "$$obj" "$$out/include"; \
@@ -84,12 +84,12 @@ clib: cc65 ## Build the go65 C runtime into tools/cc65/go65 (go65.lib, go65.cfg,
 		base=$$(basename "$$src"); \
 		"$$bin/cl65" -t none -O -I include -c -o "$$obj/$${base%.*}.o" "$$src"; \
 	done; \
-	cp "$(CC65_DIR)/share/cc65/lib/none.lib" "$$out/go65.lib.tmp"; \
-	"$$bin/ar65" a "$$out/go65.lib.tmp" "$$obj"/*.o; \
-	mv "$$out/go65.lib.tmp" "$$out/go65.lib"; \
-	cp lib/go65/go65.cfg "$$out/go65.cfg"; \
-	cp include/go65.h include/go65sys.h "$$out/include/"; \
-	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  go65 C runtime in tools/cc65/go65\n'
+	cp "$(CC65_DIR)/share/cc65/lib/none.lib" "$$out/six.lib.tmp"; \
+	"$$bin/ar65" a "$$out/six.lib.tmp" "$$obj"/*.o; \
+	mv "$$out/six.lib.tmp" "$$out/six.lib"; \
+	cp lib/six/six.cfg "$$out/six.cfg"; \
+	cp include/six.h include/sixsys.h "$$out/include/"; \
+	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  C runtime of six in tools/cc65/six\n'
 
 # The parts of a gate run at once; cargo makes those that share a build wait.
 # Their output stays in target/gate until the next run.
@@ -150,13 +150,13 @@ lint-clippy:
 test-cover: # each test in a process of its own, which is ten times as fast
 	@host="$$($(CARGO) -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')"; \
 	env "CARGO_TARGET_$${host}_RUNNER=$(CURDIR)/scripts/each-test.sh" \
-		$(CARGO) llvm-cov --quiet --locked --workspace --exclude go65-examples --exclude go65-features --fail-under-lines $(COVER_FLOOR)
+		$(CARGO) llvm-cov --quiet --locked --workspace --exclude six-examples --exclude six-features --fail-under-lines $(COVER_FLOOR)
 
 test-examples: # they test C and 6502 code, for minutes if not optimized
-	@$(CARGO) test --quiet --locked --release --package go65-examples
+	@$(CARGO) test --quiet --locked --release --package six-examples
 
 bdd-features: # FEATURES=text runs the scenarios whose file and name hold the text (ADR 0141)
-	@$(CARGO) test --quiet --locked --release --package go65-features -- --nocapture
+	@$(CARGO) test --quiet --locked --release --package six-features -- --nocapture
 
 FUNCTIONAL_ROM     := crates/cpu/testdata/6502_functional_test.bin
 FUNCTIONAL_ROM_URL := https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/6502_functional_test.bin
@@ -167,7 +167,7 @@ functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not co
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched $(FUNCTIONAL_ROM)\n'
 
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
-	@FUNCTIONAL_TEST_REQUIRED=1 $(CARGO) test --locked --release --package go65-cpu --test functional
+	@FUNCTIONAL_TEST_REQUIRED=1 $(CARGO) test --locked --release --package six-cpu --test functional
 
 C_TESTSUITE_SHA := 5c7275656d751de0e68b2d340a95b5681858ed07
 C_TESTSUITE_DIR := features/testdata/c-testsuite
@@ -180,12 +180,12 @@ c-testsuite-fetch: ## Fetch the c-testsuite C tests at a pinned commit (ISC and 
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched c-testsuite $(C_TESTSUITE_SHA) into $(C_TESTSUITE_DIR)\n'
 
 c-testsuite: clib c-testsuite-fetch ## Compile the c-testsuite C89 tests with mcc and compare their output (ADR 0092)
-	@C_TESTSUITE_REQUIRED=1 $(CARGO) test --quiet --locked --release --package go65-features --test c_testsuite -- --nocapture
+	@C_TESTSUITE_REQUIRED=1 $(CARGO) test --quiet --locked --release --package six-features --test c_testsuite -- --nocapture
 
-GO65 := $(CARGO) run --quiet --locked --release --package go65 --
+SIX := $(CARGO) run --quiet --locked --release --package six --
 
-run: clib ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
-	@$(GO65) -root examples < /dev/tty
+run: clib ## Boot the OS shell with examples/ mounted as / (six -root examples)
+	@$(SIX) -root examples < /dev/tty
 
 lorem: ## Run examples/lorem.asm
 scroll: ## Run examples/scroll.asm
@@ -202,4 +202,4 @@ spin: ## Run examples/spin.asm (a ship that turns as it flies)
 ttt: ## Run examples/ttt.asm (keys 1–9)
 
 $(EXAMPLES):
-	@$(GO65) examples/$(patsubst hello,hello-world,$@).asm
+	@$(SIX) examples/$(patsubst hello,hello-world,$@).asm

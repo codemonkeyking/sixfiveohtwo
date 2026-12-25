@@ -6,7 +6,7 @@ use std::f64::consts::TAU;
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
-use go65_sound::*;
+use six_sound::*;
 
 pub const HZ: u32 = 1_023_000;
 pub const MS: u32 = HZ / 1000;

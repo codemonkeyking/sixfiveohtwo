@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use go65_assemble::{Error, assemble, assemble_file};
-use go65_cpu::{Bus, Cpu, Outcome, RunOptions};
+use six_assemble::{Error, assemble, assemble_file};
+use six_cpu::{Bus, Cpu, Outcome, RunOptions};
 
 /// The default origin, just above the OS buffers (ADR 0067).
 pub const PROGRAM: u16 = 0x0a00;

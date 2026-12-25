@@ -3,9 +3,9 @@
 use std::fs;
 use std::thread;
 
-use go65_computer::filedev::*;
-use go65_examples::*;
-use go65_osfs::HANDLES;
+use six_computer::filedev::*;
+use six_examples::*;
+use six_osfs::HANDLES;
 
 /// Each function in a segment of its own.
 const ALONE: &str = "-paged -segsize 1";
@@ -22,7 +22,7 @@ fn a_paged_program_draws_in_hires() {
     let mut w = paged(
         ALONE,
         "#include <stdio.h>
-#include <go65.h>
+#include <six.h>
 static unsigned char row[8];
 void left(unsigned char y) { k_hplot(3, y, 7); }
 void right(unsigned char y) { left(y); k_hplot(300, y, 9); }
@@ -134,13 +134,13 @@ fn a_paged_program_gives_the_handle_back() {
 #[test]
 fn a_paged_program_that_cannot_read_its_image() {
     let main = "int main(int argc, char** argv) {
-  go65_queue(\"cd /\");
+  six_queue(\"cd /\");
   puts(\"in\");
   if (argc > 1) { CMD = 5; }
   printf(\"%d\\n\", seven());
   return 0;
 }";
-    let mut w = paged(ALONE, &format!("#include <go65.h>\n{PORT}{main}"));
+    let mut w = paged(ALONE, &format!("#include <six.h>\n{PORT}{main}"));
     w.wants("./prog", "in\n7\ncd /\n");
     // Status 1 drops the queued line.
     w.wants("./prog x", &format!("in\n{LOST}"));

@@ -3,9 +3,9 @@
 mod common;
 
 use common::*;
-use go65_assemble::Segment;
-use go65_osfs::build_image;
-use go65_testroot::repository;
+use six_assemble::Segment;
+use six_osfs::build_image;
+use six_testroot::repository;
 
 /// An extended image, also where a plain one would do.
 fn image(load: u16, main: &[u8], entry: u16, segments: &[(u8, &[u8])]) -> Vec<u8> {

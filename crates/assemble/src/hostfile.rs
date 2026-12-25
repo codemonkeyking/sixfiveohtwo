@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn temporary_names_are_new() {
-        let dir = TempDir::new("go65-test-").unwrap();
+        let dir = TempDir::new("six-test-").unwrap();
         let (_, a) = create_temp(dir.path(), "x-").unwrap();
         let (_, b) = create_temp(dir.path(), "x-").unwrap();
         assert_ne!(a, b);

@@ -1,5 +1,5 @@
 [package]
-name = "go65-cpu"
+name = "six-cpu"
 description = "The 6502 processor of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true

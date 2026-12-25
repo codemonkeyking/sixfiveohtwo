@@ -5,7 +5,7 @@
 
 use std::{env, fs, path::PathBuf};
 
-use go65_cpu::{Cpu, RunOptions, Stop};
+use six_cpu::{Cpu, RunOptions, Stop};
 
 const START: u16 = 0x0400;
 const SUCCESS: u16 = 0x3469;

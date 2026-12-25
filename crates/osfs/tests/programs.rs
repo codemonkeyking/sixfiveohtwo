@@ -9,10 +9,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use common::*;
-use go65_assemble::Segment;
-use go65_osfs::*;
-use go65_testroot::{Root, repository};
-use go65_text::Bank;
+use six_assemble::Segment;
+use six_osfs::*;
+use six_testroot::{Root, repository};
+use six_text::Bank;
 
 static EMPTY: Bank = [0; 0x10000];
 /// An image that the loader accepts.

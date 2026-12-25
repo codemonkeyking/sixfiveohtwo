@@ -3,7 +3,7 @@
 //! raise an IRQ while a tick is unacknowledged and can halt the processor until
 //! the next one. `TMR_VEC` is where the ROM IRQ handler jumps.
 
-use go65_cpu::Core;
+use six_cpu::Core;
 
 use crate::bank::flag;
 

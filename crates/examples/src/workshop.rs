@@ -3,9 +3,9 @@ use std::fs;
 use std::path::Path;
 use std::rc::Rc;
 
-use go65_computer::Computer;
-use go65_monitor::{Host, Options, SHELL};
-use go65_osfs::Fs;
+use six_computer::Computer;
+use six_monitor::{Host, Options, SHELL};
+use six_osfs::Fs;
 
 use crate::{Compiler, Root, bin, repository};
 

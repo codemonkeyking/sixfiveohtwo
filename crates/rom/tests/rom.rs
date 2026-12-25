@@ -1,10 +1,10 @@
 //! Where the ROM images lie, and the shell of /bin.
 
-use go65_assemble::assemble;
-use go65_cpu::Cpu;
-use go65_osfs::{SHELL_BASE, SHELL_END};
-use go65_rom::*;
-use go65_testroot::{repository, shell};
+use six_assemble::assemble;
+use six_cpu::Cpu;
+use six_osfs::{SHELL_BASE, SHELL_END};
+use six_rom::*;
+use six_testroot::{repository, shell};
 
 const IMAGES: [(&str, &str); 4] = [
     ("kernal", KERNAL),
@@ -216,7 +216,7 @@ fn the_shell_of_bin_fits() {
 
 /// The shell's region is named in places that must agree (ADR 0110): SHBASE and
 /// SHEND in the ROM, `SHELL_BASE` and `SHELL_END`, the origin of
-/// examples/bin/sh.asm, and the end of MAIN in go65.cfg.
+/// examples/bin/sh.asm, and the end of MAIN in six.cfg.
 #[test]
 fn the_region_of_the_shell_is_pinned() {
     let words = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -227,7 +227,7 @@ fn the_region_of_the_shell_is_pinned() {
             "{name}"
         );
     }
-    let config = repository().join("lib/go65/go65.cfg");
+    let config = repository().join("lib/six/six.cfg");
     for (text, want) in [
         (shell(), format!("* = ${SHELL_BASE:04X}")),
         (

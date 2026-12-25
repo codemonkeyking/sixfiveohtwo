@@ -1,7 +1,7 @@
 use std::fs;
 
-use go65_features::suite::{SKIP_LIST, TESTS, Tally, c89_tests, check, parse_skips, printed, same};
-use go65_testroot::{Root, repository};
+use six_features::suite::{SKIP_LIST, TESTS, Tally, c89_tests, check, parse_skips, printed, same};
+use six_testroot::{Root, repository};
 
 #[test]
 fn the_skip_list_needs_reasons() {
@@ -59,7 +59,7 @@ fn the_suite_passes_but_for_the_skip_list() {
     }
     let skips = parse_skips(&fs::read_to_string(repository().join(SKIP_LIST)).unwrap()).unwrap();
     let results =
-        go65_features::run::on_all_cores(&names, |name| go65_features::suite::run(&dir, name));
+        six_features::run::on_all_cores(&names, |name| six_features::suite::run(&dir, name));
     let Tally {
         passed,
         skipped,

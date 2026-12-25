@@ -11,10 +11,10 @@ pub mod timer;
 
 use std::sync::LazyLock;
 
-use go65_assemble::{Error, assemble};
-use go65_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
-use go65_text::{Bank, init_font, init_palette};
-use go65_video::Video;
+use six_assemble::{Error, assemble};
+use six_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
+use six_text::{Bank, init_font, init_palette};
+use six_video::Video;
 
 pub use devices::Devices;
 
@@ -36,7 +36,7 @@ pub const POWER_BEEP: u16 = 0xefb0;
 
 /// Memory after the ROM sources are assembled, built once because every
 /// computer would otherwise assemble them again.
-static ROM: LazyLock<Result<Box<Bank>, Error>> = LazyLock::new(|| assemble_rom(&go65_rom::ALL));
+static ROM: LazyLock<Result<Box<Bank>, Error>> = LazyLock::new(|| assemble_rom(&six_rom::ALL));
 
 fn assemble_rom(sources: &[&str]) -> Result<Box<Bank>, Error> {
     let mut c = Cpu::new();

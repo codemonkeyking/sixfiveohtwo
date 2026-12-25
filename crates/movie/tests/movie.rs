@@ -3,10 +3,10 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use go65_assemble::hostfile::TempDir;
-use go65_display::Image;
-use go65_movie::*;
-use go65_sound::{Output, RATE};
+use six_assemble::hostfile::TempDir;
+use six_display::Image;
+use six_movie::*;
+use six_sound::{Output, RATE};
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
@@ -107,7 +107,7 @@ struct Fake(TempDir);
 
 impl Fake {
     fn new(fail: &str) -> Self {
-        let log = TempDir::new("go65-ffmpeg-").unwrap();
+        let log = TempDir::new("six-ffmpeg-").unwrap();
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/ffmpeg.sh");
         symlink(script, log.path().join("ffmpeg")).unwrap();
         fs::write(log.path().join("fail"), fail).unwrap();
@@ -141,7 +141,7 @@ fn only_files(dir: &TempDir, want: &[&str]) {
 #[test]
 fn it_encodes_and_then_adds_the_sound() {
     let fake = Fake::new("");
-    let dir = TempDir::new("go65-movie-").unwrap();
+    let dir = TempDir::new("six-movie-").unwrap();
     let path = dir.path().join("a.mp4");
     record(&fake, &path).unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"movie");
@@ -166,7 +166,7 @@ fn it_encodes_and_then_adds_the_sound() {
 fn a_failure_of_the_encoder_keeps_the_old_file() {
     for step in ["encode", "mux"] {
         let fake = Fake::new(step);
-        let dir = TempDir::new("go65-movie-").unwrap();
+        let dir = TempDir::new("six-movie-").unwrap();
         let path = dir.path().join("a.mp4");
         fs::write(&path, "old").unwrap();
         let err = record(&fake, &path).unwrap_err();
@@ -182,7 +182,7 @@ fn a_failure_of_the_encoder_keeps_the_old_file() {
 #[test]
 fn what_cannot_be_recorded_leaves_nothing() {
     let fake = Fake::new("");
-    let dir = TempDir::new("go65-movie-").unwrap();
+    let dir = TempDir::new("six-movie-").unwrap();
     let create = |ffmpeg: &Path, path: &Path| Recorder::with_ffmpeg(ffmpeg, path).err().unwrap();
     let none = dir.path().join("none");
     let err = create(&fake.ffmpeg(), &none.join("a.mp4"));
@@ -193,7 +193,7 @@ fn what_cannot_be_recorded_leaves_nothing() {
     fs::write(&none, "").unwrap();
     let err = create(&fake.ffmpeg(), &none.join("a.mp4"));
     assert!(
-        err.starts_with("mkdir ") && err.contains("/none/.go65-video-"),
+        err.starts_with("mkdir ") && err.contains("/none/.six-video-"),
         "{err}"
     );
     fs::remove_file(none).unwrap();
@@ -226,7 +226,7 @@ fn ffmpeg_is_looked_for_in_the_path() {
 
 #[test]
 fn a_recording_that_is_dropped_leaves_nothing() {
-    let dir = TempDir::new("go65-movie-").unwrap();
+    let dir = TempDir::new("six-movie-").unwrap();
     let recorder = Recorder::with_ffmpeg(&Fake::new("").ffmpeg(), &dir.path().join("a.mp4"));
     drop(recorder.unwrap());
     only_files(&dir, &[]);
@@ -235,7 +235,7 @@ fn a_recording_that_is_dropped_leaves_nothing() {
 /// The real encoder, where there is one. CI has none (ADR 0117).
 #[test]
 fn the_real_ffmpeg_makes_a_movie() {
-    let dir = TempDir::new("go65-movie-").unwrap();
+    let dir = TempDir::new("six-movie-").unwrap();
     let path = dir.path().join("a.mp4");
     let entries = "stream=codec_name,width,height,r_frame_rate,nb_read_frames";
     let mut probe = Command::new("ffprobe");

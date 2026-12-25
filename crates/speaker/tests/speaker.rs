@@ -7,8 +7,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use go65_sound::{Output, RATE};
-use go65_speaker::{Feed, HOLD, LEAD, QUEUE, Speaker};
+use six_sound::{Output, RATE};
+use six_speaker::{Feed, HOLD, LEAD, QUEUE, Speaker};
 
 const TONE: i16 = 0x0102;
 const SOON: Duration = Duration::from_millis(20);
@@ -173,7 +173,7 @@ fn an_output_that_fails_warns_once() {
     (0..3).for_each(|_| write(&mut speaker, TONE, 10));
     drop(speaker);
     assert_eq!(fake.opens.get(), 1);
-    assert_eq!(fake.warnings(), ["go65: no sound: no card"]);
+    assert_eq!(fake.warnings(), ["six: no sound: no card"]);
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn an_output_that_stops_warns_once_and_blocks_no_more() {
     drop(speaker);
     assert_eq!(
         fake.warnings(),
-        ["go65: no sound: the device stopped taking samples"]
+        ["six: no sound: the device stopped taking samples"]
     );
 }
 

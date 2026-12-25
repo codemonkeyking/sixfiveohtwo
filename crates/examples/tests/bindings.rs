@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::rc::Rc;
 
-use go65_computer::bank::{HIRES_1, HIRES_2};
-use go65_computer::rtc::LocalTime;
-use go65_computer::sound::snd;
-use go65_computer::{Computer, HostedOptions};
-use go65_cpu::Stop;
-use go65_examples::*;
-use go65_sound::*;
+use six_computer::bank::{HIRES_1, HIRES_2};
+use six_computer::rtc::LocalTime;
+use six_computer::sound::snd;
+use six_computer::{Computer, HostedOptions};
+use six_cpu::Stop;
+use six_examples::*;
+use six_sound::*;
 
 /// Runs a program of crates/cc/testdata to its end,
 /// from each compiler, and lets a check look at the machine.
@@ -26,7 +26,7 @@ fn both(name: &str, check: impl Fn(&mut Computer)) {
         // Its two marks tell how long something took.
         let marks = Rc::new(RefCell::new(Vec::new()));
         let log = marks.clone();
-        let mut trace = move |cpu: &mut go65_cpu::Cpu<_>| {
+        let mut trace = move |cpu: &mut six_cpu::Cpu<_>| {
             if cpu.core.memory[usize::from(cpu.core.pc)..][..3] == [0x8d, 0x00, 0x03] {
                 log.borrow_mut().push(cpu.core.cycles);
             }
@@ -288,7 +288,7 @@ fn calls() {
     });
 }
 
-/// Every program that includes <go65.h> holds all of go65.asm, so it stays
+/// Every program that includes <six.h> holds all of six.asm, so it stays
 /// small.
 #[test]
 fn the_bindings_are_small() {
@@ -296,8 +296,8 @@ fn the_bindings_are_small() {
         let source = format!("{include}int main(void) {{ return 0; }}\n");
         Workshop::with_source(&source).build("").image().len()
     };
-    let got = size("#include <go65.h>\n") - size("");
-    assert!((1..=1500).contains(&got), "go65.asm is {got} bytes");
+    let got = size("#include <six.h>\n") - size("");
+    assert!((1..=1500).contains(&got), "six.asm is {got} bytes");
 }
 
 /// The text of a header without its comments.
@@ -317,7 +317,7 @@ fn squeeze(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The macros, with what they stand for, but those that only go65_sys needs.
+/// The macros, with what they stand for, but those that only six_sys needs.
 fn macros(text: &str) -> Names {
     let own = |name: &str| {
         let os = name.strip_prefix("OS_").unwrap_or("");
@@ -325,7 +325,7 @@ fn macros(text: &str) -> Names {
             "PATHPTR", "FD", "OMODE", "COUNT", "DFLAG", "IOBUF", "CWDBUF",
         ]
         .contains(&os);
-        name != "GO65_H" && !port && !name.starts_with("SYS")
+        name != "SIX_H" && !port && !name.starts_with("SYS")
     };
     let define = |line: &str| {
         let rest = line.strip_prefix("#define")?.trim_start();
@@ -352,7 +352,7 @@ fn prototypes(text: &str) -> Names {
         let part = squeeze(&part.replace("__fastcall__ ", ""));
         let (head, _) = part.split_once('(')?;
         let name = head.rsplit([' ', '*']).next()?.to_owned();
-        let function = part.ends_with(')') && !part.contains(['{', '}']) && name != "go65_sys";
+        let function = part.ends_with(')') && !part.contains(['{', '}']) && name != "six_sys";
         function.then_some((name, part))
     };
     text.split(';').filter_map(declaration).collect()
@@ -361,18 +361,18 @@ fn prototypes(text: &str) -> Names {
 /// A C source sees the same names from both compilers.
 #[test]
 fn the_headers_agree() {
-    let host = header("include/go65.h");
-    let native = header("examples/lib/mcc/go65.h");
-    let (known, own) = (macros(&host), macros(&header("examples/lib/mcc/go65.def")));
+    let host = header("include/six.h");
+    let native = header("examples/lib/mcc/six.h");
+    let (known, own) = (macros(&host), macros(&header("examples/lib/mcc/six.def")));
     assert!(known.len() > 50, "{} macros", known.len());
     assert_eq!(known, own);
     let functions = prototypes(&native);
     assert!(functions.len() > 20, "{functions:?}");
     assert_eq!(prototypes(&host), functions);
-    let tools = prototypes(&header("include/go65sys.h"));
+    let tools = prototypes(&header("include/sixsys.h"));
     assert!(!tools.is_empty());
-    assert_eq!(tools, prototypes(&header("examples/lib/mcc/go65sys.h")));
-    let code = header("examples/lib/mcc/go65.asm") + &header("examples/lib/mcc/go65sys.asm");
+    assert_eq!(tools, prototypes(&header("examples/lib/mcc/sixsys.h")));
+    let code = header("examples/lib/mcc/six.asm") + &header("examples/lib/mcc/sixsys.asm");
     for name in functions.keys() {
         assert!(code.contains(&format!("\nF_{name}:")), "no F_{name}");
     }

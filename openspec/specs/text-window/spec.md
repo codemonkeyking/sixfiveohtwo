@@ -59,7 +59,7 @@ The text window MUST send Escape as `$1B`, Backspace as `$7F`, Left as `$08`, Ri
 - **THEN** `$27` is `$8E`
 
 ### Requirement: The window title follows the loaded file
-The text window MUST open titled `sixfiveohtwo`. When a file assembles through `go65 file.asm`, or the shell loads or runs a program, the title MUST become `sixfiveohtwo - <name>`, where `<name>` is the file's base name without its extension. With several go65 files, the first file MUST name the window. The title MUST stay until another file is loaded or run. A file that does not load MUST leave the title unchanged.
+The text window MUST open titled `sixfiveohtwo`. When a file assembles through `six file.asm`, or the shell loads or runs a program, the title MUST become `sixfiveohtwo - <name>`, where `<name>` is the file's base name without its extension. With several files given to `six`, the first file MUST name the window. The title MUST stay until another file is loaded or run. A file that does not load MUST leave the title unchanged.
 
 #### Scenario: A shell program names the window
 - **GIVEN** a shell session in the text window with root `examples/`
@@ -71,6 +71,6 @@ The text window MUST open titled `sixfiveohtwo`. When a file assembles through `
 - **WHEN** the operator enters `./bad.asm` and it does not assemble
 - **THEN** the window title is still `sixfiveohtwo - hello`
 
-#### Scenario: go65 names the window from the first file
-- **WHEN** `go65 examples/orbits.asm` opens the text window
+#### Scenario: `six` names the window from the first file
+- **WHEN** `six examples/orbits.asm` opens the text window
 - **THEN** the window title is `sixfiveohtwo - orbits`

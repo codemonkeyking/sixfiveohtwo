@@ -1,4 +1,4 @@
-use go65_text::*;
+use six_text::*;
 
 fn bank() -> Box<Bank> {
     Box::new([0; 0x10000])

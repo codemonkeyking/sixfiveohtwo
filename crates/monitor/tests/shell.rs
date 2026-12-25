@@ -6,9 +6,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use go65_computer::Computer;
-use go65_monitor::*;
-use go65_testroot::repository;
+use six_computer::Computer;
+use six_monitor::*;
+use six_testroot::repository;
 
 #[test]
 fn boot() {

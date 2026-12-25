@@ -1,10 +1,10 @@
 use std::fs::File;
 use std::io::{Read, Write, pipe};
 
-use go65_tty::raw;
 use rustix::fs::OFlags;
 use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 use rustix::termios::{LocalModes, tcgetattr};
+use six_tty::raw;
 
 #[test]
 fn a_pipe_stays_as_it_is() {

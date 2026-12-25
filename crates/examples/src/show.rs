@@ -1,11 +1,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use go65_computer::bank::{HIRES_1, HIRES_2};
-use go65_computer::rtc::LocalTime;
-use go65_computer::timer::TMR_CTL;
-use go65_computer::{Computer, Devices, HostedOptions, KEY_LATCH, REQ_BYTE};
-use go65_cpu::{Core, Cpu, Outcome, Stop};
+use six_computer::bank::{HIRES_1, HIRES_2};
+use six_computer::rtc::LocalTime;
+use six_computer::timer::TMR_CTL;
+use six_computer::{Computer, Devices, HostedOptions, KEY_LATCH, REQ_BYTE};
+use six_cpu::{Core, Cpu, Outcome, Stop};
 
 use crate::disc::Port;
 use crate::ear::Listener;

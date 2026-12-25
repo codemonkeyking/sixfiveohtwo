@@ -7,15 +7,15 @@ use std::io::{self, Read};
 use std::rc::Rc;
 
 use common::*;
-use go65_computer::Computer;
-use go65_computer::filedev::*;
-use go65_computer::sound::*;
-use go65_cpu::{RunOptions, Stop};
-use go65_monitor::Options;
-use go65_osfs::HANDLES;
-use go65_sound::*;
-use go65_soundtest::{WavFile, chunk};
-use go65_testroot::repository;
+use six_computer::Computer;
+use six_computer::filedev::*;
+use six_computer::sound::*;
+use six_cpu::{RunOptions, Stop};
+use six_monitor::Options;
+use six_osfs::HANDLES;
+use six_sound::*;
+use six_soundtest::{WavFile, chunk};
+use six_testroot::repository;
 
 const WAV_PLAY: u16 = 0xea73;
 const WAV_STOP: u16 = 0xea76;

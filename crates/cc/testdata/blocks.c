@@ -1,11 +1,11 @@
-/* blocks.c: go65.h block copy, rectangle and print bindings (ADR 0116). */
+/* blocks.c: six.h block copy, rectangle and print bindings (ADR 0116). */
 
 #include <stdio.h>
 #include <string.h>
 #ifdef __CC65__
 #include <unistd.h>
 #endif
-#include <go65.h>
+#include <six.h>
 
 #define MARK (*(volatile unsigned char*)0x0300)
 #define DONE (*(volatile unsigned char*)0x0301)

@@ -1,5 +1,5 @@
-use go65_text::{Bank, PALETTE_BASE, PALETTE_ENTRY_BYTES, TEXT_COLUMNS, TEXT_ROWS, glyph};
-use go65_video::{HEIGHT, MODE_BITMAP, WIDTH};
+use six_text::{Bank, PALETTE_BASE, PALETTE_ENTRY_BYTES, TEXT_COLUMNS, TEXT_ROWS, glyph};
+use six_video::{HEIGHT, MODE_BITMAP, WIDTH};
 
 use crate::format_cells;
 

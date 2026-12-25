@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::{PI, TAU};
 
 use common::*;
-use go65_cpu::Stop;
-use go65_examples::*;
+use six_cpu::Stop;
+use six_examples::*;
 
 #[test]
 fn the_scene_is_set_behind_the_curtain() {

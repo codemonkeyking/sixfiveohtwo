@@ -1,5 +1,5 @@
 [package]
-name = "go65-monitor"
+name = "six-monitor"
 description = "The session of sixfiveohtwo: keys and host requests"
 version.workspace = true
 edition.workspace = true
@@ -10,15 +10,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-computer = { path = "../computer" }
-go65-cpu = { path = "../cpu" }
-go65-display = { path = "../display" }
-go65-keyboard = { path = "../keyboard" }
-go65-osfs = { path = "../osfs" }
+six-computer = { path = "../computer" }
+six-cpu = { path = "../cpu" }
+six-display = { path = "../display" }
+six-keyboard = { path = "../keyboard" }
+six-osfs = { path = "../osfs" }
 
 [dev-dependencies]
-go65-assemble = { path = "../assemble" }
-go65-sound = { path = "../sound" }
-go65-soundtest = { path = "../soundtest" }
-go65-testroot = { path = "../testroot" }
-go65-text = { path = "../text" }
+six-assemble = { path = "../assemble" }
+six-sound = { path = "../sound" }
+six-soundtest = { path = "../soundtest" }
+six-testroot = { path = "../testroot" }
+six-text = { path = "../text" }

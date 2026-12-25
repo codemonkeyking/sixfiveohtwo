@@ -1,5 +1,5 @@
 [package]
-name = "go65-soundtest"
+name = "six-soundtest"
 description = "Hears notes and builds sound files for the tests of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true
@@ -10,4 +10,4 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-sound = { path = "../sound" }
+six-sound = { path = "../sound" }

@@ -8,12 +8,12 @@ use std::fs;
 use std::thread;
 
 use common::*;
-use go65_assemble::assemble;
-use go65_computer::timer::TMR_CTL;
-use go65_cpu::Cpu;
-use go65_examples::*;
-use go65_sound::{AMPLITUDE, RATE};
-use go65_soundtest::Note;
+use six_assemble::assemble;
+use six_computer::timer::TMR_CTL;
+use six_cpu::Cpu;
+use six_examples::*;
+use six_sound::{AMPLITUDE, RATE};
+use six_soundtest::Note;
 
 /// The song file is what its source assembles to.
 #[test]

@@ -7,7 +7,7 @@ A new reader can learn what sixfiveohtwo is, how to start the monitor, and where
 ## Requirements
 
 ### Requirement: README names the simulator and how to run it
-The repository MUST include a root `README.md` that states the project is a MOS NMOS 6502 simulator with an Apple IIe–style hex monitor, and MUST say how to run it with the pinned Rust toolchain. It MUST state that `go65` with no files starts the machine at the resident monitor, not a host REPL. It MUST document `go65 -h` (or `-help`) and that `go65` assembles and runs one or more `.asm` files then exits. It MUST name `go65` with `examples/ttt.asm`.
+The repository MUST include a root `README.md` that states the project is a MOS NMOS 6502 simulator with an Apple IIe–style hex monitor, and MUST say how to run it with the pinned Rust toolchain. It MUST state that `six` with no files starts the machine at the resident monitor, not a host REPL. It MUST document `six -h` (or `-help`) and that `six` assembles and runs one or more `.asm` files then exits. It MUST name `six` with `examples/ttt.asm`.
 
 #### Scenario: A reader opens the repository
 - **WHEN** someone opens the project root
@@ -15,12 +15,12 @@ The repository MUST include a root `README.md` that states the project is a MOS 
 
 #### Scenario: Assembly files
 - **WHEN** a reader looks for how to run a host assembly file
-- **THEN** the README shows `go65` with an `.asm` path such as `examples/hello-world.asm`
+- **THEN** the README shows `six` with an `.asm` path such as `examples/hello-world.asm`
 - **AND** the README names `-h` or `-help`
 
-#### Scenario: Tic-tac-toe via go65
+#### Scenario: Tic-tac-toe via `six`
 - **WHEN** a reader looks for how to run tic-tac-toe
-- **THEN** the README shows `go65` with `examples/ttt.asm`
+- **THEN** the README shows `six` with `examples/ttt.asm`
 
 ### Requirement: README lists monitor commands
 The README MUST name the monitor prompt and the main commands: examine, deposit, assemble, registers, GO, disassemble, and quit. It MUST say that a successful assemble stays in line-entry at the next address until an empty line.
@@ -31,7 +31,7 @@ The README MUST name the monitor prompt and the main commands: examine, deposit,
 - **AND** the README says assemble continues at the next address
 
 ### Requirement: README describes public layout
-The README MUST name the crates `go65` as the launch, `monitor` as the host adapter, `cpu` with its opcode family modules, `computer`, `text`, `display` and `assemble`.
+The README MUST name the crates `six` as the launch, `monitor` as the host adapter, `cpu` with its opcode family modules, `computer`, `text`, `display` and `assemble`.
 
 #### Scenario: Layout
 - **WHEN** a reader looks for where code lives

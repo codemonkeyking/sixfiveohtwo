@@ -1,7 +1,7 @@
-/* sprites.c: go65.h sprite bindings (ADR 0119, ADR 0120). */
+/* sprites.c: six.h sprite bindings (ADR 0119, ADR 0120). */
 
 #include <string.h>
-#include <go65.h>
+#include <six.h>
 
 #define DONE (*(volatile unsigned char*)0x0301)
 

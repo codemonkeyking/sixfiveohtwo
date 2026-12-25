@@ -9,10 +9,10 @@ use std::collections::HashSet;
 use std::f64::consts::PI;
 
 use canvas::*;
-use go65_computer::bank::*;
-use go65_computer::{Computer, HostedOptions, KEY_LATCH, KEY_WAIT};
-use go65_cpu::Stop;
-use go65_testroot::Random;
+use six_computer::bank::*;
+use six_computer::{Computer, HostedOptions, KEY_LATCH, KEY_WAIT};
+use six_cpu::Stop;
+use six_testroot::Random;
 
 const HPLOT: u16 = 0xffc9;
 const HLINE: u16 = 0xffcc;

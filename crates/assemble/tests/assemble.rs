@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use go65_assemble::{
+use six_assemble::{
     OVERLAY_BASE, OVERLAY_SIZE, Options, assemble, assemble_file, assemble_overlays, assemble_with,
 };
-use go65_cpu::Cpu;
+use six_cpu::Cpu;
 
 fn ok(source: &str) -> Cpu {
     let mut c = Cpu::new();
@@ -32,8 +32,7 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("go65-assemble-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("six-assemble-{}-{name}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
         Dir(path)
     }

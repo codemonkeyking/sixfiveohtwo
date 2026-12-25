@@ -10,7 +10,7 @@ use std::io::{self, Write};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use go65_sound::{Output, RATE};
+use six_sound::{Output, RATE};
 
 pub use convert::Converter;
 
@@ -138,7 +138,7 @@ impl Speaker {
     fn fail(&mut self, reason: &str) {
         self.failed = true;
         // Nobody can be told that the warning failed.
-        let _ = writeln!(self.warn, "go65: no sound: {reason}");
+        let _ = writeln!(self.warn, "six: no sound: {reason}");
     }
 
     /// Queues the whole lead before a new sound, also when a stall in the

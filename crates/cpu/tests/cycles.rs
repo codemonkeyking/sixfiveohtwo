@@ -1,6 +1,6 @@
 //! The masswerk cycle table: https://www.masswerk.at/6502/ (ADR 0048).
 
-use go65_cpu::{Cpu, RunOptions, opcode_cycles};
+use six_cpu::{Cpu, RunOptions, opcode_cycles};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Extra {

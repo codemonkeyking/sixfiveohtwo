@@ -8,7 +8,7 @@
  * and the hands and text are drawn on top. The numbers 12, 3, 6, and 9 sit
  * outside the rim. Any key returns to the shell. */
 
-#include <go65.h>
+#include <six.h>
 
 #define BANKP1  2       /* BANKSEL: hires page 1 (shown) */
 #define BANKP2  3       /* BANKSEL: hires page 2 (the face) */

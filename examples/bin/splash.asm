@@ -1,7 +1,7 @@
 ; splash.asm — the startup screen (ADR 0129), after the first page of the
 ; status deck: a neon grid under an orange horizon and a glowing title.
 ;
-; go65 -root types "splash" as the shell's first line when it opens a window.
+; `six -root` types "splash" as the shell's first line when it opens a window.
 ; The page is drawn while every color it uses is still the ground color, and
 ; then fades in through the palette. A key, or five seconds, ends it, and the
 ; screen, the bitmap and the palette are left as they were at boot.

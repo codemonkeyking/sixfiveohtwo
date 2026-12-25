@@ -10,12 +10,12 @@ use std::thread;
 use std::time::Duration;
 
 use common::*;
-use go65_computer::Computer;
-use go65_computer::filedev::*;
-use go65_computer::timer::TMR_CTL;
-use go65_keyboard::Try;
-use go65_monitor::*;
-use go65_testroot::Root;
+use six_computer::Computer;
+use six_computer::filedev::*;
+use six_computer::timer::TMR_CTL;
+use six_keyboard::Try;
+use six_monitor::*;
+use six_testroot::Root;
 
 #[test]
 fn a_session_waits_until_its_input_ends() {

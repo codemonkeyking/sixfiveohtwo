@@ -1,5 +1,5 @@
 [package]
-name = "go65-examples"
+name = "six-examples"
 description = "Tests of the C programs in examples/, built by cc65 and by mcc"
 version.workspace = true
 edition.workspace = true
@@ -10,12 +10,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-assemble = { path = "../assemble" }
-go65-cc = { path = "../cc" }
-go65-computer = { path = "../computer" }
-go65-cpu = { path = "../cpu" }
-go65-monitor = { path = "../monitor" }
-go65-osfs = { path = "../osfs" }
-go65-sound = { path = "../sound" }
-go65-soundtest = { path = "../soundtest" }
-go65-testroot = { path = "../testroot" }
+six-assemble = { path = "../assemble" }
+six-cc = { path = "../cc" }
+six-computer = { path = "../computer" }
+six-cpu = { path = "../cpu" }
+six-monitor = { path = "../monitor" }
+six-osfs = { path = "../osfs" }
+six-sound = { path = "../sound" }
+six-soundtest = { path = "../soundtest" }
+six-testroot = { path = "../testroot" }

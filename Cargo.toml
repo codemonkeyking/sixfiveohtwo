@@ -13,23 +13,23 @@ unsafe_code = "forbid"
 
 # The tests render minutes of sound and run billions of cycles. Overflow checks
 # stay on.
-[profile.dev.package.go65-sound]
+[profile.dev.package.six-sound]
 opt-level = 3
 
 [profile.dev.package.nanomp3-core]
 opt-level = 3
 
-[profile.dev.package.go65-cpu]
+[profile.dev.package.six-cpu]
 opt-level = 3
 
-[profile.dev.package.go65-assemble]
+[profile.dev.package.six-assemble]
 opt-level = 3
 
-[profile.dev.package.go65-computer]
+[profile.dev.package.six-computer]
 opt-level = 3
 
-[profile.dev.package.go65-monitor]
+[profile.dev.package.six-monitor]
 opt-level = 3
 
-[profile.dev.package.go65-osfs]
+[profile.dev.package.six-osfs]
 opt-level = 3

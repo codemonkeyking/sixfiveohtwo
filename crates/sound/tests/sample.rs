@@ -4,7 +4,7 @@ use std::io::{self, Cursor, Read};
 use std::rc::Rc;
 
 use common::*;
-use go65_sound::*;
+use six_sound::*;
 
 #[test]
 fn a_sampled_tone_keeps_its_pitch_and_level() {
@@ -261,7 +261,7 @@ fn wav_header_sizes_and_samples() {
 
 #[test]
 fn wav_files_are_written_and_errors_come_back() {
-    let path = std::env::temp_dir().join(format!("go65-sound-{}.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("six-sound-{}.wav", std::process::id()));
     let mut w = Wav::create(&path).unwrap();
     w.write_samples(&[7; 10000]).unwrap();
     w.finish().unwrap();

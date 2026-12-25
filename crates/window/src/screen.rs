@@ -1,8 +1,8 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use go65_display::{Cell, Image, Sink};
-use go65_keyboard::{Source, Try};
+use six_display::{Cell, Image, Sink};
+use six_keyboard::{Source, Try};
 
 /// The keys that wait for a slow program. More are dropped.
 const KEYS: usize = 16;

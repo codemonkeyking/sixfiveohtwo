@@ -4,10 +4,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use go65_cpu::Core;
-use go65_display::{Image, Sink};
-use go65_keyboard::{Device, Source, Try};
-use go65_window::{Painter, Picture, Screen};
+use six_cpu::Core;
+use six_display::{Image, Sink};
+use six_keyboard::{Device, Source, Try};
+use six_window::{Painter, Picture, Screen};
 
 const LATCH: usize = 0x27;
 

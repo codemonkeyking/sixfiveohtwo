@@ -19,7 +19,7 @@
  * and an alien that is hit is wiped from both. That leaves time to spare in
  * each frame, also for the slower code of mcc (ADR 0123). */
 
-#include <go65.h>
+#include <six.h>
 
 #define BANKP1   2              /* BANKSEL: hires page 1, shown */
 #define BANKP2   3              /* hires page 2, the background */

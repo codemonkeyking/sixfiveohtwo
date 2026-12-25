@@ -1,6 +1,6 @@
 /* hchar.c: k_hchar draws on the BANKSEL bank and RTCSNAP reads the clock. */
 
-#include <go65.h>
+#include <six.h>
 
 int main(void)
 {

@@ -1,5 +1,5 @@
 [package]
-name = "go65-keyboard"
+name = "six-keyboard"
 description = "The keyboard of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true
@@ -10,5 +10,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-computer = { path = "../computer" }
-go65-cpu = { path = "../cpu" }
+six-computer = { path = "../computer" }
+six-cpu = { path = "../cpu" }

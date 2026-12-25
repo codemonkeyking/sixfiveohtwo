@@ -8,8 +8,8 @@
 //! is on, and bit 2 its high 32KiB half. PAGE2 picks the hires page that is
 //! shown.
 
-use go65_text::{Bank, PALETTE_BASE, PALETTE_BYTES, TEXT_BASE};
-use go65_video::{PAGE_BYTES, WINDOW_BASE, WINDOW_LAST};
+use six_text::{Bank, PALETTE_BASE, PALETTE_BYTES, TEXT_BASE};
+use six_video::{PAGE_BYTES, WINDOW_BASE, WINDOW_LAST};
 
 use crate::Devices;
 use crate::filedev::{FILE_BASE, FILE_LAST};

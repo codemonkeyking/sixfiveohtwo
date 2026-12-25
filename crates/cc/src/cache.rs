@@ -7,8 +7,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use go65_assemble::hostfile;
 use sha2::{Digest, Sha256};
+use six_assemble::hostfile;
 
 use crate::{Error, Toolchain};
 
@@ -110,7 +110,7 @@ impl Toolchain {
             .collect();
         let read = || read.iter().copied().chain([source]);
         let tools = ["cc65", "ca65", "ld65"].map(|name| self.bin(name));
-        let target = ["go65.lib", "go65.cfg", "include/go65.h"].map(|name| self.target(name));
+        let target = ["six.lib", "six.cfg", "include/six.h"].map(|name| self.target(name));
         let toolchain = tools.iter().chain(&target).map(PathBuf::as_path);
         let fresh = |path: &Path| modified(path).is_ok_and(|time| time <= made);
         // A symlink may lead elsewhere now, or the root may be another one than

@@ -21,17 +21,17 @@ use cap_std::ambient_authority;
 use cap_std::fs::{
     Dir, DirBuilder, DirBuilderExt, Metadata, MetadataExt, OpenOptions, OpenOptionsExt,
 };
-use go65_assemble::hostfile;
-use go65_computer::filedev::FileInfo;
-use go65_computer::rtc::LocalTime;
+use six_assemble::hostfile;
+use six_computer::filedev::FileInfo;
+use six_computer::rtc::LocalTime;
 
 pub use dev::{Console, NoConsole};
 use dev::{DEV, Device, is_dev};
 pub use errno::Errno;
-pub use go65_text::Bank;
 pub use image::{IMAGE_STAGE, build_image};
 pub use program::{PROGRAM_BASE, Program, Refusal, SHELL_BASE, SHELL_END, is_shell};
 use redirect::Redirect;
+pub use six_text::Bank;
 
 // Open modes.
 pub const MODE_READ: u8 = 0;

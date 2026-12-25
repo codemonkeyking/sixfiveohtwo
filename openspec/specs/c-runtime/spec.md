@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Define the `go65` cc65 target: where C code and data live in memory, how a program starts and ends, and the C library for the kernal, the hardware, and the OS syscalls.
+Define the `six` cc65 target: where C code and data live in memory, how a program starts and ends, and the C library for the kernal, the hardware, and the OS syscalls.
 
 ## Requirements
 
 ### Requirement: C programs follow the memory map
-A `go65` program MUST load at `$0800`. Its code, data, BSS, and heap MUST stay in `$0800`–`$CFFF`. The C stack MUST grow down from `$CFFF`. The runtime's zero page MUST use `$C0`–`$FF` only. That range is free of every slot the kernal, monitor, shell, and syscalls use (all of them sit below `$C0`). The linker MUST fail a program that does not fit.
+A `six` program MUST load at `$0800`. Its code, data, BSS, and heap MUST stay in `$0800`–`$CFFF`. The C stack MUST grow down from `$CFFF`. The runtime's zero page MUST use `$C0`–`$FF` only. That range is free of every slot the kernal, monitor, shell, and syscalls use (all of them sit below `$C0`). The linker MUST fail a program that does not fit.
 
 #### Scenario: Zero page stays clear
 - **WHEN** a C program that calls `printf` and `malloc` runs and returns
@@ -26,8 +26,8 @@ Startup MUST zero BSS, set the C stack, run constructors, split the text at `ARG
 - **THEN** the screen shows `3 one two`
 - **AND** a new prompt follows
 
-### Requirement: go65.h binds the kernal and hardware
-`include/go65.h` MUST declare a C function for every kernal entry in `include/kernal.asm`, with arguments in place of the zero-page slots. It MUST also name the soft switches, `BANKSEL`, and the memory-manager registers, and declare stash, fetch, fill, move, and copy helpers. The bindings MUST honor the kernal's clobber list, so C locals survive a call.
+### Requirement: six.h binds the kernal and hardware
+`include/six.h` MUST declare a C function for every kernal entry in `include/kernal.asm`, with arguments in place of the zero-page slots. It MUST also name the soft switches, `BANKSEL`, and the memory-manager registers, and declare stash, fetch, fill, move, and copy helpers. The bindings MUST honor the kernal's clobber list, so C locals survive a call.
 
 #### Scenario: Plot a pixel
 - **WHEN** a C program calls `k_graph(); k_hplot(10, 20, 5);`
@@ -72,11 +72,11 @@ The runtime MUST provide `putchar`, `cputc`, `cputs`, `gotoxy`, `wherex`, `where
 - **THEN** it returns 0 and the host file `u.txt` exists while `t.txt` does not
 
 ### Requirement: C can draw hires text and read the clock
-`include/go65.h` MUST declare `k_hchar(unsigned x, unsigned char y, char c)` for the kernal `HCHAR` routine, and MUST name `HCHINK`, `HCHBACK`, `HCHFLAG`, `RTCSNAP`, and the seven RTC field registers. `lib/go65/kernal.s` MUST provide `_k_hchar`.
+`include/six.h` MUST declare `k_hchar(unsigned x, unsigned char y, char c)` for the kernal `HCHAR` routine, and MUST name `HCHINK`, `HCHBACK`, `HCHFLAG`, `RTCSNAP`, and the seven RTC field registers. `lib/six/kernal.s` MUST provide `_k_hchar`.
 
 #### Scenario: A C program draws a glyph
 - **GIVEN** a C program that calls `k_hchar(8, 8, 'A')` with `HCHINK` set
-- **WHEN** it is built for go65 and run on the BANKSEL hires bank
+- **WHEN** it is built for `six` and run on the BANKSEL hires bank
 - **THEN** pixels in the 8x8 cell at (8, 8) hold `HCHINK` where the glyph has ink
 
 #### Scenario: A C program reads the time
@@ -84,7 +84,7 @@ The runtime MUST provide `putchar`, `cputc`, `cputs`, `gotoxy`, `wherex`, `where
 - **THEN** it gets the hour of that snapshot, 0 to 23
 
 ### Requirement: C can copy, clear and print in blocks
-`include/go65.h` MUST declare `k_print(s)`, `k_printn(buf, len)`, `k_mcopy(dst, src, len)` and `k_mfill(dst, value, len)`, and name the rectangle registers and commands. It MUST declare `mm_rect` and `mm_rectkey`, which take the source and destination bank, offset and stride, the width and the rows, and for `mm_rectkey` the skipped color. They MUST return 0 when done and `0xFF` when refused.
+`include/six.h` MUST declare `k_print(s)`, `k_printn(buf, len)`, `k_mcopy(dst, src, len)` and `k_mfill(dst, value, len)`, and name the rectangle registers and commands. It MUST declare `mm_rect` and `mm_rectkey`, which take the source and destination bank, offset and stride, the width and the rows, and for `mm_rectkey` the skipped color. They MUST return 0 when done and `0xFF` when refused.
 
 #### Scenario: Draw a picture over a background
 - **GIVEN** a C program with a 16 by 16 picture in an array, where 0 is see-through
@@ -104,7 +104,7 @@ Output to fds 0–2 through `write()`, and so through `printf` and `puts`, MUST 
 - **THEN** the call takes at most 3,000 cycles
 
 ### Requirement: C can draw shapes
-`include/go65.h` MUST declare `k_oval`, `k_rect`, `k_frect`, `k_poly(pts, n, color)` and `k_fpoly(pts, n, color)`, and define `k_circle` and `k_disc`, which take one radius. Points MUST be an array of `int` pairs, X then Y. `k_fpoly` MUST supply its own work area and return 0 when done and `0xFF` when refused.
+`include/six.h` MUST declare `k_oval`, `k_rect`, `k_frect`, `k_poly(pts, n, color)` and `k_fpoly(pts, n, color)`, and define `k_circle` and `k_disc`, which take one radius. Points MUST be an array of `int` pairs, X then Y. `k_fpoly` MUST supply its own work area and return 0 when done and `0xFF` when refused.
 
 #### Scenario: Filled triangle
 - **WHEN** a C program calls `k_fpoly` with three points around (100, 100)
@@ -119,7 +119,7 @@ Output to fds 0–2 through `write()`, and so through `printf` and `puts`, MUST 
 - **THEN** pixel (120, 100) is 5 and pixel (100, 100) is unchanged
 
 ### Requirement: C can write and draw sprites
-`include/go65.h` MUST declare `k_sprput(n, src)`, `k_sprplot(n, x, y, color)` with x and y from 0 to 15, and `k_sprdraw(n, x, y, attr)` with x and y as `int` and attr as SPRDRAW's X register. Each MUST return 0 when done and `0xFF` when refused. `k_sprplot` MUST refuse an x or y above 15, and `k_sprdraw` MUST draw nothing and return 0 for any position off the page.
+`include/six.h` MUST declare `k_sprput(n, src)`, `k_sprplot(n, x, y, color)` with x and y from 0 to 15, and `k_sprdraw(n, x, y, attr)` with x and y as `int` and attr as SPRDRAW's X register. Each MUST return 0 when done and `0xFF` when refused. `k_sprplot` MUST refuse an x or y above 15, and `k_sprdraw` MUST draw nothing and return 0 for any position off the page.
 
 #### Scenario: Put and draw
 - **WHEN** a C program fills a 128-byte array with `0x99` and calls `k_sprput(1, pic)` and `k_sprdraw(1, 100, 50, 0x20)`
@@ -138,14 +138,14 @@ Output to fds 0–2 through `write()`, and so through `printf` and `puts`, MUST 
 - **THEN** each returns `0xFF` and no sprite changes
 
 ### Requirement: C names the packed copy
-`include/go65.h` MUST name the register `MMPAL`, the command `MMRECTP`, and the flip bits `SPRFLIPH` and `SPRFLIPV`.
+`include/six.h` MUST name the register `MMPAL`, the command `MMRECTP`, and the flip bits `SPRFLIPH` and `SPRFLIPV`.
 
 #### Scenario: Packed copy from C
 - **WHEN** a C program sets the rectangle registers and `MMPAL` and stores `MMRECTP` to `MMCMD`
 - **THEN** `MMCMD` reads 0 and the pixels are on the page
 
 ### Requirement: C can turn sprites
-`include/go65.h` MUST declare `k_sprturn(n, pic, angle)` and `k_trndraw(pic, x, y, attr)` with x and y as `int` and attr as TRNDRAW's X register, and name `TXTURNED`. Each call MUST return 0 when done and `0xFF` when refused. `k_trndraw` MUST draw nothing and return 0 for any position off the page.
+`include/six.h` MUST declare `k_sprturn(n, pic, angle)` and `k_trndraw(pic, x, y, attr)` with x and y as `int` and attr as TRNDRAW's X register, and name `TXTURNED`. Each call MUST return 0 when done and `0xFF` when refused. `k_trndraw` MUST draw nothing and return 0 for any position off the page.
 
 #### Scenario: Turn and draw
 - **GIVEN** sprite 1 is all color 9

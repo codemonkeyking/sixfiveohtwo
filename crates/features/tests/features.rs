@@ -1,4 +1,4 @@
-use go65_features::run;
+use six_features::run;
 
 /// Runs every scenario, or those whose file and name hold the text in the
 /// variable FEATURES.

@@ -1,7 +1,7 @@
 //! Samples at the rate of the output.
 use std::f64::consts::TAU;
 
-use go65_speaker::Converter;
+use six_speaker::Converter;
 
 const RATE: u32 = 44100;
 

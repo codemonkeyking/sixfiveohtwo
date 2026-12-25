@@ -2,9 +2,9 @@ use std::cell::RefCell;
 use std::io::{self, Read};
 use std::rc::Rc;
 
-use go65_computer::sound::SoundSink;
-use go65_sound::{Output, RATE, REG_ROOM, Renderer, VOICE_STRIDE, VOICES};
-use go65_soundtest::Ear;
+use six_computer::sound::SoundSink;
+use six_sound::{Output, RATE, REG_ROOM, Renderer, VOICE_STRIDE, VOICES};
+use six_soundtest::Ear;
 
 use crate::HZ;
 

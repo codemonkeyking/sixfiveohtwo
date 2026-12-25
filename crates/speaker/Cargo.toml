@@ -1,5 +1,5 @@
 [package]
-name = "go65-speaker"
+name = "six-speaker"
 description = "Plays the sound of sixfiveohtwo on the default output"
 version.workspace = true
 edition.workspace = true
@@ -11,4 +11,4 @@ workspace = true
 
 [dependencies]
 cpal = "=0.18.2"
-go65-sound = { path = "../sound" }
+six-sound = { path = "../sound" }

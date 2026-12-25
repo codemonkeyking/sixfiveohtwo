@@ -9,26 +9,28 @@ Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not
 Needs [mise](https://mise.jdx.dev/) for Rust 1.100.1 (`mise.toml`), and on Linux the headers of ALSA (`libasound2-dev`).
 
 ```sh
-mise exec -- cargo build --release   # makes target/release/go65
-alias go65="$PWD/target/release/go65"
-go65
-go65 -h
-go65 examples/hello-world.asm
-go65 -hz 1000 examples/hello-world.asm
-go65 examples/ttt.asm
-go65 examples/wheel.asm
-go65 examples/life.asm
-go65 -root examples
-go65 -headless -screenshot hello.png examples/hello-world.asm
-go65 -headless -cycles 2000000 -screenshot life.png examples/life.asm
-echo xmas | go65 -headless -root examples -cycles 720000000 -video xmas.mp4
+mise exec -- cargo build --release   # makes target/release/six
+alias six="$PWD/target/release/six"
+six
+six -h
+six examples/hello-world.asm
+six -hz 1000 examples/hello-world.asm
+six examples/ttt.asm
+six examples/wheel.asm
+six examples/life.asm
+six -root examples
+six -headless -screenshot hello.png examples/hello-world.asm
+six -headless -cycles 2000000 -screenshot life.png examples/life.asm
+echo xmas | six -headless -root examples -cycles 720000000 -video xmas.mp4
 ```
 
 `make hello`, `make run` and others (`make help`) build and run in one step.
 
-`go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). `-root dir` boots the OS shell instead of the monitor, with `dir` mounted as `/` (see [OS shell](#os-shell)); it cannot be combined with `.asm` files. With no files the monitor runs in the text window when one can open (keys from the window, output on its 80×24 page); otherwise typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+`six` was called `go65` before. Set `SIX_*` variables in place of `GO65_*`, include `<six.h>` in place of `<go65.h>`, and delete `go65` in your cache directory if you want the space ([ADR 0143](docs/adr/0143-name-the-runner-six.md)).
 
-`-headless` (or `GO65_NO_WINDOW`) never opens a window. A headless `.asm` run paints the terminal when stdin and stdout are both terminals, and otherwise prints the final text page as plain text; the monitor and shell stream their output as usual, so `echo '800.80F' | go65 -headless` works. `-screenshot file.png` writes the screen, text or bitmap, when the run or session ends. `-wav file.wav` records the sound of any run; a window run also plays it, and the monitor and shell beep once when they boot. `-nobeep` boots them without that beep, so a recording starts in silence. `-root` in a window shows a startup screen first, until a key or for 5 seconds; `-nosplash` leaves it out ([ADR 0129](docs/adr/0129-startup-screen.md)). `-cycles n` ends a `.asm` run or a `-root` session after about n CPU cycles, for programs that never stop. Piped input to a `.asm` run drops Return and line feed.
+`six` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). `-root dir` boots the OS shell instead of the monitor, with `dir` mounted as `/` (see [OS shell](#os-shell)); it cannot be combined with `.asm` files. With no files the monitor runs in the text window when one can open (keys from the window, output on its 80×24 page); otherwise typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
+
+`-headless` (or `SIX_NO_WINDOW`) never opens a window. A headless `.asm` run paints the terminal when stdin and stdout are both terminals, and otherwise prints the final text page as plain text; the monitor and shell stream their output as usual, so `echo '800.80F' | six -headless` works. `-screenshot file.png` writes the screen, text or bitmap, when the run or session ends. `-wav file.wav` records the sound of any run; a window run also plays it, and the monitor and shell beep once when they boot. `-nobeep` boots them without that beep, so a recording starts in silence. `-root` in a window shows a startup screen first, until a key or for 5 seconds; `-nosplash` leaves it out ([ADR 0129](docs/adr/0129-startup-screen.md)). `-cycles n` ends a `.asm` run or a `-root` session after about n CPU cycles, for programs that never stop. Piped input to a `.asm` run drops Return and line feed.
 
 `-video file.mp4` records any run with its picture and sound in step, at 1280×800 and 60 frames a second ([ADR 0117](docs/adr/0117-record-video-with-ffmpeg.md)). It needs `ffmpeg`, which `mise install` provides. The video follows CPU cycles, so time spent waiting for a key is left out, and a headless recording of piped input runs faster than real time. In a `-root` session with `-cycles`, the end of piped input does not stop a program that ends on any key, so the `xmas` line above records the whole show of about eleven and a half minutes, from curtain to curtain. Its songs come in a different order each time, because it shuffles them by the real-time clock. Give a program that never ends a `-cycles` bound; Ctrl+C in the terminal ends a file run without a video.
 
@@ -51,7 +53,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 
 ## OS shell
 
-`go65 -root dir` (or `make run`, which mounts `examples/`) boots a small Linux-style shell in ROM at `$D900`. The host directory `dir` is mounted as `/`; no path, `..` or symlink reaches outside it. The prompt shows the current directory, as in `/bin$ `.
+`six -root dir` (or `make run`, which mounts `examples/`) boots a small Linux-style shell in ROM at `$D900`. The host directory `dir` is mounted as `/`; no path, `..` or symlink reaches outside it. The prompt shows the current directory, as in `/bin$ `.
 
 | Command | What it does |
 | --- | --- |
@@ -69,7 +71,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 
 `/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `play`, `splash`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
-C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <go65.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
+C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <six.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
 
 `mcc file.c` is a small C compiler that runs inside the machine and writes `file.asm`; run it with `./file.asm`. A source with macros, `#if` or quoted includes goes through `cpp file.c > file.i` first, then `mcc file.i`. It handles most of C's operators and statements, `int`, `unsigned` and `long`, pointers, arrays, `struct`, `union`, `enum`, `typedef`, globals and `<stdio.h>`. `asm file.asm` is an assembler written in mini-C: it writes the load image `file` (the origin, then the bytes), so `asm bin/cpp.asm` makes `cpp` run without the host assembler. See [docs/mini-c.md](docs/mini-c.md#the-assembler).
 
@@ -100,7 +102,7 @@ Bytes outside printable ASCII show as `.` and are written back unchanged. There 
 
 ## Memory
 
-64KiB main plus three 64KiB aux banks ([ADR 0067](docs/adr/0067-aux-video-banks.md)). Bank 1 is the text bank: glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`, 32 sprites `$2000`–`$2FFF`, 64 turned pictures `$3000`–`$77FF`. Banks 2 and 3 are hires pages 1 and 2 (320×200 8 bpp; PAGE2 picks the shown one, which the display blends over the other by palette alpha, [ADR 0070](docs/adr/0070-bitmap-alpha-blend.md)). OS RAM `$0400`–`$07FF`. Programs load at `$0A00` and may use `$0A00`–`$CFFF`; `$2000`–`$9FFF` doubles as the RAMRD/RAMWRT window onto the bank `BANKSEL` (`$0870`) names. I/O page (soft switches, `BANKSEL`, memory manager `$0880`–`$088B`) `$0800`–`$09FF`. ROM `$D000`–`$FFFF`: stores there are ignored, and `go65` and the shell refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D000`. OS shell and syscalls `$D900`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal shapes `$E3F1`–`$E3FD` (OVAL, RECT, FRECT, POLY, FPOLY; [ADR 0118](docs/adr/0118-hires-shapes.md)) and sprites `$EDF1`–`$EDFD` (TRNDRAW, SPRTURN, SPRPUT, SPRPLOT, SPRDRAW; [ADR 0119](docs/adr/0119-packed-sprites.md), [ADR 0120](docs/adr/0120-turned-sprites.md)). Kernal `$F800`–`$FFF2` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`). The kernal reaches the banks through the memory manager. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
+64KiB main plus three 64KiB aux banks ([ADR 0067](docs/adr/0067-aux-video-banks.md)). Bank 1 is the text bank: glyphs `$0400`–`$0B7F`, fg/bg indices `$0B80`–`$12FF`, 256×RGBA `$1300`–`$16FF`, 32 sprites `$2000`–`$2FFF`, 64 turned pictures `$3000`–`$77FF`. Banks 2 and 3 are hires pages 1 and 2 (320×200 8 bpp; PAGE2 picks the shown one, which the display blends over the other by palette alpha, [ADR 0070](docs/adr/0070-bitmap-alpha-blend.md)). OS RAM `$0400`–`$07FF`. Programs load at `$0A00` and may use `$0A00`–`$CFFF`; `$2000`–`$9FFF` doubles as the RAMRD/RAMWRT window onto the bank `BANKSEL` (`$0870`) names. I/O page (soft switches, `BANKSEL`, memory manager `$0880`–`$088B`) `$0800`–`$09FF`. ROM `$D000`–`$FFFF`: stores there are ignored, and `six` and the shell refuse files that write `$D000`–`$FFFF`. Monitor extension (D listing, one-line assembler, CLS) from `$D000`. OS shell and syscalls `$D900`–`$EFFF`. Monitor `$F000`–`$F7FF`. Kernal shapes `$E3F1`–`$E3FD` (OVAL, RECT, FRECT, POLY, FPOLY; [ADR 0118](docs/adr/0118-hires-shapes.md)) and sprites `$EDF1`–`$EDFD` (TRNDRAW, SPRTURN, SPRPUT, SPRPLOT, SPRDRAW; [ADR 0119](docs/adr/0119-packed-sprites.md), [ADR 0120](docs/adr/0120-turned-sprites.md)). Kernal `$F800`–`$FFF2` (FOVAL `$FF00`, UMUL `$FFB0`, SMUL `$FFB3`, UDIV `$FFB6`, SDIV `$FFB9`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, RSCROLL `$FFD5`, SETCOL `$FFD8`, GETCOL `$FFDB`, SETPAL `$FFDE`, GETPAL `$FFE1`, RND `$FFE4`, RDKEY `$FD0C`, CLS `$FFE7`, SCROLL `$FFEA`, PLOT `$FFED`, BCOPY `$FFF0`). The kernal reaches the banks through the memory manager. Line buffer `$0200`. Key latch `$27`. Map: [docs/memory-map.md](docs/memory-map.md). Routines: [docs/kernal.md](docs/kernal.md).
 
 ```
 $0000 ZP  $0100 stack  $0200 line  $0400 OS  $0800 I/O  $0A00 programs  $2000 window  $A000 programs  $D000 ROM  $F000 monitor  $F800 kernal
@@ -118,7 +120,7 @@ flowchart LR
 | Path | Role |
 | --- | --- |
 | `Makefile` | `make help` — tests, lint, monitor, examples |
-| `crates/go65` | Launch: creates the computer and starts `$F000` |
+| `crates/six` | Launch: creates the computer and starts `$F000` |
 | `crates/cpu` | Public processor (tests use the crate, not its opcode families) |
 | `crates/cpu/src/{registers,flags,branches,math,control}.rs` | Opcode families |
 | `crates/monitor` | Host adapter for the resident monitor |
@@ -145,13 +147,13 @@ flowchart LR
 | `examples/bin/splash.asm` | The startup screen: a neon grid and a glowing title that fade in, after the first page of the status deck |
 | `examples/beep.asm` | Plays three notes on the sound device |
 | `examples/bin/carols.c`, `xmas.c`, `carols.h`, `whistle.mp3`, `examples/lib/carols/`, `examples/lib/xmas/` | Twenty Christmas songs for organ, in three parts and random order (`carols`), and a decorated hires tree between Mt. St. Helens and Mt. Hood, under a slowly turning sky, with a train of presents that slowly pulls in to a minute of a recorded steam train and blows steam with its whistle, then drives round to the songs while Santa flies past now and then, between a curtain that opens and one that closes (`xmas`); `carols.h` is the player, and the songs are in `lib/carols/songs`, made from `songs.asm`; `xmas` loads its scene from `lib/xmas/scene`, which `scene.c` draws |
-| `lib/go65/` | cc65 `go65` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
-| `include/go65.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
+| `lib/six/` | cc65 `six` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
+| `include/six.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
 | `crates/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (arrows or A/D steer, S stops, space fires, Esc quits) |
-| `docs/c.md` | C toolchain, memory layout, runtime, and `go65.h` |
+| `docs/c.md` | C toolchain, memory layout, runtime, and `six.h` |
 | `rom/monext.asm` | Monitor extension at `$D000`: opcode tables, D listing, one-line assembler, CLS |
 | `examples/lorem.asm` | Lorem Ipsum at `$0A00`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |

@@ -1,4 +1,4 @@
-; OS syscall image at $D900 (ADR 0065, ADR 0110). go65 -root dir boots here with
+; OS syscall image at $D900 (ADR 0065, ADR 0110). `six -root dir` boots here with
 ; dir mounted as /. The image holds the syscall jump table (include/os.asm), the
 ; file-device syscall stubs, the image loader (ADR 0108) and a boot stub that
 ; loads /bin/sh into $BB00-$C7FF and runs it. The prompt, built-ins, pipelines,

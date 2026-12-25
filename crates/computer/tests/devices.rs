@@ -4,12 +4,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use common::*;
-use go65_computer::bank::is_device;
-use go65_computer::rtc::*;
-use go65_computer::stdio::*;
-use go65_computer::timer::*;
-use go65_computer::{Computer, KEY_LATCH, RDKEY};
-use go65_cpu::Bus;
+use six_computer::bank::is_device;
+use six_computer::rtc::*;
+use six_computer::stdio::*;
+use six_computer::timer::*;
+use six_computer::{Computer, KEY_LATCH, RDKEY};
+use six_cpu::Bus;
 
 /// Sets the period and control byte at the current cycle.
 fn start_timer(m: &mut Computer, period: usize, ctl: u8) {

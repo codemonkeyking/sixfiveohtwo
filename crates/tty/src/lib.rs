@@ -22,7 +22,7 @@ fn make_raw(input: impl AsFd) -> Option<(File, Termios)> {
     let mut raw = old.clone();
     raw.input_modes -=
         InputModes::BRKINT | InputModes::ICRNL | InputModes::ISTRIP | InputModes::IXON;
-    // ISIG stays, so Ctrl+C in a terminal still ends go65. Without it ^C is the
+    // ISIG stays, so Ctrl+C in a terminal still ends `six`. Without it ^C is the
     // byte $03, which BRK frames never read.
     raw.local_modes -= LocalModes::ECHO | LocalModes::ICANON | LocalModes::IEXTEN;
     raw.special_codes[SpecialCodeIndex::VMIN] = 1;

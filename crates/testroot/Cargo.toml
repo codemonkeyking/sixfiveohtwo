@@ -1,5 +1,5 @@
 [package]
-name = "go65-testroot"
+name = "six-testroot"
 description = "What the tests of sixfiveohtwo share"
 version.workspace = true
 edition.workspace = true
@@ -10,4 +10,4 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-assemble = { path = "../assemble" }
+six-assemble = { path = "../assemble" }

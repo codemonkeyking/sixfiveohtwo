@@ -15,7 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65sys.h>
+#include <sixsys.h>
 
 #define MAXFILES  4   /* the OS has four file handles */
 #define MAXPATH   72
@@ -1767,7 +1767,7 @@ static void directive_line(void)
         strcat(path, (char*)p);
         if (endq == '>') {
             strcpy(path + strlen(path) - 1, "def");
-            if (go65_stat(path, stamp) != 0) {
+            if (six_stat(path, stamp) != 0) {
                 return; /* a header with no macros */
             }
             p = (unsigned char*)path;

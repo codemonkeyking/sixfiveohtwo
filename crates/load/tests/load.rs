@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use go65_cpu::{Cpu, RunOptions, Stop};
-use go65_load::{PROGRAM, file, run, source};
+use six_cpu::{Cpu, RunOptions, Stop};
+use six_load::{PROGRAM, file, run, source};
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -10,7 +10,7 @@ fn repository() -> PathBuf {
 
 /// Writes a source beside the build and assembles it as a file.
 fn with_file(name: &str, body: &str) -> (Cpu, u16) {
-    let path = std::env::temp_dir().join(format!("go65-load-{}-{name}.asm", std::process::id()));
+    let path = std::env::temp_dir().join(format!("six-load-{}-{name}.asm", std::process::id()));
     fs::write(&path, body).unwrap();
     let mut c = Cpu::new();
     let origin = file(&mut c, &path);

@@ -3,7 +3,7 @@
 
 use std::f64::consts::TAU;
 
-use go65_sound::*;
+use six_sound::*;
 
 /// A voice's gate being on, with a waveform and a pitch. It ends when the gate
 /// does, though its release sounds on.

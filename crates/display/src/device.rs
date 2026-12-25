@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 
-use go65_text::Bank;
-use go65_video::MODE_BITMAP;
+use six_text::Bank;
+use six_video::MODE_BITMAP;
 
 use crate::{Cell, Image, format_bitmap, format_cells, format_text_page};
 

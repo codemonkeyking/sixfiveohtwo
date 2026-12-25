@@ -1,4 +1,4 @@
-#include <go65.h>
+#include <six.h>
 
 int main(void) {
   SNDPER = 2325;

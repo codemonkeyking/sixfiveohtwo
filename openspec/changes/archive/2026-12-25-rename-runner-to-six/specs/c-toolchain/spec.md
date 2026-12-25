@@ -1,0 +1,47 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: The host finds cl65
+`six` MUST take the cc65 directory from `-cc65 dir`. Without the flag it MUST use `$SIX_CC65`, and then `tools/cc65` beside the repo. When `cl65` is missing there, compiling a `.c` file MUST fail with `cc65 not found: <dir>`, and nothing MUST load.
+
+#### Scenario: Missing toolchain
+- **GIVEN** `-cc65 /nowhere`
+- **WHEN** the shell runs `./hello.c`
+- **THEN** the shell prints `./hello.c: cc65 not found: /nowhere`
+- **AND** memory is unchanged
+
+### Requirement: A C file compiles to a load image
+The host MUST compile a `.c` file with the `six` target and its runtime. The result MUST be a load image whose first two bytes are its little-endian load address (`$0800`), the format the shell, `L`, and `mon path` already load. Build files MUST go to a temporary host directory outside the mounted root. A compile or link error MUST fail with the first line `cl65` printed, and nothing MUST load.
+
+#### Scenario: Compile hello
+- **WHEN** `examples/hello.c` is compiled
+- **THEN** the image starts with bytes `00 08`
+
+#### Scenario: Syntax error
+- **GIVEN** `bad.c` holds `int main( {`
+- **WHEN** the shell runs `./bad.c`
+- **THEN** the shell prints `./bad.c: ` followed by cl65's first error line
+- **AND** the prompt returns with memory unchanged
+
+### Requirement: A compiled C program is cached
+After a successful compile, the host MUST save the load image in a cache directory outside the mounted root: `$SIX_CACHE`, else `six` under the user cache directory. A later run of the same source MUST load the saved image without running cc65 unless the image is stale.
+
+#### Scenario: Second run skips the compiler
+- **GIVEN** `hello.c` was run once
+- **WHEN** the shell runs `./hello.c` again
+- **THEN** the program loads and runs
+- **AND** cc65 is not run
+
+### Requirement: A changed input makes the image stale
+The image MUST be stale, and the host MUST recompile and save again, when the source, a header it included, `six.h`, `six.lib`, `six.cfg`, or a cc65 binary has a modification time after the image's, or when the list of files the build read is missing. The image MUST also be stale when the source's modification time or size differs from the one recorded when it was built, so a source restored to an older time is recompiled.
+
+#### Scenario: Edited source
+- **GIVEN** `hello.c` is cached
+- **WHEN** `hello.c` is saved with a later modification time and run
+- **THEN** it is recompiled and the cached image is replaced
+
+#### Scenario: Edited local header
+- **GIVEN** `main.c` includes `"val.h"` and is cached
+- **WHEN** `val.h` is modified and `main.c` is run
+- **THEN** it is recompiled

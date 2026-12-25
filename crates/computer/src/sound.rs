@@ -1,19 +1,19 @@
 //! The sound device (ADR 0121) is three voices with an envelope each, a filter
 //! and a volume. A voice's registers fill a 16-byte slot, and the shared ones
 //! follow. The sample channel (ADR 0122) plays recorded sound. This side keeps
-//! the registers and reports stores; `go65_sound` makes the samples.
+//! the registers and reports stores; `six_sound` makes the samples.
 
 use std::io::Read;
 
-use go65_clock::DEFAULT_HZ;
-use go65_cpu::Core;
-use go65_sound::*;
+use six_clock::DEFAULT_HZ;
+use six_cpu::Core;
+use six_sound::*;
 
 use crate::Devices;
 use crate::filedev::FileDev;
 
 /// Voice 1's control register: gate, sync, ring modulation, test and the
-/// waveform. The others follow as `go65_sound` numbers them.
+/// waveform. The others follow as `six_sound` numbers them.
 pub const SND_CTL: u16 = 0x0900;
 pub const SND_LAST: u16 = SND_CTL + REGISTERS as u16 - 1;
 

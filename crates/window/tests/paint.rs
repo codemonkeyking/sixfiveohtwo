@@ -1,7 +1,7 @@
 //! What the window shows, without one.
-use go65_display::{Image, format_cells};
-use go65_text::{Bank, COLOR_BASE, PALETTE_BASE, TEXT_BASE, init_palette, slot_color};
-use go65_window::{Canvas, Picture};
+use six_display::{Image, format_cells};
+use six_text::{Bank, COLOR_BASE, PALETTE_BASE, TEXT_BASE, init_palette, slot_color};
+use six_window::{Canvas, Picture};
 
 fn bank() -> Box<Bank> {
     let mut bank: Box<Bank> = vec![0; 0x10000].try_into().unwrap();

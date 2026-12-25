@@ -1,5 +1,5 @@
 [package]
-name = "go65-tty"
+name = "six-tty"
 description = "Raw terminal input"
 version.workspace = true
 edition.workspace = true

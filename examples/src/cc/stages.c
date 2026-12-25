@@ -1,7 +1,7 @@
 /* stages.c: queue the stages that turn a source file into an image (ADR 0100).
  *
  * Shared by cc and run. A program cannot run another program and wait for it,
- * so the stages are queued with go65_queue and run by the shell in order after
+ * so the stages are queued with six_queue and run by the shell in order after
  * the caller returns; the first one that fails stops the rest. With -E or -S
  * the intermediate files are the source's name with .i and .asm. A full build
  * keeps them out of the way, as .name.i and .name.asm, so it never overwrites
@@ -45,7 +45,7 @@ static int stale(unsigned char update, const char* in, const char* out)
     if (!update || dirty) {
         return 1;
     }
-    if (go65_stat(out, to) != 0 || go65_stat(in, ti) != 0) {
+    if (six_stat(out, to) != 0 || six_stat(in, ti) != 0) {
         return 1;
     }
     return newer(ti, to);
@@ -60,7 +60,7 @@ static void queue(const char* a, const char* b, const char* c, const char* d)
     strcat(line, b);
     strcat(line, c);
     strcat(line, d);
-    if (go65_queue(line) != 0) {
+    if (six_queue(line) != 0) {
         die("shell queue full", "");
     }
 }

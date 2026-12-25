@@ -1,6 +1,6 @@
-/* shapes.c: go65.h shape bindings (ADR 0118). */
+/* shapes.c: six.h shape bindings (ADR 0118). */
 
-#include <go65.h>
+#include <six.h>
 
 #define DONE (*(volatile unsigned char*)0x0301)
 

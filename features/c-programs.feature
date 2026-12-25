@@ -35,7 +35,7 @@ Feature: C programs in the OS shell (ADR 0071)
     Then the shell shows "A"
     And the shell does not show "HELLO"
 
-  Scenario: go65.h reaches the kernal
+  Scenario: six.h reaches the kernal
     Given the root has the file "kernal.c" from "crates/cc/testdata/kernal.c"
     When I enter the shell command "./kernal.c"
     Then the shell shows "120000 -120000 300 1 31"

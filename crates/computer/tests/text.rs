@@ -6,12 +6,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use go65_computer::bank::*;
-use go65_computer::stdio::{STD_HOLD, StdIo};
-use go65_computer::{Computer, KEY_WAIT};
-use go65_cpu::Stop;
-use go65_testroot::{FNV_BASIS, digest};
-use go65_text::glyph;
+use six_computer::bank::*;
+use six_computer::stdio::{STD_HOLD, StdIo};
+use six_computer::{Computer, KEY_WAIT};
+use six_cpu::Stop;
+use six_testroot::{FNV_BASIS, digest};
+use six_text::glyph;
 
 const WAIT: u16 = 0xfca8;
 const CHROUT: u16 = 0xffd2;

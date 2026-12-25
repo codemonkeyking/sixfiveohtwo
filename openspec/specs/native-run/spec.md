@@ -41,8 +41,8 @@ While `/bin/run`, `/bin/cc`, `/bin/asm` (and for C `/bin/cpp` and `/bin/mcc`) ar
 - **THEN** it builds with the host compiler and runs
 
 ### Requirement: The mode is chosen by flag
-`go65 -build host` MUST use the host assembler and compiler; `-build native` MUST use `run`. Without the flag, `-headless` MUST use host and an interactive `-root` MUST use native.
+`six -build host` MUST use the host assembler and compiler; `-build native` MUST use `run`. Without the flag, `-headless` MUST use host and an interactive `-root` MUST use native.
 
 #### Scenario: Headless default
-- **WHEN** `go65 -headless -root dir` runs a `.asm` program
+- **WHEN** `six -headless -root dir` runs a `.asm` program
 - **THEN** the host assembler builds it

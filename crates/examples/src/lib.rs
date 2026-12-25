@@ -13,8 +13,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
-use go65_cc::Toolchain;
-pub use go65_testroot::{Root, repository};
+use six_cc::Toolchain;
+pub use six_testroot::{Root, repository};
 
 pub use disc::{Disc, IMAGE_FILE, SCENE_FILE, WHISTLE};
 pub use ear::{Ears, Recording};

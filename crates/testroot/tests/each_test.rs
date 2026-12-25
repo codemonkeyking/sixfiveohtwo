@@ -7,7 +7,7 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-use go65_testroot::{Root, repository};
+use six_testroot::{Root, repository};
 
 const BINARY: &str = r#"#!/bin/sh
 case " $* " in *" --ignored "*) echo "slow: test"; exit ;; esac

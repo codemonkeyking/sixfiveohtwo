@@ -8,7 +8,7 @@
  *
  * A target is stale when it is missing or a prerequisite is newer. make cannot
  * run programs itself (exec loads over the caller), so it queues the commands
- * of every stale rule with go65_queue and returns; the shell runs them in order
+ * of every stale rule with six_queue and returns; the shell runs them in order
  * and stops at the first one that fails. A rule `%.i: %.c` matches any name
  * ending in .i; in commands $@ is the target and $< the first prerequisite.
  * A rule with no commands takes them from a matching pattern rule. */
@@ -16,7 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65sys.h>
+#include <sixsys.h>
 
 #define MAXRULES 12
 #define MAXPRE 3
@@ -192,7 +192,7 @@ static int exists(const char* name)
 {
     unsigned char t[4];
 
-    return go65_stat(name, t) == 0;
+    return six_stat(name, t) == 0;
 }
 
 static int newer(const unsigned char* a, const unsigned char* b)
@@ -306,7 +306,7 @@ static int build(const char* name, unsigned char depth)
     if (depth > MAXDEPTH) {
         die("rules nest too deep at ", name);
     }
-    have = go65_stat(name, tn) == 0;
+    have = six_stat(name, tn) == 0;
     r = findexplicit(name);
     pr = findpat(name, &stem, pname, depth);
     if (r < 0 && pr < 0) {
@@ -324,7 +324,7 @@ static int build(const char* name, unsigned char depth)
             }
             if (build(pre(r, i), depth + 1)) {
                 stale = 1;
-            } else if (have && go65_stat(pre(r, i), tp) == 0 && newer(tp, tn)) {
+            } else if (have && six_stat(pre(r, i), tp) == 0 && newer(tp, tn)) {
                 stale = 1;
             }
         }
@@ -335,7 +335,7 @@ static int build(const char* name, unsigned char depth)
         }
         if (build(pname, depth + 1)) {
             stale = 1;
-        } else if (have && go65_stat(pname, tp) == 0 && newer(tp, tn)) {
+        } else if (have && six_stat(pname, tp) == 0 && newer(tp, tn)) {
             stale = 1;
         }
     }
@@ -398,7 +398,7 @@ int main(int argc, char* argv[])
         return 0;
     }
     for (i = 0; i < nq; ++i) {
-        if (go65_queue(queued + i * QLEN) != 0) {
+        if (six_queue(queued + i * QLEN) != 0) {
             die("shell queue full", "");
         }
     }

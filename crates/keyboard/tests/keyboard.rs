@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use go65_cpu::Core;
-use go65_keyboard::{Device, Source, Try};
+use six_cpu::Core;
+use six_keyboard::{Device, Source, Try};
 
 /// A window that gives what the test sends.
 struct Window(Mutex<Receiver<u8>>);

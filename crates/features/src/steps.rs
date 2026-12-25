@@ -3,11 +3,11 @@
 use std::fs::File;
 use std::time::{Duration, SystemTime};
 
-use go65_clock::DEFAULT_HZ;
-use go65_computer::rtc::LocalTime;
-use go65_computer::sound::SMP_CTL;
-use go65_cpu::parse_hex_bytes;
-use go65_soundtest::WavFile;
+use six_clock::DEFAULT_HZ;
+use six_computer::rtc::LocalTime;
+use six_computer::sound::SMP_CTL;
+use six_cpu::parse_hex_bytes;
+use six_soundtest::WavFile;
 
 use crate::gherkin::Step;
 use crate::pattern::matches;

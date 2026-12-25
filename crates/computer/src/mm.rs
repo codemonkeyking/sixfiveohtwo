@@ -3,8 +3,8 @@
 //! offset, a length, and a command; the host carries the command out before the
 //! next instruction and adds no cycles.
 
-use go65_cpu::Core;
-use go65_text::Bank;
+use six_cpu::Core;
+use six_text::Bank;
 
 use crate::Devices;
 use crate::bank::{protected, touches_video};

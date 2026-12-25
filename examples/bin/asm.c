@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65sys.h>
+#include <sixsys.h>
 
 #define MAXPATH 64
 #define MAXLINE 200

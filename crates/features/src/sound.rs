@@ -5,10 +5,10 @@ use std::f64::consts::TAU;
 use std::io::{self, Read};
 use std::rc::Rc;
 
-use go65_clock::DEFAULT_HZ;
-use go65_computer::sound::SoundSink;
-use go65_sound::{Output, RATE, Renderer};
-use go65_soundtest::Ear;
+use six_clock::DEFAULT_HZ;
+use six_computer::sound::SoundSink;
+use six_sound::{Output, RATE, Renderer};
+use six_soundtest::Ear;
 
 const HZ: u64 = DEFAULT_HZ as u64;
 

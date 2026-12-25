@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::rc::Rc;
 
-use go65_monitor::RunHooks;
+use six_monitor::RunHooks;
 
 use crate::world::World;
 

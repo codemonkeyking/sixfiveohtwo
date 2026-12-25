@@ -3,7 +3,7 @@ mod common;
 use std::f64::consts::TAU;
 
 use common::*;
-use go65_sound::*;
+use six_sound::*;
 
 /// A clock of one cycle per sample keeps positions easy to read.
 fn plain() -> (Renderer, Buffer) {

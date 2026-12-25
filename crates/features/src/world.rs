@@ -7,13 +7,13 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use go65_assemble::{Options as Sources, assemble_overlays};
-use go65_cc::Toolchain;
-use go65_computer::Computer;
-use go65_cpu::Cpu;
-use go65_monitor::{Host, Options, Registers, SHELL, start};
-use go65_osfs::{Fs, build_image};
-use go65_testroot::{Root, repository, shell};
+use six_assemble::{Options as Sources, assemble_overlays};
+use six_cc::Toolchain;
+use six_computer::Computer;
+use six_cpu::Cpu;
+use six_monitor::{Host, Options, Registers, SHELL, start};
+use six_osfs::{Fs, build_image};
+use six_testroot::{Root, repository, shell};
 
 use crate::sound::{Listener, Recorder};
 
@@ -26,11 +26,11 @@ const LIBRARY: [&str; 14] = [
     "string.h",
     "stdlib.asm",
     "stdlib.h",
-    "go65.asm",
-    "go65.h",
-    "go65.def",
-    "go65sys.asm",
-    "go65sys.h",
+    "six.asm",
+    "six.h",
+    "six.def",
+    "sixsys.asm",
+    "sixsys.h",
     "ovfile.asm",
     "ovnone.asm",
 ];

@@ -1,6 +1,6 @@
 //! The reference for a hires page, drawn one pixel at a time.
 
-use go65_computer::Computer;
+use six_computer::Computer;
 
 use super::page;
 

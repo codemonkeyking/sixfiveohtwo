@@ -67,7 +67,7 @@ Feature: Playing .wav and MP3 files (ADR 0122, 0126)
     Given the file "tone.wav" is a 2000 Hz tone of 600 ms
     And I write the file "both.c":
       """
-      #include <go65.h>
+      #include <six.h>
       int main(void) {
         if (k_wavplay("tone.wav")) {
           return 1;
@@ -89,7 +89,7 @@ Feature: Playing .wav and MP3 files (ADR 0122, 0126)
     Given the root has the file "tone.mp3" from "crates/sound/testdata/stereo44100.mp3"
     And I write the file "one.c":
       """
-      #include <go65.h>
+      #include <six.h>
       int main(void) {
         if (k_wavplay("tone.mp3")) {
           return 1;
