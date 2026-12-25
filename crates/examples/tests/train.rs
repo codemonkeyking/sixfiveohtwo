@@ -81,7 +81,7 @@ fn every_song_plays_in_time() {
         shut >= 20 && (2.0..=5.0).contains(&after),
         "shut {after:.1} s after, for {shut}"
     );
-    play_all(melody, harmony);
+    assert_eq!(play_all(melody, harmony).len(), 20);
 
     // At the same time of day carols plays the same songs the same way.
     let mut carols = Show::new("carols.c");
@@ -719,5 +719,115 @@ fn the_last_train_has_santa_and_his_reindeer() {
     for car in &cars {
         assert!(car.iter().all(|&v| !(GIFT..GIFT + 3).contains(&v)) || car == &cars[1]);
         assert!(car.contains(&BLACK) && car.contains(&SNOW));
+    }
+}
+
+/// A minute of a tone in place of the recording.
+fn minute() -> Disc {
+    let sound = WavFile {
+        rate: 8000,
+        ..WavFile::default()
+    };
+    Disc {
+        whistle: Some(sound.tone(440.0, 0.5, 8000 * 60).bytes()),
+        ..Disc::default()
+    }
+}
+
+/// With one song, first the presents leave, then Santa's train goes all the way
+/// round, and then the curtain closes over an empty track.
+fn watch_one_song(image: &[u8], start: u32, disc: Disc, exact: bool) {
+    let mut s = Show::with_args(image, after(start), disc, "-n 1");
+    s.ready();
+    let gifts = cars(&s);
+    let empty = |s: &Show| band(s.page()).iter().all(|&v| v == SNOW);
+    let (mut changed, mut whole, mut falls) = (false, 0, None);
+    let mut open = false;
+    while s.frame() {
+        let curtain = s.page()[..320].iter().any(|&v| is_curtain(v));
+        open |= !curtain;
+        if !changed && cars(&s) != gifts {
+            assert!(empty(&s), "the change is seen");
+            changed = true;
+        }
+        if changed {
+            let sky = rows(s.page(), 0, 21).iter().any(|&v| is_santa(v));
+            assert!(!sky, "Santa flies");
+            let mut lines = band(s.page()).chunks(320).zip(band(s.page_2()).chunks(320));
+            whole += u32::from(
+                !curtain && lines.all(|(row, p)| row.windows(292).any(|w| w == &p[..292])),
+            );
+        }
+        if open && curtain && falls.is_none() {
+            assert!(changed && whole > 0 && empty(&s), "too early");
+            falls = Some(s.cycles());
+        }
+        if falls.is_some() {
+            let rows = band(s.page()).iter();
+            assert!(rows.clone().all(|&v| v == SNOW || is_curtain(v)), "a train");
+        }
+    }
+    let ears = s.ears.borrow();
+    let melody = &ears.notes.notes[0];
+    let song = next_carol(melody);
+    // The build of mcc is some milliseconds off now and then.
+    if exact {
+        check_melody(song, melody);
+    }
+    let end = melody.last().unwrap().end;
+    let late = falls.expect("the curtain falls") as i64 - end as i64;
+    println!(
+        "{start}: the curtain falls {:.1} s after it",
+        late as f64 / HZ as f64
+    );
+    assert!(late >= 0, "the curtain falls during the song");
+}
+
+#[test]
+fn one_song_has_both_trains() {
+    let [host, own] = &COMPILERS.map(|c| c.build(&bin("xmas.c")));
+    thread::scope(|scope| {
+        scope.spawn(|| watch_one_song(own, 0, minute(), false));
+        scope.spawn(|| watch_one_song(host, 0, Disc::default(), true));
+        for start in 0..6 {
+            scope.spawn(move || watch_one_song(host, start * 5, minute(), true));
+        }
+    });
+}
+
+#[test]
+fn some_songs_are_enough() {
+    let image = &Compiler::Cc65.build(&bin("xmas.c"));
+    thread::scope(|scope| {
+        for (args, songs) in [("-n 2", 2), ("-n 3", 3), ("  -n  20 ", 20)] {
+            scope.spawn(move || {
+                let mut s = Show::with_args(image, EVENING, minute(), args);
+                let mut festive = false;
+                let mut gifts = None;
+                while s.frame() {
+                    let now = cars(&s);
+                    if s.load(six_computer::timer::TMR_CTL) != 0 {
+                        festive |= gifts.get_or_insert_with(|| now.clone()) != &now;
+                    }
+                }
+                let ears = s.ears.borrow();
+                let [melody, harmony, _] = &ears.notes.notes;
+                assert_eq!(play_all(melody, harmony).len(), songs, "{args}");
+                assert!(festive, "{args}");
+            });
+        }
+    });
+}
+
+#[test]
+fn a_wrong_number_of_songs() {
+    let image = Compiler::Cc65.build(&bin("xmas.c"));
+    for args in [
+        "-n", "-n 0", "-n 21", "-n 256", "-n x", "-n 1x", "3", "-n 1 2", "-m 1",
+    ] {
+        let mut s = Show::with_args(&image, EVENING, Disc::default(), args);
+        s.finish();
+        assert!(s.text().contains("usage: xmas [-n songs]"), "{args}");
+        assert_eq!(s.memory(0x28), 0);
     }
 }

@@ -20,6 +20,7 @@ make run          # mounts examples/ as /
 /$ clock          # hires analog clock with the date and time on top; any key quits
 /$ carols         # twenty Christmas songs for organ in random order; any key quits
 /$ xmas           # hires Christmas tree with sprite ornaments and smoke, mountains and a turning sky; a gift train pulls in to a recorded whistle, then the same songs, and Santa flies past; any key quits
+/$ xmas -n 1      # the same with one song by chance, 1 to 20
 ```
 
 A path ending in `.c` is compiled and run. A bare name looks for `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. Each run compiles the file again, in a temporary host directory, so nothing is written beside the source. `#include "..."` resolves from the source's directory. A compile or link error prints `path: <first error line>`, and memory stays unchanged. `<`, `>`, and `|` work as for any command.

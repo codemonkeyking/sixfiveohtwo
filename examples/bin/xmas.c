@@ -1,7 +1,8 @@
 /* xmas.c: a Christmas tree with blinking lights, a train and music, from C
  * (ADR 0115).
  *
- * Run it from the OS shell as `xmas`. It shows the scene and
+ * Run it from the OS shell as `xmas`, or as `xmas -n 3` for three of the songs,
+ * by chance, instead of all twenty. It shows the scene and
  * plays whistle.mp3, a minute of a steam train coming near, while its own
  * train slowly pulls in. Then it plays the songs of carols.h in a random order.
  * A curtain lifts at the start and falls after the last song, which ends the
@@ -230,6 +231,13 @@ static unsigned part;           /* of a column, in 1/65536 */
 #define LASTCALL 1000
 #define NOTYET  0xFFFFu
 static unsigned until = NOTYET;
+
+/* With one song the curtain waits: the train with the presents drives off, then
+ * the last train goes all the way round, also after the song. */
+static unsigned char songs = SONGS;     /* how many to play */
+static unsigned char over;              /* the last one is */
+static unsigned char festive;           /* the cars have changed */
+static unsigned char parked;            /* it left the page after the last song */
 static unsigned char steady;
 
 /* Show the train where it is: every row it covers, clipped to the page and to
@@ -361,10 +369,15 @@ static void move_train(void)
     }
     if (--train < -TRAINW) {
         train = WIDTH;
+        if (over && festive) {
+            parked = 1;
+            return;
+        }
         if (until < LATE) {
             /* the bows of the presents reach above the new pictures */
             mm_rect(BANKP2, BAND * WIDTH + CARX, 0, BANKP2, BAND * WIDTH + CARX, WIDTH, CARS * CARW, CARY + TRAINY - BAND);
             change_cars();
+            festive = 1;
         }
     }
     if (!(train & (ROLL - 1))) {
@@ -1036,13 +1049,61 @@ static void count_down(void)
     }
 }
 
+/* Start the song at a place in the order. */
+static void start_song(unsigned char at)
+{
+    carol_start(order[at]);
+    finale = at + 1 == songs;
+    if (at + 2 == songs) {
+        sheet = parts[0].at;
+    } else if (songs == 1) {
+        until = 0;              /* the next train is the last one */
+    }
+}
+
+#pragma paged
+
+/* Read the number of songs: nothing, or -n and 1 to 20. Returns 0 when it is
+ * something else. */
+static unsigned char read_songs(int argc, char* argv[])
+{
+    const char* s;
+    unsigned n;
+
+    if (argc < 2) {
+        return 1;
+    }
+    s = argv[1];
+    if (argc != 3 || s[0] != '-' || s[1] != 'n' || s[2]) {
+        return 0;
+    }
+    n = 0;
+    for (s = argv[2]; *s; ++s) {
+        if (*s < '0' || *s > '9') {
+            return 0;
+        }
+        n = n * 10 + (*s - '0');
+        if (n > SONGS) {
+            return 0;
+        }
+    }
+    songs = n;
+    return n != 0;
+}
+
+#pragma resident
+
 #define OUTSIDE 0       /* SNDROOM: no room */
 #define FULL    15      /* SNDVOL and SMPVOL: as loud as it was recorded */
 
-int main(void)
+int main(int argc, char* argv[])
 {
     unsigned char at = 0, pause = 0, ticks = 0, step = 0, turn = 0, puffs = 2, closed = CLOSED;
 
+    if (!read_songs(argc, argv)) {
+        k_print("usage: xmas [-n songs], 1 to 20\n");
+        return 1;
+    }
     if (!draw()) {
         k_text();
         k_print("xmas: cannot read the scene\n");
@@ -1069,24 +1130,26 @@ int main(void)
                 wait = 0;
                 SNDROOM = VENUE;
                 SNDVOL = LOUD;
-                carol_start(order[0]);
+                start_song(0);
             }
         } else if (pause) {
             if (--pause == 0) {
                 if (falling) {
                     break;              /* the curtain is down and the room silent */
                 }
-                carol_start(order[at]);
-                finale = at == SONGS - 1;
-                if (at == SONGS - 2) {
-                    sheet = parts[0].at;
-                }
+                start_song(at);
             }
-        } else if (carol_tick()) {
+        } else if (over || carol_tick()) {
             pause = FADED;
-            if (++at == SONGS) {
-                falling = 1;
-                pause = RUNGOUT;
+            if (!over && ++at == songs) {
+                over = 1;
+            }
+            if (over) {
+                pause = 0;
+                if (songs > 1 || parked) {
+                    falling = 1;
+                    pause = RUNGOUT;
+                }
             }
         }
         if (++ticks == STEP) {
@@ -1099,16 +1162,21 @@ int main(void)
          * the second, the garland the fourth and the lights the last, and
          * the stars go with those two, so that none delays a tick. */
         if (++turn & 1) {
-            move_train();
             if (falling) {
+                if (!parked) {
+                    move_train();
+                }
                 hang(edge < SHUT ? edge + PULL : SHUT);     /* over the train */
-            } else if (edge == 0) {
-                move_meteor();
-                move_santa();
-            } else if (closed != 0) {
-                closed -= 2;
             } else {
-                hang(edge - PULL);
+                move_train();
+                if (edge == 0) {
+                    move_meteor();
+                    move_santa();
+                } else if (closed != 0) {
+                    closed -= 2;
+                } else {
+                    hang(edge - PULL);
+                }
             }
             if ((turn & 7) == 1) {
                 pulse(turn >> 3);

@@ -75,7 +75,7 @@ impl Show {
     /// A program of examples/bin that is recorded.
     pub fn recorded(name: &str) -> Self {
         let image = Compiler::Cc65.build(&bin(name));
-        Show::prepared(&image, EVENING, Disc::default(), |ears, start| {
+        Show::prepared(&image, EVENING, Disc::default(), "", |ears, start| {
             ears.all = Some(Recording::new(start));
             ears.melody = Some(Recording::new(start));
             ears.bass = Some(Recording::new(start));
@@ -84,13 +84,19 @@ impl Show {
 
     /// Starts a program from its load image.
     pub fn image(image: &[u8], at: LocalTime, disc: Disc) -> Self {
-        Show::prepared(image, at, disc, |_, _| {})
+        Show::with_args(image, at, disc, "")
+    }
+
+    /// The same with the text after the command's name.
+    pub fn with_args(image: &[u8], at: LocalTime, disc: Disc, args: &str) -> Self {
+        Show::prepared(image, at, disc, args, |_, _| {})
     }
 
     fn prepared(
         image: &[u8],
         at: LocalTime,
         mut disc: Disc,
+        args: &str,
         prepare: impl FnOnce(&mut Ears, u64),
     ) -> Self {
         let mut m = Computer::new().unwrap();
@@ -98,6 +104,9 @@ impl Show {
         let mut ears = Ears::default();
         let core = &mut m.cpu.core;
         prepare(&mut ears, core.cycles);
+        // As the shell leaves them, with ARGPTR.
+        core.memory[0x0600..0x0600 + args.len()].copy_from_slice(args.as_bytes());
+        core.memory[0xae..0xb0].copy_from_slice(&[0x00, 0x06]);
         let main = match image {
             // It has segments (ADR 0108).
             [0xff, 0xff, _, _, low, high, _, _, rest @ ..] => {
