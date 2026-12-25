@@ -1,12 +1,12 @@
 <section id="moninside">
 <p class="eyebrow">MONITOR · HOW IT WORKS</p>
-<h2>The 6502 owns the session; the host runs GO</h2>
+<h2>The 6502 owns the session; the host runs the code</h2>
 <div class="row" style="gap:0;align-items:center">
 <div class="card grow rise" style="--i:0"><p class="addr">KEYS</p><h3>RDKEY</h3><p class="body">Window or terminal keys reach the ROM through the key latch.</p></div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
 <div class="card hl grow rise" style="--i:1"><p class="addr">$F000 ROM</p><h3>Parse and run</h3><p class="body">Examine, deposit, D and R happen entirely in 6502 code.</p></div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
-<div class="card grow rise" style="--i:2"><p class="addr">$93 + JSR $F7F0</p><h3>Yield a request</h3><p class="body">GO and quit store a code and call the yield RTS.</p></div>
+<div class="card grow rise" style="--i:2"><p class="addr">$93 + JSR $F7F0</p><h3>Yield a request</h3><p class="body">Run and quit store a code and call the yield RTS.</p></div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
 <div class="card grow rise" style="--i:3"><p class="addr">crates/monitor</p><h3>Host serves it</h3><p class="body">Runs the code until it stops, then resumes the ROM.</p></div>
 </div>
