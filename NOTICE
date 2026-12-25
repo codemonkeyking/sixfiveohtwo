@@ -6,7 +6,7 @@ Technology or any other company named in its docs. Apple, Apple II, Apple IIe,
 Apple IIgs and Commodore 64 are trademarks of their owners, used here only to
 describe memory-map and monitor conventions the simulator follows.
 
-8x8 font (internal/text/font.go, crates/text/src/font.rs)
+8x8 font (crates/text/src/font.rs)
   font8x8_basic by Daniel Hepper, https://github.com/dhepper/font8x8,
   Public Domain. It is based on a public domain VGA font credited to
   Marcel Sondaar and International Business Machines.
@@ -16,14 +16,13 @@ JetBrains Mono Regular (crates/window/fonts/JetBrainsMono-Regular.ttf)
   Mono Project Authors. An unchanged copy under the SIL Open Font License 1.1,
   which is in crates/window/fonts/OFL.txt (ADR 0140).
 
-6502 instruction cycle counts (internal/cpu/nmos_cycles_test.go,
-crates/cpu/tests/cycles.rs, ADR 0048)
+6502 instruction cycle counts (crates/cpu/tests/cycles.rs, ADR 0048)
   Checked against the NMOS table at https://www.masswerk.at/6502/6502_instruction_set.html
 
-NMOS decimal-mode behavior (internal/cpu/opcode/helpers.go, ADR 0057)
+NMOS decimal-mode behavior (crates/cpu/src/ops.rs, ADR 0057)
   Bruce Clark, "Decimal Mode in NMOS 6500 series", http://www.6502.org/tutorials/decimal_mode.html
 
-Klaus Dormann's 6502 functional test (internal/cpu/functional_test.go)
+Klaus Dormann's 6502 functional test (crates/cpu/tests/functional.rs)
   https://github.com/Klaus2m5/6502_65C02_functional_tests, GPLv3. It is
   downloaded by `make functional-rom` and is not part of this repository.
 
@@ -32,7 +31,7 @@ cc65 V2.19 (Makefile, lib/go65, include/go65.h)
   into tools/cc65 and is not committed. If a release bundles cc65 or a
   go65.lib that embeds the cc65 runtime, include cc65's license text with it.
 
-c-testsuite (features/c_testsuite_test.go, ADR 0092)
+c-testsuite (crates/features/src/suite.rs, ADR 0092)
   https://github.com/c-testsuite/c-testsuite at commit 5c72756. The runner is
   MIT licensed; each test has its own license in its .otags file, ISC for the
   tests from scc and LGPL for those from tinycc. It is downloaded by
@@ -66,11 +65,6 @@ winit, softbuffer, fontdue and cpal (used by crates/window and crates/speaker)
   https://github.com/mooman219/fontdue under those or the zlib license. Cargo
   fetches them and what they need; no copy is here (ADR 0140).
 
-go-mp3 (third_party/go-mp3)
-  A copy of https://github.com/hajimehoshi/go-mp3 v0.3.4 with one line
-  corrected, as its README.md says. Copyright Hajime Hoshi and the authors in
-  its AUTHORS file; Apache License 2.0, in its LICENSE file.
-
-Go modules (go.mod)
-  Fyne, godog and their dependencies are downloaded by `go` when you build and
-  keep their own licenses.
+Other crates (Cargo.lock)
+  Cargo downloads what the packages above need when you build. Each keeps its
+  own license.

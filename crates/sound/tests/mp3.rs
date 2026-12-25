@@ -8,10 +8,7 @@ use common::*;
 use go65_sound::{Mp3, PERIOD_ONE};
 
 fn testdata(name: &str) -> Vec<u8> {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../internal/sound/testdata/"
-    );
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/");
     fs::read(dir.to_owned() + name).unwrap()
 }
 

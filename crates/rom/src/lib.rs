@@ -1,5 +1,4 @@
-//! The 6502 sources of the ROM. It is the Rust version of the Go package
-//! `rom`.
+//! The 6502 sources of the ROM.
 
 pub const KERNAL: &str = include_str!("../../../rom/kernal.asm");
 pub const MONITOR: &str = include_str!("../../../rom/monitor.asm");

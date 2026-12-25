@@ -1,7 +1,7 @@
 //! Klaus Dormann's 6502 functional test
 //! (github.com/Klaus2m5/6502_65C02_functional_tests), loaded at $0000 and
 //! started at $0400, with decimal tests. The binary is GPLv3, so it is not
-//! committed; `make functional-rom` fetches it for Go and Rust alike.
+//! committed; `make functional-rom` fetches it.
 
 use std::{env, fs, path::PathBuf};
 
@@ -17,10 +17,7 @@ fn klaus_dormann_functional() {
     let path = env::var_os("FUNCTIONAL_TEST_BIN")
         .filter(|p| !p.is_empty())
         .map_or_else(
-            || {
-                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../internal/cpu/testdata/6502_functional_test.bin")
-            },
+            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/6502_functional_test.bin"),
             PathBuf::from,
         );
     let data = match fs::read(&path) {

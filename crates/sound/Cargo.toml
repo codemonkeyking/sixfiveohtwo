@@ -11,6 +11,3 @@ workspace = true
 
 [dependencies]
 nanomp3-core = { version = "=0.2.0", default-features = false }
-
-[dev-dependencies]
-go65-trace = { path = "../trace" }

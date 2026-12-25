@@ -12,8 +12,3 @@ workspace = true
 [dependencies]
 go65-assemble = { path = "../assemble" }
 go65-cpu = { path = "../cpu" }
-
-[dev-dependencies]
-go65-display = { path = "../display" }
-go65-text = { path = "../text" }
-go65-trace = { path = "../trace" }

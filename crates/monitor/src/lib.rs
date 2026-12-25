@@ -1,6 +1,6 @@
 //! The session: feeds keys to the resident monitor and the shell, shows what
-//! they print, and serves their requests. Command parsing is in the ROM. It is
-//! the Rust version of the Go package `internal/monitor` (ADR 0138).
+//! they print, and serves their requests. Command parsing is in the ROM
+//! (ADR 0138).
 
 mod files;
 mod keys;

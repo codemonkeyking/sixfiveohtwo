@@ -1,4 +1,4 @@
-//! Small matchers over bytes, in place of the patterns of the Go assembler
+//! Small matchers over bytes, in place of regular expressions
 //! (ADR 0135). "Space" is what `\s` matches there; `trim` takes more, as Go's
 //! `strings.TrimSpace` does.
 

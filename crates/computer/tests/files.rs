@@ -534,7 +534,7 @@ fn a_file_nobody_hears_is_closed_and_still_lasts() {
 }
 
 fn testdata(name: &str) -> Vec<u8> {
-    std::fs::read(repository().join("internal/sound/testdata").join(name)).unwrap()
+    std::fs::read(repository().join("crates/sound/testdata").join(name)).unwrap()
 }
 
 fn play_mp3(m: &mut Computer, h: u8) -> u8 {

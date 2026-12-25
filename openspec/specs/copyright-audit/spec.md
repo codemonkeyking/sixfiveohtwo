@@ -24,7 +24,7 @@ The audit MUST cover the 8×8 font table, the masswerk cycle counts, the NMOS de
 Each source the audit finds to require attribution MUST be credited where it is used, and in a top-level `NOTICE` file when its license requires a notice.
 
 #### Scenario: Font credit
-- **WHEN** `internal/text/font.go` is opened
+- **WHEN** `crates/text/src/font.rs` is opened
 - **THEN** its header names the font's author, license, and URL
 
 ### Requirement: The repository is licensed

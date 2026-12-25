@@ -1,7 +1,6 @@
 //! Turns stores to the sound device's registers into samples (ADR 0121). Sound
-//! lasts as long as the processor cycles it is on for. It is the Rust version
-//! of the Go package `internal/sound`, without the speaker, and `make parity`
-//! compares the two (ADR 0133, 0136).
+//! lasts as long as the processor cycles it is on for. The
+//! speaker is a crate of its own.
 //!
 //! Everything but the decoding of MP3 files is computed in integers, so that
 //! every host gives the same samples.

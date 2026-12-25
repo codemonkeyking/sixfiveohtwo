@@ -13,11 +13,11 @@ use go65_cpu::Stop;
 use go65_examples::*;
 use go65_sound::*;
 
-/// Runs a program of internal/cc/testdata to its end,
+/// Runs a program of crates/cc/testdata to its end,
 /// from each compiler, and lets a check look at the machine.
 fn both(name: &str, check: impl Fn(&mut Computer)) {
     for compiler in COMPILERS {
-        let image = compiler.build(&format!("internal/cc/testdata/{name}.c"));
+        let image = compiler.build(&format!("crates/cc/testdata/{name}.c"));
         let mut m = Computer::new().unwrap();
         m.cpu.bus.set_now(|| LocalTime { hour: 9, ..EVENING });
         let core = &mut m.cpu.core;

@@ -1,6 +1,5 @@
 //! The 6502 processor of sixfiveohtwo: 151 documented NMOS opcodes, cycle
-//! counts and decimal mode. It is the Rust version of the Go package
-//! `internal/cpu` (ADR 0133, 0134), and `make parity` compares the two.
+//! counts and decimal mode (ADR 0134).
 
 mod branches;
 mod bus;

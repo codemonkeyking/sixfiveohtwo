@@ -4,7 +4,7 @@ Date: 2026-12-16
 
 ## Status
 
-Accepted
+Accepted; its table superseded by ADR 0142
 
 ## Context
 

@@ -7,11 +7,11 @@ A new reader can learn what sixfiveohtwo is, how to start the monitor, and where
 ## Requirements
 
 ### Requirement: README names the simulator and how to run it
-The repository MUST include a root `README.md` that states the project is a MOS NMOS 6502 simulator with an Apple IIe–style hex monitor, and MUST say how to run it with the pinned Go toolchain. It MUST state that `go65` with no files starts the machine at the resident monitor, not a host REPL. It MUST document `go65 -h` (or `-help`) and that `go65` assembles and runs one or more `.asm` files then exits. It MUST name `go65` with `examples/ttt.asm`. It MUST NOT tell the reader to `go run ./examples`.
+The repository MUST include a root `README.md` that states the project is a MOS NMOS 6502 simulator with an Apple IIe–style hex monitor, and MUST say how to run it with the pinned Rust toolchain. It MUST state that `go65` with no files starts the machine at the resident monitor, not a host REPL. It MUST document `go65 -h` (or `-help`) and that `go65` assembles and runs one or more `.asm` files then exits. It MUST name `go65` with `examples/ttt.asm`.
 
 #### Scenario: A reader opens the repository
 - **WHEN** someone opens the project root
-- **THEN** `README.md` describes the simulator and how to start it with Go
+- **THEN** `README.md` describes the simulator and how to start it with Cargo
 
 #### Scenario: Assembly files
 - **WHEN** a reader looks for how to run a host assembly file
@@ -21,7 +21,6 @@ The repository MUST include a root `README.md` that states the project is a MOS 
 #### Scenario: Tic-tac-toe via go65
 - **WHEN** a reader looks for how to run tic-tac-toe
 - **THEN** the README shows `go65` with `examples/ttt.asm`
-- **AND** it does not show `go run ./examples`
 
 ### Requirement: README lists monitor commands
 The README MUST name the monitor prompt and the main commands: examine, deposit, assemble, registers, GO, disassemble, and quit. It MUST say that a successful assemble stays in line-entry at the next address until an empty line.
@@ -32,7 +31,7 @@ The README MUST name the monitor prompt and the main commands: examine, deposit,
 - **AND** the README says assemble continues at the next address
 
 ### Requirement: README describes public layout
-The README MUST name `cmd/go65` as the launch, `internal/monitor` as the host adapter, `internal/cpu`, the opcode family packages, `internal/text`, `internal/display`, and `internal/assemble`.
+The README MUST name the crates `go65` as the launch, `monitor` as the host adapter, `cpu` with its opcode family modules, `computer`, `text`, `display` and `assemble`.
 
 #### Scenario: Layout
 - **WHEN** a reader looks for where code lives
@@ -46,32 +45,32 @@ The README MUST state that legal documented NMOS opcodes are implemented, and th
 - **THEN** the README says the legal NMOS set is implemented without embedding that catalog
 
 ### Requirement: README says how to test
-The README MUST say how to run Go unit tests.
+The README MUST say how to run the tests.
 
 #### Scenario: Test commands
 - **WHEN** a reader wants to run checks
-- **THEN** the README names the Go test command
+- **THEN** the README names `make test` and `make check`
 
 ### Requirement: README says how to run Gherkin
-The README MUST name `make bdd` (or the equivalent Godog command) and MUST name `features/` as the Gherkin directory.
+The README MUST name `make bdd` and MUST name `features/` as the Gherkin directory.
 
 #### Scenario: BDD command
 - **WHEN** a reader wants to run behavior scenarios
 - **THEN** the README names `make bdd` and `features/`
 
 ### Requirement: README names the text page
-The README MUST state that an 80×24 packed glyph-and-color page occupies text bank `$0400`–`$12FF` (aux bank 1) and MUST name `internal/text` as the host helpers for that page.
+The README MUST state that an 80×24 packed glyph-and-color page occupies text bank `$0400`–`$12FF` (aux bank 1) and MUST name `crates/text` as the host helpers for that page.
 
 #### Scenario: Text page in the README
 - **WHEN** a reader looks for where screen memory lives
-- **THEN** the README names text bank `$0400`–`$12FF` and `internal/text`
+- **THEN** the README names text bank `$0400`–`$12FF` and `crates/text`
 
 ### Requirement: README names the display and Lorem example
-The README MUST name `internal/display` as the host display for the text page, MUST name the text window as how operators see colored glyph RAM and type keys for RDKEY, and MUST name `examples/lorem.asm` as a colored Lorem Ipsum sample.
+The README MUST name `crates/display` as the host display for the text page, MUST name the text window as how operators see colored glyph RAM and type keys for RDKEY, and MUST name `examples/lorem.asm` as a colored Lorem Ipsum sample.
 
 #### Scenario: Display and example in the README
 - **WHEN** a reader looks for how to see the text page
-- **THEN** the README names `internal/display`, the text window, window keys, and `examples/lorem.asm`
+- **THEN** the README names `crates/display`, the text window, window keys, and `examples/lorem.asm`
 
 ### Requirement: README or docs show the memory map
 The project MUST document the 64KiB main layout and the three aux banks: OS buffers `$0400`–`$07FF`, programs from `$0800`, the I/O page `$D000`–`$D0FF` with `BANKSEL` `$D070`, and the ROM `$D100`–`$FFFF` in main; glyphs `$0400`–`$0B7F`, colors `$0B80`–`$12FF`, and the RGBA table `$1300`–`$16FF` in bank 1; hires page 1 in bank 2 and page 2 in bank 3.

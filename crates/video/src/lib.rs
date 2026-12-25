@@ -1,5 +1,4 @@
-//! Sizes and modes of the video device. It is the Rust version of the Go
-//! package `internal/video`.
+//! Sizes and modes of the video device.
 
 pub const MODE_TEXT: u8 = 0;
 pub const MODE_BITMAP: u8 = 1;

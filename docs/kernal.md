@@ -379,7 +379,7 @@ Fills text bank glyphs `$0400`–`$0B7F` with `$20` and color RAM `$0B80`–`$12
 | Out | Blank page; cursor at 0, 0 |
 | Clobbers | A, X, Y, `$00`–`$03`, `$08`–`$09` |
 
-This is a RAM clear. It does not erase the host terminal. `ClearTerminal` in `internal/display` is the ANSI erase used by the scroll examples.
+This is a RAM clear. It does not erase the host terminal. `CLEAR_TERMINAL` in `crates/display` is the ANSI erase used by the scroll examples.
 
 ## PLOT — `$FFED`
 
@@ -516,11 +516,11 @@ To play a note again, close the gate and open it: the attack starts from the lev
 | Circle, oval, square, rectangle or polygon, filled or outlined | JSR FOVAL / OVAL / FRECT / RECT / FPOLY / POLY |
 | Sprite, turned or not | JSR SPRPUT / SPRPLOT / SPRDRAW / SPRTURN / TRNDRAW |
 | Key from stdin | JSR RDKEY; host fills `$27` |
-| Assemble the image | `internal/assemble` via `computer.New` |
-| Format the page for a terminal | `internal/display` `FormatTextPage` |
-| Host fill or copy without JSR | `internal/text` (`WriteString`, `WriteCell`) |
+| Assemble the image | `crates/assemble`, called by `Computer::new` |
+| Format the page for a terminal | `crates/display` `format_text_page` |
+| Host fill or copy without JSR | `crates/text` (`write_string`, `write_cell`) |
 
-`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello-world.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/shapes.asm` draws each shape filled and outlined, then RDKEY. `examples/sprites.asm` moves four sprites over a background from page 2 until `$27` is set. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `TestOrbitsFit`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
+`examples/lorem.asm` fills the page through CHROUT, then JSRs RDKEY so the window stays until a key. `examples/scroll.asm` and `examples/rscroll.asm` BRK between frames so the host runner can reprint, then wait the same way. `examples/hello-world.asm` SCROLLs the Lorem off, PLOTs, CHROUTs the greeting, RSCROLLs, then JSRs RDKEY. `examples/wheel.asm` fills packed `$00` then SETPALs slot 0 through a violet-to-red visible-spectrum table (about 380 to 700 nm) until `$27` is set. `examples/life.asm` seeds a Gosper glider gun of `O` on a 50×23 board (row 0 is an exit banner) beside a `|` and 26-column rules panel, steps B3/S23 with foreground health, and BRKs until `$27` is set. `examples/ttt.asm` is human-versus-computer tic-tac-toe (computer O first). `examples/dots.asm` GRAPH/BCLS/HPLOTs three 8 bpp pixels on hires page 1 then RDKEY. `examples/shapes.asm` draws each shape filled and outlined, then RDKEY. `examples/sprites.asm` moves four sprites over a background from page 2 until `$27` is set. `examples/mandel.asm` iterates `z → z² + c` on 320×200 hires page 1 (Q4.12, conjugate rows, bulb skip, dim SETPAL, HLINE) until `$27` is set. `examples/orbits.asm` draws the Sun and Earth through Neptune as disks each frame until `$27` is set, at `17·√AU` px from a Sun at (200, 100) so Neptune's whole orbit fits. Voyager 2 launches on 1977-08-20 and flies by fixed-point Sun gravity with patched-conic turns at Jupiter, Saturn, Uranus and Neptune (constants fitted by `fit_the_constants` in `crates/computer/tests/orbits.rs`), leaving a green trail; one Earth orbit is about 1 minute of the 1.023 MHz host clock.
 
 ## Not in this image
 

@@ -4,7 +4,7 @@ Date: 2026-12-09
 
 ## Status
 
-Accepted
+Superseded by ADR 0141 and ADR 0142
 
 ## Context
 

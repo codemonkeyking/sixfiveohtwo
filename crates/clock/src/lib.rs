@@ -1,5 +1,4 @@
-//! The real-time pace of the processor. It is the Rust version of the Go
-//! package `internal/clock`.
+//! The real-time pace of the processor.
 
 use std::fmt;
 use std::thread;

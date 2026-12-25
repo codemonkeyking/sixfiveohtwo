@@ -26,7 +26,7 @@ The test MUST compile every test tagged `c89` with `mcc`, run the result in the 
 
 #### Scenario: The suite is not fetched
 - **GIVEN** no fetched suite
-- **WHEN** `go test` runs without `C_TESTSUITE_REQUIRED`
+- **WHEN** `make bdd` runs without `C_TESTSUITE_REQUIRED`
 - **THEN** the test is skipped with a message that names `make c-testsuite-fetch`
 
 #### Scenario: The suite is required
@@ -53,10 +53,3 @@ The run MUST print the number of tests that passed, were skipped and failed, so 
 #### Scenario: The summary
 - **WHEN** the run finishes
 - **THEN** it prints one line with the three counts
-
-### Requirement: Both hosts run the suite
-The Go host and the Rust host MUST both run the C89 tests against the one skip list. `make rust-c-testsuite` MUST fetch the suite and fail if its files are missing.
-
-#### Scenario: Same counts
-- **WHEN** `make c-testsuite` and `make rust-c-testsuite` run
-- **THEN** both report the same numbers of passed, skipped and failed tests

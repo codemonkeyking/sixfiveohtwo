@@ -1,5 +1,4 @@
-//! The host assembler. It is the Rust version of the Go package
-//! `internal/assemble` (ADR 0133, 0135), and `make parity` compares the two.
+//! The host assembler (ADR 0135).
 
 mod encode;
 pub mod hostfile;

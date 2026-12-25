@@ -263,7 +263,7 @@ cl_ramp:
   RTS
 
 
-; Default RGBA of the 16 text palette slots (internal/text defaultPalette).
+; Default RGBA of the 16 text palette slots (crates/text).
 pal_text:
   .byte 0, 0, 0, 255
   .byte 152, 40, 40, 255

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Gives the Go host a display that shows the existing 80×24 colored text page and a mode contract for later bitmap and mixed graphics like other 6502 eight-bit machines.
+Gives the host a display that shows the existing 80×24 colored text page and a mode contract for later bitmap and mixed graphics like other 6502 eight-bit machines.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Gives the Go host a display that shows the existing 80×24 colored text page and
 In text mode, formatting the text page MUST return 24 lines of 80 characters. Printable ASCII `$20`–`$7E` MUST appear as that character. Other glyphs MUST appear as `.`. Each cell MUST use its fg and bg nibbles from the RGBA table at text bank `$1300`. Formatting MUST NOT change processor memory or registers.
 
 #### Scenario: A written letter is visible
-- **GIVEN** a reset Go processor
+- **GIVEN** a reset processor
 - **AND** `"Hi"` is written at row 0 column 0 with foreground 7 and background 0
 - **WHEN** the text page is formatted
 - **THEN** the first two characters of the first line are `Hi`
@@ -20,7 +20,7 @@ In text mode, formatting the text page MUST return 24 lines of 80 characters. Pr
 The machine MUST expose a video mode value that selects at least text mode and bitmap mode. Text mode MUST remain the default after computer create. Changing the mode MUST NOT execute 6502 instructions.
 
 #### Scenario: Default is text
-- **WHEN** a Go computer is created
+- **WHEN** a computer is created
 - **THEN** the video mode is text
 
 #### Scenario: Bitmap can be selected

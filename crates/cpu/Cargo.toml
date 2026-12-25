@@ -8,11 +8,3 @@ publish.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-go65-trace = { path = "../trace" }
-
-# The Rust side of `make parity`; its generator and digest have tests.
-[[example]]
-name = "cputrace"
-test = true

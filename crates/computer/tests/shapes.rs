@@ -12,7 +12,7 @@ use canvas::*;
 use go65_computer::bank::*;
 use go65_computer::{Computer, HostedOptions, KEY_LATCH, KEY_WAIT};
 use go65_cpu::Stop;
-use go65_trace::Random;
+use go65_testroot::Random;
 
 const HPLOT: u16 = 0xffc9;
 const HLINE: u16 = 0xffcc;

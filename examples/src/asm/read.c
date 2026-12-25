@@ -5,7 +5,7 @@
  * swallowed and macro calls replaced by their body. The source is read a
  * block at a time, so a file of any size takes only BUFN bytes per level.
  *
- * Host behaviors kept on purpose (internal/assemble/assemble.go):
+ * Host behaviors kept on purpose (crates/assemble):
  *  - a ; inside "quotes" does not start a comment;
  *  - a character literal 'c' becomes its $hex code before anything else;
  *  - a macro must be defined before its first use and its body is not

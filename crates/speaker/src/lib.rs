@@ -1,6 +1,5 @@
-//! Plays samples on the default output of the host (ADR 0114). The output opens
-//! at the first tone. It is the Rust version of the Go package
-//! `internal/sound/speaker` (ADR 0140).
+//! Plays samples on the default output of the host (ADR 0114, 0140). The output opens
+//! at the first tone.
 
 mod convert;
 mod output;

@@ -1,6 +1,5 @@
 //! Pictures of the screen: text for a terminal, cells for a window, and
-//! images. It is the Rust version of the Go package `internal/display`,
-//! without its window.
+//! images.
 
 mod device;
 mod image;

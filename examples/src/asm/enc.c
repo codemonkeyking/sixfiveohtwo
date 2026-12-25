@@ -1,6 +1,6 @@
 /* enc.c: values, operands and the encoding of one line (ADR 0096).
  *
- * The rules are the host assembler's (internal/assemble/assemble.go), copied
+ * The rules are the host assembler's (crates/assemble), copied
  * so that both write the same bytes. The quirks that matter:
  *  - Pass 1 sizes an instruction with a name or number that is known so far:
  *    an operand is zero page only when its value is below 256 right then, so a

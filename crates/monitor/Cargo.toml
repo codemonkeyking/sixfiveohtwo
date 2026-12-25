@@ -17,8 +17,6 @@ go65-keyboard = { path = "../keyboard" }
 go65-osfs = { path = "../osfs" }
 
 [dev-dependencies]
-go65-cc = { path = "../cc" }
-go65-trace = { path = "../trace" }
 go65-assemble = { path = "../assemble" }
 go65-sound = { path = "../sound" }
 go65-soundtest = { path = "../soundtest" }

@@ -1,6 +1,6 @@
 [package]
 name = "go65-testroot"
-description = "Puts the shell into the root of a test"
+description = "What the tests of sixfiveohtwo share"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

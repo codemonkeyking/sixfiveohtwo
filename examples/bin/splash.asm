@@ -511,8 +511,8 @@ texts:
   .byte 40, 14, SLCYAN
   .text "64 KB - 320 X 200 - 256 COLORS"
   .byte 0
-  .byte 20, 88, SLSOFT
-  .text "An NMOS 6502 simulator in Go with a"
+  .byte 12, 88, SLSOFT
+  .text "An NMOS 6502 simulator in Rust with a"
   .byte 0
   .byte 24, 100, SLSOFT
   .text "kernal, a hex monitor, a vi editor"

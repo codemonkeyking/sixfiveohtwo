@@ -1,6 +1,6 @@
 # OS shell and syscalls
 
-`go65 -root dir` mounts the host directory `dir` as `/` and boots the OS instead of the monitor: the syscalls are ROM at `$D900` ([ADR 0065](adr/0065-lightweight-os.md)) and the shell is `/bin/sh`, loaded at `$BB00` ([ADR 0110](adr/0110-shell-in-bin.md)). `make run` mounts `examples/`. The host reaches the root only through Go's `os.Root`, so no path, `..`, or symlink leaves it. The current directory is kept by the host. With `-cycles n` a session ends after about n CPU cycles, and until then the end of piped input does not interrupt a program ([ADR 0117](adr/0117-record-video-with-ffmpeg.md)).
+`go65 -root dir` mounts the host directory `dir` as `/` and boots the OS instead of the monitor: the syscalls are ROM at `$D900` ([ADR 0065](adr/0065-lightweight-os.md)) and the shell is `/bin/sh`, loaded at `$BB00` ([ADR 0110](adr/0110-shell-in-bin.md)). `make run` mounts `examples/`. The host reaches the root only through a handle on the root directory, so no path, `..`, or symlink leaves it. The current directory is kept by the host. With `-cycles n` a session ends after about n CPU cycles, and until then the end of piped input does not interrupt a program ([ADR 0117](adr/0117-record-video-with-ffmpeg.md)).
 
 ## Shell
 

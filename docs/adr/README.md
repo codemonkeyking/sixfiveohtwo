@@ -46,11 +46,11 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0040](0040-pin-go-with-mise.md) | Pin Go with mise | Superseded by ADR 0042 |
 | [0041](0041-assembler-go.md) | Assembler GO after encode | Accepted; Node assembler superseded by ADR 0042 |
 | [0042](0042-go-only-host.md) | Go is the only host | Superseded by ADR 0133 |
-| [0043](0043-godog-features.md) | Godog runs restored Gherkin features | Accepted |
+| [0043](0043-godog-features.md) | Godog runs restored Gherkin features | Superseded by ADR 0141 and ADR 0142 |
 | [0044](0044-go65-argv.md) | go65 parses help flags and assembly files | Accepted |
 | [0045](0045-cpu-store-hook.md) | CPU store hook for memory-mapped devices | Accepted |
-| [0046](0046-golangci-lint-go127.md) | Pin golangci-lint that can typecheck Go 1.27 | Accepted |
-| [0047](0047-fyne-text-window.md) | Fyne text window for glyph RAM | Accepted |
+| [0046](0046-golangci-lint-go127.md) | Pin golangci-lint that can typecheck Go 1.27 | Superseded by ADR 0142 |
+| [0047](0047-fyne-text-window.md) | Fyne text window for glyph RAM | Superseded by ADR 0140 and ADR 0142 |
 | [0048](0048-masswerk-nmos-cycles.md) | Pin NMOS instruction cycles to the masswerk MOS tables | Accepted |
 | [0049](0049-documented-asm-includes.md) | Documented assembly sources, includes, and named constants | Accepted |
 | [0050](0050-kernal-word-wrap.md) | Kernal WRAP word-wraps a text block | Accepted |
@@ -58,7 +58,7 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0052](0052-kernal-hline.md) | Kernal HLINE copies a scanline onto aux | Accepted |
 | [0053](0053-kernal-umul-smul.md) | Kernal UMUL and SMUL | Accepted |
 | [0054](0054-kernal-div-sqrt-foval.md) | Kernal UDIV, SDIV, USQRT, and FOVAL | Accepted |
-| [0055](0055-headless-linux-ci.md) | Install Fyne build headers in Linux CI | Accepted |
+| [0055](0055-headless-linux-ci.md) | Install Fyne build headers in Linux CI | Superseded by ADR 0142 |
 | [0056](0056-per-job-ci-caches.md) | Per-job Go caches in CI, seeded from main | Accepted |
 | [0057](0057-nmos-decimal-mode.md) | NMOS decimal mode for ADC and SBC | Accepted |
 | [0058](0058-project-openspec-skills.md) | Commit the OpenSpec skills and install the CLI in cloud sessions | Accepted |
@@ -83,8 +83,8 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0077](0077-dev-standard-streams.md) | A virtual /dev with the standard streams | Accepted |
 | [0078](0078-cache-compiled-c.md) | A host cache for compiled C programs | Accepted |
 | [0079](0079-opt-in-hardware-brk.md) | An opt-in hardware BRK | Accepted |
-| [0080](0080-path-aware-local-gates.md) | Local commit gates follow the staged files | Accepted |
-| [0081](0081-path-aware-ci.md) | Pull request checks follow the changed files | Accepted |
+| [0080](0080-path-aware-local-gates.md) | Local commit gates follow the staged files | Accepted; its table superseded by ADR 0142 |
+| [0081](0081-path-aware-ci.md) | Pull request checks follow the changed files | Accepted; its table superseded by ADR 0142 |
 | [0082](0082-minimal-monitor-without-file-commands.md) | The monitor has no file commands | Accepted |
 | [0083](0083-confine-c-includes.md) | A C build may read only the mounted root and the toolchain's headers | Accepted |
 | [0084](0084-headless-mode-and-screenshots.md) | Headless mode and PNG screenshots | Accepted |
@@ -105,7 +105,7 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0099](0099-file-device.md) | A file device on the I/O page | Accepted |
 | [0100](0100-native-exec-build.md) | cc and run: building sources inside the machine | Accepted |
 | [0101](0101-shell-parses-pipelines.md) | The shell parses pipelines and redirects in 6502 code | Accepted |
-| [0102](0102-faster-local-gates.md) | Faster test and Godog gates | Accepted |
+| [0102](0102-faster-local-gates.md) | Faster test and Godog gates | Superseded by ADR 0142 |
 | [0103](0103-hardware-design.md) | A paper hardware design settles the memory map | Accepted |
 | [0104](0104-hardware-design-follows-the-memory-map.md) | The hardware design follows the memory map | Accepted |
 | [0105](0105-io-page-low-and-rom-from-d000.md) | I/O page low, programs from $0A00, and ROM from $D000 | Accepted |
@@ -129,14 +129,14 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0123](0123-mcc-kernal-bindings.md) | The kernal from mini-C | Accepted |
 | [0124](0124-names-of-any-length.md) | Assembler names have any length | Accepted |
 | [0125](0125-mini-c-builds-everything.md) | Mini-C builds the largest programs | Accepted |
-| [0126](0126-play-mp3-files.md) | The sound device decodes MP3 files | Accepted |
+| [0126](0126-play-mp3-files.md) | The sound device decodes MP3 files | Accepted; its decoder superseded by ADR 0136 |
 | [0127](0127-ls-in-columns.md) | ls prints columns from names kept in bank 1 | Accepted |
 | [0128](0128-shell-wildcards.md) | The shell expands wildcards before it runs a line | Accepted |
 | [0129](0129-startup-screen.md) | A startup screen that the host types into the shell | Accepted |
 | [0130](0130-segments-in-the-image-file.md) | Program segments that stay in the image file | Accepted |
 | [0131](0131-page-some-functions.md) | A pragma that pages some functions, and songs in a data file | Accepted |
 | [0132](0132-xmas-loads-its-scene.md) | xmas loads its scene from a file | Accepted |
-| [0133](0133-port-the-host-to-rust.md) | Port the host to Rust, side by side with Go | Accepted |
+| [0133](0133-port-the-host-to-rust.md) | Port the host to Rust, side by side with Go | Superseded by ADR 0142 |
 | [0134](0134-rust-processor-core-and-bus.md) | The Rust processor is a core and a bus | Accepted |
 | [0135](0135-rust-assembler-and-display.md) | The Rust assembler and display need no crates and read as Go | Accepted |
 | [0136](0136-rust-sound-and-nanomp3.md) | Sound in Rust, with nanomp3 as the decoder | Accepted |
@@ -145,3 +145,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0139](0139-rust-headless-program.md) | The headless program in Rust, compared by whole runs | Accepted |
 | [0140](0140-rust-window-and-speaker.md) | The window and the speaker in Rust, with JetBrains Mono | Accepted |
 | [0141](0141-rust-feature-runner.md) | The features and the c-testsuite on the Rust host, with a reader of our own | Accepted |
+| [0142](0142-rust-is-the-only-host.md) | Rust is the only host | Accepted |

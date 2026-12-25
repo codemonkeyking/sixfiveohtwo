@@ -17,7 +17,7 @@ pub fn picture(computer: &Computer) -> Image {
 }
 
 /// A color without its alpha multiplied in, as a PNG file has it. The rounding
-/// is that of Go's encoder, so that both versions write the same pixels.
+/// is that of Go's PNG encoder, which wrote the first ones.
 pub fn straight([r, g, b, a]: [u8; 4]) -> [u8; 4] {
     match a {
         0 => [0; 4],

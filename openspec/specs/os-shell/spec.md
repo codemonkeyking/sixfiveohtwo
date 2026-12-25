@@ -427,7 +427,7 @@ When the shell assembles an `.asm` file, an `.include` path that starts with `/`
 - **THEN** it fails to assemble and nothing outside the root is read
 
 ### Requirement: The shell runs queued command lines
-A program MUST be able to queue command lines (up to 16, 79 characters each) through a syscall, and the queue MUST be held in the machine's own memory (an aux bank), not by the Go host. The syscall MUST fail with `EFBIG` and leave the queue unchanged when the queue is full or the line is too long. When the program returns, the shell MUST echo and run each queued line in order as if typed, with redirection and pipes. The shell MUST discard the rest of the queue after a line that reports an error or whose program exits with a nonzero status, and MUST print a prompt after the last one.
+A program MUST be able to queue command lines (up to 16, 79 characters each) through a syscall, and the queue MUST be held in the machine's own memory (an aux bank), not by the host. The syscall MUST fail with `EFBIG` and leave the queue unchanged when the queue is full or the line is too long. When the program returns, the shell MUST echo and run each queued line in order as if typed, with redirection and pipes. The shell MUST discard the rest of the queue after a line that reports an error or whose program exits with a nonzero status, and MUST print a prompt after the last one.
 
 #### Scenario: Two lines run
 - **GIVEN** a program that queues `echo one` and `echo two`

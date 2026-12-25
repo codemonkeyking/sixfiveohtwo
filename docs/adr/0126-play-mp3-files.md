@@ -4,7 +4,7 @@ Date: 2026-12-23
 
 ## Status
 
-Accepted. Extends ADR 0122.
+Accepted. Extends ADR 0122. Its decoder is superseded by ADR 0136.
 
 ## Context
 

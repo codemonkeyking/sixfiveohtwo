@@ -133,8 +133,7 @@ pub fn encode(
         let [lo, hi, ..] = value(expr, labels)?.to_le_bytes();
         Ok(vec![op, lo, hi])
     };
-    // Modes that an instruction does not have give opcode $00 here, as they
-    // do in Go.
+    // Modes that an instruction does not have give opcode $00 here.
     let or_zero = |table| find(table, &name).unwrap_or(0);
     let (zero_page, absolute) = match kind {
         Operand::Implied => {

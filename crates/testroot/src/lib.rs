@@ -1,11 +1,15 @@
 //! Directories that tests mount as a root, and the shell that a booting root
-//! needs, because it is a /bin program (ADR 0110). It is the Rust version of
-//! the Go package `internal/testroot`.
+//! needs, because it is a /bin program (ADR 0110). Also what else the tests of
+//! several crates share.
+
+mod random;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use go65_assemble::hostfile::TempDir;
+
+pub use random::{FNV_BASIS, Random, digest};
 
 pub fn repository() -> PathBuf {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
