@@ -18,6 +18,11 @@ impl Wav {
     pub fn create(path: &Path) -> io::Result<Self> {
         Wav::new(BufWriter::new(File::create(path)?))
     }
+
+    /// Ends a recording of nothing. The file stays empty.
+    pub fn abandon(self) {
+        drop(self.out.into_parts());
+    }
 }
 
 impl<W: Write + Seek> Wav<W> {

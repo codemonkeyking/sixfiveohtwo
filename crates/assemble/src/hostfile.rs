@@ -107,9 +107,14 @@ pub fn create_temp(dir: &Path, prefix: &str) -> io::Result<(File, PathBuf)> {
 pub struct TempDir(PathBuf);
 
 impl TempDir {
+    /// Makes one in the system's directory for such.
     pub fn new(prefix: &str) -> io::Result<Self> {
+        Self::new_in(&env::temp_dir(), prefix)
+    }
+
+    pub fn new_in(dir: &Path, prefix: &str) -> io::Result<Self> {
         let create = |path: &Path| fs::DirBuilder::new().mode(0o700).create(path);
-        let ((), path) = create_new(&env::temp_dir(), prefix, create)?;
+        let ((), path) = create_new(dir, prefix, create)?;
         Ok(TempDir(path))
     }
 

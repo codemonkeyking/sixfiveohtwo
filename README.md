@@ -161,7 +161,7 @@ flowchart LR
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |
-| `crates/` | Rust versions of the Go packages; so far `cpu`, `assemble`, `load`, `text`, `video`, `clock`, `display`, `sound`, `rom`, `computer`, `keyboard`, `osfs`, `tty`, `monitor` and `cc` |
+| `crates/` | Rust versions of the Go packages; so far `cpu`, `assemble`, `load`, `text`, `video`, `clock`, `display`, `sound`, `rom`, `computer`, `keyboard`, `osfs`, `tty`, `monitor`, `cc`, `movie` and `go65` itself, without its window |
 | `features/` | Gherkin scenarios (`make bdd`, Godog) |
 | `docs/adr/` | Architecture decisions |
 

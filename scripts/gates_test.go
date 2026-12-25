@@ -25,8 +25,9 @@ func TestGateSelection(t *testing.T) {
 	}{
 		{"docs only", []string{"docs/backlog.md", "openspec/specs/brk/spec.md", "README.md", "AGENTS.md"}, ""},
 		{"agent files only", []string{".agents/skills/x.md", ".claude/skills/y.md"}, ""},
-		{"go code", []string{"internal/movie/movie.go"}, "test lint bdd"},
-		{"go test file", []string{"cmd/go65/main_test.go", "docs/a.md"}, "test lint bdd"},
+		{"go code", []string{"internal/other/other.go"}, "test lint bdd"},
+		{"ported program", []string{"cmd/go65/main_test.go", "docs/a.md"}, "test lint bdd rust"},
+		{"ported recorder", []string{"internal/movie/movie.go"}, "test lint bdd rust"},
 		{"ported go package", []string{"internal/cpu/cpu.go"}, "test lint bdd rust"},
 		{"ported go family", []string{"internal/cpu/math/math.go"}, "test lint bdd rust"},
 		{"go trace", []string{"internal/parity/cputrace/main.go"}, "test lint bdd rust"},
