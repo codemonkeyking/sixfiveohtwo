@@ -58,6 +58,8 @@ const STAGE_PIPE_OUT: u8 = 2;
 const STAGE_IN: u8 = 4;
 /// Output goes to the file at COUNT, a pointer.
 const STAGE_OUT: u8 = 8;
+/// Its output goes to the end of the file.
+const STAGE_APPEND: u8 = 16;
 
 pub(crate) fn word(core: &Core, addr: u16) -> u16 {
     let at = |addr: u16| core.memory[usize::from(addr)];
@@ -113,7 +115,9 @@ fn redirect(core: &Core, fs: &mut Fs) -> Result<(), (Errno, Vec<u8>)> {
         fs.pipe_out().map_err(pipe)?;
     } else if mode & STAGE_OUT != 0 {
         let path = string(core, COUNT);
-        fs.redirect_out(&path).map_err(|errno| (errno, path))?;
+        let append = mode & STAGE_APPEND != 0;
+        fs.redirect_out(&path, append)
+            .map_err(|errno| (errno, path))?;
     }
     Ok(())
 }

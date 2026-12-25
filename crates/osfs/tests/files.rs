@@ -64,7 +64,7 @@ fn links_out_of_the_root_are_refused() {
     assert_eq!(f.chdir(b"dir"), Err(EACCES));
     assert_eq!(f.mkdir(b"dir/x"), Err(EACCES));
     assert_eq!(f.rename(b"in", b"dir/in"), Err(EACCES));
-    assert_eq!(f.redirect_out(b"out"), Err(EACCES));
+    assert_eq!(f.redirect_out(b"out", false), Err(EACCES));
     assert_eq!(f.stat(b"loop"), Err(EIO));
     assert_eq!(outside.read("secret"), "x");
     assert_eq!(fs::read_dir(outside.join("dir")).unwrap().count(), 0);
@@ -314,7 +314,7 @@ fn redirects_out_and_in() {
     assert_eq!(f.redirects(), (false, false));
     f.put(b'z');
     assert_eq!(f.get(), 4);
-    f.redirect_out(b"out.txt").unwrap();
+    f.redirect_out(b"out.txt", false).unwrap();
     f.redirect_in(b"in.txt").unwrap();
     assert_eq!(f.redirects(), (true, true));
     f.put(b'h');
@@ -325,14 +325,14 @@ fn redirects_out_and_in() {
     assert_eq!(root.read("out.txt"), "h\n");
     assert_eq!(f.redirect_in(b"nope"), Err(ENOENT));
     assert_eq!(f.redirect_in(b"bin"), Err(EISDIR));
-    assert_eq!(f.redirect_out(b"bin"), Err(EISDIR));
-    assert_eq!(f.redirect_out(b"no/such/file"), Err(ENOENT));
+    assert_eq!(f.redirect_out(b"bin", false), Err(EISDIR));
+    assert_eq!(f.redirect_out(b"no/such/file", false), Err(ENOENT));
 }
 
 #[test]
 fn redirects_take_no_handles() {
     let (mut f, _root) = mount(&[("in.txt", "a")]);
-    f.redirect_out(b"o.txt").unwrap();
+    f.redirect_out(b"o.txt", false).unwrap();
     f.redirect_in(b"in.txt").unwrap();
     for _ in 0..HANDLES {
         open(&mut f, "h.txt", MODE_WRITE);
@@ -360,7 +360,7 @@ fn pipe_stages() {
     f.stage_done();
     assert_eq!(count(temp.path()), 1);
     f.pipe_in().unwrap();
-    f.redirect_out(b"b.txt").unwrap();
+    f.redirect_out(b"b.txt", false).unwrap();
     copy_all(&mut f);
     f.stage_done();
     f.close_all();
@@ -389,7 +389,7 @@ fn close_all_drops_unread_pipes() {
 fn the_output_file_cannot_be_read() {
     let (mut f, root) = mount(&[("a", "x"), ("all", "old")]);
     fs::hard_link(root.join("all"), root.join("same")).unwrap();
-    f.redirect_out(b"all").unwrap();
+    f.redirect_out(b"all", false).unwrap();
     for name in ["all", "./all", "same"] {
         assert_eq!(try_open(&mut f, name, MODE_READ), Err(EBUSY), "{name}");
     }

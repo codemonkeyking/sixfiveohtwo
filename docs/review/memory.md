@@ -11,8 +11,8 @@ Sizes of images are from loading each program with `mon /bin/name.c` in `six -he
 | `$0000`–`$00FF` | 256 | Zero page | Nothing in `rom/`, `include/` or the shell names `$61`–`$63`, `$67`–`$6A`, `$6C`–`$6F`, `$71`–`$76`, `$78`–`$7F`, `$81`–`$85`, `$87`–`$8F`: 39 bytes for programs, of which vi uses most. `$C0`–`$FF` is cc65's |
 | `$0200`–`$07FF` | 1,536 | Line, tables and buffers of the OS | None while the shell reads a line |
 | `$0A00`–`$BAFF` | 45,312 | Programs | See below |
-| `$BB00`–`$C7FF` | 3,328 | Resident shell | 1,088 after this review, 0 before |
-| `$C800`–`$CFFF` | 2,048 | C stack, and the second part of the shell | 925 of the shell's part |
+| `$BB00`–`$C7FF` | 3,328 | Resident shell | 1,088 after this review, 0 before; 232 after [ADR 0145](../adr/0145-shell-comforts.md) |
+| `$C800`–`$CFFF` | 2,048 | C stack, and the second part of the shell | 925 of the shell's part; 82 after ADR 0145 |
 | `$D000`–`$FFFF` | 12,288 | ROM | 27, in gaps of 15 (`$F7F1`) and 12 (`$FD00`) |
 
 | Program | Image | Last byte |
@@ -34,10 +34,10 @@ Only `mcc` is short of memory. The ROM is full.
 
 | Bank | Free | Bytes |
 | --- | --- | --- |
-| 1 | `$0000`–`$03FF` | 1,024 |
-| 1 | `$1700`–`$1FFF` | 2,304, of which the shell now takes 2,048 |
+| 1 | `$0000`–`$03FF` | 1,024, now the shell's history |
+| 1 | `$1700`–`$1FFF` | 2,304, now the shell's second part and variables |
 | 1 | `$B800`–`$EFFF` | 14,336; `xmas` keeps pictures up to `$EAFF` |
-| 1 | `$F502`–`$F7FF`, `$FB00`–`$FBFF` | 766 and 256 |
+| 1 | `$F502`–`$F7FF`, `$FB00`–`$FBFF` | 766 and 256; the shell now has `$F600`–`$F7FF` for scripts |
 | 2, 3 | `$FA00`–`$FFFF` of each | 1,536 each, behind the hires pages |
 
 `$7800`–`$B7FF` of bank 1 is scratch, used by `ls` while it runs.

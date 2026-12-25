@@ -131,6 +131,40 @@ Feature: OS shell on a mounted root
     Then the file "n.txt" holds text "    hi\na   b\n"
     And the shell prompt is "/$ "
 
+  Scenario: Tab at the prompt completes a name
+    Given I write text "xyz\n" to "notes.txt"
+    And a mounted root
+    When I press "cat no\t\r"
+    Then the shell shows "cat notes.txt \nxyz\n"
+
+  Scenario: Double redirects append
+    Given I write text "1\n" to "a"
+    And a mounted root
+    When I enter the shell command "cat a >> b"
+    And I enter the shell command "cat a >> b"
+    Then the file "b" holds text "1\n1\n"
+
+  Scenario: A variable stands for its value
+    Given I write text "xyz\n" to "notes.txt"
+    And a mounted root
+    When I enter the shell command "F=notes"
+    And I enter the shell command "cat $F.txt"
+    Then the shell shows "xyz\n"
+
+  Scenario: sh runs the lines of a file
+    Given I write text "# two lines\ncat a > b\ncat b\n" to "go"
+    And I write text "1\n" to "a"
+    And a mounted root
+    When I enter the shell command "sh go"
+    Then the shell shows "1\n"
+
+  Scenario: An earlier line is mended and entered again
+    Given I write text "xyz\n" to "ab"
+    And a mounted root
+    When I enter the shell command "cat a"
+    And I press "\e[Ab\r"
+    Then the shell shows "cat ab\nxyz\n"
+
   Scenario: cat copies one file to another
     Given I write text "xyz" to "a"
     And a mounted root

@@ -62,6 +62,17 @@ MCOL     = $41 ; more: column, for wrapped rows
 MREM     = $42 ; more: bytes left in IOBUF ($42/$43)
 MIDX     = $44 ; more: next byte in IOBUF
 MSRC     = $45 ; more: 0 standard input, else a file
+ECUR     = $B2 ; line editor ($B2-$B4): cursor's offset in the line,
+EMODE    = $B3 ;   1 at the prompt, 0 for text typed to a command,
+HPOS     = $B4 ;   and how many lines back in the history, 0 the typed one
+CPST     = $B5 ; completion ($B5-$BA): offset of the word,
+CPPT     = $B6 ;   of its last path part,
+CPCNT    = $B7 ;   names that match, none, one or more,
+CPLEN    = $B8 ;   characters they share,
+CPCMD    = $B9 ;   1 when the word is a command,
+CPDIR    = $BA ;   and $80 when the first match is a directory
+VNAME    = $B2 ; variables: offset of a name in the line
+SDEP     = $5A ; how many scripts are running
 NUMB     = $42 ; 24-bit number ($42-$44) for SYSNUM8, which uses $42-$49
 TEMPA    = $47
 TEMPB    = $48
@@ -76,14 +87,18 @@ STDHOLD  = $01
 LINE     = $0200
 WORDS    = $0300 ; offsets of up to 127 words, over the stage table once a stage is open
 NEWLINE  = $0700 ; the line with its wildcards expanded; the image loader's buffer and argv later
+LINEM1   = $01FF ; LINE - 1 and NEWLINE - 1
+NEWM1    = $06FF
 ARGBUF   = $0600
 MMMAIN   = $0880 ; memory manager (ADR 0067): the stage list lives in bank 1
 MMOFF    = $0882
 MMBANK   = $0884
 MMLEN    = $0885
 MMCMD    = $0887
+MMDST    = $0889
 MMSTASH  = $00
 MMFETCH  = $01
+MMMOVE   = $03
 PLRDX    = $50 ; pipeline parser scratch ($50-$5A); a program may overwrite it
 PLWRX    = $51
 PLNUM    = $52
@@ -107,9 +122,23 @@ QSLOTH   = $F0
 QMAX     = 16
 QMASK    = 15
 QSIZE    = 80
+HISTS    = 8     ; lines of history, 128 bytes each from bank 1 $0000 (ADR 0145)
+HISTPG   = $00
+VARPG    = $1F ; variables: bank 1 $1F00, "NAME=value" strings and a NUL
+SCRPG    = $F6 ; scripts: 4 records of 128 bytes from bank 1 $F600, each the
+SCRPATH  = 4   ;   position of its next line (3 bytes) and its path from byte 4;
+SDEPLO   = $02 ;   how many are running is at $F502
+SCRMAX   = 4
+KLEFT    = $08
+KRIGHT   = $15
+KUP      = $10
+KDOWN    = $0E
+KHOME    = $01
+KEND     = $05
 PART2    = $C800 ; the second part of the shell, 2,048 bytes (ADR 0144)
 PART2LEN = $0800
 PART2AT  = $1700 ; where it waits in the text bank
+PLAPP    = $0303 ; $10 when the output is appended
 PLTAB    = $0300 ; stage table page, rebuilt from bank 1 $FC00 for every stage
 PLENT    = $0310 ; 16 entries of cmd, in, out offsets; paths follow from $0340
 
@@ -226,28 +255,27 @@ pr_go:
   JMP pr_cmd
 pr_idle:
   JSR settle
+  JSR scnext      ; the next line of a script
+  BCS pr_line
 pr_row:
-  JSR sys_getcwd
-  LDA #<CWDBUF
-  LDX #>CWDBUF
-  JSR puts
-  LDA #$24
-  JSR out
-  LDA #$20
-  JSR out
-  JSR getline
+  JSR prtext
+  JSR getcmd
   BCC pr_line
   JMP prompt
 pr_line:
   LDY SHLEN
   LDA #0
   STA LINE,Y
-  JSR glob        ; wildcards first, so a list that does not fit runs nothing
+  JSR vexp        ; variables first
+  JSR vset
+  BCS prj         ; the line set one
+  JSR glob        ; then wildcards, before the operators, so a list that does not fit runs nothing
   BCS pr_bad
   JSR sys_line    ; split at < > |, open the first stage, LINE = its command
   BCC pr_ok
 pr_bad:
   JSR perr
+prj:
   JMP prompt
 pr_ok:
   LDA COUNT
@@ -260,16 +288,8 @@ pr_cmd:
 pr_have:
   LDX #0
   JSR wordptr
-  LDX #0
-  STX TEMPA
-d_loop:
-  LDA bnames,X
-  BEQ d_bin
-  JSR match
-  BEQ d_hit
-  INC TEMPA
-  JMP d_loop
-d_hit:
+  JSR builtin
+  BNE d_bin
   LDA TEMPA
   ASL A
   TAX
@@ -278,6 +298,33 @@ d_hit:
   LDA btab+1,X
   STA ENTRY+1
   BNE d_jsr       ; a built-in returns with RTS, as a program does
+
+; Z set when the word at PRLO/PRHI is a built-in; TEMPA = its number.
+builtin:
+  LDX #0
+  STX TEMPA
+bi_loop:
+  LDA bnames,X
+  BEQ bi_none
+  JSR match
+  BEQ bi_rts
+  INC TEMPA
+  JMP bi_loop
+bi_none:
+  LDA #1
+bi_rts:
+  RTS
+
+; Print the prompt.
+prtext:
+  JSR sys_getcwd
+  LDA #<CWDBUF
+  LDX #>CWDBUF
+  JSR puts
+  LDA #$24
+  JSR out
+  LDA #$20
+  JMP out
 
 ; Not built in: load /bin/<word 0> and JSR it with ARGPTR at the rest of
 ; the line.
@@ -376,6 +423,7 @@ abort:
   LDX #$FF
   TXS
   JSR settle
+  JSR scdrop      ; the scripts end too
   JSR putio
   JSR crout
   JMP pr_row
@@ -639,80 +687,331 @@ cl_done:
 ; exit ends the session (request 23). The monitor's X and Q (request 4)
 ; come back to the prompt instead while a root is mounted.
 b_exit:
+  JSR scget
+  LDA SDEP
+  BNE ex_script
   LDA #23
   STA OSREQ
   JMP YIELD
+ex_script:
+  DEC SDEP        ; in a script it ends only that
+  JMP scput
 
 ; Read a line into LINE with the cursor; length in SHLEN. Return ends it
 ; (carry clear, new line printed); Ctrl+D on an empty line returns carry
-; set.
+; set. The arrows, Home and End move in the line. At the prompt (getcmd) Up and
+; Down bring back earlier lines and Tab completes a name (ADR 0145).
 getline:
   LDA #0
+  BEQ gl_init
+getcmd:
+  LDA #1
+gl_init:
+  STA EMODE
+  LDA #0
   STA SHLEN
+  STA ECUR
+  STA HPOS
 gl_rd:
   JSR RDKCUR
   CMP #$0D
   BEQ gl_cr
   CMP #$04
-  BNE gl_nd
+  BNE gl_key
   LDY SHLEN
   BNE gl_rd
   SEC
   RTS
-gl_nd:
-  CMP #$08
-  BEQ gl_bs
-  CMP #$7F
-  BEQ gl_bs
-  CMP #$09
-  BEQ gl_tab
-  CMP #$20
-  BCC gl_rd
-  LDY SHLEN
-  CPY #254
-  BEQ gl_rd
-  STA LINE,Y
-  INC SHLEN
-  JSR out
-  JMP gl_rd
-gl_bs:
-  LDA SHLEN
-  BEQ gl_rd
-  DEC SHLEN
-  LDA #$08
-  JSR out
-  LDA #$20
-  JSR out
-  LDA #$08
-  JSR out
-  JMP gl_rd
 gl_cr:
+  JSR ed_end
   JSR crout
+  LDA EMODE
+  BEQ gl_ok
+  JSR hs_add
+gl_ok:
   CLC
   RTS
-; Tab: spaces up to the next multiple-of-4 column of the line (1 to 4),
-; ignored when they would not fit.
-gl_tab:
-  LDA SHLEN
-  AND #3
-  EOR #3
-  CLC
-  ADC #1
-  CLC
-  ADC SHLEN
-  BCS gl_rd
-  CMP #255
-  BCS gl_rd
-gl_tl:
-  LDY SHLEN
+gl_key:
+  JSR ed_key
+  JMP gl_rd
+
+ed_key:
+  CMP #$20
+  BCC ed_ctl
+  CMP #$7F
+  BNE ed_ins
+
+; Remove the character before the cursor.
+  LDY ECUR
+  BEQ ed_rts
+  JSR ed_left
+ed_bs1:
+  LDA LINE,Y
+  STA LINEM1,Y
+  INY
+  CPY SHLEN
+  BCC ed_bs1
+  DEC SHLEN
+
+; Print the line from the cursor on and a space, and move back.
+ed_tail:
+  LDY ECUR
+ed_t1:
+  CPY SHLEN
+  BEQ ed_t2
+  LDA LINE,Y
+  JSR out
+  INY
+  BNE ed_t1
+ed_t2:
   LDA #$20
+  JSR out
+ed_t3:
+  LDA #$08
+  JSR out
+  CPY ECUR
+  BEQ ed_rts
+  DEY
+  JMP ed_t3
+ed_rts:
+  RTS
+
+ed_ctl:
+  CMP #KLEFT
+  BEQ ed_left
+  CMP #KRIGHT
+  BEQ ed_right
+  CMP #KHOME
+  BEQ ed_home
+  CMP #KEND
+  BEQ ed_end
+  CMP #$09
+  BNE ed_hist
+  LDA EMODE
+  BEQ ed_tab
+  JMP complete
+ed_hist:
+  LDX EMODE
+  BEQ ed_rts
+  CMP #KUP
+  BEQ hs_upj
+  CMP #KDOWN
+  BNE ed_rts
+  JMP hs_down
+hs_upj:
+  JMP hs_up
+
+; Put A into the line at the cursor. Keeps X.
+ed_ins:
+  LDY SHLEN
+  CPY #254
+  BCS ed_rts
+  PHA
+ed_i1:
+  CPY ECUR
+  BEQ ed_i2
+  LDA LINEM1,Y
+  STA LINE,Y
+  DEY
+  JMP ed_i1
+ed_i2:
+  PLA
   STA LINE,Y
   INC SHLEN
+  INC ECUR
   JSR out
-  LDA SHLEN
+  LDA ECUR
+  CMP SHLEN
+  BNE ed_tail
+  RTS
+
+; These four keep X and Y.
+ed_left:
+  LDA ECUR
+  BEQ ed_done
+  DEC ECUR
+  LDA #$08
+  JMP out
+ed_home:
+  LDA ECUR
+  BEQ ed_done
+  JSR ed_left
+  JMP ed_home
+ed_right:
+  LDA ECUR
+  CMP SHLEN
+  BEQ ed_done
+  STY SAVEY
+  LDY ECUR
+  INC ECUR
+  LDA LINE,Y
+  LDY SAVEY
+  JMP out
+ed_end:
+  LDA ECUR
+  CMP SHLEN
+  BEQ ed_done
+  JSR ed_right
+  JMP ed_end
+ed_done:
+  RTS
+
+; Tab in text: spaces up to the next multiple-of-4 column of the line (1 to 4),
+; ignored when they would not fit.
+ed_tab:
+  LDA ECUR
   AND #3
-  BNE gl_tl
-  JMP gl_rd
+  EOR #3
+  TAX             ; one less than the spaces
+  SEC
+  ADC SHLEN
+  BCS ed_done
+  CMP #255
+  BCS ed_done
+ed_tl:
+  LDA #$20
+  JSR ed_ins
+  DEX
+  BPL ed_tl
+  RTS
+
+; Copy 128 bytes between NEWLINE and record X of the ones that start at page Y
+; of bank 1 (A = MMSTASH or MMFETCH).
+rec:
+  PHA
+  TYA
+  PHA
+  TXA
+  PHA
+  LDA #>NEWLINE
+  LDX #128
+  JSR mmset
+  PLA
+  LSR A
+  STA PLMMC
+  LDA #0
+  ROR A
+  TAX
+  PLA
+  CLC
+  ADC PLMMC
+  TAY
+  PLA
+  JMP mmrun
+
+; Keep the line as the newest of the history, unless it is empty, too long or
+; the same as the newest.
+hs_add:
+  LDY SHLEN
+  BEQ hs_rts
+  BMI hs_rts
+  LDA #0
+  STA LINE,Y
+  LDX #0
+  JSR hs_get
+  LDY #$FF
+hs_same:
+  INY
+  LDA LINE,Y
+  CMP NEWLINE,Y
+  BNE hs_new
+  CMP #0
+  BNE hs_same
+hs_rts:
+  RTS
+hs_new:
+  LDA #$80        ; the others move up
+  STA MMDST
+  STA PLLEN
+  LDA #HISTPG
+  STA MMDST+1
+  LDA #3
+  STA PLLEN+1
+  LDA #MMMOVE
+  LDX #0
+  LDY #HISTPG
+  JSR mmrun
+  LDA #>LINE
+  LDX #128
+  JSR mmset
+  LDA #MMSTASH
+  LDX #0
+  LDY #HISTPG
+  JMP mmrun
+hs_get:
+  LDY #HISTPG
+  LDA #MMFETCH
+  JMP rec
+
+hs_up:
+  LDX HPOS
+  CPX #HISTS
+  BEQ hs_done
+  JSR hs_get
+  LDA NEWLINE
+  BEQ hs_done
+  LDA HPOS
+  BNE hs_u1
+  LDY SHLEN       ; keep the typed line for the way down
+  STA LINE,Y
+hs_save:
+  LDA LINE,Y
+  STA ARGBUF,Y
+  DEY
+  CPY #$FF
+  BNE hs_save
+hs_u1:
+  INC HPOS
+  BNE hs_show
+hs_down:
+  LDX HPOS
+  BEQ hs_done
+  DEC HPOS
+  DEX
+  BEQ hs_typed
+  DEX
+  JSR hs_get
+  JMP hs_show
+hs_typed:
+  LDY #$FF
+hs_back:
+  INY
+  LDA ARGBUF,Y
+  STA NEWLINE,Y
+  BNE hs_back
+
+; Show the line at NEWLINE in place of the typed one.
+hs_show:
+  JSR ed_home
+  LDX SHLEN
+  LDY #0
+hs_s1:
+  LDA NEWLINE,Y
+  BEQ hs_s2
+  STA LINE,Y
+  JSR out
+  INY
+  BNE hs_s1
+hs_s2:
+  STY SHLEN
+  STY ECUR
+  STX TEMPA
+hs_s3:
+  CPY TEMPA       ; blank what is left of a longer one
+  BCS hs_s4
+  LDA #$20
+  JSR out
+  INY
+  BNE hs_s3
+hs_s4:
+  CPY SHLEN
+  BEQ hs_done
+  LDA #$08
+  JSR out
+  DEY
+  JMP hs_s4
+hs_done:
+  RTS
 
 ; NUL-terminate LINE, copy it to ARGBUF, then split it in place into
 ; NUL-terminated words. 254 characters hold at most 127.
@@ -837,11 +1136,13 @@ bnames:
   .byte 0
   .text "clear"
   .byte 0
+  .text "sh"
+  .byte 0
   .byte 0
 btab:
   .byte <b_cd, >b_cd, <b_mkdir, >b_mkdir, <b_ls, >b_ls
   .byte <b_cat, >b_cat, <b_mon, >b_mon, <b_exit, >b_exit
-  .byte <b_rm, >b_rm, <b_mv, >b_mv, <b_more, >b_more, <b_clear, >b_clear
+  .byte <b_rm, >b_rm, <b_mv, >b_mv, <b_more, >b_more, <b_clear, >b_clear, <b_sh, >b_sh
 
 s_root:
   .text "/"
@@ -867,7 +1168,7 @@ m_blank:
 ; go to the table page. Both are stashed in bank 1 at $FC00 (table) and $FD00
 ; (commands) because a program in an earlier stage can overwrite main RAM.
 ;
-; Table page ($0300): +0 active, +1 current stage, +2 stage count, then 16
+; Table page ($0300): +3 append flag, +0 active, +1 current stage, +2 stage count, then 16
 ; three-byte entries from $0310 (command offset in the stashed line, < path
 ; offset, > path offset; 0 means none) and the NUL-terminated paths from $0340.
 ; ---------------------------------------------------------------------------
@@ -901,13 +1202,23 @@ sl_none:
   CLC
   RTS
 
-; A = the operator char when the word at LINE,Y is a bare | < or >, else 0.
+; A = the operator char when the word at LINE,Y is a bare | < > or >> (which
+; gives >), else 0.
 opkind:
   LDA LINE,Y
   JSR op1
   BNE ok_no
 ok_chk:
   LDX LINE+1,Y
+  BEQ ok_yes
+  CPX #$20
+  BEQ ok_yes
+  LDA LINE,Y      ; >> is one too
+  CMP #$3E
+  BNE ok_no
+  CPX #$3E
+  BNE ok_no
+  LDX LINE+2,Y
   BEQ ok_yes
   CPX #$20
   BNE ok_no
@@ -1000,6 +1311,14 @@ sp_w:
 spj1:
   STA PLOPR
   INC PLRDX
+  CMP #$3E
+  BNE spj1b
+  CMP LINE+1,Y
+  BNE spj1b
+  INC PLRDX
+  LDX #$10
+  STX PLAPP
+spj1b:
   JMP sp_loop
 sp_mf:
   LDA #EMFA
@@ -1308,6 +1627,7 @@ ps_noin:
   STA COUNT+1
   LDA OMODE
   ORA #8
+  ORA PLAPP       ; $10: append
   STA OMODE
 ps_noout:
   LDA PLCUR
@@ -1399,8 +1719,9 @@ qmeta:
   STX PLLEN+1
   LDX #2
   STX PLLEN
+  LDX #0
   LDY #QMETAH
-  JMP mmrun       ; X = 0 is the offset's low byte
+  JMP mmrun
 
 ; Empty the queue.
 qdrop:
@@ -1488,6 +1809,228 @@ qp_got:
 qp_end:
   CLC
   RTS
+
+; Replace each $NAME of the line by its value (ADR 0145). The new line is built
+; and copied back as for wildcards.
+vexp:
+  LDY #0
+ve_any:
+  LDA LINE,Y
+  BEQ ve_rts
+  CMP #$24
+  BEQ ve_some
+  INY
+  BNE ve_any
+ve_rts:
+  RTS
+ve_some:
+  JSR vfetch
+  LDX #0
+  STX GOUT
+ve_loop:
+  LDA LINE,X
+  BNE ve_char
+  JMP gl_done
+ve_char:
+  INX
+  CMP #$24
+  BNE ve_put
+  LDA LINE,X
+  JSR vfirst
+  LDA #$24
+  BCC ve_put
+  STX VNAME
+  LDY #0
+ve_find:
+  LDA IOBUF,Y
+  BEQ ve_skip
+  JSR vmatch
+  BCC ve_find
+ve_val:
+  INY
+  LDA IOBUF,Y
+  BEQ ve_skip
+  STY TEMPB
+  JSR gl_put
+  LDY TEMPB
+  BNE ve_val
+ve_skip:
+  LDX VNAME
+  JSR vend
+  JMP ve_loop
+ve_put:
+  JSR gl_put
+  JMP ve_loop
+
+; Carry set when A can be in a name, or for vfirst, start one.
+vfirst:
+  CMP #$41
+  BCC vc_rts
+vchar:
+  CMP #$5F
+  BEQ vc_rts      ; carry is set
+  CMP #$30
+  BCC vc_rts
+  CMP #$3A
+  BCC vc_yes
+  AND #$DF
+  CMP #$41
+  BCC vc_rts
+  CMP #$5B
+  BCC vc_yes
+  CLC
+vc_rts:
+  RTS
+vc_yes:
+  SEC
+  RTS
+
+; X = the end of the name at LINE,X.
+vend:
+  LDA LINE,X
+  JSR vchar
+  BCC vc_rts
+  INX
+  BNE vend
+
+; Does the variable at IOBUF,Y have the name at VNAME? Carry set and Y at its =,
+; or carry clear and Y at the next one.
+vmatch:
+  LDX VNAME
+vm_1:
+  LDA IOBUF,Y
+  CMP #$3D
+  BEQ vm_eq
+  CMP LINE,X
+  BNE vnext
+  INX
+  INY
+  BNE vm_1
+vm_eq:
+  LDA LINE,X
+  JSR vchar
+  BCS vnext
+  SEC
+  RTS
+vnext:
+  LDA IOBUF,Y
+  INY
+  CMP #0
+  BNE vnext
+  CLC
+  RTS
+
+vfetch:
+  LDA #>IOBUF
+  LDX #0
+  JSR mmset
+  LDA #MMFETCH
+vstore:
+  LDX #0
+  LDY #VARPG
+  JMP mmrun
+
+; A line that is only NAME=value sets a variable: carry set. The others are
+; copied to NEWLINE, then this one, unless its value is empty.
+vset:
+  LDX #$FF
+vs_sp:
+  INX
+  LDA LINE,X
+  CMP #$20
+  BEQ vs_sp
+  STX VNAME
+  JSR vfirst
+  BCC vc_rts
+  JSR vend
+  LDA LINE,X
+  CMP #$3D
+  CLC
+  BNE vc_rts
+  STX TEMPB       ; the =
+vs_val:
+  INX
+  LDA LINE,X
+  BEQ vs_yes
+  CMP #$20
+  BNE vs_val
+  STX TEMPA
+vs_tail:
+  INX             ; only spaces may follow the value
+  LDA LINE,X
+  BEQ vs_cut
+  CMP #$20
+  BEQ vs_tail
+  CLC
+  RTS
+vs_cut:
+  LDX TEMPA
+  STA LINE,X
+vs_yes:
+  JSR vfetch
+  LDX #0
+  STX GOUT
+  LDY #0
+vs_loop:
+  LDA IOBUF,Y
+  BEQ vs_add
+  STY TEMPA
+  JSR vmatch
+  BCC vs_keep
+  JSR vnext
+  JMP vs_loop
+vs_keep:
+  LDY TEMPA
+  LDX GOUT
+vs_copy:
+  LDA IOBUF,Y
+  STA NEWLINE,X
+  INX
+  INY
+  CMP #0
+  BNE vs_copy
+  STX GOUT
+  BEQ vs_loop
+vs_add:
+  LDX GOUT
+  LDY TEMPB
+  LDA LINE+1,Y
+  BEQ vs_end
+  LDY VNAME
+vs_a1:
+  LDA LINE,Y
+  STA NEWLINE,X
+  INX
+  CPX #255
+  BCS vs_full
+  INY
+  CMP #0
+  BNE vs_a1
+vs_end:
+  LDA #0
+  STA NEWLINE,X
+  LDA #>NEWLINE
+  LDX #0
+  JSR mmset
+  LDA #MMSTASH
+  JSR vstore
+  SEC
+  RTS
+vs_full:
+  LDA #1
+  STA EXITST
+  LDA #<m_vars
+  LDX #>m_vars
+  JSR puts
+  JSR crout
+  SEC
+  RTS
+m_vars:
+  .text "no room for variables"
+  .byte 0
+m_long:
+  .text "line too long"
+  .byte 0
 
 zerob:
   .byte 0
@@ -2197,4 +2740,505 @@ gm_go:
   JMP SYSMATCH
 gm_no:
   CLC
+  RTS
+
+; Complete the word left of the cursor (ADR 0145). The names that match are
+; stashed for SYSCOLS as ls does; NEWLINE holds the first of them, of which
+; CPLEN characters are common to all.
+complete:
+  LDY ECUR
+cp_back:
+  TYA
+  BEQ cp_word
+  LDA LINEM1,Y
+  CMP #$20
+  BEQ cp_word
+  DEY
+  BNE cp_back
+cp_word:
+  STY CPST
+  STY CPPT
+  LDX #0
+  STX CPCMD
+  STX CPCNT
+  STX NEWLINE+128
+  JSR ls_empty
+cp_part:
+  CPY ECUR
+  BEQ cp_first
+  LDA LINE,Y
+  INY
+  CMP #$2F
+  BNE cp_part
+  STY CPPT
+  BEQ cp_part
+cp_first:
+  LDY CPST        ; a command starts the line or follows a |
+cp_f1:
+  DEY
+  CPY #$FF
+  BEQ cp_cmd
+  LDA LINE,Y
+  CMP #$20
+  BEQ cp_f1
+  CMP #$7C
+  BNE cp_file
+cp_cmd:
+  LDA CPPT
+  CMP CPST
+  BNE cp_file     ; it has a slash
+  CMP ECUR
+  BEQ cp_rts
+  INC CPCMD
+  LDX #0
+cp_b1:
+  LDY #0
+cp_b2:
+  LDA bnames,X
+  STA IOBUF,Y
+  INX
+  INY
+  CMP #0
+  BNE cp_b2
+  STA DFLAG
+  STX TEMPA
+  JSR cp_name
+  LDX TEMPA
+  LDA bnames,X
+  BNE cp_b1
+  LDA #<s_bin
+  LDX #>s_bin
+  BNE cp_dir
+cp_rts:
+  RTS
+cp_file:
+  LDA #<s_dot
+  LDX #>s_dot
+  LDY CPPT
+  CPY CPST
+  BEQ cp_dir
+  LDA CPST
+  LDX #>LINE
+cp_dir:
+  STA PATHPTR
+  STX PATHPTR+1
+  LDY CPPT
+  LDA LINE,Y
+  PHA
+  LDA #0
+  STA LINE,Y      ; end the directory's path before the last part
+  JSR openr
+  PLA
+  LDY CPPT
+  STA LINE,Y
+  BCS cp_all
+  BIT DFLAG
+  BPL cp_close
+cp_read:
+  JSR ls_read
+  BEQ cp_close
+  JSR cp_entry
+  JMP cp_read
+cp_close:
+  JSR ls_close
+cp_all:
+  LDA CPCNT
+  BEQ cp_done2
+  LDA ECUR
+  SEC
+  SBC CPPT
+  TAX
+  CPX CPLEN
+  BEQ cp_done
+cp_add:
+  LDA NEWLINE,X
+  JSR ed_ins
+  INX
+  CPX CPLEN
+  BNE cp_add
+  LDY CPCNT
+  DEY
+  BNE cp_done2
+cp_done:
+  LDY CPCNT
+  DEY
+  BNE cp_list
+  LDA #$20
+  BIT CPDIR
+  BPL cp_end
+  LDA #$2F
+cp_end:
+  JMP ed_ins
+cp_done2:
+  RTS
+
+; The choices, then the prompt and the line again.
+cp_list:
+  LDA ECUR
+  PHA
+  JSR ed_end
+  JSR crout
+  JSR ls_cols
+  JSR prtext
+  LDA #0
+  STA ECUR
+  JSR ed_end
+  PLA
+  STA TEMPA
+cp_l1:
+  LDA ECUR
+  CMP TEMPA
+  BEQ cp_done2
+  JSR ed_left
+  JMP cp_l1
+
+; A name of a directory. For a command it has to be a program: no extension, or
+; .asm or .c, which goes. A built-in of that name hides it.
+cp_entry:
+  LDA CPCMD
+  BEQ cp_name
+  BIT DFLAG
+  BMI cp_erts
+  LDY #$FF
+cp_e1:
+  INY
+  LDA IOBUF,Y
+  BEQ cp_e4
+  CMP #$2E
+  BNE cp_e1
+  LDX #0
+cp_e2:
+  LDA s_ext,X
+  BEQ cp_erts
+  STX TEMPB
+  STY TEMPA
+cp_e3:
+  LDA s_ext,X
+  CMP IOBUF,Y
+  BNE cp_enx
+  INX
+  INY
+  CMP #0
+  BNE cp_e3
+  LDY TEMPA
+  LDA #0
+  STA IOBUF,Y
+  BEQ cp_e4
+cp_enx:
+  LDX TEMPB
+cp_es:
+  LDA s_ext,X
+  INX
+  CMP #0
+  BNE cp_es
+  LDY TEMPA
+  JMP cp_e2
+cp_e4:
+  LDA #<IOBUF
+  STA PRLO
+  LDA #>IOBUF
+  STA PRHI
+  JSR builtin
+  BNE cp_name
+cp_erts:
+  RTS
+
+; The name in IOBUF: count and stash it if it matches.
+cp_name:
+  LDY #0
+  LDX CPPT
+cp_n1:
+  CPX ECUR
+  BEQ cp_n2
+  LDA LINE,X
+  CMP IOBUF,Y
+  BNE cp_no
+  INX
+  INY
+  BNE cp_n1
+cp_n2:
+  TYA
+  BNE cp_n3
+  LDA IOBUF       ; a hidden name only when its dot is typed
+  CMP #$2E
+  BEQ cp_no
+cp_n3:
+  LDY #0
+  LDX #0          ; stays 0 while it is the name before
+cp_n4:
+  LDA IOBUF,Y
+  CMP NEWLINE+128,Y
+  BEQ cp_n5
+  INX
+cp_n5:
+  STA NEWLINE+128,Y
+  CMP #0
+  BEQ cp_n6
+  CMP #$21
+  BCC cp_no
+  INY
+  BPL cp_n4
+cp_no:
+  RTS
+cp_n6:
+  TXA
+  BEQ cp_no
+  LDA CPCNT
+  BNE cp_more
+  STY CPLEN
+  LDA DFLAG
+  STA CPDIR
+cp_c1:
+  LDA IOBUF,Y
+  STA NEWLINE,Y
+  DEY
+  BPL cp_c1
+  BMI cp_put
+cp_more:
+  LDY #0
+cp_m1:
+  CPY CPLEN
+  BEQ cp_put
+  LDA IOBUF,Y
+  CMP NEWLINE,Y
+  BNE cp_m2
+  INY
+  BNE cp_m1
+cp_m2:
+  STY CPLEN
+cp_put:
+  LDA CPCNT
+  CMP #2
+  BEQ cp_p0
+  INC CPCNT
+cp_p0:
+  LDY #$FF
+cp_p1:
+  INY
+  LDA IOBUF,Y
+  BNE cp_p1
+  BIT DFLAG
+  BPL cp_p2
+  LDA #$2F
+  STA IOBUF,Y
+  INY
+cp_p2:
+  CPY #COLMAX
+  BCC cp_p3
+  LDY #COLMAX
+cp_p3:
+  LDA #0
+  STA IOBUF,Y
+  JMP ls_put
+s_bin:
+  .text "/bin"
+  .byte 0
+s_ext:
+  .text ".asm"
+  .byte 0
+  .text ".c"
+  .byte 0, 0
+
+; sh file: run its lines (ADR 0145). It is opened again for each one, so its
+; path is kept from the root.
+b_sh:
+  LDA WORDN
+  CMP #2
+  BEQ sh_go
+  LDA #EMMANY
+  BCS sh_op
+  LDA #EMMISS
+sh_op:
+  JMP opmsg
+sh_go:
+  LDX #1
+  JSR setpath
+  JSR openr
+  BCS sh_fail
+  JSR ls_close
+  LDA #EISDIR
+  BIT DFLAG
+  BMI sh_fail
+  JSR scget
+  LDA SDEP
+  CMP #SCRMAX
+  LDA #EMFILE
+  BCS sh_fail
+  JSR sys_getcwd
+  LDX #SCRPATH
+  LDY #0
+  TYA
+  STA NEWLINE
+  STA NEWLINE+1
+  STA NEWLINE+2
+  LDA (PATHPTR),Y
+  CMP #$2F
+  BEQ sh_p1
+sh_cwd:
+  LDA CWDBUF,Y
+  BEQ sh_sl
+  STA NEWLINE,X
+  INY
+  INX
+  CPX #126
+  BCC sh_cwd
+sh_long:
+  LDA #ERRIO
+sh_fail:
+  JMP fail
+sh_sl:
+  LDA #$2F
+  CMP NEWM1,X
+  BEQ sh_path
+  STA NEWLINE,X
+  INX
+sh_path:
+  LDY #0
+sh_p1:
+  LDA (PATHPTR),Y
+  STA NEWLINE,X
+  BEQ sh_put
+  INY
+  INX
+  BPL sh_p1
+  BMI sh_long
+sh_put:
+  INC SDEP
+  JSR scput
+  LDA #MMSTASH
+
+; Stash or fetch the record of the running script.
+screc:
+  LDX SDEP
+  DEX
+  LDY #SCRPG
+  JMP rec
+
+; SDEP waits in bank 1.
+scdrop:
+  LDA #0
+  STA SDEP
+scput:
+  LDA #MMSTASH
+  BEQ sc_go
+scget:
+  LDA #MMFETCH
+sc_go:
+  LDX #SDEP
+  STX MMMAIN
+  LDX #0
+  STX MMMAIN+1
+  STX PLLEN+1
+  INX
+  STX PLLEN
+  LDX #SDEPLO
+  LDY #QMETAH
+  JMP mmrun
+
+; The next line of the running script: carry set and LINE, SHLEN hold it. Carry
+; clear when none is running.
+scnext:
+  JSR scget
+  LDA SDEP
+  BNE sn_go
+  CLC
+  RTS
+sn_go:
+  LDA #MMFETCH
+  JSR screc
+  LDA #SCRPATH
+  STA PATHPTR
+  LDA #>NEWLINE
+  STA PATHPTR+1
+  JSR openr
+  BCS sn_err
+  LDA FD
+  STA FILEHND
+  LDX #2
+sn_pos:
+  LDA NEWLINE,X
+  STA FILESIZ,X
+  DEX
+  BPL sn_pos
+  LDA #FSEEK
+  STA FILECMD
+  JSR sys_read
+  BCS sn_err
+  JSR ls_close
+  LDA COUNT
+  ORA COUNTH
+  BNE sn_some
+  DEC SDEP        ; its end: go on with the one that ran it
+  JSR scput
+  JMP scnext
+sn_some:
+  LDY #0
+sn_copy:
+  CPY COUNT
+  BNE sn_ch
+  LDA COUNTH      ; 256 bytes have a low byte of 0
+  BEQ sn_last
+sn_ch:
+  LDA IOBUF,Y
+  CMP #$0A
+  BEQ sn_lf
+  CMP #$20
+  BCS sn_st
+  LDA #$20
+sn_st:
+  STA LINE,Y
+  INY
+  CPY #255
+  BNE sn_copy
+  JSR scdrop
+  LDA #<m_long
+  LDX #>m_long
+  JSR puts
+  JSR crout
+  CLC
+  RTS
+sn_err:
+  PHA
+  JSR scdrop
+  JSR putpath
+  JSR sep
+  PLA
+  JSR fl_msg
+  CLC
+  RTS
+sn_last:
+  STY SHLEN
+  BNE sn_step
+sn_lf:
+  STY SHLEN
+  INY
+sn_step:
+  TYA
+  CLC
+  ADC NEWLINE
+  STA NEWLINE
+  BCC sn_put
+  INC NEWLINE+1
+  BNE sn_put
+  INC NEWLINE+2
+sn_put:
+  LDA #MMSTASH
+  JSR screc
+  LDY #0          ; cut a comment
+  LDX #$20
+sn_c1:
+  CPY SHLEN
+  BEQ sn_c3
+  LDA LINE,Y
+  CMP #$23
+  BNE sn_c2
+  CPX #$20
+  BEQ sn_c3
+sn_c2:
+  TAX
+  INY
+  BNE sn_c1
+sn_c3:
+  STY SHLEN
+  SEC
   RTS
