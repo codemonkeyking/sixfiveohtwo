@@ -1,18 +1,16 @@
 ; ttt.asm — tic-tac-toe: human X, computer O. KRND picks who starts. Keys 1-9.
 ; JMP start $0A00, JMP move_o $0A03, JMP finish $0A06.
+; Each mark plays a note and the result a chord, which fade by themselves.
 ; Board cells: EMPTY, MARK_X, MARK_O. Three-letter names cannot EQU.
 
 .include "../include/kernal.asm"
 
-wins_x = $0E
-wins_o = $0F
+wins_x = $40
+wins_o = $41
 board = $10
-tmp_y = $19
 slot = $1A
 glyph = $1B
-strlo = $1C
 want = $1C
-strhi = $1D
 matches = $1D
 hole = $1E
 num_y = $21
@@ -29,6 +27,12 @@ BARS = 6
 WBYTES = 24
 NONE = $FF
 GOOD_MASK = 7
+FADE = $09        ; SNDAD: up at once, gone in three quarters of a second
+NOTE_X = 0        ; offsets in the table of periods
+NOTE_O = 1
+GLAD = 2
+SAD = 5
+EVEN = 8
 UPPER = $DF
 
 COL_BLACK = 0
@@ -63,9 +67,9 @@ SCORE_Y = 1
 
 .macro ldptr addr
   LDA #<addr
-  STA strlo
+  STA TXTPTR
   LDA #>addr
-  STA strhi
+  STA TXTPTRH
 .endmacro
 
 * = $0A00
@@ -108,6 +112,8 @@ main_loop:
   BNE main_loop
   LDA #MARK_X
   STA board,X
+  LDX #NOTE_X
+  JSR note
   JSR draw
   JSR winner
   BNE ended
@@ -138,14 +144,22 @@ print_result:
   CMP #MARK_X
   BEQ print_x
   INC wins_o
+  LDX #SAD
+  JSR chord
+  JSR draw_score
   ldptr msg_o
   JMP print_msg
 print_x:
   INC wins_x
+  LDX #GLAD
+  JSR chord
+  JSR draw_score
   ldptr msg_x
   JMP print_msg
 
 print_draw:
+  LDX #EVEN
+  JSR chord
   ldptr msg_draw
 print_msg:
   LDX #MSG_X
@@ -153,19 +167,49 @@ print_msg:
   JSR puts_xy
   JMP ask
 
-; strlo/strhi is a NUL-terminated string. X,Y is the PLOT origin.
+; TXTPTR is a NUL-terminated string. X,Y is the PLOT origin.
 puts_xy:
   JSR KPLOT
-  LDY #0
-puts_ch:
-  LDA (strlo),Y
-  BEQ puts_done
-  INY
-  STY tmp_y
-  JSR KCHROUT
-  LDY tmp_y
-  JMP puts_ch
-puts_done:
+  JMP KPRINT
+
+; Play note X on voice 1, or chord X (three notes, one a voice). The envelope
+; lets a note fade by itself, so the game goes on at once.
+chord:
+  JSR note
+  LDA periodlo+1,X
+  STA SNDPER2
+  LDA periodhi+1,X
+  STA SNDPER2H
+  LDA periodlo+2,X
+  STA SNDPER3
+  LDA periodhi+2,X
+  STA SNDPER3H
+  LDA #FADE
+  STA SNDAD2
+  STA SNDAD3
+  LDA #0
+  STA SNDSR2
+  STA SNDSR3
+  LDA #SNDPUL
+  STA SNDCTL2
+  STA SNDCTL3
+  LDA #SNDON
+  STA SNDCTL2
+  STA SNDCTL3
+  RTS
+note:
+  LDA periodlo,X
+  STA SNDPER
+  LDA periodhi,X
+  STA SNDPERH
+  LDA #FADE
+  STA SNDAD
+  LDA #0
+  STA SNDSR
+  LDA #SNDPUL    ; the gate has to open for a note to start
+  STA SNDCTL
+  LDA #SNDON
+  STA SNDCTL
   RTS
 
 ; A is the glyph. X,Y is the cell.
@@ -422,7 +466,8 @@ o_cell:
 o_place:
   LDA #MARK_O
   STA board,X
-  RTS
+  LDX #NOTE_O
+  JMP note
 
 ; A is the mark to count. X = empty cell of a line with two of that mark, or NONE.
 find_two:
@@ -488,6 +533,13 @@ ask_n:
   BNE ask_key
   RTS
 
+; Periods in cycles, 1,023,000 / Hz: E5 for X and A4 for O, then the chords C
+; major (X wins), A minor (O wins) and an open fifth (a draw).
+periodlo:
+  .byte $10, $15, $A3, $10, $27, $2A, $46, $10, $A3, $27, $46
+periodhi:
+  .byte $06, $09, $07, $06, $05, $12, $0F, $0C, $07, $05, $0F
+; Cells to take first, when no line asks for one.
 goods:
   .byte 0, 2, 4, 6, 8
 cell_row:

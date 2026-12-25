@@ -7,7 +7,7 @@
 .include "../../include/kernal.asm"
 .include "../../include/os.asm"
 
-CHARCR   = $0D ; new line for KCOUT
+CHARCR   = $0D ; new line for KPRINT
 CHARZERO = $30
 DECBASE  = 10
 TOOBIG   = 26   ; a value this large cannot take another digit
@@ -70,16 +70,12 @@ sl_done:
 sl_usage:
   LDA #1
   STA EXITST
-  LDX #0
-sl_print:
-  LDA sl_text,X
-  BEQ sl_end
-  JSR KCOUT      ; keeps X
-  INX
-  BNE sl_print
-sl_end:
-  LDA #CHARCR
-  JMP KCOUT
+  LDA #<sl_text
+  STA TXTPTR
+  LDA #>sl_text
+  STA TXTPTRH
+  JMP KPRINT
+; What a wrong argument prints.
 sl_text:
   .text "usage: sleep seconds"
-  .byte 0
+  .byte CHARCR, 0

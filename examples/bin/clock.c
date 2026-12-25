@@ -24,7 +24,7 @@
 #define TEXTX   84      /* 19 glyphs of 8 pixels, centered on 320 */
 #define TEXTY   8
 
-/* sin(0..90 degrees) * 127, rounded. */
+/* sin(0..90 degrees) * 120, rounded. */
 static const unsigned char sintab[91] = {
       0,  2,  4,  6,  8, 10, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31,
      33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53, 54, 56, 58, 60, 62,
@@ -34,7 +34,6 @@ static const unsigned char sintab[91] = {
     118,119,119,119,119,120,120,120,120,120,120
 };
 
-/* The table is scaled to 120, so DIV is 120. */
 #define DIV 120
 
 static char text[20];
@@ -77,7 +76,7 @@ static void two(char* p, unsigned char v)
     p[1] = (char)('0' + v % 10);
 }
 
-/* Draw the face on page 2: a rim of short spokes, 12 longer ticks, and
+/* Draw the face on page 2: a rim that a disc leaves of a larger one, 12 ticks, and
  * the numbers 12, 3, 6, and 9. */
 static void face(void)
 {
@@ -85,9 +84,8 @@ static void face(void)
 
     BANKSEL = BANKP2;
     k_bcls();
-    for (a = 0; a < 360; a += 3) {
-        spoke(a, RADIUS - 1, RADIUS, COLRIM);
-    }
+    k_disc(CX, CY, RADIUS, COLRIM);
+    k_disc(CX, CY, RADIUS - 2, 0);
     for (a = 0; a < 360; a += 30) {
         spoke(a, RADIUS - 8, RADIUS, COLRIM);
     }

@@ -6,6 +6,7 @@ use std::thread;
 
 use six_cc::Toolchain;
 use six_computer::sound::SND_CTL;
+use six_cpu::Stop;
 use six_examples::*;
 use six_sound::VOICE_STRIDE;
 
@@ -63,6 +64,25 @@ fn assert_same(name: &str, frames: u32, keys: fn(u32) -> u8) {
 #[test]
 fn snake_draws_the_same() {
     assert_same("snake.c", 120, snake);
+}
+
+/// It runs into the wall, whose noise is the last sound, and with either
+/// compiler sounds the same.
+#[test]
+fn snake_is_heard() {
+    let heard = COMPILERS.map(|compiler| {
+        let mut show = Show::built(compiler, "snake.c");
+        show.press(b'd');
+        // It waits for a key when the game is over.
+        while show.result.stop != Stop::Pause {
+            show.step();
+        }
+        let noise = show.load(SND_CTL) == 0x81;
+        let row: Vec<u8> = show.m.cpu.bus.text()[0x0400..0x0418].to_vec();
+        assert!(row.windows(9).any(|w| w == b"GAME OVER"), "{row:?}");
+        noise
+    });
+    assert_eq!(heard, [true, true]);
 }
 
 #[test]
