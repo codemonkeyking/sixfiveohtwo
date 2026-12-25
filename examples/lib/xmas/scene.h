@@ -68,6 +68,19 @@
 #define RODAT   ((RODY + TRAINY) * WIDTH + RODX)
 #define RODSIZE (RODH * RODW)
 
+/* The cars of the last train (ADR 0147), three pictures that take the place of
+ * the flatcars. They wait where the banks have room: behind the hires pages,
+ * and after TEAMAT2. */
+#define CARS    3
+#define CARW    46
+#define CARH    33
+#define CARX    108     /* in the train's picture */
+#define CARY    159
+#define CARAT   ((CARY + TRAINY) * WIDTH + CARX)
+#define CARSIZE (CARH * CARW)
+#define TAILAT  0xFA00u /* of BANKP1 and BANKP2 */
+#define ROOMAT  0x7200u /* of BANKTX */
+
 /* The curtain's palette row, and the rows of its hem. */
 #define A_CLOTH 0xF0
 #define FRINGES (A_CLOTH + 6)   /* the first of the golds */

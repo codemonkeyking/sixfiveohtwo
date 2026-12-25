@@ -127,6 +127,72 @@ static const unsigned disk[DISKS][4] = {
     { 256, 188, 3, BLACK }, { 280, 188, 3, BLACK }
 };
 
+/* The cars of the last train, in their place in it (ADR 0147). */
+#define CARBOXES 28
+static const unsigned carbox[CARBOXES][5] = {
+    /* couplings */
+    { CARX, 184, CARS * CARW, 2, BLACK },
+    /* mail car: frame, body, stripes, doors and roof */
+    { 109, 182,  42,  4, BLACK }, { 110, 163,  40, 19, GREEN },
+    { 110, 165,  40,  1, GOLD }, { 110, 179,  40,  1, GOLD },
+    { 111, 167,   2, 11, EDGE }, { 147, 167,   2, 11, EDGE },
+    { 109, 160,  42,  3, BLACK },
+    /* passenger car: frame, body, stripe, windows and roof */
+    { 155, 182,  42,  4, BLACK }, { 156, 163,  40, 19, GIFTBLU },
+    { 156, 180,  40,  1, GOLD }, { 158, 167,   7,  8, GOLD },
+    { 187, 167,   7,  8, GOLD }, { 167, 164,  18, 14, WHITE },
+    { 168, 165,  16, 12, GOLD }, { 155, 160,  42,  3, BLACK },
+    /* stock car: frame, slats with gaps between them, opening, posts and roof */
+    { 201, 182,  42,  4, BLACK }, { 202, 163,  40, 19, WOOD },
+    { 202, 176,  40,  1, BLACK }, { 202, 179,  40,  1, BLACK },
+    { 203, 163,  38, 11, BLACK },
+    { 202, 163,   1, 19, TRUNK }, { 241, 163,   1, 19, TRUNK },
+    { 211, 174,   1,  8, TRUNK }, { 221, 174,   1,  8, TRUNK }, { 231, 174,   1,  8, TRUNK },
+    { 202, 181,  40,  1, TRUNK },
+    { 201, 160,  42,  3, BLACK }
+};
+
+/* Santa at his window, and a reindeer that looks out. */
+#define RIDER   PICTURES        /* free sprites */
+static const unsigned char riders[2][128] = {
+    {
+        0x00, 0x00, 0x00, 0x22, 0x20, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x02, 0x22, 0x22, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x22, 0x22, 0x22, 0x20, 0x33, 0x00,
+        0x00, 0x00, 0x22, 0x22, 0x22, 0x22, 0x23, 0x30,
+        0x00, 0x03, 0x33, 0x33, 0x33, 0x33, 0x33, 0x00,
+        0x00, 0x03, 0x33, 0x33, 0x33, 0x33, 0x33, 0x00,
+        0x00, 0x00, 0x44, 0x74, 0x44, 0x74, 0x40, 0x00,
+        0x00, 0x00, 0x44, 0x44, 0x24, 0x44, 0x40, 0x00,
+        0x00, 0x03, 0x33, 0x44, 0x44, 0x43, 0x33, 0x00,
+        0x00, 0x03, 0x33, 0x32, 0x22, 0x33, 0x33, 0x00,
+        0x00, 0x00, 0x33, 0x33, 0x33, 0x33, 0x30, 0x00,
+        0x00, 0x22, 0x23, 0x33, 0x33, 0x33, 0x22, 0x20,
+        0x02, 0x22, 0x22, 0x33, 0x33, 0x32, 0x22, 0x20,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    },
+    {
+        0x00, 0x30, 0x30, 0x30, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x33, 0x03, 0x30, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x03, 0x33, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x02, 0x22, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x21, 0x22, 0x20, 0x00, 0x00, 0x00, 0x00,
+        0x02, 0x22, 0x22, 0x20, 0x00, 0x00, 0x00, 0x00,
+        0x55, 0x22, 0x22, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x55, 0x20, 0x22, 0x20, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x22, 0x20, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x44, 0x40, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    }
+};
+
 /* Presents on the flatcars: left column, top row, width, height and paper.
  * Each stands on its deck. */
 #define GIFTS   6
@@ -555,6 +621,41 @@ static void draw_train(void)
     BANKSEL = BANKP1;
 }
 
+/* Put the cars of the last train in place of the flatcars and their presents. */
+static void draw_cars(void)
+{
+    static unsigned wheel[4] = { 0, 188, 3, BLACK };
+    unsigned char i, n;
+    unsigned x;
+    const char* s;
+
+    BANKSEL = BANKP2;
+    mm_rect(BANKP2, BAND * WIDTH + CARX, 0, BANKP2, BAND * WIDTH + CARX, WIDTH, CARS * CARW, BANDROWS);
+    for (i = 0; i < CARBOXES; ++i) {
+        draw_box(carbox[i]);
+    }
+    x = 115;
+    for (i = 0; i < CARS; ++i, x += CARW) {
+        for (n = 0; n < 4; ++n) {
+            wheel[0] = x + (n & 1 ? 7 : 0) + (n & 2 ? 23 : 0);
+            draw_disk(wheel);
+        }
+    }
+    HCHINK = WHITE;
+    HCHFLAG = 0;
+    x = 114;
+    for (s = "MAIL"; *s; ++s, x += 8) {
+        k_hchar(x, 168 + TRAINY, *s);
+    }
+    k_sprput(RIDER, riders[0]);
+    k_sprput(RIDER + 1, riders[1]);
+    k_sprdraw(RIDER, 168, 165 + TRAINY, A_SANTA);
+    for (i = 0; i < 4; ++i) {
+        k_sprdraw(RIDER + 1, 204 + 9 * i, 164 + TRAINY, i ? A_DEER : A_LEAD);
+    }
+    BANKSEL = BANKP1;
+}
+
 /* The hem of the curtain: a fringe of gold that hangs in swags. */
 #define FOLDW   20      /* columns in a fold */
 #define SWAGW   40      /* and in a swag of the hem */
@@ -624,6 +725,11 @@ int main(void)
     good = 0;
     if (f != NULL) {
         good = save(f, BANKTX, HEMAT, HEMSIZE) && save(f, BANKP2, 0, PAGESIZE) && save(f, BANKTX, RODSAT, RODSSIZE);
+        draw_cars();
+        for (i = 0; i < CARS; ++i) {
+            mm_rect(BANKP2, CARAT + i * CARW, WIDTH, BANKTX, BAREAT, CARW, CARW, CARH);
+            good = good && save(f, BANKTX, BAREAT, CARSIZE);
+        }
         fclose(f);
     }
     puts(good ? "scene: done" : "scene: cannot write the file");

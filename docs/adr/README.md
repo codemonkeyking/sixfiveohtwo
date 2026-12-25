@@ -150,3 +150,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0144](0144-second-part-of-the-shell.md) | The shell has a second part that programs overwrite | Accepted |
 | [0145](0145-shell-comforts.md) | Completion, history, variables, scripts and `>>` in the shell | Accepted |
 | [0146](0146-vi-search-replace-undo.md) | Search, replace and undo in vi | Accepted |
+| [0147](0147-santa-rides-the-last-train.md) | Santa rides the last train of `xmas` | Accepted |

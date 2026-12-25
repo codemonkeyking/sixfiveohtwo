@@ -57,7 +57,7 @@ Each note MUST sound within 1% of its equal-tempered pitch (A4 = 440 Hz) at 1,02
 - **THEN** both lines read correctly and end above the star
 
 ### Requirement: A train carries the presents
-Below the tree `xmas` MUST draw a train on a track, from left to right a steam locomotive with smoke above it, a tender, three flatcars and a red caboose. Every present MUST stand on a flatcar, every flatcar MUST carry at least one, and the presents MUST come in at least three colors.
+Until the last train, below the tree `xmas` MUST draw a train on a track, from left to right a steam locomotive with smoke above it, a tender, three flatcars and a red caboose. Every present MUST stand on a flatcar, every flatcar MUST carry at least one, and the presents MUST come in at least three colors.
 
 #### Scenario: Loaded flatcars
 - **WHEN** the whole train is on the page for the first time
@@ -220,7 +220,7 @@ Steam MUST leave a whistle on the locomotive while the whistle is heard in the r
 - **THEN** the steam starts and ends within 0.3 seconds of each blast, the last one included
 
 ### Requirement: Santa flies past the greeting
-Santa's sleigh and four reindeer, with a red-nosed one in front, MUST fly across the page in front of the greeting, all through the scene, the recording included. Each flight MUST come at a random time, at most 90 seconds after the one before, and from a random side. They MUST stay above the star on the tree, move their legs, and leave the greeting as it was.
+Santa's sleigh and four reindeer, with a red-nosed one in front, MUST fly across the page in front of the greeting, from the recording on until the last train. Each flight MUST come at a random time, at most 90 seconds after the one before, and from a random side. They MUST stay above the star on the tree, move their legs, and leave the greeting as it was.
 
 #### Scenario: Five minutes
 - **WHEN** `xmas` runs for five minutes
@@ -245,7 +245,7 @@ Santa's sleigh and four reindeer, with a red-nosed one in front, MUST fly across
 - **AND** it did not move during a song
 
 ### Requirement: The show ends after the last song
-`xmas` MUST play all twenty songs once, in a random order, and then end by itself when the curtain is down and the room is silent, with the shell prompt back. No shooting star and no flight of Santa may start during the last song.
+`xmas` MUST play all twenty songs once, in a random order, and then end by itself when the curtain is down and the room is silent, with the shell prompt back. No shooting star may start during the last song, and no flight of Santa from 16 seconds before the end of the song before it.
 
 #### Scenario: The whole show
 - **WHEN** `xmas` runs with no key pressed
@@ -347,3 +347,15 @@ Built with `mcc`, `xmas` MUST keep the code that sets its scene and moves its cu
 - **GIVEN** a root whose `/lib/xmas/scene` is missing or too short
 - **WHEN** `xmas` runs
 - **THEN** it prints `xmas: cannot read the scene` on the text page and returns
+
+### Requirement: Santa rides the last train
+For the last song the train MUST have, behind the locomotive and the tender, a mail car with the word `MAIL`, a passenger car with Santa at its window, a stock car with four reindeer whose first has a red nose, and the caboose, and no presents. The cars MUST change while no part of the train is on the page, and MUST stay to the end of the show. The change MUST come early enough that the whole of this train is on the page before the last song ends, whichever song that is, and no more than 10 seconds before the end of the song before it.
+
+#### Scenario: The finale
+- **WHEN** `xmas` plays its last song
+- **THEN** the train with the mail car, the passenger car and the stock car, in that order, is on the page from the locomotive to the caboose before the song ends
+
+#### Scenario: The change is not seen
+- **WHEN** the cars change
+- **THEN** the rows of the track on the page hold only snow
+- **AND** Santa is not in the sky, and does not fly again

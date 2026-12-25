@@ -22,6 +22,8 @@
  * steam comes from its whistle when the recording has one.
  * Shooting stars are drawn over the sky with a see-through copy and erased from
  * page 2. The other stars go slowly round the pole, on both pages.
+ * For the last song Santa and his reindeer take the train: three other cars take
+ * the place of those with the presents, while it is off the page (ADR 0147).
  *
  * Eleven sprites (ADR 0119) are the balls on the tree, its star, the smoke, and
  * Santa with his reindeer, who fly past the greeting. A palette row colors each
@@ -216,6 +218,18 @@ static int train = TRAINX;
 #define RUSH    24000
 static unsigned long speed, gain = PUSH;
 static unsigned part;           /* of a column, in 1/65536 */
+
+/* The last train has other cars, with Santa and his reindeer (ADR 0147). until
+ * counts the ticks to the end of the song before the last one. A train that
+ * leaves the page with fewer than LATE could be the last to be seen whole: the
+ * next one comes PASS ticks later, and has to come 600 before the last song
+ * ends, of which the shortest takes 1152. A flight is over in 450 ticks, so none
+ * starts with fewer than LASTCALL. */
+#define PASS    ((WIDTH + TRAINW) * 2)
+#define LATE    (PASS - FADED - 1152 + 600)
+#define LASTCALL 1000
+#define NOTYET  0xFFFFu
+static unsigned until = NOTYET;
 static unsigned char steady;
 
 /* Show the train where it is: every row it covers, clipped to the page and to
@@ -318,6 +332,14 @@ static void set_rods(void)
     mm_rect(BANKTX, RODSAT + n * RODSIZE, RODW, BANKP2, RODAT, WIDTH, RODW, RODH);
 }
 
+/* Change the flatcars of the train's picture for the cars of the last train. */
+static void change_cars(void)
+{
+    mm_rect(BANKP1, TAILAT, CARW, BANKP2, CARAT, WIDTH, CARW, CARH);
+    mm_rect(BANKP2, TAILAT, CARW, BANKP2, CARAT + CARW, WIDTH, CARW, CARH);
+    mm_rect(BANKTX, ROOMAT, CARW, BANKP2, CARAT + 2 * CARW, WIDTH, CARW, CARH);
+}
+
 /* Move a column left when it is time, and come back on the right once out of
  * sight. */
 static void move_train(void)
@@ -339,6 +361,11 @@ static void move_train(void)
     }
     if (--train < -TRAINW) {
         train = WIDTH;
+        if (until < LATE) {
+            /* the bows of the presents reach above the new pictures */
+            mm_rect(BANKP2, BAND * WIDTH + CARX, 0, BANKP2, BAND * WIDTH + CARX, WIDTH, CARS * CARW, CARY + TRAINY - BAND);
+            change_cars();
+        }
     }
     if (!(train & (ROLL - 1))) {
         set_rods();
@@ -804,8 +831,8 @@ static void move_santa(void)
     unsigned skip;
 
     if (resting != 0) {
-        if (finale) {
-            return;
+        if (until < LASTCALL) {
+            return;             /* he takes the train */
         }
         --resting;
         if (resting < BEATS) {
@@ -964,7 +991,9 @@ static unsigned char draw(void)
     load_sprites();
     draw_tail();
     BANKSEL = BANKP1;
-    if (!read_scene(BANKP2, 0, PAGESIZE) || !read_scene(BANKTX, RODSAT, RODSSIZE)) {
+    if (!read_scene(BANKP2, 0, PAGESIZE) || !read_scene(BANKTX, RODSAT, RODSSIZE) ||
+        !read_scene(BANKP1, TAILAT, CARSIZE) || !read_scene(BANKP2, TAILAT, CARSIZE) ||
+        !read_scene(BANKTX, ROOMAT, CARSIZE)) {
         return 0;
     }
     FILEREG(2) = scene_file;
@@ -986,6 +1015,26 @@ static unsigned char draw(void)
 }
 
 #pragma resident
+
+/* Count until down, once a tick. First its song has to be added up, a note a
+ * tick, so that no tick is late. */
+static const unsigned char* sheet;      /* the next note to add, 0 for none */
+static unsigned beats, spent;
+static void count_down(void)
+{
+    if (sheet) {
+        if (sheet[1]) {
+            beats += sheet[1];
+            sheet += 2;
+            ++spent;
+        } else {
+            until = beats * song_tempo - spent;
+            sheet = 0;
+        }
+    } else if (until != 0 && until != NOTYET) {
+        --until;
+    }
+}
 
 #define OUTSIDE 0       /* SNDROOM: no room */
 #define FULL    15      /* SNDVOL and SMPVOL: as loud as it was recorded */
@@ -1012,6 +1061,7 @@ int main(void)
     for (;;) {
         TMRHALT = 0;
         TMRSTAT = 0;
+        count_down();
         if (wait) {
             if (wait > 1) {
                 --wait;
@@ -1028,6 +1078,9 @@ int main(void)
                 }
                 carol_start(order[at]);
                 finale = at == SONGS - 1;
+                if (at == SONGS - 2) {
+                    sheet = parts[0].at;
+                }
             }
         } else if (carol_tick()) {
             pause = FADED;
