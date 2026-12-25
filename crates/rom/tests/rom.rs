@@ -1,9 +1,10 @@
-//! Where the ROM images lie. The tests that need the shell of /bin come with
-//! the file system.
+//! Where the ROM images lie, and the shell of /bin.
 
 use go65_assemble::assemble;
 use go65_cpu::Cpu;
+use go65_osfs::{SHELL_BASE, SHELL_END};
 use go65_rom::*;
+use go65_testroot::{repository, shell};
 
 const IMAGES: [(&str, &str); 4] = [
     ("kernal", KERNAL),
@@ -197,5 +198,46 @@ fn the_monitor_does_not_call_the_shell() {
         let names = fields.len() == 3 && fields[0] == "SYSOPEN";
         let calls = upper.contains("JSR $D9") || upper.contains("JMP $D9");
         assert!(!names && !calls, "{line}");
+    }
+}
+
+/// /bin/sh ends inside its region (ADR 0110).
+#[test]
+fn the_shell_of_bin_fits() {
+    let used = used(&shell());
+    let first = used.iter().position(|&used| used).unwrap();
+    let last = used.iter().rposition(|&used| used).unwrap();
+    assert!(
+        first >= usize::from(SHELL_BASE),
+        "it starts at ${first:04X}"
+    );
+    assert!(last < usize::from(SHELL_END), "it ends at ${last:04X}");
+}
+
+/// The shell's region is named in places that must agree (ADR 0110): SHBASE and
+/// SHEND in the ROM, `SHELL_BASE` and `SHELL_END`, the origin of
+/// examples/bin/sh.asm, and the end of MAIN in go65.cfg.
+#[test]
+fn the_region_of_the_shell_is_pinned() {
+    let words = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
+    for (name, want) in [("SHBASE", SHELL_BASE), ("SHEND", SHELL_END)] {
+        let mut lines = SHELL.lines().map(words);
+        assert!(
+            lines.any(|line| line.starts_with(&format!("{name} = ${want:04X}"))),
+            "{name}"
+        );
+    }
+    let config = repository().join("lib/go65/go65.cfg");
+    for (text, want) in [
+        (shell(), format!("* = ${SHELL_BASE:04X}")),
+        (
+            std::fs::read_to_string(config).unwrap(),
+            format!("__MAINTOP__: type = weak, value = ${SHELL_BASE:04X}"),
+        ),
+    ] {
+        assert!(
+            text.lines().map(words).any(|line| line.starts_with(&want)),
+            "{want}"
+        );
     }
 }

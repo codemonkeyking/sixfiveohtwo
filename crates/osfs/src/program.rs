@@ -1,0 +1,244 @@
+//! Finds programs, and builds the ones that are sources.
+
+use std::path::Path;
+
+use go65_assemble::{Options, Segment, assemble_overlays, hostfile};
+use go65_computer::bank::{first_firmware, first_firmware_change};
+use go65_cpu::Cpu;
+use go65_text::Bank;
+
+use crate::image::{IMAGE_STAGE, build_image};
+use crate::{Errno, Fs, base, parent, rel};
+
+/// The first address a loaded program may write. Below it are the zero page,
+/// the stack, and the OS buffers (ADR 0067); the shell refuses a load that would
+/// change them.
+pub const PROGRAM_BASE: u16 = 0x0a00;
+
+/// The region the resident shell /bin/sh owns starts here (ADR 0110). Only the
+/// boot load of /bin/sh or /bin/sh.asm may write it.
+pub const SHELL_BASE: u16 = 0xbb00;
+/// And ends below here.
+pub const SHELL_END: u16 = 0xc800;
+
+/// Reports whether `abs` names the shell, which may write its region.
+pub fn is_shell(abs: &[u8]) -> bool {
+    abs == b"/bin/sh" || abs == b"/bin/sh.asm"
+}
+
+/// The startup screen, which the host builds even in native mode so that a boot
+/// does not wait for the tools (ADR 0129).
+const STARTUP: [&[u8]; 2] = [b"/bin/splash", b"/bin/splash.asm"];
+
+/// What the shell does to run a program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Program {
+    /// Load the image at this path. It is `IMAGE_STAGE` for a source that the
+    /// host built.
+    Image(Vec<u8>),
+    /// Build the source at this path with the tools in /bin.
+    Build(Vec<u8>),
+}
+
+/// Why there is no program. The text is empty when no command has the name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub errno: Errno,
+    pub text: String,
+}
+
+fn refuse(text: impl Into<String>) -> Refusal {
+    Refusal {
+        errno: Errno::ENOEXEC,
+        text: text.into(),
+    }
+}
+
+impl From<Errno> for Refusal {
+    fn from(errno: Errno) -> Self {
+        Refusal {
+            errno,
+            text: errno.message().into(),
+        }
+    }
+}
+
+/// The name's part from its last dot on.
+fn extension(abs: &[u8]) -> &[u8] {
+    let name = base(abs);
+    let dot = name.iter().rposition(|&b| b == b'.');
+    dot.map_or(b"", |dot| &name[dot..])
+}
+
+/// The first address that the assembler changed and may not.
+fn forbidden(before: &Bank, after: &Bank, shell: bool) -> Option<String> {
+    if let Some(addr) = first_firmware_change(before, after) {
+        return Some(format!("writes firmware at ${addr:04X}"));
+    }
+    let changed = |addrs: std::ops::Range<u16>| {
+        addrs.into_iter().find(|&addr| {
+            let at = usize::from(addr);
+            before[at] != after[at]
+        })
+    };
+    if let Some(addr) = changed(0..PROGRAM_BASE) {
+        return Some(format!("writes OS memory at ${addr:04X}"));
+    }
+    let addr = changed(SHELL_BASE..SHELL_END).filter(|_| !shell)?;
+    Some(format!("writes shell memory at ${addr:04X}"))
+}
+
+impl Fs {
+    fn is_file(&self, abs: &[u8]) -> bool {
+        self.metadata(abs).is_ok_and(|info| info.is_file())
+    }
+
+    /// Reports whether the root has the startup screen, as an image or as its
+    /// source.
+    pub fn has_startup_screen(&self) -> bool {
+        STARTUP.iter().any(|path| self.is_file(path))
+    }
+
+    /// Finds the program a command names. A name without "/" is looked up in
+    /// /bin: the binary /bin/name (or source when the name ends in .asm or
+    /// .c), else /bin/name.asm, else /bin/name.c. A name with "/" is a path
+    /// from the current directory. A source is assembled or compiled, over
+    /// `memory` as it is, and staged as `IMAGE_STAGE`; one that would write
+    /// memory it may not is refused.
+    pub fn exec(&mut self, memory: &Bank, name: &[u8]) -> Result<Program, Refusal> {
+        if self.native_build
+            && let Some(source) = self.native_source(name)
+        {
+            return Ok(Program::Build(source));
+        }
+        if name.contains(&b'/') {
+            return self.load(memory, name);
+        }
+        match self.find_command(name) {
+            Some(abs) => self.stage(memory, abs),
+            None => Err(Refusal {
+                errno: Errno::ENOENT,
+                text: String::new(),
+            }),
+        }
+    }
+
+    /// Finds the program at a path, without looking in /bin.
+    pub fn load(&mut self, memory: &Bank, path: &[u8]) -> Result<Program, Refusal> {
+        if path.is_empty() {
+            return Err(Errno::ENOENT.into());
+        }
+        let abs = self.resolve(path);
+        if self.metadata(&abs)?.is_dir() {
+            return Err(Errno::EISDIR.into());
+        }
+        self.stage(memory, abs)
+    }
+
+    fn find_command(&self, name: &[u8]) -> Option<Vec<u8>> {
+        let paths = ["", ".asm", ".c"].map(|end| [b"/bin/", name, end.as_bytes()].concat());
+        paths.into_iter().find(|path| self.is_file(path))
+    }
+
+    /// The source a name resolves to, when the tools that build it are in /bin.
+    fn native_source(&self, name: &[u8]) -> Option<Vec<u8>> {
+        let abs = if name.contains(&b'/') {
+            Some(self.resolve(name)).filter(|abs| self.is_file(abs))
+        } else {
+            self.find_command(name)
+        }?;
+        let tools: &[&str] = match extension(&abs) {
+            b".asm" => &["run", "cc", "asm"],
+            b".c" => &["run", "cc", "asm", "cpp", "mcc"],
+            _ => return None,
+        };
+        let installed = |tool: &&str| self.loadable(&[b"/bin/", tool.as_bytes()].concat());
+        let native = !STARTUP.contains(&&abs[..]) && tools.iter().all(installed);
+        native.then_some(abs)
+    }
+
+    /// Reports whether a file is an image that the loader would accept: an
+    /// address and at least one byte, none below `PROGRAM_BASE` or in firmware.
+    /// A tool built too large for memory does not count as installed.
+    fn loadable(&self, abs: &[u8]) -> bool {
+        let body = self.root.read(rel(abs)).unwrap_or_default();
+        let [low, high, main @ ..] = &body[..] else {
+            return false;
+        };
+        let load = u16::from_le_bytes([*low, *high]);
+        let end = usize::from(load) + main.len();
+        let in_shell = load < SHELL_END && end > usize::from(SHELL_BASE);
+        !main.is_empty()
+            && load >= PROGRAM_BASE
+            && !in_shell
+            && first_firmware(load, main.len()).is_none()
+    }
+
+    /// Builds or names the image of a file for the shell's loader: a source is
+    /// built on the host and staged, a binary is named by its path in the root.
+    fn stage(&mut self, memory: &Bank, abs: Vec<u8>) -> Result<Program, Refusal> {
+        self.staged = match extension(&abs) {
+            b".asm" => self.assemble(memory, &abs)?,
+            b".c" => {
+                let compile = self.compile.as_ref();
+                let compile = compile.ok_or_else(|| refuse("no C compiler"))?;
+                compile(&hostfile::join(&self.host_dir, rel(&abs))).map_err(refuse)?
+            }
+            _ => return Ok(Program::Image(abs)),
+        };
+        Ok(Program::Image(IMAGE_STAGE.into()))
+    }
+
+    /// Assembles a source and turns what it wrote into an image. Two runs over
+    /// opposite memories tell the written bytes (equal in both) from the rest;
+    /// bytes between the first and the last written one that the source did not
+    /// write keep what `memory` holds.
+    fn assemble(&self, memory: &Bank, abs: &[u8]) -> Result<Vec<u8>, Refusal> {
+        let (a, origin, segments) = self.assemble_over(memory, abs)?;
+        let mut opposite = Box::new(*memory);
+        opposite.iter_mut().for_each(|b| *b = !*b);
+        let (b, _, _) = self.assemble_over(&opposite, abs)?;
+        let mut written = (0..a.len()).filter(|&at| a[at] == b[at]);
+        let first = written.next().ok_or_else(|| refuse("not an executable"))?;
+        let last = written.next_back().unwrap_or(first);
+        let main = &a[first..=last];
+        Ok(build_image(first as u16, main, origin, &segments))
+    }
+
+    fn assemble_over(
+        &self,
+        memory: &Bank,
+        abs: &[u8],
+    ) -> Result<(Box<Bank>, u16, Vec<Segment>), Refusal> {
+        let body = self.root.read(rel(abs)).map_err(|err| Refusal {
+            text: hostfile::describe("openat", rel(abs), &err),
+            errno: err.into(),
+        })?;
+        let mut c = Cpu::new();
+        c.core.memory.copy_from_slice(memory);
+        let options = Options {
+            dir: Some(&hostfile::join(&self.host_dir, rel(parent(abs)))),
+            root: Some(&self.host_dir),
+            allow: Some(&|path| self.include_allowed(path)),
+        };
+        let built = assemble_overlays(&mut c, &body, &options);
+        let (origin, segments) = built.map_err(|err| refuse(err.0))?;
+        match forbidden(memory, &c.core.memory, is_shell(abs)) {
+            Some(text) => Err(refuse(text)),
+            None => Ok((c.core.memory, origin, segments)),
+        }
+    }
+
+    /// Reports whether a host file, after symlinks, lies inside the mounted
+    /// root or the system include directory.
+    fn include_allowed(&self, path: &Path) -> bool {
+        let Ok(real) = path.canonicalize() else {
+            // The include fails on its own with "cannot include".
+            return true;
+        };
+        let mut dirs = [Some(&self.host_dir), self.include_dir.as_ref()]
+            .into_iter()
+            .flatten();
+        dirs.any(|dir| dir.canonicalize().is_ok_and(|dir| real.starts_with(dir)))
+    }
+}

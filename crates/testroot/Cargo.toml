@@ -1,0 +1,13 @@
+[package]
+name = "go65-testroot"
+description = "Puts the shell into the root of a test"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+go65-assemble = { path = "../assemble" }

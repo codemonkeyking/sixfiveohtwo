@@ -55,8 +55,9 @@ impl Bus for Device {
         value
     }
 
-    fn store(&mut self, core: &mut Core, addr: u16, value: u8) {
-        self.note('w', addr, value, core.cycles);
+    fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
+        let Cpu { core, bus } = cpu;
+        bus.note('w', addr, value, core.cycles);
         if addr >> 8 != 0xd0 {
             core.memory[usize::from(addr)] = value;
             return;

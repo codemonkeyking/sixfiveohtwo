@@ -156,7 +156,7 @@ impl<B: Bus> Cpu<B> {
     }
 
     pub fn store(&mut self, addr: u16, value: u8) {
-        self.bus.store(&mut self.core, addr, value);
+        B::store(self, addr, value);
     }
 
     pub(crate) fn push(&mut self, value: u8) {

@@ -1,12 +1,14 @@
 //! Host paths and files as Go's standard library treats them, so that both
 //! versions resolve the same paths and print the same errors (ADR 0135).
 
-use std::env;
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::{env, process};
 
 /// The shortest path that means the same, found without looking at the disk:
 /// Go's `filepath.Clean`.
@@ -74,9 +76,71 @@ pub fn reason(err: &io::Error) -> String {
     text.to_lowercase()
 }
 
+/// Tries new names below `dir`, which start with `prefix`, until `create` makes
+/// one that nothing had.
+fn create_new<T>(
+    dir: &Path,
+    prefix: &str,
+    create: impl Fn(&Path) -> io::Result<T>,
+) -> io::Result<(T, PathBuf)> {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    loop {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = dir.join(format!("{prefix}{}-{n}", process::id()));
+        match create(&path) {
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
+            result => return Ok((result?, path)),
+        }
+    }
+}
+
+/// Makes a file that only this user can read, as Go's `os.CreateTemp` does.
+/// The caller removes it.
+pub fn create_temp(dir: &Path, prefix: &str) -> io::Result<(File, PathBuf)> {
+    create_new(dir, prefix, |path| {
+        let mut options = File::options();
+        options.write(true).create_new(true).mode(0o600).open(path)
+    })
+}
+
+/// A directory for this user alone, which goes when this is dropped.
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    pub fn new(prefix: &str) -> io::Result<Self> {
+        let create = |path: &Path| fs::DirBuilder::new().mode(0o700).create(path);
+        let ((), path) = create_new(&env::temp_dir(), prefix, create)?;
+        Ok(TempDir(path))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        // What is left in the system's directory does no harm.
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn temporary_names_are_new() {
+        let dir = TempDir::new("go65-test-").unwrap();
+        let (_, a) = create_temp(dir.path(), "x-").unwrap();
+        let (_, b) = create_temp(dir.path(), "x-").unwrap();
+        assert_ne!(a, b);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        assert!(create_temp(&dir.path().join("none"), "x-").is_err());
+        let path = dir.path().to_owned();
+        drop(dir);
+        assert!(!path.exists());
+    }
 
     #[test]
     fn clean_is_go_s() {
