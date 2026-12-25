@@ -72,7 +72,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: spin sprites help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots shapes mandel check functional-rom functional rust parity rust-functional c-testsuite-fetch c-testsuite
+.PHONY: spin sprites help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots shapes mandel check functional-rom functional rust parity rust-functional rust-c-testsuite c-testsuite-fetch c-testsuite
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -263,22 +263,22 @@ functional: functional-rom ## Run the CPU against Klaus Dormann's functional tes
 # Go and Rust are compared (ADR 0133): the processors, with the functional test
 # when its ROM has been fetched, the assembler and the screen (ADR 0135), sound
 # (ADR 0136), the computer with its devices and ROM (ADR 0137), files, sessions
-# and C (ADR 0138), and whole runs of the two programs (ADR 0139). C is compared
-# when cc65 has been built.
+# and C (ADR 0138), whole runs of the two programs (ADR 0139), and what they read
+# from the feature files (ADR 0141). C is compared when cc65 has been built.
 PARITY_GO     := target/parity-go
 PARITY_RUST   := target/release/examples
 PARITY_SOURCE := $(shell git ls-files '*.asm')
 PARITY_CC     := $(if $(wildcard $(CLIB_OUT)/go65.lib),$(CC65_DIR))
 PARITY_MP3    := $(wildcard internal/sound/testdata/*.mp3 examples/bin/*.mp3)
 
-.PHONY: parity-build parity-cpu parity-host parity-sound parity-machine parity-session parity-runs
+.PHONY: parity-build parity-cpu parity-host parity-sound parity-machine parity-session parity-runs parity-features
 parity: parity-build ## Compare the Rust packages with the Go ones
-	@$(MAKE) --no-print-directory -j6 parity-cpu parity-host parity-sound parity-machine parity-session parity-runs
+	@$(MAKE) --no-print-directory -j7 parity-cpu parity-host parity-sound parity-machine parity-session parity-runs parity-features
 
 parity-build:
 	@mkdir -p $(PARITY_GO)
 	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace ./internal/parity/soundtrace \
-		./internal/parity/machinetrace ./internal/parity/sessiontrace ./internal/parity/runs ./cmd/go65
+		./internal/parity/machinetrace ./internal/parity/sessiontrace ./internal/parity/featuretrace ./internal/parity/runs ./cmd/go65
 	@$(CARGO) build --quiet --locked --release --workspace --examples --bins
 
 parity-cpu:
@@ -317,13 +317,17 @@ parity-session:
 parity-runs:
 	@$(PARITY_GO)/runs $(if $(PARITY_CC),-cc "$(PARITY_CC)") $(PARITY_GO)/go65 target/release/go65
 
+parity-features:
+	@PARITY_WORK=target/parity/features scripts/parity.sh $(PARITY_GO)/featuretrace $(PARITY_RUST)/featuretrace \
+		$(wildcard features/*.feature)
+
 # The parts run at once; cargo makes those that share a build wait. Their
 # output stays in target/gate until the next run.
-RUST_PARTS := rust-format rust-clippy rust-cover rust-examples rust-scripts parity
+RUST_PARTS := rust-format rust-clippy rust-cover rust-examples rust-features rust-scripts parity
 RUST_LOGS  := target/gate
 .PHONY: $(RUST_PARTS)
 
-rust: clib ## Format-check, clippy, tests with 90% line coverage, and parity for Rust
+rust: clib ## Format-check, clippy, tests with 90% line coverage, features, and parity for Rust
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Rust checks (≥$(COVER_FLOOR)%% lines)$(C_RESET)\n'
 	@mkdir -p $(RUST_LOGS); \
 	pids=""; \
@@ -346,6 +350,7 @@ rust: clib ## Format-check, clippy, tests with 90% line coverage, and parity for
 		fi; \
 	done; \
 	grep -h 'parity' "$(RUST_LOGS)/parity.log"; \
+	grep -oE '(features|c-testsuite): [0-9].*' "$(RUST_LOGS)/rust-features.log"; \
 	exit "$$fail"
 
 rust-format:
@@ -357,10 +362,13 @@ rust-clippy:
 rust-cover: # each test in a process of its own, which is ten times as fast
 	@host="$$($(CARGO) -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')"; \
 	env "CARGO_TARGET_$${host}_RUNNER=$(CURDIR)/scripts/each-test.sh" \
-		$(CARGO) llvm-cov --quiet --locked --workspace --exclude go65-examples --fail-under-lines $(COVER_FLOOR)
+		$(CARGO) llvm-cov --quiet --locked --workspace --exclude go65-examples --exclude go65-features --fail-under-lines $(COVER_FLOOR)
 
 rust-examples: # they test C and 6502 code, for minutes if not optimized
 	@$(CARGO) test --quiet --locked --release --package go65-examples
+
+rust-features: # with the c-testsuite if it has been fetched (ADR 0141)
+	@$(CARGO) test --quiet --locked --release --package go65-features -- --nocapture
 
 rust-scripts:
 	@$(GO) test -count=1 ./scripts ./internal/parity/... # the cache does not see the shell scripts change
@@ -381,6 +389,9 @@ c-testsuite-fetch: ## Fetch the c-testsuite C tests at a pinned commit (ISC and 
 
 c-testsuite: clib c-testsuite-fetch ## Compile the c-testsuite C89 tests with mcc and compare their output (ADR 0092)
 	@C_TESTSUITE_REQUIRED=1 $(GO) test ./features -run TestCTestSuite -v -timeout 30m
+
+rust-c-testsuite: clib c-testsuite-fetch ## Run the c-testsuite C89 tests on the Rust host (ADR 0141)
+	@C_TESTSUITE_REQUIRED=1 $(CARGO) test --quiet --locked --release --package go65-features --test c_testsuite -- --nocapture
 
 run: clib ## Boot the OS shell with examples/ mounted as / (go65 -root examples)
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_RUN)  go run ./cmd/go65 -root examples$(C_RESET)\n'

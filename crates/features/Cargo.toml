@@ -1,0 +1,25 @@
+[package]
+name = "go65-features"
+description = "Runs the feature files and the c-testsuite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+go65-assemble = { path = "../assemble" }
+go65-cc = { path = "../cc" }
+go65-clock = { path = "../clock" }
+go65-computer = { path = "../computer" }
+go65-cpu = { path = "../cpu" }
+go65-monitor = { path = "../monitor" }
+go65-osfs = { path = "../osfs" }
+go65-sound = { path = "../sound" }
+go65-soundtest = { path = "../soundtest" }
+go65-testroot = { path = "../testroot" }
+
+[dev-dependencies]
+go65-trace = { path = "../trace" }

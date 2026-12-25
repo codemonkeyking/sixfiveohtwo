@@ -158,8 +158,8 @@ jobs:
       - run: make cc65 clib
       - run: make bdd
 
-  # Format, clippy, tests with coverage, and parity with the Go processor
-  # (ADR 0133). Parity runs the Go program itself, which links the window (ADR
+  # Format, clippy, tests with coverage, the features and the c-testsuite (ADR
+  # 0141), and parity with the Go host (ADR 0133). Parity runs the Go program itself, which links the window (ADR
   # 0139).
   rust:
     needs: changes
@@ -203,4 +203,5 @@ jobs:
       # Fetches Klaus Dormann's functional test (GPLv3, not committed), so the
       # parity check of `make rust` has it too.
       - run: make rust-functional
+      - run: make rust-c-testsuite
       - run: make rust

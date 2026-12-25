@@ -713,6 +713,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "go65-features"
+version = "0.1.0"
+dependencies = [
+ "go65-assemble",
+ "go65-cc",
+ "go65-clock",
+ "go65-computer",
+ "go65-cpu",
+ "go65-monitor",
+ "go65-osfs",
+ "go65-sound",
+ "go65-soundtest",
+ "go65-testroot",
+ "go65-trace",
+]
+
+[[package]]
 name = "go65-keyboard"
 version = "0.1.0"
 dependencies = [

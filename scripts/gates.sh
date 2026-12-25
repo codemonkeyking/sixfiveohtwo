@@ -33,13 +33,10 @@ classify() {
       # Go code and what lints or pins it.
       *.go|go.mod|go.sum|.golangci.yml|cmd/*|internal/*)
         test=1 lint=1 bdd=1 ;;
-      # 6502 and C sources: tests and BDD read them, and so does the parity
-      # check of the assemblers; golangci-lint does not.
-      rom/*|include/*|examples/*|lib/*)
+      # 6502 and C sources and the features that run them: both hosts test with
+      # them (ADR 0141); golangci-lint does not read them.
+      rom/*|include/*|examples/*|lib/*|features/*|tools/*)
         test=1 bdd=1 rust=1 ;;
-      # The features that run them.
-      features/*|tools/*)
-        test=1 bdd=1 ;;
       # Anything unrecognized.
       *) all=1 ;;
     esac
