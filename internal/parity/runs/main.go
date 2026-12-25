@@ -57,7 +57,7 @@ func ffmpeg(args []string) {
 	name := "mux"
 	if slices.Contains(args, "rawvideo") {
 		name = "encode"
-		frame := make([]byte, frameBytes)
+		frame, frames := make([]byte, frameBytes), 0
 		for {
 			n, err := io.ReadFull(os.Stdin, frame)
 			if n > 0 {
@@ -66,6 +66,12 @@ func ffmpeg(args []string) {
 			if err != nil {
 				break
 			}
+			frames++
+		}
+		// A recording that is given up kills its ffmpeg, which may or may not
+		// have come this far.
+		if frames == 0 {
+			return
 		}
 	} else {
 		for i, arg := range args[:len(args)-1] {
