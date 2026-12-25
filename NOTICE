@@ -6,12 +6,13 @@ Technology or any other company named in its docs. Apple, Apple II, Apple IIe,
 Apple IIgs and Commodore 64 are trademarks of their owners, used here only to
 describe memory-map and monitor conventions the simulator follows.
 
-8x8 font (internal/text/font.go)
+8x8 font (internal/text/font.go, crates/text/src/font.rs)
   font8x8_basic by Daniel Hepper, https://github.com/dhepper/font8x8,
   Public Domain. It is based on a public domain VGA font credited to
   Marcel Sondaar and International Business Machines.
 
-6502 instruction cycle counts (internal/cpu/nmos_cycles_test.go, ADR 0048)
+6502 instruction cycle counts (internal/cpu/nmos_cycles_test.go,
+crates/cpu/tests/cycles.rs, ADR 0048)
   Checked against the NMOS table at https://www.masswerk.at/6502/6502_instruction_set.html
 
 NMOS decimal-mode behavior (internal/cpu/opcode/helpers.go, ADR 0057)

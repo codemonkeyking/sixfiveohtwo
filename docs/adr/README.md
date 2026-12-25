@@ -138,3 +138,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0132](0132-xmas-loads-its-scene.md) | xmas loads its scene from a file | Accepted |
 | [0133](0133-port-the-host-to-rust.md) | Port the host to Rust, side by side with Go | Accepted |
 | [0134](0134-rust-processor-core-and-bus.md) | The Rust processor is a core and a bus | Accepted |
+| [0135](0135-rust-assembler-and-display.md) | The Rust assembler and display need no crates and read as Go | Accepted |

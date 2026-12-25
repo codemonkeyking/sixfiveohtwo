@@ -1,0 +1,360 @@
+//! The host assembler. It is the Rust version of the Go package
+//! `internal/assemble` (ADR 0133, 0135), and `make parity` compares the two.
+
+mod encode;
+pub mod hostfile;
+mod opcodes;
+mod scan;
+mod source;
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::Path;
+
+use encode::{Labels, encode, parse_value, value};
+use go65_cpu::{Bus, Cpu, RunOptions};
+
+/// Programs start here if they do not say where (ADR 0067).
+const DEFAULT_ORIGIN: u16 = 0x0a00;
+
+/// Overlay segments (ADR 0091). A program that is too big for main memory puts
+/// some of its code after `.overlay n`: the lines are assembled as if they sat
+/// at `OVERLAY_BASE`, the address of the window every segment runs from, but
+/// their bytes come back as segment n instead of going to memory, and the OS
+/// keeps them in aux memory until the program runs them.
+pub const OVERLAY_BASE: u16 = 0x7800;
+/// The size of the window and so of the longest segment.
+pub const OVERLAY_SIZE: u16 = 0x4000;
+
+/// Why a source was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Error(pub String);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// An error that quotes the source.
+fn fail(what: &str, source: &[u8]) -> Error {
+    Error(format!("{what}{}", String::from_utf8_lossy(source)))
+}
+
+/// The code of one overlay, as it sits at `OVERLAY_BASE`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Segment {
+    pub n: u8,
+    pub bytes: Vec<u8>,
+}
+
+/// Where `.include` lines find their files.
+#[derive(Clone, Copy, Default)]
+pub struct Options<'a> {
+    /// The directory relative paths resolve from. Without it they fail.
+    pub dir: Option<&'a Path>,
+    /// The host directory that paths starting with "/" resolve from (ADR
+    /// 0086). Without it they are paths of the host.
+    pub root: Option<&'a Path>,
+    /// Gets the absolute host path of every included file; an include it
+    /// rejects fails the assemble. The OS keeps includes inside the mounted
+    /// root and the system include directory with it.
+    pub allow: Option<&'a dyn Fn(&Path) -> bool>,
+}
+
+/// Writes a source into memory. On an error memory is unchanged. The origin
+/// that is returned is the first `* =` or `.org`, or $0A00 if there is none.
+/// Relative `.include` lines fail: `assemble_file` resolves them.
+pub fn assemble<B: Bus>(c: &mut Cpu<B>, source: &[u8]) -> Result<u16, Error> {
+    assemble_with(c, source, &Options::default())
+}
+
+/// Reads and assembles a file, whose `.include` lines resolve from where it is.
+pub fn assemble_file<B: Bus>(c: &mut Cpu<B>, path: &Path) -> Result<u16, Error> {
+    let body = hostfile::read(path).map_err(Error)?;
+    let file = hostfile::absolute(path)
+        .map_err(|_| Error(format!("cannot include: {}", path.display())))?;
+    let options = Options {
+        dir: file.parent(),
+        ..Options::default()
+    };
+    assemble_with(c, &body, &options)
+}
+
+/// Assembles a source that was read some other way than by its path.
+pub fn assemble_with<B: Bus>(
+    c: &mut Cpu<B>,
+    source: &[u8],
+    options: &Options,
+) -> Result<u16, Error> {
+    let program = build(source, options)?;
+    if !program.segments.is_empty() {
+        return Err(Error("overlay segments need the OS loader".into()));
+    }
+    program.install(c);
+    Ok(program.origin)
+}
+
+/// Assembles a source that may hold overlay segments, and returns them with
+/// the origin.
+pub fn assemble_overlays<B: Bus>(
+    c: &mut Cpu<B>,
+    source: &[u8],
+    options: &Options,
+) -> Result<(u16, Vec<Segment>), Error> {
+    let program = build(source, options)?;
+    if !program.segments.is_empty() {
+        let window = usize::from(OVERLAY_BASE)..usize::from(OVERLAY_BASE + OVERLAY_SIZE);
+        for (addr, bytes) in &program.writes {
+            let at = usize::from(*addr);
+            if at < window.end && at + bytes.len() > window.start {
+                return Err(Error(format!(
+                    "the program passes the overlay window at ${OVERLAY_BASE:04X}"
+                )));
+            }
+        }
+    }
+    program.install(c);
+    let segments = program.segments.into_iter().filter_map(|(n, bytes)| {
+        let n = u8::try_from(n).ok()?;
+        Some(Segment { n, bytes })
+    });
+    Ok((program.origin, segments.collect()))
+}
+
+/// The section that lines belong to: main memory, or a segment, whose position
+/// survives a visit to another section.
+#[derive(Default)]
+struct Sections {
+    segment: Option<i64>,
+    main_pc: u16,
+    segment_pcs: BTreeMap<i64, u16>,
+}
+
+impl Sections {
+    /// Handles a section line and returns the new pc, or `None` when the line
+    /// is not one. An origin line leaves a segment for main memory.
+    fn step(&mut self, line: &[u8], mut pc: u16) -> Option<u16> {
+        let Some(number) = overlay(line) else {
+            if self.segment.is_some() && origin(line).is_some() {
+                self.segment_pcs
+                    .extend(self.segment.take().map(|n| (n, pc)));
+            }
+            return None;
+        };
+        if let Some(n) = self.segment.take() {
+            self.segment_pcs.insert(n, pc);
+            pc = self.main_pc;
+        }
+        let Some(n) = number else {
+            return Some(pc);
+        };
+        self.main_pc = pc;
+        self.segment = Some(n);
+        Some(self.segment_pcs.get(&n).copied().unwrap_or(OVERLAY_BASE))
+    }
+}
+
+/// The number on an `.overlay` line, if it is one and has one.
+fn overlay(line: &[u8]) -> Option<Option<i64>> {
+    let rest = scan::prefix(line, ".overlay")?;
+    if rest.is_empty() {
+        return Some(None);
+    }
+    let digits = scan::spaced(rest)?;
+    if !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let number = str::from_utf8(digits).ok()?.parse();
+    Some(Some(number.unwrap_or(i64::MAX)))
+}
+
+/// The expression of a `* =` or `.org` line.
+fn origin(line: &[u8]) -> Option<&[u8]> {
+    let star = || {
+        let rest = scan::skip(line.strip_prefix(b"*")?);
+        scan::some(rest.strip_prefix(b"=")?)
+    };
+    star().or_else(|| scan::spaced(scan::prefix(line, ".org")?))
+}
+
+/// The name and value of a `name = value` line.
+fn constant(line: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (name, rest) = scan::word(line)?;
+    let text = scan::some(scan::skip(rest).strip_prefix(b"=")?)?;
+    Some((name, text))
+}
+
+/// The address of a `GO` line, empty for the last origin.
+fn go(line: &[u8]) -> Option<&[u8]> {
+    match scan::prefix(line, "GO")? {
+        [] => Some(b""),
+        rest => scan::spaced(rest).map(scan::trim),
+    }
+}
+
+/// What a line does. Without `resolve` only the length of the bytes counts.
+enum Emit {
+    Bytes(Vec<u8>),
+    Origin(u16),
+    /// Run from an address, or from the last origin.
+    Go(Option<u16>),
+}
+
+fn emit(line: &[u8], labels: &Labels, pc: u16, resolve: bool) -> Result<Emit, Error> {
+    if let Some(expr) = go(line) {
+        if !resolve || expr.is_empty() {
+            return Ok(Emit::Go(None));
+        }
+        return Ok(Emit::Go(Some(value(expr, labels)? as u16)));
+    }
+    if let Some(expr) = origin(line) {
+        let addr = parse_value(expr, labels)?.ok_or_else(|| fail("invalid origin: ", line))?;
+        return Ok(Emit::Origin(addr as u16));
+    }
+    if constant(line).is_some() {
+        return Ok(Emit::Bytes(Vec::new()));
+    }
+    if let Some(list) = scan::prefix(line, ".byte").and_then(scan::spaced) {
+        let parts = source::split_args(list);
+        if !resolve {
+            return Ok(Emit::Bytes(vec![0; parts.len()]));
+        }
+        let bytes = parts.iter().map(|part| Ok(value(part, labels)? as u8));
+        return Ok(Emit::Bytes(bytes.collect::<Result<_, Error>>()?));
+    }
+    if let Some(text) = scan::prefix(line, ".text").and_then(scan::spaced) {
+        let quoted = scan::trim(text)
+            .strip_prefix(b"\"")
+            .and_then(|rest| rest.strip_suffix(b"\""));
+        let quoted = quoted.ok_or_else(|| fail("invalid text: ", text))?;
+        return Ok(Emit::Bytes(quoted.to_vec()));
+    }
+    let mut rest = line;
+    if let Some(after) = scan::word(line).and_then(|(_, rest)| rest.strip_prefix(b":")) {
+        rest = scan::trim(after);
+        if rest.is_empty() {
+            return Ok(Emit::Bytes(Vec::new()));
+        }
+    }
+    let instruction = rest
+        .split_at_checked(3)
+        .filter(|(name, _)| name.iter().all(u8::is_ascii_alphabetic))
+        .and_then(|(name, rest)| Some((name, scan::argument(rest)?)));
+    let (name, operand) = instruction.ok_or_else(|| fail("unknown mnemonic: ", line))?;
+    encode(name, operand, labels, pc, resolve).map(Emit::Bytes)
+}
+
+/// An assembled program that is not in memory yet.
+struct Program {
+    origin: u16,
+    writes: Vec<(u16, Vec<u8>)>,
+    segments: BTreeMap<i64, Vec<u8>>,
+    go: Option<u16>,
+}
+
+impl Program {
+    fn install<B: Bus>(&self, c: &mut Cpu<B>) {
+        for (addr, bytes) in &self.writes {
+            let mut at = *addr;
+            for &b in bytes {
+                c.core.memory[usize::from(at)] = b;
+                at = at.wrapping_add(1);
+            }
+        }
+        if let Some(addr) = self.go {
+            c.call_from_memory(addr, RunOptions::default());
+        }
+    }
+}
+
+/// The first pass: the value of every name.
+fn define(lines: &[Vec<u8>]) -> Result<Labels, Error> {
+    let mut labels = Labels::new();
+    let mut sections = Sections::default();
+    let mut pc = 0_u16;
+    for line in lines {
+        if let Some(next) = sections.step(line, pc) {
+            pc = next;
+            continue;
+        }
+        if let Some((name, text)) = constant(line) {
+            if opcodes::is_mnemonic(name) {
+                return Err(fail("a name cannot be an instruction: ", line));
+            }
+            let value = value(text, &labels).map_err(|_| fail("invalid constant: ", line))?;
+            labels.insert(name.to_vec(), value);
+            continue;
+        }
+        if let Some((name, [b':', ..])) = scan::word(line) {
+            labels.insert(name.to_vec(), i64::from(pc));
+        }
+        match emit(line, &labels, pc, false)? {
+            Emit::Bytes(bytes) => pc = pc.wrapping_add(bytes.len() as u16),
+            Emit::Origin(addr) => pc = addr,
+            Emit::Go(_) => {}
+        }
+    }
+    Ok(labels)
+}
+
+fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
+    let expanded = source::expand_includes(source, options.dir, options, &mut Vec::new())?;
+    let lines = source::expand_macros(source::normalize(&expanded))?;
+    let labels = define(&lines)?;
+    let mut program = Program {
+        origin: DEFAULT_ORIGIN,
+        writes: Vec::new(),
+        segments: BTreeMap::new(),
+        go: None,
+    };
+    let mut first_origin = None;
+    let mut last_origin = DEFAULT_ORIGIN;
+    let mut sections = Sections::default();
+    let mut pc = 0_u16;
+    for line in &lines {
+        if let Some(next) = sections.step(line, pc) {
+            pc = next;
+            continue;
+        }
+        match emit(line, &labels, pc, true)? {
+            Emit::Origin(addr) => {
+                pc = addr;
+                last_origin = addr;
+                first_origin.get_or_insert(addr);
+            }
+            Emit::Go(addr) => program.go = Some(addr.unwrap_or(last_origin)),
+            Emit::Bytes(bytes) if bytes.is_empty() => {}
+            Emit::Bytes(bytes) => {
+                let next = pc.wrapping_add(bytes.len() as u16);
+                if let Some(n) = sections.segment {
+                    program.add_to_segment(n, pc, &bytes)?;
+                } else {
+                    program.writes.push((pc, bytes));
+                }
+                pc = next;
+            }
+        }
+    }
+    program.origin = first_origin.unwrap_or(DEFAULT_ORIGIN);
+    Ok(program)
+}
+
+impl Program {
+    fn add_to_segment(&mut self, n: i64, pc: u16, bytes: &[u8]) -> Result<(), Error> {
+        let end = |at: usize| at + bytes.len();
+        let at = pc
+            .checked_sub(OVERLAY_BASE)
+            .map(usize::from)
+            .filter(|&at| end(at) <= usize::from(OVERLAY_SIZE))
+            .ok_or_else(|| Error(format!("overlay {n} exceeds the window")))?;
+        let segment = self.segments.entry(n).or_default();
+        if segment.len() < end(at) {
+            segment.resize(end(at), 0);
+        }
+        segment[at..end(at)].copy_from_slice(bytes);
+        Ok(())
+    }
+}

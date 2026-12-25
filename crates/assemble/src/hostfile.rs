@@ -1,0 +1,112 @@
+//! Host paths and files as Go's standard library treats them, so that both
+//! versions resolve the same paths and print the same errors (ADR 0135).
+
+use std::env;
+use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{self, Read};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+
+/// The shortest path that means the same, found without looking at the disk:
+/// Go's `filepath.Clean`.
+pub fn clean(path: &Path) -> PathBuf {
+    let path = path.as_os_str().as_bytes();
+    let absolute = path.starts_with(b"/");
+    let mut parts: Vec<&[u8]> = Vec::new();
+    for part in path.split(|&b| b == b'/') {
+        match part {
+            b"" | b"." => {}
+            b".." if parts.last().is_some_and(|&last| last != b"..") => {
+                parts.pop();
+            }
+            b".." if absolute => {}
+            _ => parts.push(part),
+        }
+    }
+    let mut out = if absolute { b"/".to_vec() } else { Vec::new() };
+    out.extend(parts.join(&b'/'));
+    if out.is_empty() {
+        out.push(b'.');
+    }
+    PathBuf::from(OsStr::from_bytes(&out))
+}
+
+/// `rest` below `base`, even if it starts with a slash: Go's `filepath.Join`.
+pub fn join(base: &Path, rest: &Path) -> PathBuf {
+    if base.as_os_str().is_empty() {
+        return clean(rest);
+    }
+    let mut path = base.as_os_str().to_owned();
+    path.push("/");
+    path.push(rest);
+    clean(Path::new(&path))
+}
+
+/// Go's `filepath.Abs`.
+pub fn absolute(path: &Path) -> io::Result<PathBuf> {
+    if path.is_absolute() {
+        return Ok(clean(path));
+    }
+    Ok(join(&env::current_dir()?, path))
+}
+
+/// Reads a whole file. The error is the text Go has for it, such as
+/// `open x.asm: no such file or directory`.
+pub fn read(path: &Path) -> Result<Vec<u8>, String> {
+    let mut file = File::open(path).map_err(|err| describe("open", path, &err))?;
+    let mut body = Vec::new();
+    file.read_to_end(&mut body)
+        .map_err(|err| describe("read", path, &err))?;
+    Ok(body)
+}
+
+/// An error of the system as Go words it: the operation, the path, and the
+/// system's text in lower case without its number.
+pub fn describe(operation: &str, path: &Path, err: &io::Error) -> String {
+    format!("{operation} {}: {}", path.display(), reason(err))
+}
+
+/// The system's text in lower case without its number.
+pub fn reason(err: &io::Error) -> String {
+    let text = err.to_string();
+    let text = text.split(" (os error ").next().unwrap_or_default();
+    text.to_lowercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_is_go_s() {
+        for (path, want) in [
+            ("", "."),
+            ("/", "/"),
+            ("/..", "/"),
+            ("/../a//b/./c/..", "/a/b"),
+            ("a/../..", ".."),
+            ("../../a/", "../../a"),
+            ("a/..", "."),
+        ] {
+            assert_eq!(clean(Path::new(path)), Path::new(want), "{path}");
+        }
+    }
+
+    #[test]
+    fn join_and_absolute() {
+        let join = |a, b| join(Path::new(a), Path::new(b));
+        assert_eq!(join("/root", "/lib/../v"), Path::new("/root/v"));
+        assert_eq!(join("", "a/b"), Path::new("a/b"));
+        assert_eq!(absolute(Path::new("/a/../b")).unwrap(), Path::new("/b"));
+        let here = env::current_dir().unwrap();
+        assert_eq!(absolute(Path::new("x/.")).unwrap(), here.join("x"));
+    }
+
+    #[test]
+    fn errors_read_as_go_s() {
+        let err = read(Path::new("/no/such.asm")).unwrap_err();
+        assert_eq!(err, "open /no/such.asm: no such file or directory");
+        assert_eq!(read(Path::new("/")).unwrap_err(), "read /: is a directory");
+    }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "go65-assemble"
+description = "The host assembler of sixfiveohtwo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+go65-cpu = { path = "../cpu" }

@@ -260,21 +260,31 @@ functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not co
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
 	@FUNCTIONAL_TEST_REQUIRED=1 $(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
 
-# The two processors are compared (ADR 0133), with the functional test when
-# its ROM has been fetched.
-CPUTRACE_GO   := target/cputrace-go
-CPUTRACE_RUST := target/release/examples/cputrace
+# Go and Rust are compared (ADR 0133): the processors, with the functional test
+# when its ROM has been fetched, and the assembler and the screen (ADR 0135).
+PARITY_GO     := target/parity-go
+PARITY_RUST   := target/release/examples
+PARITY_SOURCE := $(shell git ls-files '*.asm')
 
-parity: ## Compare the Rust processor with the Go one
-	@mkdir -p target
-	@$(GO) build -o $(CPUTRACE_GO) ./internal/parity/cputrace
-	@$(CARGO) build --quiet --locked --release --package go65-cpu --example cputrace
-	@if [ -f "$(FUNCTIONAL_ROM)" ]; then \
-		scripts/parity.sh $(CPUTRACE_GO) $(CPUTRACE_RUST) -rom "$(FUNCTIONAL_ROM)"; \
-	else \
+.PHONY: parity-build parity-cpu parity-host
+parity: parity-build ## Compare the Rust packages with the Go ones
+	@$(MAKE) --no-print-directory -j2 parity-cpu parity-host
+
+parity-build:
+	@mkdir -p $(PARITY_GO)
+	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace
+	@$(CARGO) build --quiet --locked --release --workspace --examples
+
+parity-cpu:
+	@if [ ! -f "$(FUNCTIONAL_ROM)" ]; then \
 		printf '$(C_YELLOW)$(ICON_INFO)$(C_RESET)  parity without the functional test (make functional-rom fetches it)\n'; \
-		scripts/parity.sh $(CPUTRACE_GO) $(CPUTRACE_RUST); \
 	fi
+	@PARITY_WORK=target/parity/cpu scripts/parity.sh $(PARITY_GO)/cputrace $(PARITY_RUST)/cputrace \
+		$(if $(wildcard $(FUNCTIONAL_ROM)),-rom "$(FUNCTIONAL_ROM)")
+
+parity-host:
+	@PARITY_WORK=target/parity/host scripts/parity.sh $(PARITY_GO)/hosttrace $(PARITY_RUST)/hosttrace \
+		-cases internal/parity/hosttrace/sources.txt $(PARITY_SOURCE)
 
 # The parts run at once; cargo makes those that share a build wait. Their
 # output stays in target/gate until the next run.

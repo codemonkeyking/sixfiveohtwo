@@ -10,13 +10,13 @@
 package main
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/codemonkeyking/sixfiveohtwo/internal/cpu"
+	"github.com/codemonkeyking/sixfiveohtwo/internal/parity/trace"
 )
 
 const (
@@ -30,65 +30,6 @@ const (
 	romBlock     = 65536
 	romLimit     = 100_000_000
 )
-
-// random is splitmix64.
-type random struct{ state uint64 }
-
-func (r *random) next() uint64 {
-	r.state += 0x9e3779b97f4a7c15
-	z := r.state
-	z = (z ^ z>>30) * 0xbf58476d1ce4e5b9
-	z = (z ^ z>>27) * 0x94d049bb133111eb
-	return z ^ z>>31
-}
-
-func (r *random) below(n uint64) uint64 { return r.next() % n }
-
-const (
-	fnvBasis = 0xcbf29ce484222325
-	fnvPrime = 0x100000001b3
-)
-
-// digest is 64-bit FNV-1a.
-func digest(h uint64, data []byte) uint64 {
-	for _, b := range data {
-		h = (h ^ uint64(b)) * fnvPrime
-	}
-	return h
-}
-
-// trace collects the cases of the blocks. With only set it prints that block
-// in full; otherwise it prints a digest of each.
-type trace struct {
-	out  *bufio.Writer
-	only string
-	n    int
-}
-
-// printf keeps quiet about errors: the writer remembers the first, and main
-// asks for it at the end.
-func (t *trace) printf(format string, args ...any) {
-	_, _ = fmt.Fprintf(t.out, format, args...)
-}
-
-// block runs f unless another block was asked for. The generator is seeded
-// by the name, so a block gives the same cases by itself.
-func (t *trace) block(name string, f func(r *random, line func(string))) {
-	if t.only != "" && t.only != name {
-		return
-	}
-	t.n++
-	h := uint64(fnvBasis)
-	f(&random{digest(fnvBasis, []byte(name))}, func(s string) {
-		if t.only != "" {
-			t.printf("%s\n", s)
-		}
-		h = digest(h, []byte(s+"\n"))
-	})
-	if t.only == "" {
-		t.printf("%s: %016X\n", name, h)
-	}
-}
 
 // device records each access with the cycle total, and does to the processor
 // what the devices of the machine do.
@@ -145,19 +86,19 @@ func state(c *cpu.CPU) string {
 }
 
 // scramble sets registers and flags.
-func scramble(c *cpu.CPU, r *random) {
-	v := r.next()
+func scramble(c *cpu.CPU, r *trace.Random) {
+	v := r.Next()
 	c.A, c.X, c.Y, c.S = byte(v), byte(v>>8), byte(v>>16), byte(v>>24)
 	c.PC = uint16(v >> 32)
 	c.C, c.Z, c.I, c.D = v>>48&1 != 0, v>>49&1 != 0, v>>50&1 != 0, v>>51&1 != 0
 	c.HardwareBRK, c.Halted = v>>52&1 != 0, false
 	c.V, c.N = v>>53&1 != 0, v>>54&1 != 0
-	c.Cycles = r.below(100000)
+	c.Cycles = r.Below(100000)
 }
 
-func fill(c *cpu.CPU, r *random) {
+func fill(c *cpu.CPU, r *trace.Random) {
 	for i := 0; i < len(c.Memory); i += 8 {
-		v := r.next()
+		v := r.Next()
 		for j := range 8 {
 			c.Memory[i+j] = byte(v >> (8 * j))
 		}
@@ -165,7 +106,7 @@ func fill(c *cpu.CPU, r *random) {
 }
 
 func memoryLine(c *cpu.CPU) string {
-	return fmt.Sprintf("memory %016X", digest(fnvBasis, c.Memory[:]))
+	return fmt.Sprintf("memory %016X", trace.Digest(trace.Basis, c.Memory[:]))
 }
 
 func legal() []byte {
@@ -267,12 +208,12 @@ func arithmetic(op byte, decimal, carry bool, line func(string)) {
 	}
 }
 
-func oneOpcode(op byte, r *random, line func(string)) {
+func oneOpcode(op byte, r *trace.Random, line func(string)) {
 	c := cpu.New()
 	fill(c, r)
 	for i := range opCases {
 		scramble(c, r)
-		v := r.next()
+		v := r.Next()
 		c.Memory[c.PC] = op
 		c.Memory[c.PC+1] = byte(v)
 		c.Memory[c.PC+2] = byte(v >> 8)
@@ -286,15 +227,15 @@ func oneOpcode(op byte, r *random, line func(string)) {
 	line(memoryLine(c))
 }
 
-func streams(ops []byte, r *random, line func(string)) {
+func streams(ops []byte, r *trace.Random, line func(string)) {
 	c := cpu.New()
 	fill(c, r)
 	for i := range streamCases {
 		scramble(c, r)
-		n := r.below(8)
+		n := r.Below(8)
 		bytes := make([]byte, 0, 8)
 		for range n {
-			v := r.next()
+			v := r.Next()
 			if v>>8%16 == 0 {
 				bytes = append(bytes, byte(v))
 			} else {
@@ -319,28 +260,28 @@ func hex(bytes []byte) string {
 	return s.String()
 }
 
-func programs(ops []byte, r *random, line func(string)) {
+func programs(ops []byte, r *trace.Random, line func(string)) {
 	c := cpu.New()
 	for i := range runCases {
 		for j := 0; j < len(c.Memory); j += 4 {
-			v := r.next()
+			v := r.Next()
 			for k := range 4 {
 				c.Memory[j+k] = ops[v>>(16*k)&0xffff%uint64(len(ops))]
 			}
 		}
 		// One undocumented byte in most programs.
-		at := r.below(65536)
-		c.Memory[at] = byte(r.next())
+		at := r.Below(65536)
+		c.Memory[at] = byte(r.Next())
 		scramble(c, r)
 		d := &device{}
-		v := r.next()
+		v := r.Next()
 		d.irq, d.irqFrom = v&1 != 0, c.Cycles+v>>8%400
-		v = r.next()
+		v = r.Next()
 		options := cpu.RunOptions{Limit: int(v>>8%300) + 1, Halts: v&1 != 0}
 		if v&2 != 0 {
 			options.Slice = int(v>>24%100) + 1
 		}
-		v = r.next()
+		v = r.Next()
 		breakAt, pauseAt := byte(v>>8), byte(v>>16)
 		if v&1 != 0 {
 			options.Break = func(c *cpu.CPU) bool {
@@ -357,7 +298,7 @@ func programs(ops []byte, r *random, line func(string)) {
 		from := state(c)
 		d.attach(c)
 		var res cpu.Result
-		v = r.next()
+		v = r.Next()
 		if v&1 != 0 {
 			res = cpu.CallFromMemory(c, uint16(v>>16), options)
 		} else {
@@ -371,21 +312,21 @@ func programs(ops []byte, r *random, line func(string)) {
 
 var pieces = []string{" ", ",", "\t", "$", "0x", "0X", "x", "0", "1", "9", "a", "F", "42", "fF", "g", "-", "é", "\n", "\r"}
 
-func texts(r *random, line func(string)) {
+func texts(r *trace.Random, line func(string)) {
 	c := cpu.New()
 	fill(c, r)
 	for range textCases {
 		scramble(c, r)
 		line(cpu.FormatState(c))
-		v := r.next()
+		v := r.Next()
 		start := uint16(v)
 		for _, s := range cpu.Disassemble(c, start, start+uint16(v>>16%40)) {
 			line(s)
 		}
 		var text strings.Builder
-		n := r.below(8)
+		n := r.Below(8)
 		for range n {
-			text.WriteString(pieces[r.below(uint64(len(pieces)))])
+			text.WriteString(pieces[r.Below(uint64(len(pieces)))])
 		}
 		shown := strings.NewReplacer("\n", "\\n", "\r", "\\r", "\t", "\\t")
 		if bytes, err := cpu.ParseHexBytes(text.String()); err != nil {
@@ -401,21 +342,21 @@ func texts(r *random, line func(string)) {
 
 // functional runs Klaus Dormann's test an instruction at a time. Its blocks
 // follow each other, so one block by itself means running up to it.
-func functional(t *trace, rom []byte) {
+func functional(t *trace.Trace, rom []byte) {
 	c := cpu.New()
 	c.HardwareBRK = true
 	copy(c.Memory[:], rom)
 	c.PC = 0x0400
-	h := uint64(fnvBasis)
+	h := uint64(trace.Basis)
 	for steps := 1; steps <= romLimit; steps++ {
 		pc := c.PC
 		res := cpu.RunFromMemory(c, 0xffff, cpu.RunOptions{Slice: 1})
 		name := ""
-		if t.only != "" || steps%romBlock == 0 || c.PC == pc || res.Stop == "unknown" {
+		if t.Only != "" || steps%romBlock == 0 || c.PC == pc || res.Stop == "unknown" {
 			name = fmt.Sprintf("rom %d", (steps-1)/romBlock)
 		}
-		if t.only != "" && t.only == name {
-			t.printf("%d: %04X %s %s\n", steps, pc, res.Stop, state(c))
+		if t.Only != "" && t.Only == name {
+			t.Printf("%d: %04X %s %s\n", steps, pc, res.Stop, state(c))
 		}
 		v := uint64(c.PC) | uint64(c.A)<<16 | uint64(c.X)<<24 | uint64(c.Y)<<32 | uint64(c.S)<<40
 		for i, on := range []bool{c.N, c.V, c.D, c.I, c.Z, c.C} {
@@ -423,53 +364,48 @@ func functional(t *trace, rom []byte) {
 				v |= 1 << (48 + i)
 			}
 		}
-		h = (h ^ v) * fnvPrime
-		h = (h ^ h>>32 ^ c.Cycles) * fnvPrime
+		h = (h ^ v) * trace.Prime
+		h = (h ^ h>>32 ^ c.Cycles) * trace.Prime
 		done := c.PC == pc || res.Stop == "unknown"
-		if t.only == "" && (steps%romBlock == 0 || done) {
-			t.printf("%s: %016X\n", name, h)
-			t.n++
+		if t.Only == "" && (steps%romBlock == 0 || done) {
+			t.Printf("%s: %016X\n", name, h)
+			t.N++
 		}
 		if done {
-			if t.only == "" {
-				t.printf("rom end: PC=%04X %d instructions %d cycles %s\n", c.PC, steps, c.Cycles, memoryLine(c))
-				t.n++
+			if t.Only == "" {
+				t.Printf("rom end: PC=%04X %d instructions %d cycles %s\n", c.PC, steps, c.Cycles, memoryLine(c))
+				t.N++
 			}
 			return
 		}
 	}
-	t.printf("rom end: no trap\n")
+	t.Printf("rom end: no trap\n")
 }
 
-func run(t *trace, rom []byte) {
-	t.block("opcodes", func(_ *random, line func(string)) { opcodes(line) })
-	t.block("corners", func(_ *random, line func(string)) { cornerCases(line) })
+func run(t *trace.Trace, rom []byte) {
+	t.Block("opcodes", func(_ *trace.Random, line func(string)) { opcodes(line) })
+	t.Block("corners", func(_ *trace.Random, line func(string)) { cornerCases(line) })
 	for _, op := range []byte{0x69, 0xe9} {
 		for v := range 4 {
 			name := fmt.Sprintf("arithmetic %02X %d", op, v)
-			t.block(name, func(_ *random, line func(string)) { arithmetic(op, v&2 != 0, v&1 != 0, line) })
+			t.Block(name, func(_ *trace.Random, line func(string)) { arithmetic(op, v&2 != 0, v&1 != 0, line) })
 		}
 	}
 	for op := range 256 {
-		t.block(fmt.Sprintf("op %02X", op), func(r *random, line func(string)) { oneOpcode(byte(op), r, line) })
+		t.Block(fmt.Sprintf("op %02X", op), func(r *trace.Random, line func(string)) { oneOpcode(byte(op), r, line) })
 	}
 	ops := legal()
 	for i := range streamBlocks {
-		t.block(fmt.Sprintf("bytes %d", i), func(r *random, line func(string)) { streams(ops, r, line) })
+		t.Block(fmt.Sprintf("bytes %d", i), func(r *trace.Random, line func(string)) { streams(ops, r, line) })
 	}
 	for i := range runBlocks {
-		t.block(fmt.Sprintf("run %d", i), func(r *random, line func(string)) { programs(ops, r, line) })
+		t.Block(fmt.Sprintf("run %d", i), func(r *trace.Random, line func(string)) { programs(ops, r, line) })
 	}
 	for i := range textBlocks {
-		t.block(fmt.Sprintf("text %d", i), func(r *random, line func(string)) { texts(r, line) })
+		t.Block(fmt.Sprintf("text %d", i), func(r *trace.Random, line func(string)) { texts(r, line) })
 	}
-	if rom != nil && (t.only == "" || strings.HasPrefix(t.only, "rom ")) {
+	if rom != nil && (t.Only == "" || strings.HasPrefix(t.Only, "rom ")) {
 		functional(t, rom)
-	}
-	// The comparison asks for this line, so a trace cut short is not taken
-	// for a whole one.
-	if t.only == "" {
-		t.printf("end: %d blocks\n", t.n)
 	}
 }
 
@@ -486,12 +422,7 @@ func main() {
 		}
 		rom = data
 	}
-	t := &trace{out: bufio.NewWriter(os.Stdout), only: *only}
-	run(t, rom)
-	if err := t.out.Flush(); err != nil {
-		fmt.Fprintln(os.Stderr, "cputrace:", err)
-		os.Exit(1)
-	}
+	trace.Run(*only, func(t *trace.Trace) { run(t, rom) })
 }
 
 const cpuMemory = 0x10000
