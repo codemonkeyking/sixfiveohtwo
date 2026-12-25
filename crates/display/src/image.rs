@@ -96,7 +96,7 @@ pub fn snapshot(mode: u8, b: &Bank, shown: Option<&Bank>, other: Option<&Bank>) 
 
 /// A palette color as the window draws it: alpha 0 is opaque, and the colors
 /// are multiplied by any other alpha, in 16 bits as Go's `color` package does.
-fn opaque([r, g, b, a]: [u8; 4]) -> [u8; 4] {
+pub fn opaque([r, g, b, a]: [u8; 4]) -> [u8; 4] {
     let a = if a == 0 { 255 } else { a };
     let scale = |c: u8| ((u32::from(c) * 0x101 * u32::from(a) / 0xff) >> 8) as u8;
     [scale(r), scale(g), scale(b), a]

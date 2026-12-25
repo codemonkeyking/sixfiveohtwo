@@ -24,8 +24,10 @@ go65-monitor = { path = "../monitor" }
 go65-movie = { path = "../movie" }
 go65-osfs = { path = "../osfs" }
 go65-sound = { path = "../sound" }
+go65-speaker = { path = "../speaker" }
 go65-tty = { path = "../tty" }
 go65-video = { path = "../video" }
+go65-window = { path = "../window" }
 
 [dev-dependencies]
 go65-testroot = { path = "../testroot" }

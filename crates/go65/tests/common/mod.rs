@@ -6,12 +6,16 @@ use std::ffi::OsString;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
+use std::time::Duration;
 
 use go65::{Launch, Movie, System};
 use go65_computer::Computer;
 use go65_display::Image;
 use go65_sound::{Output, RATE};
 use go65_testroot::{Root, repository};
+use go65_window::{Picture, Screen};
 
 pub const RATE_: usize = RATE as usize;
 /// Puts an A in light gray on black.
@@ -70,6 +74,106 @@ impl Drop for Recorder {
     }
 }
 
+/// A window that nobody sees, whose operator types.
+#[derive(Default)]
+pub struct Desk {
+    /// Typed as fast as the program reads. A Ctrl+C is pressed when a bitmap is
+    /// shown, and `CLOSE` closes the window then.
+    pub keys: String,
+    pub pictures: Arc<Mutex<Vec<Arc<Picture>>>>,
+    pub titles: Arc<Mutex<Vec<String>>>,
+}
+
+pub const CLOSE: char = '\u{4}';
+
+impl Desk {
+    pub fn typing(keys: &str) -> Self {
+        Desk {
+            keys: keys.into(),
+            ..Desk::default()
+        }
+    }
+
+    fn open(&self) -> Arc<Screen> {
+        let shared: Arc<OnceLock<Arc<Screen>>> = Arc::default();
+        let (pictures, titles) = (self.pictures.clone(), self.titles.clone());
+        let watched = shared.clone();
+        let screen = Screen::new(move || {
+            let Some(screen) = watched.get() else { return };
+            let mut pictures = pictures.lock().unwrap();
+            if let Some(picture) = screen.picture()
+                && pictures
+                    .last()
+                    .is_none_or(|last| !Arc::ptr_eq(last, &picture))
+            {
+                pictures.push(picture);
+            }
+            let mut titles = titles.lock().unwrap();
+            if titles.last() != Some(&screen.title()) {
+                titles.push(screen.title());
+            }
+        });
+        shared.get_or_init(|| screen.clone());
+        let (keys, window) = (self.keys.clone(), screen.clone());
+        thread::spawn(move || {
+            for key in keys.chars() {
+                let bitmap = || matches!(window.picture().as_deref(), Some(Picture::Bitmap(_)));
+                let command = matches!(key, '\u{3}' | CLOSE);
+                while command && !bitmap() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                match key {
+                    '\u{3}' => window.ctrl_c(),
+                    CLOSE => window.close(),
+                    key => {
+                        while !window.press(key as u8) && !window.closed() {
+                            thread::sleep(Duration::from_millis(1));
+                        }
+                    }
+                }
+            }
+        });
+        screen
+    }
+
+    /// The text pages that were painted, without trailing spaces.
+    pub fn pages(&self) -> Vec<Vec<String>> {
+        let pictures = self.pictures.lock().unwrap();
+        let pages = pictures.iter().filter_map(|picture| match &**picture {
+            Picture::Text(page) => Some(page),
+            Picture::Bitmap(_) => None,
+        });
+        let row = |row: &Vec<go65_display::Cell>| {
+            let text: String = row.iter().map(|cell| char::from(cell.ch)).collect();
+            text.trim_end().to_owned()
+        };
+        pages.map(|page| page.iter().map(row).collect()).collect()
+    }
+}
+
+/// Keeps what is played.
+#[derive(Default)]
+pub struct Heard {
+    pub samples: Vec<i16>,
+    pub opened: usize,
+    pub closed: bool,
+}
+
+struct Speaker(Rc<RefCell<Heard>>);
+
+impl Output for Speaker {
+    fn write_samples(&mut self, samples: &[i16]) -> std::io::Result<()> {
+        self.0.borrow_mut().samples.extend(samples);
+        Ok(())
+    }
+}
+
+impl Drop for Speaker {
+    fn drop(&mut self) {
+        self.0.borrow_mut().closed = true;
+    }
+}
+
 /// What is around the program.
 #[derive(Default)]
 pub struct World {
@@ -81,6 +185,11 @@ pub struct World {
     pub film: Rc<RefCell<Film>>,
     /// The program slept.
     pub slept: Rc<Cell<bool>>,
+    /// The display, if there is one.
+    pub desk: Option<Rc<Desk>>,
+    pub heard: Rc<RefCell<Heard>>,
+    /// The terminal was made raw.
+    pub raw: Rc<Cell<bool>>,
 }
 
 impl World {
@@ -91,7 +200,20 @@ impl World {
         }
     }
 
+    /// A display with an operator who types.
+    pub fn windowed(keys: &str) -> Self {
+        World {
+            desk: Some(Rc::new(Desk::typing(keys))),
+            ..World::default()
+        }
+    }
+
+    pub fn desk(&self) -> &Desk {
+        self.desk.as_ref().unwrap()
+    }
+
     pub fn system(&self) -> System {
+        let (desk, heard, raw) = (self.desk.clone(), self.heard.clone(), self.raw.clone());
         let mut env = self.env.clone();
         env.push(("GO65_INCLUDE", repository().join("include").into()));
         let (film, slept) = (self.film.clone(), self.slept.clone());
@@ -106,6 +228,15 @@ impl World {
             }),
             sleep: Box::new(move |_| slept.set(true)),
             create_movie: Box::new(move |_| Ok(Box::new(Recorder(film)))),
+            raw: Box::new(move || {
+                raw.set(true);
+                Box::new(())
+            }),
+            open_window: Box::new(move || desk.map(|desk| desk.open())),
+            open_speaker: Box::new(move || {
+                heard.borrow_mut().opened += 1;
+                Box::new(Speaker(heard))
+            }),
         }
     }
 

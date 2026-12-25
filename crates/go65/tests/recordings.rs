@@ -396,21 +396,19 @@ fn video_errors() {
 fn only_a_headless_video_is_not_paced() {
     let root = program(BITMAP_AND_TONE);
     let path = at(&root, "p.asm");
-    for (video, in_tty, paced) in [
-        (true, false, false),
-        (true, true, true),
-        (false, false, true),
+    let (headless, video) = (&["-headless"][..], &["-video", "a.mp4"][..]);
+    for (args, in_tty, paced) in [
+        ([headless, video], false, false),
+        ([headless, video], true, true),
+        ([headless, &[]], false, true),
+        ([&[], video], false, true),
     ] {
         let world = World {
             in_tty,
-            ..World::default()
+            ..World::windowed("")
         };
-        let args = if video {
-            &["-headless", "-video", "a.mp4", &path][..]
-        } else {
-            &["-headless", &path]
-        };
-        world.run(args).unwrap();
-        assert_eq!(world.slept.get(), paced, "video {video}, terminal {in_tty}");
+        world.run(&[&args.concat()[..], &[&path]].concat()).unwrap();
+        assert_eq!(world.slept.get(), paced, "{args:?}, terminal {in_tty}");
+        assert_eq!(world.heard.borrow().opened, usize::from(args[0].is_empty()));
     }
 }

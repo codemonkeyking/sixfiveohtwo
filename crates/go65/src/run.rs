@@ -1,18 +1,24 @@
+use std::any::Any;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use go65_clock::Clock;
 use go65_computer::bank::first_firmware_change;
 use go65_computer::{Computer, HostedOptions, KEY_WAIT};
 use go65_cpu::Stop;
-use go65_display::{Device, Screen, format_plain_page};
-use go65_keyboard::Device as Keyboard;
+use go65_display::{Sink, format_plain_page};
+use go65_keyboard::{Device as Keyboard, Try};
 use go65_monitor::Output;
+use go65_sound::Output as Sound;
 use go65_video::MODE_BITMAP;
+use go65_window::{Painter, Screen};
 
 use crate::audio::{Audio, Movie, Recording, create_wav};
+use crate::interrupt;
+use crate::live::Live;
 use crate::options::{Build, Launch};
 use crate::screenshot::{self, MODE};
 
@@ -36,6 +42,12 @@ pub struct System {
     /// Waits, to keep the processor's pace.
     pub sleep: Box<dyn FnMut(Duration)>,
     pub create_movie: CreateMovie,
+    /// Has the terminal give each key at once until the result is dropped.
+    pub raw: Box<dyn FnOnce() -> Box<dyn Any>>,
+    /// Opens the window, or nothing without a display.
+    pub open_window: Box<dyn FnOnce() -> Option<Arc<Screen>>>,
+    /// The speaker, which a run with a window has.
+    pub open_speaker: Box<dyn FnOnce() -> Box<dyn Sound>>,
 }
 
 impl System {
@@ -44,48 +56,60 @@ impl System {
         (self.env)(name).filter(|value| !value.is_empty())
     }
 
+    pub(crate) fn raw(&mut self) -> Box<dyn Any> {
+        std::mem::replace(&mut self.raw, Box::new(|| Box::new(())))()
+    }
+
+    pub(crate) fn speaker(&mut self) -> Box<dyn Sound> {
+        std::mem::replace(&mut self.open_speaker, Box::new(|| Box::new(Silence)))()
+    }
+
     pub fn print(&self, text: &str) {
         // Nobody can be told that the output is gone.
         let _ = self.out.borrow_mut().write_all(text.as_bytes());
     }
 }
 
-/// The text page on a terminal while a file runs.
-struct Live {
-    device: Device,
-    /// The number of the picture that was painted last (`Devices::picture`).
-    painted: u64,
+/// What the operator of a program sees and types on.
+struct Front {
+    live: Option<Live>,
+    keys: Keyboard,
+    window: Option<Arc<Screen>>,
 }
 
-impl Live {
-    fn new(computer: &Computer) -> Self {
-        Live {
-            device: Device::default(),
-            painted: computer.cpu.bus.picture(),
-        }
+impl Front {
+    fn closed(&self) -> bool {
+        self.window.as_ref().is_some_and(|window| window.closed())
     }
+}
 
-    fn flush(&mut self, computer: &Computer, out: &Output) {
-        let bus = &computer.cpu.bus;
-        if self.painted != bus.picture() {
-            self.painted = bus.picture();
-            self.device.mark_dirty();
-        }
-        let screen = Screen {
-            mode: computer.cpu.core.memory[MODE],
-            text: bus.text(),
-            shown: Some(bus.shown()),
-            other: Some(bus.other()),
-        };
-        // Nobody can be told that the output is gone.
-        let _ = self.device.flush(&screen, &mut *out.borrow_mut());
+struct Silence;
+
+impl Sound for Silence {
+    fn write_samples(&mut self, _: &[i16]) -> std::io::Result<()> {
+        Ok(())
     }
+}
+
+/// The sink of a window.
+pub(crate) fn sink(window: &Arc<Screen>) -> Box<dyn Sink> {
+    Box::new(Painter(window.clone()))
 }
 
 impl Launch {
     /// Reports whether no window may be opened (ADR 0084).
     pub(crate) fn no_window(&self, system: &System) -> bool {
         self.headless || system.var("GO65_NO_WINDOW").is_some()
+    }
+
+    /// Opens the window unless the run is headless.
+    pub(crate) fn window(&self, system: &mut System) -> Option<Arc<Screen>> {
+        if self.no_window(system) {
+            return None;
+        }
+        let window = std::mem::replace(&mut system.open_window, Box::new(|| None))()?;
+        interrupt::ends_window_runs();
+        Some(window)
     }
 
     /// Reports whether the shell builds sources inside the machine: if asked
@@ -164,12 +188,8 @@ impl Launch {
         computer: &mut Computer,
         clock: Clock,
         recording: Recording,
-        system: System,
+        mut system: System,
     ) -> Result<(), String> {
-        // A headless run paints the terminal live only when both ends are one.
-        let no_window = self.no_window(&system);
-        let paints = system.in_tty && (!no_window || system.out_tty);
-        let mut live = paints.then(|| Live::new(computer));
         let origin = match self.load(computer) {
             Ok(origin) => origin,
             Err(err) => {
@@ -179,20 +199,26 @@ impl Launch {
                 return self.finish(computer, Audio::default(), Err(err));
             }
         };
-        let audio = Audio::listen(computer, clock.hz(), recording);
+        let window = self.window(&mut system);
+        let no_window = self.no_window(&system);
+        // A headless run paints the terminal live only when both ends are one.
+        let paints = system.in_tty && (!no_window || system.out_tty);
+        let live = (window.is_some() || paints)
+            .then(|| Live::new(computer, window.as_ref().map(sink), system.out.clone()));
+        let _raw = system.raw();
+        let speaker = window.is_some().then(|| system.speaker());
+        let audio = Audio::listen(computer, clock.hz(), recording, speaker);
         let mut keys = Keyboard::new(Some(system.input));
-        let ran = self.run_program(
-            computer,
-            origin,
-            clock,
-            &mut keys,
-            &audio,
-            &mut |computer| {
-                if let Some(live) = &mut live {
-                    live.flush(computer, &system.out);
-                }
-            },
-        );
+        if let Some(window) = &window {
+            let name = self.files.first().and_then(|path| path.file_stem());
+            window.set_program(&name.unwrap_or_default().to_string_lossy());
+            keys.set_source(window.clone());
+        }
+        let mut front = Front { live, keys, window };
+        let ran = self.run_program(computer, origin, clock, &mut front, &audio);
+        if let Some(window) = &front.window {
+            window.close();
+        }
         if no_window && !paints && computer.cpu.core.memory[MODE] != MODE_BITMAP {
             let page = format_plain_page(computer.cpu.bus.text());
             let _ = writeln!(system.out.borrow_mut(), "{page}");
@@ -220,9 +246,8 @@ impl Launch {
         computer: &mut Computer,
         origin: u16,
         mut clock: Clock,
-        keys: &mut Keyboard,
+        front: &mut Front,
         audio: &Audio,
-        flush: &mut dyn FnMut(&Computer),
     ) -> Result<(), String> {
         // Slices also keep a tone that no store interrupts coming. A timer halt
         // comes back here to be paced and shown.
@@ -245,7 +270,9 @@ impl Launch {
             // runs unpaced.
             if result.stop != Stop::Slice || self.cycles != 0 {
                 clock.sync(cycles);
-                flush(computer);
+                if let Some(live) = &mut front.live {
+                    live.flush(computer);
+                }
                 audio.present(computer);
             } else {
                 audio.advance(cycles);
@@ -255,9 +282,16 @@ impl Launch {
             }
             match result.stop {
                 Stop::Rts | Stop::Unknown => return Ok(()),
-                Stop::Slice | Stop::Halt | Stop::Brk => {}
+                // A program that looks at no key ends with its window too.
+                Stop::Slice | Stop::Halt if front.closed() => return Ok(()),
+                Stop::Slice | Stop::Halt => {}
+                Stop::Brk => {
+                    if front.keys.try_fill(&mut computer.cpu.core) == Try::Closed {
+                        return Ok(());
+                    }
+                }
                 Stop::Pause if computer.cpu.core.pc == KEY_WAIT => {
-                    if !keys.fill(&mut computer.cpu.core) {
+                    if !front.keys.fill(&mut computer.cpu.core) {
                         return Ok(());
                     }
                 }

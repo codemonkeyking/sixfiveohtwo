@@ -1,4 +1,4 @@
-//! Starts the program with the real terminal, clock and ffmpeg.
+//! Starts the program with the real terminal, clock, ffmpeg, window and speaker.
 
 use std::cell::RefCell;
 use std::fs::File;
@@ -11,7 +11,9 @@ use std::{env, thread};
 
 use go65::{Launch, System};
 use go65_movie::Recorder;
+use go65_speaker::Speaker;
 use go65_tty::raw;
+use go65_window::Opener;
 use signal_hook::consts::SIGPIPE;
 use signal_hook::low_level::emulate_default_handler;
 
@@ -44,13 +46,11 @@ fn is_tty(stream: impl AsFd) -> bool {
     info.is_ok_and(|info| info.file_type().is_char_device())
 }
 
-fn start() -> Result<(), String> {
+fn start(window: Opener) -> Result<(), String> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let Some(launch) = Launch::parse(&args, &mut Stdout)? else {
         return Ok(());
     };
-    // Until the end of the run.
-    let _raw = raw(io::stdin());
     let system = System {
         input: Box::new(io::stdin()),
         in_tty: is_tty(io::stdin()),
@@ -59,17 +59,22 @@ fn start() -> Result<(), String> {
         env: Box::new(|name| env::var_os(name)),
         sleep: Box::new(thread::sleep),
         create_movie: Box::new(|path| Ok(Box::new(Recorder::create(path)?))),
+        raw: Box::new(|| Box::new(raw(io::stdin()))),
+        open_window: Box::new(|| window.open()),
+        open_speaker: Box::new(|| Box::new(Speaker::new(io::stderr()))),
     };
     launch.run(system).map(drop)
 }
 
 fn main() -> ExitCode {
-    match start() {
+    // The error is printed here, since macOS may end the process as soon as
+    // the program has ended.
+    go65_window::run(|window| match start(window) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             // Nobody can be told that standard error is gone.
             let _ = writeln!(io::stderr(), "{err}");
             ExitCode::FAILURE
         }
-    }
+    })
 }
