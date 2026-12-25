@@ -635,3 +635,89 @@ fn steam_follows(compiler: Compiler, file: &[u8], heard: &[bool]) {
         );
     }
 }
+
+/// The cars between the tender and the caboose, in the picture on page 2.
+fn cars(s: &Show) -> Vec<u8> {
+    let rows = band(s.page_2()).chunks(320);
+    rows.flat_map(|row| row[108..246].iter().copied()).collect()
+}
+
+/// Runs a show to its end and watches the last train.
+fn watch_the_last_train(image: &[u8], start: u32) {
+    let mut s = Show::image(image, after(start), Disc::default());
+    s.ready();
+    let gifts = cars(&s);
+    let (mut changed, mut whole) = (None, None);
+    let mut festive = Vec::new();
+    while s.frame() {
+        let falls = s.page()[..320].iter().any(|&v| is_curtain(v));
+        let now = cars(&s);
+        if changed.is_none() && now != gifts {
+            assert!(
+                band(s.page()).iter().all(|&v| v == SNOW),
+                "the change is seen"
+            );
+            changed = Some(s.cycles());
+            festive = now;
+        } else if changed.is_some() {
+            assert!(now == festive, "the cars change again");
+            let sky = rows(s.page(), 0, 21).iter().any(|&v| is_santa(v));
+            assert!(!sky, "Santa flies");
+        }
+        // The rows of the train at the place where its picture is now.
+        if changed.is_some() && whole.is_none() && !falls {
+            let mut lines = band(s.page()).chunks(320).zip(band(s.page_2()).chunks(320));
+            if lines.all(|(row, picture)| row.windows(292).any(|w| w == &picture[..292])) {
+                whole = Some(s.cycles());
+            }
+        }
+    }
+    let ears = s.ears.borrow();
+    let melody = &ears.notes.notes[0];
+    let end = melody.last().unwrap().end;
+    // The pause before the last song is the last one of over two seconds.
+    let pause = melody.windows(2).rfind(|w| w[1].start - w[0].end > 2 * HZ);
+    let [before, last] = pause.unwrap() else {
+        unreachable!()
+    };
+    let changed = changed.expect("the cars change");
+    let whole = whole.expect("the last train is seen whole");
+    let seconds = |from: u64, to: u64| (to as f64 - from as f64) / HZ as f64;
+    println!(
+        "{start}: the last song takes {:.1} s; the cars change {:.1} s and are whole {:.1} s into it",
+        seconds(last.start, end),
+        seconds(last.start, changed),
+        seconds(last.start, whole),
+    );
+    assert!(seconds(changed, before.end) <= 10.0, "too early");
+    assert!(whole < end, "too late");
+}
+
+#[test]
+fn santa_rides_the_last_train() {
+    let image = &Compiler::Cc65.build(&bin("xmas.c"));
+    let own = &Compiler::Mcc.build(&bin("xmas.c"));
+    thread::scope(|scope| {
+        scope.spawn(|| watch_the_last_train(own, 0));
+        for start in 0..6 {
+            scope.spawn(move || watch_the_last_train(image, start * 7));
+        }
+    });
+}
+
+#[test]
+fn the_last_train_has_santa_and_his_reindeer() {
+    let scene = Disc::default().scene.unwrap();
+    let pictures = &scene[16 * 320 + 64_000 + 16 * 11 * 38..];
+    assert_eq!(pictures.len(), 3 * 46 * 33);
+    let cars: Vec<&[u8]> = pictures.chunks(46 * 33).collect();
+    let has = |car: usize, slot: u8| cars[car].iter().filter(|&&v| v == slot).count();
+    // White letters on the mail car, Santa's skin and red cap, four coats of
+    // reindeer, one of them Rudolph's.
+    assert!(has(0, WHITE) >= 40 && has(1, DEER + 32 + 4) >= 8 && has(1, DEER + 32 + 2) >= 20);
+    assert!(has(2, DEER + 2) >= 30 && has(2, DEER + 16 + 2) >= 10 && has(2, DEER + 16 + 5) >= 2);
+    for car in &cars {
+        assert!(car.iter().all(|&v| !(GIFT..GIFT + 3).contains(&v)) || car == &cars[1]);
+        assert!(car.contains(&BLACK) && car.contains(&SNOW));
+    }
+}
