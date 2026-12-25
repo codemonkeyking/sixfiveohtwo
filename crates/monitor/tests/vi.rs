@@ -1,0 +1,593 @@
+//! The editor, examples/bin/vi.asm.
+
+mod common;
+
+use std::fs;
+use std::ops::{Deref, DerefMut};
+use std::sync::LazyLock;
+
+use common::*;
+use go65_monitor::Options;
+
+/// The size of the gap buffer.
+const BUFFER: usize = 0x8000;
+
+static VI: LazyLock<Vec<u8>> = LazyLock::new(|| binary_of("examples/bin/vi.asm"));
+
+/// A shell with vi, and with t.asm if there is content.
+fn session(content: Option<&[u8]>, options: Options) -> Session {
+    let mut files = vec![("bin/vi", &VI[..])];
+    files.extend(content.map(|content| ("t.asm", content)));
+    os_with(&files, options)
+}
+
+/// A session in which vi has t.asm open.
+struct Vi(Session);
+
+impl Deref for Vi {
+    type Target = Session;
+
+    fn deref(&self) -> &Session {
+        &self.0
+    }
+}
+
+impl DerefMut for Vi {
+    fn deref_mut(&mut self) -> &mut Session {
+        &mut self.0
+    }
+}
+
+fn open(content: impl AsRef<[u8]>) -> Vi {
+    let mut s = session(Some(content.as_ref()), Options::default());
+    s.enter("vi t.asm");
+    assert!(s.h.full_screen(), "{:?}", s.output());
+    Vi(s)
+}
+
+fn open_new() -> Vi {
+    let mut s = session(None, Options::default());
+    s.enter("vi t.asm");
+    Vi(s)
+}
+
+/// Lines of different lengths, which end with their numbers.
+fn lines(n: usize) -> String {
+    (1..=n)
+        .map(|i| format!("L{}{i}\n", "x".repeat(i % 7)))
+        .collect()
+}
+
+impl Vi {
+    fn word(&self, addr: usize) -> usize {
+        usize::from(self.memory(addr)) | usize::from(self.memory(addr + 1)) << 8
+    }
+
+    fn text(&self) -> String {
+        let [start, end] = [0x60, 0x62].map(|addr| self.word(addr) - 0x2000);
+        let buffer = &self.bank(3)[..BUFFER];
+        String::from_utf8([&buffer[..start], &buffer[end..]].concat()).unwrap()
+    }
+
+    fn mode(&self) -> u8 {
+        self.memory(0x6e)
+    }
+
+    fn status(&self) -> String {
+        self.row(23)
+    }
+
+    /// Types keys and checks the cursor's line and column, from 0.
+    #[track_caller]
+    fn at(&mut self, keys: &str, line: usize, column: u8) {
+        self.keys(keys);
+        assert_eq!(
+            (self.word(0x68), self.memory(0x6d)),
+            (line, column),
+            "after {keys:?}"
+        );
+    }
+
+    /// Types keys and checks the buffer.
+    #[track_caller]
+    fn gives(&mut self, keys: &str, want: &str) {
+        self.keys(keys);
+        assert_eq!(self.text(), want, "after {keys:?}");
+    }
+
+    /// Types keys and checks the status row.
+    #[track_caller]
+    fn says(&mut self, keys: &str, want: &str) {
+        self.keys(keys);
+        assert!(
+            self.status().contains(want),
+            "{:?}, want {want:?}",
+            self.status()
+        );
+    }
+
+    /// Checks the register: 1 has lines, 2 a part of a line.
+    #[track_caller]
+    fn register(&self, kind: u8, want: &str) {
+        let n = usize::from(self.memory(0x72));
+        let got = str::from_utf8(self.bytes(0x0300, n)).unwrap();
+        assert_eq!((self.memory(0x73), got), (kind, want));
+    }
+}
+
+#[test]
+fn a_file_is_shown() {
+    let mut s = open("LDA #1\nRTS\n");
+    assert_eq!([0, 1, 2].map(|r| s.row(r)), ["LDA #1", "RTS", ""]);
+    let status = s.status();
+    assert!(
+        status.starts_with("t.asm") && status.contains("line 1"),
+        "{status:?}"
+    );
+    assert!(!status.contains("[+]"), "{status:?}");
+    s.at("", 0, 0);
+    assert_eq!(s.mode(), 0);
+    // PACKCOL is black on black after a reset; the editor has its own colors.
+    let colors = &s.text_bank()[0x0b80..0x1300];
+    assert_eq!((colors[0], colors[1], colors[0x77f]), (0x07, 0x70, 0x70));
+}
+
+#[test]
+fn a_new_file() {
+    let mut s = open_new();
+    s.says("", "t.asm [new]");
+    assert!(!s.root.exists("t.asm"));
+    s.gives("", "");
+    s.keys(":w\r");
+    assert_eq!(s.root.read("t.asm"), "");
+    assert!(!s.status().contains("[new]"));
+}
+
+#[test]
+fn what_does_not_open() {
+    let mut s = session(Some(&[b'A'; 40000]), Options::default());
+    let got = s.enter("vi t.asm");
+    assert!(got.contains("40000") && got.ends_with("/$ "), "{got:?}");
+    assert_eq!((s.bank(3)[0x7fff], s.h.computer.load(0x0813)), (0, 0));
+    assert!(s.enter("vi bin").contains("vi: bin: Is a directory"));
+    assert!(s.enter("vi").contains("vi: missing operand"));
+    assert!(!s.h.full_screen());
+}
+
+#[test]
+fn motions_stay_in_the_text() {
+    let mut s = open("LDA #1\nRTS\n");
+    for (keys, line, column) in [
+        ("$", 0, 5),
+        ("j", 1, 2),
+        ("j", 1, 2),
+        ("k", 0, 2),
+        ("0", 0, 0),
+        ("h", 0, 0),
+        ("lll", 0, 3),
+        ("llllllll", 0, 5),
+        ("0\x1b[C\x1b[C\x1b[B", 1, 2),
+        ("\x1b[D\x1b[A", 0, 1),
+    ] {
+        s.at(keys, line, column);
+    }
+}
+
+#[test]
+fn jumps_to_lines() {
+    let mut s = open(lines(50));
+    for (keys, line) in [
+        ("G", 49),
+        ("gg", 0),
+        ("ll:30\r", 29),
+        (":999\r", 49),
+        (":1\r", 0),
+        ("gx", 0),
+        (":$\r", 49),
+        (":0\r", 0),
+        (":$x\r", 0),
+    ] {
+        s.at(keys, line, 0);
+    }
+    s.says("", "unknown command");
+    let mut s = open(lines(300));
+    for (keys, line) in [(":280\r", 279), (":256\r", 255), (":3\r", 2)] {
+        s.at(keys, line, 0);
+    }
+}
+
+#[test]
+fn scrolling_down_and_up() {
+    let mut s = open(lines(50));
+    s.keys(":23\r");
+    assert_eq!(s.row(0), "Lx1");
+    s.says("j", "line 24");
+    assert_eq!((s.row(0).as_str(), s.row(22).as_str()), ("Lxx2", "Lxxx24"));
+    s.keys("G");
+    assert_eq!(s.row(22), "Lx50");
+    s.keys("gg");
+    assert_eq!(s.row(0), "Lx1");
+}
+
+#[test]
+fn scrolling_sideways() {
+    let long = "0123456789".repeat(10);
+    let mut s = open(format!("{long}\nRTS\n"));
+    assert_eq!(s.row(0), long[..80]);
+    s.at("$", 0, 99);
+    assert_eq!((s.row(0).as_str(), s.row(1).as_str()), (&long[20..], ""));
+    s.keys("0");
+    assert_eq!(s.row(0), long[..80]);
+}
+
+#[test]
+fn control_bytes_are_dots() {
+    let mut s = open("NOP\r\nA\tB\r\n");
+    assert_eq!((s.row(0).as_str(), s.row(1).as_str()), ("NOP", "A.B"));
+    s.keys(":w\r");
+    assert_eq!(s.root.read("t.asm"), "NOP\nA\tB\n");
+}
+
+#[test]
+fn ways_to_insert() {
+    let mut s = open("NOP\nRTS\n");
+    s.gives("o", "NOP\n\nRTS");
+    s.at("", 1, 0);
+    s.says("", "-- INSERT --");
+    assert_eq!(s.mode(), 1);
+    s.gives("CLC\x1b", "NOP\nCLC\nRTS");
+    s.at("", 1, 2);
+    s.gives("O;x\x1b", "NOP\n;x\nCLC\nRTS");
+    s.at("", 1, 1);
+    s.gives("jIa\x1b", "NOP\n;x\naCLC\nRTS");
+    s.gives("Az\x1b", "NOP\n;x\naCLCz\nRTS");
+    s.at("", 2, 4);
+    s.gives("0ab\x1b", "NOP\n;x\nabCLCz\nRTS");
+    s.gives("0iq\x1b", "NOP\n;x\nqabCLCz\nRTS");
+    let mut s = open_new();
+    s.gives("iRTS\x1b", "RTS");
+    s.at("", 0, 2);
+    s.says("", "[+]");
+    assert_eq!(s.mode(), 0);
+}
+
+#[test]
+fn return_backspace_and_arrows_in_insert() {
+    let mut s = open("NOPRTS\n");
+    s.gives("llli\r", "NOP\nRTS");
+    s.at("", 1, 0);
+    s.gives("\x7f", "NOPRTS");
+    s.at("", 0, 3);
+    s.gives("\x08\x08", "NRTS");
+    s.at("\x1b", 0, 0);
+    let mut s = open("AB\nCD\n");
+    s.at("i\x1b[C\x1b[C\x1b[B", 1, 2);
+    s.at("\x1b[A\x1b[D", 0, 1);
+    s.gives("\x0bx\x1b", "AxB\nCD");
+}
+
+#[test]
+fn deletes() {
+    let mut s = open("NOP\nRTS\n");
+    s.gives("x", "OP\nRTS");
+    s.gives("$x", "O\nRTS");
+    s.at("", 0, 0);
+    for (keys, want) in [("xx", "\nRTS"), ("dd", "RTS"), ("dd", ""), ("ddx", "")] {
+        s.gives(keys, want);
+    }
+    let mut s = open("NOP\nRTS\n");
+    s.gives("jldd", "NOP");
+    s.at("", 0, 0);
+    s.gives("P", "RTS\nNOP");
+    s.at("", 0, 0);
+}
+
+#[test]
+fn yank_and_put() {
+    let mut s = open("NOP\n");
+    s.gives("p", "NOP");
+    s.at("lyy", 0, 1);
+    s.gives("p", "NOP\nNOP");
+    s.at("", 1, 0);
+    s.gives("ddkP", "NOP\nNOP");
+    s.at("", 0, 0);
+    s.gives("dy", "NOP\nNOP");
+}
+
+#[test]
+fn a_full_buffer() {
+    let full = "A".repeat(BUFFER);
+    let mut s = open(&full);
+    for keys in ["iA", "\x1byyp"] {
+        s.says(keys, "buffer full");
+        assert!(s.text() == full);
+    }
+    s.keys("0Rbc");
+    assert!(s.text() == format!("bc{}", &full[2..]));
+}
+
+#[test]
+fn writes() {
+    let mut s = open("RTS\n");
+    s.says("ONOP\x1b:w\r", "written");
+    assert_eq!(s.root.read("t.asm"), "NOP\nRTS\n");
+    assert!(!s.status().contains("[+]"));
+    s.at("", 0, 2);
+    s.gives("", "NOP\nRTS");
+    s.keys("x:w u.asm\r");
+    assert_eq!(
+        (s.root.read("u.asm"), s.root.read("t.asm")),
+        ("NO\nRTS\n".into(), "NOP\nRTS\n".into())
+    );
+    assert!(s.status().starts_with("u.asm"));
+    s.says("x:w t.asm/nope.asm\r", "Not a directory");
+    s.says("", "[+]");
+    s.keys(":wq\r");
+    assert!(s.h.full_screen(), "it quit after a failed write");
+}
+
+#[test]
+fn quits() {
+    let mut s = open("RTS\n");
+    s.says("x:q\r", "unsaved changes");
+    assert!(s.h.full_screen());
+    assert!(s.keys(":q!\r").ends_with("/$ "));
+    assert!(!s.h.full_screen());
+    assert_eq!(
+        (s.root.read("t.asm"), s.row(0)),
+        ("RTS\n".into(), "/$".into())
+    );
+    let mut s = open("RTS\n");
+    s.keys(":q\r");
+    assert!(!s.h.full_screen() && s.enter("ls").contains("bin/"));
+    let mut s = open("RTS\n");
+    s.keys("ONOP\x1b:wq\r");
+    assert!(!s.h.full_screen());
+    assert_eq!(s.root.read("t.asm"), "NOP\nRTS\n");
+}
+
+#[test]
+fn the_command_line() {
+    let mut s = open("RTS\n");
+    s.keys(":zz");
+    assert_eq!(s.status(), ":zz");
+    s.says("\r", "unknown command");
+    for keys in [
+        ":qq\r",
+        ":q?\r",
+        ":wx\r",
+        ":x\r",
+        ":w\x7f\x7f",
+        ":ab\x1b",
+        ":\r",
+        ":\x01\r",
+    ] {
+        s.keys(keys);
+    }
+    s.gives("", "RTS");
+    assert!(s.h.full_screen());
+}
+
+#[test]
+fn main_memory_is_kept() {
+    let mut s = session(Some(b"RTS\n"), Options::default());
+    s.poke(0x3000, &[0xa9, 0x42, 0x60]);
+    s.enter("vi t.asm");
+    s.keys("ONOP\x1bdd:q!\r");
+    assert_eq!(s.bytes(0x3000, 3), [0xa9, 0x42, 0x60]);
+    assert_eq!([0x0813, 0x0814].map(|addr| s.h.computer.load(addr)), [0, 0]);
+}
+
+#[test]
+fn the_screen_is_painted_at_each_key() {
+    let screen = FakeScreen::default();
+    let mut s = session(None, screen.options());
+    s.enter("vi t.asm");
+    let mut shown = s.output();
+    for key in ["j", ":", "q", "\r"] {
+        shown += &s.keys(key);
+    }
+    let calls = screen.calls.borrow();
+    assert!(calls.starts_with(&["enter", "paint", "paint"]), "{calls:?}");
+    assert_eq!(calls.last(), Some(&"leave"));
+    assert!(!shown.contains("line"), "{shown:?}");
+}
+
+#[test]
+fn pages() {
+    let mut s = open(lines(100));
+    for (keys, line, top) in [
+        ("l\x06", 21, "Lx22"),
+        ("\x06", 42, "Lx43"),
+        ("\x02", 43, "Lx22"),
+        ("\x02", 22, "Lx1"),
+        ("\x02", 0, "Lx1"),
+        ("\x1b[6~", 21, "Lx22"),
+        ("\x1b[5~", 22, "Lx1"),
+    ] {
+        s.at(keys, line, 0);
+        assert_eq!(s.row(0), top, "after {keys:?}");
+    }
+    let mut s = open(lines(30));
+    for line in [21, 29, 29] {
+        s.at("\x06", line, 0);
+        assert_eq!(s.row(0), "Lx22");
+    }
+    let mut s = open("NOP\nRTS\n");
+    s.at("\x06", 1, 0);
+    s.at("\x02", 0, 0);
+    s.at("L", 1, 0);
+    let mut s = open(lines(50));
+    s.at("L", 22, 0);
+    assert_eq!(s.row(0), "Lx1");
+    s.at("jH", 1, 0);
+    assert_eq!(s.row(0), "Lxx2");
+}
+
+#[test]
+fn words() {
+    let mut s = open("LDA #$20\n  STA $0400,X ; hi_there\nRTS\n");
+    let stops = [
+        (0, 0),
+        (0, 4),
+        (0, 6),
+        (1, 2),
+        (1, 6),
+        (1, 7),
+        (1, 11),
+        (1, 12),
+        (1, 14),
+        (1, 16),
+        (2, 0),
+    ];
+    for (line, column) in &stops[1..] {
+        s.at("w", *line, *column);
+    }
+    s.at("w", 2, 2);
+    for (line, column) in stops.iter().rev() {
+        s.at("b", *line, *column);
+    }
+    s.at("b", 0, 0);
+}
+
+#[test]
+fn replace_mode() {
+    let mut s = open("LDA #1\nRTS\n");
+    s.says("$R", "-- REPLACE --");
+    assert_eq!(s.mode(), 2);
+    s.gives("42\x1b", "LDA #42\nRTS");
+    s.at("", 0, 6);
+    s.says("", "[+]");
+    assert_eq!(s.mode(), 0);
+    s.gives("0RST\x1b", "STA #42\nRTS");
+    s.at("", 0, 1);
+    let mut s = open("ABCD\n");
+    s.gives("lRxy\x7f\x7f\x7f\x7f\x7f", "AxyD");
+    s.at("", 0, 0);
+    s.gives("\x1bRq\r\x1b", "q\nxyD");
+    s.at("", 1, 0);
+}
+
+#[test]
+fn the_insert_key_toggles() {
+    let mut s = open("ABC\n");
+    s.keys("\x0f");
+    assert_eq!(s.mode(), 1);
+    s.gives("\x0fX", "XBC");
+    s.says("", "-- REPLACE --");
+    assert_eq!(s.mode(), 2);
+    s.gives("\x1b[2~Y\x1b", "XYBC");
+    assert!(s.mode() == 0 && !s.status().contains("INSERT"));
+}
+
+#[test]
+fn one_character_is_replaced() {
+    let mut s = open("LDX #1\n\nRTS\n");
+    s.gives("llrY", "LDY #1\n\nRTS");
+    s.at("", 0, 2);
+    s.says("", "[+]");
+    assert_eq!(s.mode(), 0);
+    s.gives("r\x1br\x01rr", "LDr #1\n\nRTS");
+    s.gives("jrZ", "LDr #1\n\nRTS");
+    s.at("", 1, 0);
+}
+
+#[test]
+fn counts() {
+    let mut s = open(lines(50));
+    for (keys, line, column) in [
+        ("10j", 10, 0),
+        ("3k", 7, 0),
+        ("2l", 7, 2),
+        ("1h", 7, 1),
+        ("0", 7, 0),
+        ("25G", 24, 0),
+        ("3gg", 2, 0),
+        ("100G", 49, 0),
+        ("G", 49, 0),
+        ("2\x1bj", 49, 0),
+        ("gg2\x1bj", 1, 0),
+        ("3:$\r", 49, 0),
+        ("j", 49, 0),
+        (":20\r", 19, 0),
+    ] {
+        s.at(keys, line, column);
+    }
+    let mut s = open("LDA #$20 ; hi\n");
+    s.at("3w", 0, 9);
+    s.at("2b", 0, 4);
+    s.gives("03x", " #$20 ; hi");
+    s.gives("20x", "");
+}
+
+#[test]
+fn lines_are_yanked_and_deleted_with_counts() {
+    let mut s = open("A\nB\nC\nD\n");
+    s.keys("j2Y");
+    s.register(1, "B\nC");
+    s.gives("GP", "A\nB\nC\nB\nC\nD");
+    s.at("", 3, 0);
+    s.gives("gg3yyGp", "A\nB\nC\nB\nC\nD\nA\nB\nC");
+    s.at("", 6, 0);
+    s.keys("9yy");
+    s.register(1, "A\nB\nC");
+    s.keys("ggY");
+    s.register(1, "A");
+    let mut s = open("A\nB\nC\n");
+    s.gives("2dd", "C");
+    s.register(1, "A\nB");
+    s.gives("p", "C\nA\nB");
+    s.at("", 1, 0);
+    s.gives("5dd", "C");
+    s.register(1, "A\nB");
+}
+
+#[test]
+fn parts_of_lines_are_yanked() {
+    let mut s = open("LDA #1\nRTS\n");
+    s.at("yw", 0, 0);
+    s.register(2, "LDA ");
+    s.gives("$p", "LDA #1LDA \nRTS");
+    s.at("", 0, 9);
+    s.at("04yw", 0, 0);
+    s.register(2, "LDA #1LDA ");
+    s.keys("jyw");
+    s.register(2, "RTS");
+    let mut s = open("STA $0400\n\n");
+    s.at("4ly$", 0, 4);
+    s.register(2, "$0400");
+    s.gives("0P", "$0400STA $0400\n");
+    s.at("", 0, 4);
+    s.gives("2p", "$0400$0400$0400STA $0400\n");
+    s.keys("jy$");
+    s.register(0, "");
+    s.gives("p", "$0400$0400$0400STA $0400\n");
+    s.at("", 1, 0);
+}
+
+#[test]
+fn the_shell_and_vi_store_nothing_into_rom() {
+    let mut s = session(Some(b"LDA #1\nRTS\n"), Options::default());
+    for line in [
+        "ls -l",
+        "ls > l.txt",
+        "cat < l.txt | more",
+        "rm l.txt",
+        "cd bin",
+        "ls",
+        "cd ..",
+        "mkdir d",
+        "cat > n.txt",
+    ] {
+        s.enter(line);
+    }
+    s.keys("hi\r\x04");
+    for line in ["cat n.txt > m.txt", "cat m.txt nope", "frob", "vi t.asm"] {
+        s.enter(line);
+    }
+    assert!(s.h.full_screen());
+    s.keys("jddONOP\x1b:w\r:q\r");
+    assert!(s.enter("mon").ends_with("* "));
+    assert_eq!(fs::read_to_string(s.root.join("m.txt")).unwrap(), "hi\n");
+    assert_eq!(s.h.computer.cpu.bus.lost_stores(), 0);
+}

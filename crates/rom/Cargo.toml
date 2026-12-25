@@ -12,3 +12,5 @@ workspace = true
 [dev-dependencies]
 go65-assemble = { path = "../assemble" }
 go65-cpu = { path = "../cpu" }
+go65-osfs = { path = "../osfs" }
+go65-testroot = { path = "../testroot" }

@@ -9,8 +9,9 @@
 
 use std::io::{Read, Seek};
 
-use go65_cpu::Core;
+use go65_cpu::{Core, Cpu};
 
+use crate::Devices;
 use crate::bank::{flag, protected};
 
 pub const FILE_BASE: u16 = 0x08c0;
@@ -74,11 +75,12 @@ pub trait SoundFile: Read + Seek {}
 
 impl<T: Read + Seek> SoundFile for T {}
 
-/// The host side of the file port, served by the mounted root.
+/// The host side of the file port, served by the mounted root. A read and a
+/// write get the processor, for the devices in `/dev` that run ROM routines.
 pub trait FileDev {
     fn open(&mut self, path: &[u8], mode: u8) -> Result<(u8, FileInfo), Errno>;
-    fn read(&mut self, handle: u8, buf: &mut [u8]) -> Result<usize, Errno>;
-    fn write(&mut self, handle: u8, data: &[u8]) -> Result<(), Errno>;
+    fn read(&mut self, cpu: &mut Cpu<Devices>, handle: u8, buf: &mut [u8]) -> Result<usize, Errno>;
+    fn write(&mut self, cpu: &mut Cpu<Devices>, handle: u8, data: &[u8]) -> Result<(), Errno>;
     fn seek(&mut self, handle: u8, at: u32) -> Result<(), Errno>;
     fn close(&mut self, handle: u8) -> Result<(), Errno>;
     fn close_all(&mut self);
@@ -158,62 +160,74 @@ impl Files {
         }
     }
 
-    pub fn store(&mut self, core: &mut Core, addr: u16, value: u8) {
-        if addr != FILE_CMD {
-            *self.reg(addr) = value;
-            return;
-        }
-        *self.reg(FILE_ERR) = 0;
-        *self.reg(FILE_ERR) = self.run(core, value).err().unwrap_or(0);
+    pub fn store(&mut self, addr: u16, value: u8) {
+        *self.reg(addr) = value;
     }
+}
 
-    fn run(&mut self, core: &mut Core, cmd: u8) -> Result<(), Errno> {
-        let handle = *self.reg(FILE_HAND);
-        let mode = *self.reg(FILE_MODE);
-        let (path_at, buf) = (self.word(FILE_PATH), self.word(FILE_BUF));
-        let count = usize::from(self.word(FILE_CNT)).min(FILE_BLOCK);
-        let size_at = [FILE_SIZE, FILE_SIZE + 1, FILE_SIZE + 2].map(|addr| *self.reg(addr));
-        let host = self.host.as_mut().ok_or(ENOSYS)?;
-        match cmd {
-            F_OPEN => {
-                let (handle, info) = host.open(&string(core, path_at)?, mode)?;
-                *self.reg(FILE_HAND) = handle;
-                self.set_info(&info);
-            }
-            F_READ => {
-                let mut data = vec![0; count];
-                let n = host.read(handle, &mut data)?;
-                put(core, buf, &data[..n]);
-                self.set_count(n);
-            }
-            F_WRITE => host.write(handle, &read(core, buf, count))?,
-            F_SEEK => {
-                let [a, b, c] = size_at;
-                host.seek(handle, u32::from_le_bytes([a, b, c, 0]))?;
-            }
-            F_CLOSE => host.close(handle)?,
-            F_CLOSE_ALL => host.close_all(),
-            F_READ_DIR => {
-                let entry = host.read_dir(handle)?;
-                self.set_count(0);
-                if let Some(info) = entry {
-                    put_string(core, buf, &info.name);
-                    self.set_count(info.name.len());
-                    self.set_info(&info);
-                }
-            }
-            F_GETCWD => put_string(core, buf, &host.cwd()),
-            F_CHDIR => host.chdir(&string(core, path_at)?)?,
-            F_MKDIR => host.mkdir(&string(core, path_at)?)?,
-            F_REMOVE => host.remove(&string(core, path_at)?)?,
-            F_RENAME => host.rename(&string(core, path_at)?, &string(core, buf)?)?,
-            F_STAT => {
-                let info = host.stat(&string(core, path_at)?)?;
-                self.set_info(&info);
-                put(core, buf, &info.mtime.to_le_bytes()[..4]);
-            }
-            _ => return Err(EINVAL),
+/// Runs a command. The host is out of the device meanwhile, because it gets the
+/// processor and so the device: to print on `/dev/stdout` it runs the ROM.
+pub(crate) fn run_command(cpu: &mut Cpu<Devices>, cmd: u8) {
+    let mut host = cpu.bus.files.host.take();
+    *cpu.bus.files.reg(FILE_ERR) = 0;
+    let result = match &mut host {
+        Some(host) => run(cpu, host.as_mut(), cmd),
+        None => Err(ENOSYS),
+    };
+    *cpu.bus.files.reg(FILE_ERR) = result.err().unwrap_or(0);
+    cpu.bus.files.host = host;
+}
+
+fn run(cpu: &mut Cpu<Devices>, host: &mut dyn FileDev, cmd: u8) -> Result<(), Errno> {
+    let Cpu { core, bus } = &mut *cpu;
+    let regs = &mut bus.files;
+    let handle = *regs.reg(FILE_HAND);
+    let mode = *regs.reg(FILE_MODE);
+    let (path_at, buf) = (regs.word(FILE_PATH), regs.word(FILE_BUF));
+    let count = usize::from(regs.word(FILE_CNT)).min(FILE_BLOCK);
+    let size_at = [FILE_SIZE, FILE_SIZE + 1, FILE_SIZE + 2].map(|addr| *regs.reg(addr));
+    match cmd {
+        F_OPEN => {
+            let (handle, info) = host.open(&string(core, path_at)?, mode)?;
+            *regs.reg(FILE_HAND) = handle;
+            regs.set_info(&info);
         }
-        Ok(())
+        F_READ => {
+            let mut data = vec![0; count];
+            let n = host.read(cpu, handle, &mut data)?;
+            put(&mut cpu.core, buf, &data[..n]);
+            cpu.bus.files.set_count(n);
+        }
+        F_WRITE => {
+            let data = read(core, buf, count);
+            host.write(cpu, handle, &data)?;
+        }
+        F_SEEK => {
+            let [a, b, c] = size_at;
+            host.seek(handle, u32::from_le_bytes([a, b, c, 0]))?;
+        }
+        F_CLOSE => host.close(handle)?,
+        F_CLOSE_ALL => host.close_all(),
+        F_READ_DIR => {
+            let entry = host.read_dir(handle)?;
+            regs.set_count(0);
+            if let Some(info) = entry {
+                put_string(core, buf, &info.name);
+                regs.set_count(info.name.len());
+                regs.set_info(&info);
+            }
+        }
+        F_GETCWD => put_string(core, buf, &host.cwd()),
+        F_CHDIR => host.chdir(&string(core, path_at)?)?,
+        F_MKDIR => host.mkdir(&string(core, path_at)?)?,
+        F_REMOVE => host.remove(&string(core, path_at)?)?,
+        F_RENAME => host.rename(&string(core, path_at)?, &string(core, buf)?)?,
+        F_STAT => {
+            let info = host.stat(&string(core, path_at)?)?;
+            regs.set_info(&info);
+            put(core, buf, &info.mtime.to_le_bytes()[..4]);
+        }
+        _ => return Err(EINVAL),
     }
+    Ok(())
 }

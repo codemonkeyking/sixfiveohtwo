@@ -26,9 +26,11 @@ classify() {
       # What pins and builds everything, and the Go packages that have a Rust
       # version to agree with.
       mise.toml|Makefile|internal/parity/*|\
-      internal/assemble/*|internal/clock/*|internal/computer/*|internal/cpu/*|\
-      internal/display/*|internal/keyboard/*|internal/load/*|internal/sound/*|\
-      internal/soundtest/*|internal/text/*|internal/video/*|rom/*.go|third_party/go-mp3/*)
+      internal/assemble/*|internal/cc/*|internal/clock/*|internal/computer/*|\
+      internal/cpu/*|internal/display/*|internal/keyboard/*|internal/load/*|\
+      internal/monitor/*|internal/osfs/*|internal/sound/*|internal/soundtest/*|\
+      internal/testroot/*|internal/text/*|internal/tty/*|internal/video/*|rom/*.go|\
+      third_party/go-mp3/*)
         test=1 lint=1 bdd=1 rust=1 ;;
       # Go code and what lints or pins it.
       *.go|go.mod|go.sum|.golangci.yml|cmd/*|internal/*)

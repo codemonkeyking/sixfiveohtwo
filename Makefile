@@ -262,19 +262,22 @@ functional: functional-rom ## Run the CPU against Klaus Dormann's functional tes
 
 # Go and Rust are compared (ADR 0133): the processors, with the functional test
 # when its ROM has been fetched, the assembler and the screen (ADR 0135), sound
-# (ADR 0136), and the computer with its devices and ROM (ADR 0137).
+# (ADR 0136), the computer with its devices and ROM (ADR 0137), and files,
+# sessions and C (ADR 0138), the last when cc65 has been built.
 PARITY_GO     := target/parity-go
 PARITY_RUST   := target/release/examples
 PARITY_SOURCE := $(shell git ls-files '*.asm')
+PARITY_CC     := $(if $(wildcard $(CLIB_OUT)/go65.lib),$(CC65_DIR))
 PARITY_MP3    := $(wildcard internal/sound/testdata/*.mp3 examples/bin/*.mp3)
 
-.PHONY: parity-build parity-cpu parity-host parity-sound parity-machine
+.PHONY: parity-build parity-cpu parity-host parity-sound parity-machine parity-session
 parity: parity-build ## Compare the Rust packages with the Go ones
-	@$(MAKE) --no-print-directory -j4 parity-cpu parity-host parity-sound parity-machine
+	@$(MAKE) --no-print-directory -j5 parity-cpu parity-host parity-sound parity-machine parity-session
 
 parity-build:
 	@mkdir -p $(PARITY_GO)
-	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace ./internal/parity/soundtrace ./internal/parity/machinetrace
+	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace ./internal/parity/soundtrace \
+		./internal/parity/machinetrace ./internal/parity/sessiontrace
 	@$(CARGO) build --quiet --locked --release --workspace --examples
 
 parity-cpu:
@@ -301,13 +304,22 @@ parity-machine:
 	@PARITY_WORK=target/parity/machine scripts/parity.sh $(PARITY_GO)/machinetrace $(PARITY_RUST)/machinetrace \
 		-names include/kernal.asm -mp3 internal/sound/testdata/mono44100.mp3 $(wildcard examples/*.asm)
 
+parity-session:
+	@PARITY_WORK=target/parity/session scripts/parity.sh $(PARITY_GO)/sessiontrace $(PARITY_RUST)/sessiontrace \
+		$(if $(PARITY_CC),-cc "$(PARITY_CC)") examples
+	@if [ -n "$(PARITY_CC)" ]; then \
+		scripts/shared-cache.sh $(PARITY_GO)/sessiontrace $(PARITY_RUST)/sessiontrace "$(PARITY_CC)" examples/hello.c; \
+	else \
+		printf '$(C_YELLOW)$(ICON_INFO)$(C_RESET)  parity without C programs (make clib builds cc65)\n'; \
+	fi
+
 # The parts run at once; cargo makes those that share a build wait. Their
 # output stays in target/gate until the next run.
-RUST_PARTS := rust-format rust-clippy rust-cover rust-scripts parity
+RUST_PARTS := rust-format rust-clippy rust-cover rust-examples rust-scripts parity
 RUST_LOGS  := target/gate
 .PHONY: $(RUST_PARTS)
 
-rust: ## Format-check, clippy, tests with 90% line coverage, and parity for Rust
+rust: clib ## Format-check, clippy, tests with 90% line coverage, and parity for Rust
 	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Rust checks (≥$(COVER_FLOOR)%% lines)$(C_RESET)\n'
 	@mkdir -p $(RUST_LOGS); \
 	pids=""; \
@@ -341,7 +353,10 @@ rust-clippy:
 rust-cover: # each test in a process of its own, which is ten times as fast
 	@host="$$($(CARGO) -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')"; \
 	env "CARGO_TARGET_$${host}_RUNNER=$(CURDIR)/scripts/each-test.sh" \
-		$(CARGO) llvm-cov --quiet --locked --workspace --fail-under-lines $(COVER_FLOOR)
+		$(CARGO) llvm-cov --quiet --locked --workspace --exclude go65-examples --fail-under-lines $(COVER_FLOOR)
+
+rust-examples: # they test C and 6502 code, for minutes if not optimized
+	@$(CARGO) test --quiet --locked --release --package go65-examples
 
 rust-scripts:
 	@$(GO) test -count=1 ./scripts ./internal/parity/... # the cache does not see the shell scripts change

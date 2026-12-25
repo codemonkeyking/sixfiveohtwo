@@ -189,6 +189,14 @@ jobs:
       - name: Install cargo-llvm-cov
         if: steps.llvm-cov-cache.outputs.cache-hit != 'true'
         run: cargo install cargo-llvm-cov --version "$CARGO_LLVM_COV_VERSION" --locked
+      # The tests and the parity check compile C programs (ADR 0138).
+      - id: cc65-version
+        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: tools/cc65
+          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
+      - run: make cc65 clib
       # Fetches Klaus Dormann's functional test (GPLv3, not committed), so the
       # parity check of `make rust` has it too.
       - run: make rust-functional

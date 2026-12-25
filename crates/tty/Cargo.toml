@@ -1,0 +1,16 @@
+[package]
+name = "go65-tty"
+description = "Raw terminal input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustix = { version = "=1.1.7", features = ["termios"] }
+
+[dev-dependencies]
+rustix = { version = "=1.1.7", features = ["fs", "pty", "termios"] }

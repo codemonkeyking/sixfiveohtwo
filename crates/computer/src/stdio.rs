@@ -30,7 +30,7 @@ pub trait StdIo {
 #[derive(Default)]
 pub(crate) struct Port {
     pub host: Option<Box<dyn StdIo>>,
-    hold: bool,
+    pub hold: bool,
 }
 
 impl Port {

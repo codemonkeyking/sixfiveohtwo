@@ -25,7 +25,7 @@ func TestGateSelection(t *testing.T) {
 	}{
 		{"docs only", []string{"docs/backlog.md", "openspec/specs/brk/spec.md", "README.md", "AGENTS.md"}, ""},
 		{"agent files only", []string{".agents/skills/x.md", ".claude/skills/y.md"}, ""},
-		{"go code", []string{"internal/monitor/monitor.go"}, "test lint bdd"},
+		{"go code", []string{"internal/movie/movie.go"}, "test lint bdd"},
 		{"go test file", []string{"cmd/go65/main_test.go", "docs/a.md"}, "test lint bdd"},
 		{"ported go package", []string{"internal/cpu/cpu.go"}, "test lint bdd rust"},
 		{"ported go family", []string{"internal/cpu/math/math.go"}, "test lint bdd rust"},
@@ -35,6 +35,8 @@ func TestGateSelection(t *testing.T) {
 		{"ported sound", []string{"internal/sound/voice.go", "internal/soundtest/ear.go"}, "test lint bdd rust"},
 		{"sound test file", []string{"internal/sound/testdata/mono44100.mp3"}, "test lint bdd rust"},
 		{"ported computer", []string{"internal/computer/mm.go", "internal/keyboard/keyboard.go"}, "test lint bdd rust"},
+		{"ported session", []string{"internal/monitor/monitor.go", "internal/osfs/osfs.go", "internal/tty/raw.go"}, "test lint bdd rust"},
+		{"ported C", []string{"internal/cc/testdata/calls.c", "internal/testroot/testroot.go"}, "test lint bdd rust"},
 		{"rom package", []string{"rom/rom.go"}, "test lint bdd rust"},
 		{"the speaker", []string{"internal/sound/speaker/speaker.go"}, "test lint bdd"},
 		{"go decoder", []string{"third_party/go-mp3/decode.go"}, "test lint bdd rust"},

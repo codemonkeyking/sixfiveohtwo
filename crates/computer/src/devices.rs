@@ -1,8 +1,8 @@
-use go65_cpu::{Bus, Core};
+use go65_cpu::{Bus, Core, Cpu};
 use go65_text::Bank;
 
 use crate::bank::*;
-use crate::filedev::{FILE_BASE, FILE_LAST, FileDev, Files};
+use crate::filedev::{FILE_BASE, FILE_CMD, FILE_LAST, FileDev, Files, run_command};
 use crate::mm::{MM_BASE, MM_LAST, MM_PAL, MM_ROWS, MemoryManager};
 use crate::rtc::{Clock, LocalTime, RTC_LAST, RTC_SNAP};
 use crate::sound::{SND_CTL, SND_LAST, SoundDevice, SoundSink};
@@ -21,6 +21,7 @@ pub struct Devices {
     stdio: Port,
     clock: Clock,
     picture: u64,
+    lost: u64,
 }
 
 impl Devices {
@@ -35,6 +36,7 @@ impl Devices {
             stdio: Port::default(),
             clock: Clock::new(),
             picture: 0,
+            lost: 0,
         }
     }
 
@@ -43,6 +45,12 @@ impl Devices {
     /// draws the screen keeps the number it drew.
     pub fn picture(&self) -> u64 {
         self.picture
+    }
+
+    /// How many stores nothing took: those into ROM and into the free parts of
+    /// the I/O page. The firmware makes none (ADR 0064).
+    pub fn lost_stores(&self) -> u64 {
+        self.lost
     }
 
     pub(crate) fn picture_changed(&mut self) {
@@ -69,6 +77,11 @@ impl Devices {
     /// before each prompt.
     pub fn set_hold(&mut self, on: bool) {
         self.stdio.set_hold(on);
+    }
+
+    /// The hold bit, without asking the port's host.
+    pub fn hold(&self) -> bool {
+        self.stdio.hold
     }
 
     /// Reads $08A0.
@@ -111,8 +124,8 @@ impl Devices {
             TMR_CTL..=TMR_LAST => self.timer.store(core, addr, value),
             SND_CTL..=SND_LAST => self.sound_store(core, addr, value),
             RTC_SNAP..=RTC_LAST => self.clock.store(addr),
-            FILE_BASE..=FILE_LAST => self.files.store(core, addr, value),
-            _ => {}
+            FILE_BASE..=FILE_LAST => self.files.store(addr, value),
+            _ => self.lost += 1,
         }
     }
 }
@@ -126,15 +139,17 @@ impl Bus for Devices {
         window.unwrap_or(core.memory[usize::from(addr)])
     }
 
-    fn store(&mut self, core: &mut Core, addr: u16, value: u8) {
+    fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
+        let Cpu { core, bus } = &mut *cpu;
         match addr {
-            IO_BASE..=IO_LAST => self.io_store(core, addr, value),
-            ROM_BASE.. => {}
-            _ if self.window_store(addr, value) => {}
+            FILE_CMD => run_command(cpu, value),
+            IO_BASE..=IO_LAST => bus.io_store(core, addr, value),
+            ROM_BASE.. => bus.lost += 1,
+            _ if bus.window_store(addr, value) => {}
             _ => core.memory[usize::from(addr)] = value,
         }
-        if self.video_store(addr) {
-            self.picture_changed();
+        if cpu.bus.video_store(addr) {
+            cpu.bus.picture_changed();
         }
     }
 

@@ -21,8 +21,8 @@ use go65_computer::rtc::{LocalTime, RTC_SNAP};
 use go65_computer::sound::*;
 use go65_computer::stdio::*;
 use go65_computer::timer::*;
-use go65_computer::{Computer, HostedOptions, KEY_LATCH};
-use go65_cpu::{Bus, Stop};
+use go65_computer::{Computer, Devices, HostedOptions, KEY_LATCH};
+use go65_cpu::{Bus, Cpu, Stop};
 use go65_trace::{FNV_BASIS, Line, Random, digest};
 
 const TRAFFIC_BLOCKS: u32 = 40;
@@ -142,7 +142,7 @@ impl FileDev for Host {
         Ok((self.below(256) as u8, self.info()))
     }
 
-    fn read(&mut self, handle: u8, buf: &mut [u8]) -> Result<usize, Errno> {
+    fn read(&mut self, _: &mut Cpu<Devices>, handle: u8, buf: &mut [u8]) -> Result<usize, Errno> {
         self.note(format_args!("read({handle},{})", buf.len()));
         self.answer()?;
         let data = self.bytes(self.below(buf.len() as u64 + 1));
@@ -150,7 +150,7 @@ impl FileDev for Host {
         Ok(data.len())
     }
 
-    fn write(&mut self, handle: u8, data: &[u8]) -> Result<(), Errno> {
+    fn write(&mut self, _: &mut Cpu<Devices>, handle: u8, data: &[u8]) -> Result<(), Errno> {
         self.note(format_args!("write({handle},{})", sum(data)));
         self.answer()
     }

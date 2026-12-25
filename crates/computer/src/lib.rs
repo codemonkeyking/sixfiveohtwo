@@ -14,7 +14,7 @@ pub mod timer;
 use std::sync::LazyLock;
 
 use go65_assemble::{Error, assemble};
-use go65_cpu::{Bus, Core, Cpu, Outcome, RunOptions, Stop};
+use go65_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
 use go65_text::{Bank, init_font, init_palette};
 use go65_video::Video;
 
@@ -101,7 +101,9 @@ impl Computer {
     /// key that nobody gives, a host request, or another stop.
     pub fn run_hosted(&mut self, resume: u16, options: &mut HostedOptions) -> Outcome {
         loop {
-            let result = self.hosted(options, |cpu, run| cpu.run_from_memory(resume, run));
+            let result = hosted(&mut self.cpu, options, |cpu, run| {
+                cpu.run_from_memory(resume, run)
+            });
             let core = &mut self.cpu.core;
             let waits = result.stop == Stop::Pause && core.pc == KEY_WAIT;
             let key = match &mut options.read_key {
@@ -116,33 +118,7 @@ impl Computer {
 
     /// Calls the routine at `addr` with the pauses of a hosted run.
     pub fn call(&mut self, addr: u16, options: &mut HostedOptions) -> Outcome {
-        self.hosted(options, |cpu, run| cpu.call_from_memory(addr, run))
-    }
-
-    fn hosted(
-        &mut self,
-        options: &mut HostedOptions,
-        run: impl FnOnce(&mut Cpu<Devices>, RunOptions<Devices>) -> Outcome,
-    ) -> Outcome {
-        let trace = &mut options.trace;
-        let mut pause = |cpu: &mut Cpu<Devices>| {
-            if let Some(trace) = trace {
-                trace(cpu);
-            }
-            host_pause(&cpu.core)
-        };
-        let limit = match options.limit {
-            0 => HOST_LIMIT,
-            limit => limit,
-        };
-        let settings = RunOptions {
-            limit,
-            slice: options.slice,
-            halts: options.halts,
-            break_when: None,
-            pause_when: Some(&mut pause),
-        };
-        run(&mut self.cpu, settings)
+        call_routine(&mut self.cpu, addr, options)
     }
 
     /// Silences the voices and puts the sound registers back to their power-on
@@ -171,13 +147,44 @@ impl Computer {
 
     /// Loads as the processor does.
     pub fn load(&mut self, addr: u16) -> u8 {
-        self.cpu.bus.load(&mut self.cpu.core, addr)
+        self.cpu.load(addr)
     }
 
     /// Stores as the processor does.
     pub fn store(&mut self, addr: u16, value: u8) {
-        self.cpu.bus.store(&mut self.cpu.core, addr, value);
+        self.cpu.store(addr, value);
     }
+}
+
+/// `Computer::call` for a device that has only the processor.
+pub fn call_routine(cpu: &mut Cpu<Devices>, addr: u16, options: &mut HostedOptions) -> Outcome {
+    hosted(cpu, options, |cpu, run| cpu.call_from_memory(addr, run))
+}
+
+fn hosted(
+    cpu: &mut Cpu<Devices>,
+    options: &mut HostedOptions,
+    run: impl FnOnce(&mut Cpu<Devices>, RunOptions<Devices>) -> Outcome,
+) -> Outcome {
+    let trace = &mut options.trace;
+    let mut pause = |cpu: &mut Cpu<Devices>| {
+        if let Some(trace) = trace {
+            trace(cpu);
+        }
+        host_pause(&cpu.core)
+    };
+    let limit = match options.limit {
+        0 => HOST_LIMIT,
+        limit => limit,
+    };
+    let settings = RunOptions {
+        limit,
+        slice: options.slice,
+        halts: options.halts,
+        break_when: None,
+        pause_when: Some(&mut pause),
+    };
+    run(cpu, settings)
 }
 
 /// Reports whether a program waits for the host: for a key, or with a request.

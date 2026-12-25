@@ -5,9 +5,10 @@ use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
 use common::*;
-use go65_computer::Computer;
 use go65_computer::filedev::*;
 use go65_computer::sound::*;
+use go65_computer::{Computer, Devices};
+use go65_cpu::Cpu;
 use go65_sound::*;
 use go65_soundtest::Ear;
 
@@ -76,7 +77,7 @@ impl FileDev for Fake {
         Ok((2, info))
     }
 
-    fn read(&mut self, _: u8, buf: &mut [u8]) -> Result<usize, Errno> {
+    fn read(&mut self, _: &mut Cpu<Devices>, _: u8, buf: &mut [u8]) -> Result<usize, Errno> {
         let mut s = self.0.borrow_mut();
         let n = buf.len().min(s.data.len());
         buf[..n].copy_from_slice(&s.data[..n]);
@@ -84,7 +85,7 @@ impl FileDev for Fake {
         Ok(n)
     }
 
-    fn write(&mut self, _: u8, data: &[u8]) -> Result<(), Errno> {
+    fn write(&mut self, _: &mut Cpu<Devices>, _: u8, data: &[u8]) -> Result<(), Errno> {
         self.0.borrow_mut().wrote.extend(data);
         Ok(())
     }

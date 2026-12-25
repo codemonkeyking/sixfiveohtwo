@@ -1,6 +1,6 @@
 //! Runs from memory: every way they stop, and interrupts.
 
-use go65_cpu::{Bus, Core, Cpu, Flat, Outcome, RunOptions, Stop};
+use go65_cpu::{Bus, Core, Cpu, Outcome, RunOptions, Stop};
 
 fn with_program(addr: usize, program: &[u8]) -> Cpu {
     let mut c = Cpu::new();
@@ -258,11 +258,11 @@ fn an_unacknowledged_irq_still_reaches_the_limit() {
 fn halted_stops_only_when_asked() {
     struct Halts;
     impl Bus for Halts {
-        fn store(&mut self, core: &mut Core, addr: u16, value: u8) {
+        fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
             if addr == 0x0896 {
-                core.halted = true;
+                cpu.core.halted = true;
             } else {
-                Flat.store(core, addr, value);
+                cpu.core.memory[usize::from(addr)] = value;
             }
         }
     }

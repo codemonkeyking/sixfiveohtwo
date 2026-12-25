@@ -24,13 +24,14 @@ impl Bus for Device {
         value
     }
 
-    fn store(&mut self, core: &mut Core, addr: u16, value: u8) {
-        self.seen.push(('w', addr, value, core.cycles, core.pc));
+    fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
+        let Cpu { core, bus } = cpu;
+        bus.seen.push(('w', addr, value, core.cycles, core.pc));
         match addr {
             SKIP => core.cycles += 1000,
             HALT => core.halted = true,
             FILL => core.memory[0x3000..0x3100].fill(value),
-            _ => Flat.store(core, addr, value),
+            _ => core.memory[usize::from(addr)] = value,
         }
     }
 
@@ -168,4 +169,33 @@ fn pull_reads_through_the_bus() {
     let mut c = Cpu::with_bus(Aux);
     c.execute_bytes(&[0x68]).unwrap(); // PLA
     assert_eq!((c.core.a, c.core.s), (0x77, 0x00));
+}
+
+#[test]
+fn a_store_can_run_a_routine() {
+    const CALL: u16 = 0xd100;
+    struct Caller;
+    impl Bus for Caller {
+        fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
+            if addr != CALL {
+                cpu.core.memory[usize::from(addr)] = value;
+                return;
+            }
+            let (a, pc) = (cpu.core.a, cpu.core.pc);
+            cpu.core.a = value;
+            let stop = cpu.call_from_memory(0x0b00, RunOptions::default()).stop;
+            assert_eq!((stop, pc), (Stop::Rts, 0x0a02));
+            cpu.core.a = a;
+        }
+    }
+    let mut c = Cpu::with_bus(Caller);
+    // LDA #5, STA CALL, RTS; the routine: ASL, STA $20, RTS
+    c.core.memory[0x0a00..0x0a06].copy_from_slice(&[0xa9, 5, 0x8d, 0x00, 0xd1, 0x60]);
+    c.core.memory[0x0b00..0x0b04].copy_from_slice(&[0x0a, 0x85, 0x20, 0x60]);
+    let got = c.call_from_memory(0x0a00, RunOptions::default());
+    assert_eq!(
+        (got.stop, c.core.a, c.core.memory[0x20]),
+        (Stop::Rts, 5, 10)
+    );
+    assert_eq!(c.core.cycles, 2 + (2 + 3 + 6) + 4 + 6);
 }
