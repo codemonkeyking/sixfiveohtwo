@@ -1,0 +1,376 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use go65_assemble::{
+    OVERLAY_BASE, OVERLAY_SIZE, Options, assemble, assemble_file, assemble_overlays, assemble_with,
+};
+use go65_cpu::Cpu;
+
+fn ok(source: &str) -> Cpu {
+    let mut c = Cpu::new();
+    if let Err(err) = assemble(&mut c, source.as_bytes()) {
+        panic!("{source}: {err}");
+    }
+    c
+}
+
+/// The error of a source, which must leave memory alone.
+fn refused(source: &str) -> String {
+    let mut c = Cpu::new();
+    c.core.memory.fill(0xaa);
+    let err = assemble(&mut c, source.as_bytes()).expect_err(source);
+    assert!(
+        c.core.memory.iter().all(|&b| b == 0xaa),
+        "{source}: memory changed"
+    );
+    assert_eq!(c.core.a, 0, "{source}: executed");
+    err.to_string()
+}
+
+/// A directory of its own, gone at the end of the test.
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("go65-assemble-{}-{name}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        Dir(path)
+    }
+
+    fn write(&self, name: &str, body: &str) -> PathBuf {
+        let path = self.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, body).unwrap();
+        path
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn immediate_and_forward_label() {
+    assert_eq!(
+        ok("* = $0A00\nLDA #$42\n").core.memory[0x0a00..0x0a02],
+        [0xa9, 0x42]
+    );
+    let c = ok("* = $0A00\nBEQ done\nNOP\ndone: RTS\n");
+    assert_eq!(c.core.memory[0x0a00..0x0a04], [0xf0, 0x01, 0xea, 0x60]);
+}
+
+#[test]
+fn origin_byte_text_and_constants() {
+    let c = ok(".org $1000\nCONST = $02\n.byte $01, CONST\n.text \"Hi\"\n");
+    assert_eq!(c.core.memory[0x1000..0x1004], [1, 2, b'H', b'i']);
+}
+
+#[test]
+fn every_addressing_mode() {
+    for (line, bytes) in [
+        ("LDA $10", &[0xa5, 0x10][..]),
+        ("STA $10,X", &[0x95, 0x10]),
+        ("LDX $10,Y", &[0xb6, 0x10]),
+        ("LDA $1234", &[0xad, 0x34, 0x12]),
+        ("LDA $1234,x", &[0xbd, 0x34, 0x12]),
+        ("LDA $12,Y", &[0xb9, 0x12, 0x00]),
+        ("LDA ( $10 , X )", &[0xa1, 0x10]),
+        ("LDA ($10),y", &[0xb1, 0x10]),
+        ("ASL A", &[0x0a]),
+        ("asl $1234,X", &[0x1e, 0x34, 0x12]),
+        ("JMP ($1234)", &[0x6c, 0x34, 0x12]),
+        ("JMP $10", &[0x4c, 0x10, 0x00]),
+        ("JSR $3000", &[0x20, 0x00, 0x30]),
+        ("BIT $20", &[0x24, 0x20]),
+        ("LDA 10", &[0xa5, 0x0a]),
+        ("LDA $10+1", &[0xa5, 0x11]),
+        ("LDA #<$1234", &[0xa9, 0x34]),
+        ("LDA #>$1234", &[0xa9, 0x12]),
+        ("BNE $0A00", &[0xd0, 0xfe]),
+    ] {
+        let c = ok(&format!("* = $0A00\n{line}\n"));
+        assert_eq!(
+            &c.core.memory[0x0a00..0x0a00 + bytes.len()],
+            bytes,
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn a_label_known_later_takes_the_long_form() {
+    let c = ok("* = $0A00\nLDA later\nlater = $10\n");
+    // Its size was taken as three bytes, but it is encoded as two.
+    assert_eq!(c.core.memory[0x0a00..0x0a03], [0xa5, 0x10, 0x00]);
+}
+
+#[test]
+fn macros() {
+    let c = ok(".macro ldimm val\nLDA #val\n.endmacro\n* = $0200\nldimm $07\n");
+    assert_eq!(c.core.memory[0x0200..0x0202], [0xa9, 0x07]);
+    let pair = ".macro pair lo, hi\nLDA #lo\nLDX #hi\n.endmacro\n* = $0A00\n";
+    let c = ok(&format!("{pair}pair 1, 2, 3\n"));
+    assert_eq!(c.core.memory[0x0a00..0x0a04], [0xa9, 1, 0xa2, 2]);
+    assert_eq!(
+        refused(&format!("{pair}pair 1\n")),
+        "macro pair needs 2 arguments, got 1"
+    );
+    assert_eq!(
+        refused(&format!("{pair}pair\n")),
+        "macro pair needs 2 arguments, got 0"
+    );
+}
+
+#[test]
+fn errors() {
+    for (source, want) in [
+        (".macro x\nLDA #$01\n", "missing .endmacro"),
+        (
+            "* = $0A00\nBEQ far\n* = $0B00\nfar: NOP\n",
+            "branch out of range: far",
+        ),
+        ("XYZ\n", "unknown mnemonic: XYZ"),
+        ("nonsense here\n", "unknown mnemonic: nonsense here"),
+        (".text Hi\n", "invalid text: Hi"),
+        ("* = nope\n", "invalid origin: * = nope"),
+        ("LDA #missing\n", "undefined label: missing"),
+        (".byte missing\n", "undefined label: missing"),
+        ("LDA #1+x\n", "invalid offset: 1+x"),
+        ("X = nope\n", "invalid constant: X = nope"),
+        ("TAX #$01\n", "unknown mnemonic: TAX"),
+        ("LDA A\n", "unknown mnemonic: LDA"),
+        ("LDA ($1234)\n", "unknown mnemonic: LDA"),
+        ("lda = 5\n", "a name cannot be an instruction: lda = 5"),
+        ("LDA #$80000000\n", "undefined label: $80000000"),
+        (
+            ".include \"x.asm\"\n",
+            "include requires a file path: x.asm",
+        ),
+        ("* = $A000\nZZZ\nGO\n", "unknown mnemonic: ZZZ"),
+    ] {
+        assert_eq!(refused(source), want, "{source}");
+    }
+}
+
+#[test]
+fn names_may_have_any_length() {
+    let c = ok("* = $0B00\nHFG = $1B\nhbg = $1C\nN = 5\n  LDA #N\n  STA HFG\n  LDX hbg\n");
+    assert_eq!(
+        c.core.memory[0x0b00..0x0b06],
+        [0xa9, 5, 0x85, 0x1b, 0xa6, 0x1c]
+    );
+    ok("\n; only a comment\n* = $0600\nNOP\n");
+}
+
+#[test]
+fn go_runs_the_program() {
+    assert_eq!(ok("* = $A000\nLDA #$42\nRTS\nGO\n").core.a, 0x42);
+    assert_eq!(ok("* = $2000\nLDA #$07\nRTS\ngo $2000\n").core.a, 0x07);
+    assert_eq!(ok("* = $A000\nLDA #$42\nRTS\n").core.a, 0);
+    assert_eq!(refused("NOP\nGO nowhere\n"), "undefined label: nowhere");
+}
+
+#[test]
+fn the_first_origin_is_returned() {
+    let mut c = Cpu::new();
+    assert_eq!(
+        assemble(&mut c, b"* = $A000\nNOP\n* = $B000\nNOP\n").unwrap(),
+        0xa000
+    );
+    assert_eq!(assemble(&mut c, b"LDA #$01\n").unwrap(), 0x0a00);
+}
+
+#[test]
+fn character_literals() {
+    let c = ok(
+        "* = $0A00\nLDA #'H'\nCMP #';' ; note\nLDX #'\"'\nLDY #' '\n.byte 'a',',','''\n.text \"it's;\"\n",
+    );
+    let want = [
+        0xa9, 0x48, 0xc9, 0x3b, 0xa2, 0x22, 0xa0, 0x20, b'a', b',', b'\'', b'i', b't', b'\'', b's',
+        b';',
+    ];
+    assert_eq!(c.core.memory[0x0a00..0x0a10], want);
+    for literal in ["'HI'", "''", "'é'"] {
+        assert!(refused(&format!("LDA #{literal}\n")).contains(literal));
+    }
+}
+
+#[test]
+fn includes_resolve_from_the_file_that_has_them() {
+    let dir = Dir::new("nested");
+    dir.write("sub/inner.asm", "IMMVAL = $07\n");
+    dir.write("sub/outer.asm", ".include \"inner.asm\"");
+    let main = dir.write(
+        "main.asm",
+        "* = $A000\n.include \"sub/outer.asm\"\nLDA #IMMVAL\n",
+    );
+    let mut c = Cpu::new();
+    assert_eq!(assemble_file(&mut c, &main).unwrap(), 0xa000);
+    assert_eq!(c.core.memory[0xa000..0xa002], [0xa9, 0x07]);
+}
+
+#[test]
+fn a_missing_include_and_a_cycle_fail() {
+    let dir = Dir::new("cycle");
+    let a = dir.write("a.asm", "NOP\n.include \"b.asm\"\n");
+    dir.write("b.asm", ".include \"a.asm\"\n");
+    let missing = dir.write("missing.asm", "NOP\n.include \"no-such.asm\"\n");
+    let mut c = Cpu::new();
+    c.core.memory[0] = 0xaa;
+    for (path, want) in [
+        (&a, "include cycle: b.asm".to_string()),
+        (&missing, "cannot include: no-such.asm".to_string()),
+        (
+            &dir.0.join("gone.asm"),
+            format!(
+                "open {}/gone.asm: no such file or directory",
+                dir.0.display()
+            ),
+        ),
+        (&dir.0, format!("read {}: is a directory", dir.0.display())),
+    ] {
+        assert_eq!(assemble_file(&mut c, path).unwrap_err().to_string(), want);
+        assert_eq!(c.core.memory[0], 0xaa);
+    }
+}
+
+fn rooted(source: &str, dir: &Path, root: Option<&Path>) -> Result<u8, String> {
+    let mut c = Cpu::new();
+    let options = Options {
+        dir: Some(dir),
+        root,
+        allow: None,
+    };
+    let source = format!("* = $A000\n.include \"{source}\"\nLDA #VALUE\n");
+    match assemble_with(&mut c, source.as_bytes(), &options) {
+        Ok(_) => Ok(c.core.memory[0xa001]),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+#[test]
+fn slash_paths_resolve_from_the_root() {
+    let root = Dir::new("rooted");
+    let host = root.write("lib/v.asm", "VALUE = $42\n");
+    root.write("a/v.asm", "VALUE = $99\n");
+    root.write("a/b/unused.asm", "");
+    let dir = root.0.join("a/b");
+    for path in [
+        "/lib/v.asm",
+        "/../lib/v.asm",
+        "/a/../lib/./v.asm",
+        "//lib/v.asm",
+    ] {
+        assert_eq!(rooted(path, &dir, Some(&root.0)), Ok(0x42), "{path}");
+    }
+    assert_eq!(rooted("../v.asm", &dir, Some(&root.0)), Ok(0x99));
+    // With no root a slash path is a path of the host.
+    assert_eq!(rooted(host.to_str().unwrap(), &dir, None), Ok(0x42));
+    let err = rooted("/nosuch.asm", &dir, Some(&root.0));
+    assert_eq!(err, Err("cannot include: /nosuch.asm".into()));
+}
+
+#[test]
+fn an_include_outside_the_allowed_directories_fails() {
+    let root = Dir::new("allowed");
+    root.write("in/v.asm", "VALUE = $42\n");
+    root.write("out/v.asm", "VALUE = $99\n");
+    let inside = root.0.join("in");
+    let allow = |path: &Path| path.starts_with(&inside);
+    let options = Options {
+        dir: Some(&inside),
+        root: None,
+        allow: Some(&allow),
+    };
+    let mut c = Cpu::new();
+    assemble_with(&mut c, b".include \"v.asm\"\n", &options).unwrap();
+    let err = assemble_with(&mut c, b".include \"../out/v.asm\"\n", &options).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "include outside the allowed directories: ../out/v.asm"
+    );
+}
+
+#[test]
+fn overlay_segments_share_the_window() {
+    let source = b"* = $0A00
+  JSR first
+.overlay 0
+first:
+  LDA #$01
+  RTS
+.overlay 1
+second:
+  LDA #$02
+  JMP first
+.overlay
+  RTS
+";
+    let mut c = Cpu::new();
+    let (origin, segments) = assemble_overlays(&mut c, source, &Options::default()).unwrap();
+    let hi = OVERLAY_BASE.to_be_bytes()[0];
+    assert_eq!(origin, 0x0a00);
+    assert_eq!(segments.len(), 2);
+    assert_eq!(
+        (segments[0].n, &segments[0].bytes[..]),
+        (0, &[0xa9, 0x01, 0x60][..])
+    );
+    assert_eq!(
+        (segments[1].n, &segments[1].bytes[..]),
+        (1, &[0xa9, 0x02, 0x4c, 0x00, hi][..])
+    );
+    // Main memory holds the call and the RTS after the sections.
+    assert_eq!(c.core.memory[0x0a00..0x0a04], [0x20, 0x00, hi, 0x60]);
+    assert_eq!(c.core.memory[usize::from(OVERLAY_BASE)], 0);
+}
+
+#[test]
+fn a_segment_goes_on_where_it_was() {
+    let source =
+        b"* = $0A00\n.overlay 0\n  NOP\n.overlay 1\n  CLC\n.overlay 0\n  SEC\n* = $0B00\n  CLI\n";
+    let mut c = Cpu::new();
+    let (_, segments) = assemble_overlays(&mut c, source, &Options::default()).unwrap();
+    assert_eq!(
+        (&segments[0].bytes[..], &segments[1].bytes[..]),
+        (&[0xea, 0x38][..], &[0x18][..])
+    );
+    assert_eq!(c.core.memory[0x0b00], 0x58); // an origin goes back to main memory
+}
+
+#[test]
+fn overlay_errors() {
+    let long = format!(
+        "NOP\n.overlay 0\n{}",
+        "  .byte 1\n".repeat(usize::from(OVERLAY_SIZE) + 1)
+    );
+    for (source, want) in [
+        (long.as_str(), "overlay 0 exceeds the window"),
+        (
+            "* = $87FE\n  NOP\n  NOP\n  NOP\n.overlay 0\n  NOP\n",
+            "the program passes the overlay window at $7800",
+        ),
+    ] {
+        let mut c = Cpu::new();
+        let err = assemble_overlays(&mut c, source.as_bytes(), &Options::default()).unwrap_err();
+        assert_eq!(err.to_string(), want);
+        assert_eq!(c.core, Cpu::new().core);
+    }
+    assert_eq!(
+        refused("* = $0A00\n.overlay 0\n  NOP\n"),
+        "overlay segments need the OS loader"
+    );
+}
+
+#[test]
+fn white_space_and_case() {
+    let c = ok(
+        "\u{a0}* =\t$0A00\u{3000}\r\n .Byte 1 ,\t2\r\nloop:lda\t#'a'\r\n.TEXT  \"x y\"\r\nBNE loop\n",
+    );
+    assert_eq!(
+        c.core.memory[0x0a00..0x0a09],
+        [1, 2, 0xa9, b'a', b'x', b' ', b'y', 0xd0, 0xf9]
+    );
+}

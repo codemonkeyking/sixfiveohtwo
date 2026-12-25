@@ -21,16 +21,23 @@ classify() {
       .github/*|scripts/*|.husky/*) all=1 ;;
       # Rust code: nothing in Go reads it (ADR 0133).
       crates/*|Cargo.toml|Cargo.lock) rust=1 ;;
+      # The window has no Rust version yet.
+      internal/display/window/*) test=1 lint=1 bdd=1 ;;
       # What pins and builds everything, and the Go packages that have a Rust
       # version to agree with.
-      mise.toml|Makefile|internal/cpu/*|internal/parity/*)
+      mise.toml|Makefile|internal/parity/*|\
+      internal/assemble/*|internal/clock/*|internal/cpu/*|internal/display/*|\
+      internal/load/*|internal/text/*|internal/video/*)
         test=1 lint=1 bdd=1 rust=1 ;;
       # Go code and what lints or pins it.
       *.go|go.mod|go.sum|.golangci.yml|cmd/*|internal/*)
         test=1 lint=1 bdd=1 ;;
-      # 6502 and C sources and the features that run them: tests and BDD read
-      # them, golangci-lint does not.
-      rom/*|include/*|examples/*|lib/*|features/*|tools/*)
+      # 6502 and C sources: tests and BDD read them, and so does the parity
+      # check of the assemblers; golangci-lint does not.
+      rom/*|include/*|examples/*|lib/*)
+        test=1 bdd=1 rust=1 ;;
+      # The features that run them.
+      features/*|tools/*)
         test=1 bdd=1 ;;
       # Anything unrecognized.
       *) all=1 ;;

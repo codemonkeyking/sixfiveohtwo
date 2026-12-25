@@ -466,6 +466,9 @@ func expandMacros(lines []string) ([]string, error) {
 		if invoke != nil {
 			if m, ok := macros[invoke[1]]; ok {
 				values := splitArgs(invoke[2])
+				if len(values) < len(m.params) {
+					return nil, fail(fmt.Sprintf("macro %s needs %d arguments, got %d", invoke[1], len(m.params), len(values)))
+				}
 				for _, bodyLine := range m.body {
 					out = append(out, substitute(bodyLine, m.params, values))
 				}

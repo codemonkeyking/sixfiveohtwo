@@ -3,5 +3,50 @@
 version = 4
 
 [[package]]
+name = "go65-assemble"
+version = "0.1.0"
+dependencies = [
+ "go65-cpu",
+]
+
+[[package]]
+name = "go65-clock"
+version = "0.1.0"
+
+[[package]]
 name = "go65-cpu"
+version = "0.1.0"
+dependencies = [
+ "go65-trace",
+]
+
+[[package]]
+name = "go65-display"
+version = "0.1.0"
+dependencies = [
+ "go65-text",
+ "go65-video",
+]
+
+[[package]]
+name = "go65-load"
+version = "0.1.0"
+dependencies = [
+ "go65-assemble",
+ "go65-cpu",
+ "go65-display",
+ "go65-text",
+ "go65-trace",
+]
+
+[[package]]
+name = "go65-text"
+version = "0.1.0"
+
+[[package]]
+name = "go65-trace"
+version = "0.1.0"
+
+[[package]]
+name = "go65-video"
 version = "0.1.0"

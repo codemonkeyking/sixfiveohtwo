@@ -1,0 +1,258 @@
+* = $0A00
+LDA #$42
+%%
+.org $1000
+CONST = $02
+.byte $01, CONST , <CONST,>$1234, CONST+3
+.text "Hi; there"
+%%
+* = $2000
+LDA $10
+STA $10,X
+LDX $10,Y
+LDA $1234
+LDA $1234,X
+LDA $1234,Y
+LDA ($10,X)
+LDA ($10),Y
+ASL A
+ASL
+JMP ($1234)
+%%
+LDX ($10,X)
+STX ($10),Y
+CPX $1234,X
+JMP $10,Y
+LDY $10,Y
+%%
+LDA later
+STA later,X
+STX later,Y
+later = $10
+%%
+LDA $10000
+LDA #$FFFF
+LDA $FFFFF
+LDA 70000
+LDA 4294967296
+LDA 9999999999999999999999
+%%
+LDA #$80000000
+%%
+LDA #$-1
+LDA #$+1
+LDA $-1
+%%
+LDA #-1
+%%
+LDA #<
+%%
+LDA # <CONST
+CONST = $1234
+%%
+.byte < CONST
+CONST = 5
+%%
+X1 = 1+$10
+LDA #X1+1
+LDA #+1
+%%
+LDA #1+
+%%
+LDA #1+2+3
+%%
+.byte
+%%
+.byte 
+%%
+.byte 1,,2
+%%
+.byte 1,
+%%
+.text "a"b"
+%%
+.text "
+%%
+.text ""
+.text "it's; 'a'"
+%%
+.macro m a, b
+LDA #a
+LDX #b
+aa: LDA a
+.endmacro
+m 1, 2
+%%
+.macro m a, b
+LDA #a
+.endmacro
+m 1
+%%
+.macro m
+NOP
+.endmacro
+m
+m 5
+m: NOP
+%%
+.macro m a
+LDA a
+.byte a
+.endmacro
+m ,
+%%
+.macro m
+.macro n
+.endmacro
+.endmacro
+%%
+.macro
+NOP
+%%
+.MACRO big one
+LDA #one
+.EndMacro ; done
+big $11
+%%
+GO = 5
+%%
+GO
+%%
+* = $0B00
+LDA #7
+RTS
+go
+%%
+NOP
+GO $0B00 
+%%
+GOTO: NOP
+GOX = 1
+%%
+* = $0A00
+BEQ far
+* = $0B00
+far: NOP
+%%
+* = $FFFE
+LDA $1234
+LDA $1234
+BNE $0002
+%%
+A = 5
+LDA A
+BNE A
+LDA #A
+%%
+lda = 5
+%%
+lab: 
+lab2:NOP
+lab3 :NOP
+%%
+lab: .byte 1
+%%
+* = lab
+lab = 5
+%%
+lab = $0C00
+*=lab+1
+NOP
+%%
+* =
+%%
+.org
+%%
+*  =  $0C00
+.ORG	$0D00
+NOP
+%%
+.overlay 0
+NOP
+.overlay 300
+CLC
+.overlay 0
+SEC
+.overlay
+CLI
+* = $0B00
+SEI
+%%
+.overlay 1
+* = $0B00
+SEI
+.overlay 1
+NOP
+.overlay x
+%%
+.overlay 99999999999999999999
+NOP
+%%
+* = $77FF
+NOP
+NOP
+.overlay 0
+NOP
+%%
+.include "nothing.asm"
+%%
+.include nothing.asm
+%%
+.include""
+%%
+ .Include   "include/os.asm"  ; names
+LDA #EINVAL
+%%
+.include "/include/os.asm"
+%%
+LDA #'a'
+LDA #'''
+LDA #';'
+LDA #' '
+LDA #'"'
+.byte 'a','"',';'
+%%
+LDA #'ab'
+%%
+LDA "x"
+%%
+LDA	$10 , x
+LDA ( $10 ) , y
+LDA ($10)
+%%
+JMP (vector+1)
+vector = $1234
+%%
+JMP ()
+%%
+LDA (,X)
+%%
+LDA ,X
+%%
+LDA (),Y
+%%
+LDA (($10),Y),X
+%%
+RTS A
+%%
+RTS $10
+%%
+BRK #1
+%%
+LDAX $10
+%%
+LD
+%%
+1ab = 5
+LDA 1ab
+12 = 7
+LDA 12
+%%
+é = 5
+%%
+lab: LDA #$10 LDA
+%%
+TXS;
+;
+	 ;
+%%

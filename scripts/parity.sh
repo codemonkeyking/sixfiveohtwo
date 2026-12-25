@@ -66,7 +66,7 @@ done
 echo "parity: Go and Rust differ in block '$block'" >&2
 show digests "$at"
 if [ -n "$block" ] && [ "$block" != "rom end" ] && [ "$block" != end ]; then
-  both cases "$@" -block "$block"
+  both cases -block "$block" "$@"
   at="$(differs cases)"
   if [ -n "$at" ]; then
     echo "first case that differs, line $at:" >&2

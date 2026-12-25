@@ -332,3 +332,23 @@ func TestMalformedCharacterLiteralLeavesMemory(t *testing.T) {
 		}
 	}
 }
+
+func TestMacroCallMustGiveEveryArgument(t *testing.T) {
+	c := cpu.New()
+	macro := ".macro pair lo, hi\nLDA #lo\nLDX #hi\n.endmacro\n* = $0A00\n"
+	for call, want := range map[string]string{
+		"pair 1": "macro pair needs 2 arguments, got 1",
+		"pair":   "macro pair needs 2 arguments, got 0",
+	} {
+		_, err := assemble.Assemble(c, macro+call+"\n")
+		if err == nil || err.Error() != want {
+			t.Errorf("%s: %v, want %s", call, err, want)
+		}
+		if c.Memory[0x0A00] != 0 {
+			t.Errorf("%s: memory changed", call)
+		}
+	}
+	if _, err := assemble.Assemble(c, macro+"pair 1, 2, 3\n"); err != nil || c.Memory[0x0A03] != 2 {
+		t.Fatalf("more arguments than parameters: %v", err)
+	}
+}

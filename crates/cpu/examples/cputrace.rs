@@ -11,7 +11,7 @@
 //! ```
 
 use std::fmt::Write as _;
-use std::io::{self, BufWriter, Write};
+use std::io::{self, Write};
 use std::process::ExitCode;
 use std::{env, fs};
 
@@ -19,6 +19,7 @@ use go65_cpu::{
     Bus, Core, Cpu, Flat, MEMORY_SIZE, RunOptions, Stop, opcode_count, opcode_cycles,
     parse_hex_bytes,
 };
+use go65_trace::{FNV_BASIS, FNV_PRIME, Line, Random, Trace, digest};
 
 const OP_CASES: u32 = 2000;
 const STREAM_BLOCKS: u32 = 20;
@@ -29,67 +30,6 @@ const TEXT_BLOCKS: u32 = 20;
 const TEXT_CASES: u32 = 500;
 const ROM_BLOCK: u64 = 65536;
 const ROM_LIMIT: u64 = 100_000_000;
-
-/// splitmix64.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
-    }
-}
-
-const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-const FNV_PRIME: u64 = 0x0100_0000_01b3;
-
-/// 64-bit FNV-1a.
-fn digest(h: u64, data: &[u8]) -> u64 {
-    data.iter()
-        .fold(h, |h, &b| (h ^ u64::from(b)).wrapping_mul(FNV_PRIME))
-}
-
-type Line<'a> = &'a mut dyn FnMut(&str);
-
-/// Collects the cases of the blocks. With `only` set it prints that block in
-/// full; otherwise it prints a digest of each.
-struct Trace<W: Write> {
-    out: W,
-    only: Option<String>,
-    n: u32,
-}
-
-impl<W: Write> Trace<W> {
-    /// Runs `f` unless another block was asked for. The generator is seeded
-    /// by the name, so a block gives the same cases by itself.
-    fn block(&mut self, name: &str, f: impl FnOnce(&mut Random, Line)) -> io::Result<()> {
-        let full = self.only.is_some();
-        if self.only.as_deref().is_some_and(|only| only != name) {
-            return Ok(());
-        }
-        self.n += 1;
-        let mut h = FNV_BASIS;
-        let mut result = Ok(());
-        let out = &mut self.out;
-        f(&mut Random(digest(FNV_BASIS, name.as_bytes())), &mut |s| {
-            if full && result.is_ok() {
-                result = writeln!(out, "{s}");
-            }
-            h = digest(digest(h, s.as_bytes()), b"\n");
-        });
-        if !full {
-            writeln!(self.out, "{name}: {h:016X}")?;
-        }
-        result
-    }
-}
 
 /// Records each access with the cycle total, and does to the processor what
 /// the devices of the machine do.
@@ -150,7 +90,7 @@ fn state(c: &Core) -> String {
 
 /// Sets registers and flags.
 fn scramble(c: &mut Core, r: &mut Random) {
-    let v = r.next();
+    let v = r.draw();
     let bit = |n: u32| (v >> n) & 1 != 0;
     [c.a, c.x, c.y, c.s] = (v as u32).to_le_bytes();
     c.pc = (v >> 32) as u16;
@@ -162,7 +102,7 @@ fn scramble(c: &mut Core, r: &mut Random) {
 
 fn fill(c: &mut Core, r: &mut Random) {
     for chunk in c.memory.as_chunks_mut().0 {
-        *chunk = r.next().to_le_bytes();
+        *chunk = r.draw().to_le_bytes();
     }
 }
 
@@ -283,7 +223,7 @@ fn one_opcode(op: u8, r: &mut Random, line: Line) {
     fill(&mut c, r);
     for i in 0..OP_CASES {
         scramble(&mut c, r);
-        let [lo, hi, ..] = r.next().to_le_bytes();
+        let [lo, hi, ..] = r.draw().to_le_bytes();
         for (at, value) in (0..).zip([op, lo, hi]) {
             c.memory[usize::from(c.pc.wrapping_add(at))] = value;
         }
@@ -302,7 +242,7 @@ fn streams(ops: &[u8], r: &mut Random, line: Line) {
         scramble(&mut c.core, r);
         let bytes: Vec<u8> = (0..r.below(8))
             .map(|_| {
-                let v = r.next();
+                let v = r.draw();
                 if (v >> 8).is_multiple_of(16) {
                     v as u8
                 } else {
@@ -329,28 +269,28 @@ fn programs(ops: &[u8], r: &mut Random, line: Line) {
     let mut c = Cpu::with_bus(Device::default());
     for i in 0..RUN_CASES {
         for chunk in c.core.memory.as_chunks_mut::<4>().0 {
-            let v = r.next();
+            let v = r.draw();
             for (k, b) in chunk.iter_mut().enumerate() {
                 *b = ops[(v >> (16 * k)) as usize % 0x10000 % ops.len()];
             }
         }
         // One undocumented byte in most programs.
         let at = r.below(65536) as usize;
-        c.core.memory[at] = r.next() as u8;
+        c.core.memory[at] = r.draw() as u8;
         scramble(&mut c.core, r);
-        let v = r.next();
+        let v = r.draw();
         c.bus = Device {
             log: String::new(),
             irq_from: (v & 1 != 0).then_some(c.core.cycles + (v >> 8) % 400),
         };
-        let v = r.next();
+        let v = r.draw();
         let mut options = RunOptions {
             limit: (v >> 8) % 300 + 1,
             halts: v & 1 != 0,
             slice: if v & 2 != 0 { (v >> 24) % 100 + 1 } else { 0 },
             ..Default::default()
         };
-        let v = r.next();
+        let v = r.draw();
         let (break_at, pause_at) = ((v >> 8) as u8, (v >> 16) as u8);
         let mut break_when = |c: &mut Cpu<Device>| {
             write!(c.bus.log, " b{:04X}", c.core.pc).unwrap();
@@ -367,7 +307,7 @@ fn programs(ops: &[u8], r: &mut Random, line: Line) {
             options.pause_when = Some(&mut pause_when);
         }
         let from = state(&c.core);
-        let v = r.next();
+        let v = r.draw();
         let addr = (v >> 16) as u16;
         let got = if v & 1 != 0 {
             c.call_from_memory(addr, options)
@@ -396,7 +336,7 @@ fn texts(r: &mut Random, line: Line) {
     for _ in 0..TEXT_CASES {
         scramble(&mut c, r);
         line(&c.format_state());
-        let v = r.next();
+        let v = r.draw();
         let start = v as u16;
         for s in c.disassemble(start, start.wrapping_add(((v >> 16) % 40) as u16)) {
             line(&s);
@@ -511,12 +451,7 @@ fn run<W: Write>(t: &mut Trace<W>, rom: Option<&[u8]>) -> io::Result<()> {
     {
         functional(t, rom)?;
     }
-    // The comparison asks for this line, so a trace cut short is not taken
-    // for a whole one.
-    if t.only.is_none() {
-        writeln!(t.out, "end: {} blocks", t.n)?;
-    }
-    t.out.flush()
+    Ok(())
 }
 
 fn start() -> Result<(), String> {
@@ -536,12 +471,7 @@ fn start() -> Result<(), String> {
             _ => return Err(format!("unknown option {arg}")),
         }
     }
-    let mut t = Trace {
-        out: BufWriter::new(io::stdout().lock()),
-        only,
-        n: 0,
-    };
-    run(&mut t, rom.as_deref()).map_err(|err| err.to_string())
+    go65_trace::run(only, |t| run(t, rom.as_deref())).map_err(|err| err.to_string())
 }
 
 fn main() -> ExitCode {
@@ -554,25 +484,9 @@ fn main() -> ExitCode {
     }
 }
 
-// The Go program has the same values in its tests.
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn random_is_splitmix64() {
-        let mut r = Random(0);
-        let got = [r.next(), r.next(), r.next()];
-        let want = [0xe220a8397b1dcdaf, 0x6e789e6aa1b965f4, 0x06c45d188009454f];
-        assert_eq!(got, want);
-    }
-
-    #[test]
-    fn digest_is_fnv1a() {
-        assert_eq!(digest(FNV_BASIS, b""), 0xcbf29ce484222325);
-        assert_eq!(digest(FNV_BASIS, b"a"), 0xaf63dc4c8601ec8c);
-        assert_eq!(digest(FNV_BASIS, b"foobar"), 0x85944171f73967e8);
-    }
 
     #[test]
     fn one_block_prints_its_cases() {
