@@ -124,7 +124,7 @@ fn check_harmony(carol: &Carol, melody: &[Note], harmony: &[Note], length: u64) 
 /// order of their titles.
 pub fn play_all(mut melody: &[Note], mut harmony: &[Note]) -> Vec<&'static str> {
     let mut order = Vec::new();
-    for _ in &CAROLS {
+    while !melody.is_empty() {
         let carol = next_carol(melody);
         assert!(!order.contains(&carol.title), "{} again", carol.title);
         order.push(carol.title);

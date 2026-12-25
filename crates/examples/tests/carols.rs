@@ -55,6 +55,7 @@ fn every_song_plays_once_in_harmony() {
     let ears = s.ears.borrow();
     assert_eq!(ears.notes.on, [false; 3]);
     let [melody, harmony, _] = &ears.notes.notes;
+    assert_eq!(shown.len(), 20);
     assert_eq!(shown, play_all(melody, harmony));
 }
 
