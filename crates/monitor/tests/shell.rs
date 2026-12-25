@@ -862,3 +862,278 @@ fn the_shell_survives_a_program_that_uses_its_second_part() {
     s.want("mv a.asm d", "");
     s.want("ls d", "a.asm\n");
 }
+
+/// The row of the cursor, which is the line that is being typed.
+fn typed(s: &Session) -> String {
+    s.row(usize::from(s.memory(0x25)))
+}
+
+const LEFT: &str = "\x1b[D";
+const RIGHT: &str = "\x1b[C";
+const UP: &str = "\x1b[A";
+const DOWN: &str = "\x1b[B";
+const HOME: &str = "\x1b[H";
+const END: &str = "\x1b[F";
+
+#[test]
+fn tab_completes_names() {
+    let mut s = os(&[
+        ("notes.txt", "n\n"),
+        ("src/asm/a.asm", "x"),
+        (".hidden", "h"),
+        ("two words", "w"),
+        ("bin/snake.c", "x"),
+        ("bin/sound.wav", "x"),
+        ("bin/data", "\x00\x0a\x60"),
+        ("same", "x"),
+        ("same.c", "x"),
+    ]);
+    for (keys, want) in [
+        ("cat no\t", "/$ cat notes.txt"),
+        ("cat s\tr\t\t\t", "/$ cat src/asm/a.asm"),
+        ("cat ./src/a\t", "/$ cat ./src/asm/"),
+        ("cat /bin/sn\t", "/$ cat /bin/snake.c"),
+        ("cat .h\t", "/$ cat .hidden"),
+        ("cat tw\tx", "/$ cat twx"),
+        ("cat zz\tx", "/$ cat zzx"),
+        ("cat nope/\tx", "/$ cat nope/x"),
+        ("cat notes.txt/\tx", "/$ cat notes.txt/x"),
+        ("sn\tx", "/$ snake x"),
+        ("mk\tx", "/$ mkdir x"),
+        ("da\tx", "/$ data x"),
+        ("so\tx", "/$ sox"),
+        ("\tx", "/$ x"),
+        ("ls | sn\tx", "/$ ls | snake x"),
+        ("sa\tx", "/$ sax"),
+        ("./sa\tx", "/$ ./samex"),
+    ] {
+        s.keys(keys);
+        assert_eq!(typed(&s), want, "{keys:?}");
+        s.keys("\x7f".repeat(40).as_str());
+        assert_eq!(typed(&s), "/$");
+    }
+    s.keys("cat not/x");
+    s.keys(&format!("{LEFT}{LEFT}\t"));
+    assert_eq!(typed(&s), "/$ cat notes.txt /x");
+    s.keys("\r");
+    assert!(s.keys("cat no\t\r").ends_with("n\n/$ "));
+}
+
+#[test]
+fn tab_shows_the_choices() {
+    let long = "a-name-of-more-than-thirty-eight-characters";
+    let mut s = os(&[("a1", "x"), ("a2/", ""), (long, "x"), ("bin/sleep", "x")]);
+    let got = s.keys("cat a\t");
+    let cut = &long[..38];
+    assert!(got.contains("a1"), "{got:?}");
+    assert!(got.contains("a2/"), "{got:?}");
+    assert!(got.contains(cut) && !got.contains(long), "{got:?}");
+    assert!(got.ends_with("\n/$ cat a"), "{got:?}");
+    assert_eq!(typed(&s), "/$ cat a");
+    s.keys("1\r");
+    let got = s.keys("s\t");
+    assert_eq!(got.matches("sh").count(), 1, "{got:?}");
+    assert!(got.contains("sleep"), "{got:?}");
+    // The cursor stays inside the line.
+    s.keys(&format!("\x7fcat a zz{LEFT}{LEFT}{LEFT}\t1"));
+    assert_eq!(typed(&s), "/$ cat a1 zz");
+}
+
+#[test]
+fn append() {
+    let mut s = os(&[("a", "1\n"), ("b", "2\n")]);
+    s.want("cat a >> n", "");
+    s.want("cat b >> n", "");
+    assert_eq!(s.root.read("n"), "1\n2\n");
+    s.want("cat a | cat >> n", "");
+    assert_eq!(s.root.read("n"), "1\n2\n1\n");
+    s.want("cat b > n", "");
+    assert_eq!(s.root.read("n"), "2\n");
+    s.want("cat >>", "missing file after >\n");
+    s.want("cat a >> n > n", "too many redirects\n");
+    s.want("cat a >> n | cat", "misplaced redirect\n");
+    s.want("cat a >> bin", "bin: Is a directory\n");
+    s.want("cat a >> n*", "misplaced wildcard\n");
+    s.want("cat a>>n", "cat: a>>n: No such file or directory\n");
+}
+
+#[test]
+fn variables() {
+    let mut s = with_echo(&["d/a.txt", "d/b.txt"]);
+    s.want("D=d", "");
+    s.want("echo $D/x $D.$D $D_ 5$ $ $1 $NONE.", "d/x d.d  5$ $ $1 .\n");
+    s.want("ls $D/*.txt", "d/a.txt  d/b.txt\n");
+    s.want("E=$D/a.txt", "");
+    s.want("echo $E", "d/a.txt\n");
+    s.want("D=other_1", "");
+    s.want("echo $D $E", "other_1 d/a.txt\n");
+    s.want("  _x9=y  ", "");
+    s.want("echo $_x9", "y\n");
+    s.want("D=", "");
+    s.want("echo $D.$E", ".d/a.txt\n");
+    s.want("1x=2", "1x=2: command not found\n");
+    s.want("a=b c", "a=b: command not found\n");
+    s.want("echo a=b", "a=b\n");
+    s.want("O=out", "");
+    s.want("echo hi > $O", "");
+    assert_eq!(s.root.read("out"), "hi\n");
+}
+
+#[test]
+fn variables_that_do_not_fit() {
+    let mut s = with_echo(&[]);
+    let value = "v".repeat(120);
+    s.want(&format!("A={value}"), "");
+    s.want("Z=1", "");
+    s.want(&format!("B={value}"), "");
+    s.want(&format!("C={value}"), "no room for variables\n");
+    s.want("echo $Z$C.", "1.\n");
+    s.want("echo $B", &format!("{value}\n"));
+    s.want("echo $A $A $A", "too many arguments\n");
+    s.want("A=", "");
+    s.want(&format!("C={value}"), "");
+    s.want("echo $A$C", &format!("{value}\n"));
+}
+
+#[test]
+fn scripts() {
+    let mut s = os(&[
+        (
+            "go",
+            "# a test\nmkdir d\r\n\n  cat nope # no\ncd d # there\ncat ../a",
+        ),
+        ("a", "1#1 #\n"),
+        ("quit", "cat a\nexit\ncat a\n"),
+        ("twice", "sh quit\ncat a > b\nsh quit"),
+        ("loop", "sh loop\ncat a\n"),
+        ("empty", ""),
+        ("var", "X=a\ncat $X*\n"),
+        ("d2/", ""),
+    ]);
+    let one = "1#1 #\n";
+    s.want("sh quit", one);
+    s.want("sh twice", &format!("{one}{one}"));
+    assert_eq!(s.root.read("b"), one);
+    s.want("sh empty", "");
+    s.want("sh var", one);
+    s.want("cat $X", one);
+    s.want("sh", "sh: missing operand\n");
+    s.want("sh a b", "sh: too many operands\n");
+    s.want("sh nope", "sh: nope: No such file or directory\n");
+    s.want("sh bin", "sh: bin: Is a directory\n");
+    let end = one.repeat(4);
+    s.want("sh loop", &format!("sh: loop: Too many open files\n{end}"));
+    s.want_at(
+        "/d",
+        "sh go",
+        &format!("cat: nope: No such file or directory\n{one}"),
+    );
+    s.want_at("/d", "sh ../quit", "cat: a: No such file or directory\n");
+}
+
+#[test]
+fn a_script_of_many_lines_runs_programs() {
+    let mut lines: String = (0..100).map(|n| format!("echo line {n}\n")).collect();
+    lines += &format!("echo {}\n", "x".repeat(240));
+    let want = lines.replace("echo ", "");
+    let mut s = with_echo(&[]);
+    s.root.write("go", &lines);
+    s.want("sh go", &want);
+    s.root.write(
+        "long",
+        format!("echo a\necho {}\necho b\n", "x".repeat(250)),
+    );
+    s.want("sh long", "a\nline too long\n");
+}
+
+#[test]
+fn a_stopped_program_ends_the_scripts() {
+    let mut s = os(&[
+        ("bin/frames.asm", FRAMES),
+        ("a", "1\n"),
+        ("in", "frames\ncat a\n"),
+        ("out", "sh in\ncat a\n"),
+    ]);
+    s.enter("sh out");
+    assert_eq!(s.keys("\x03"), "frames: interrupted\n/$ ");
+    s.want("cat a", "1\n");
+}
+
+#[test]
+fn editing_inside_the_line() {
+    let mut s = with_echo(&[]);
+    for (keys, want) in [
+        (format!("echo ac{LEFT}b\r"), "abc\n"),
+        (format!("cho x{HOME}e{END}y\r"), "xy\n"),
+        (format!("echo abc{LEFT}\x7f\r"), "ac\n"),
+        (
+            format!("echo ab{LEFT}{LEFT}{RIGHT}{RIGHT}{RIGHT}c\r"),
+            "abc\n",
+        ),
+        (format!("{LEFT}\x7fecho a{HOME}{LEFT}\x7f\r"), "a\n"),
+        ("echo a\x01\x05b\r".into(), "ab\n"),
+    ] {
+        let got = s.keys(&keys);
+        assert!(got.ends_with(&format!("\n{want}/$ ")), "{keys:?} {got:?}");
+    }
+    // Over the edge of the row, and at the bottom of the screen.
+    let x = "x".repeat(100);
+    let got = s.keys(&format!("echo {x}{}ab\x7f\r", LEFT.repeat(60)));
+    assert!(got.ends_with(&format!("\n{}a{}\n/$ ", &x[..40], &x[..60])));
+    s.keys(&format!("echo {x}{}ab", LEFT.repeat(60)));
+    let row = usize::from(s.memory(0x25));
+    let shown = s.row(row - 1) + &s.row(row);
+    let line = format!("/$ echo {}ab{}", &x[..40], &x[..60]);
+    assert!(shown == line || s.row(row) + &s.row(row + 1) == line);
+    s.keys("\r");
+    // 254 characters is all a line holds.
+    s.keys(&"y".repeat(260));
+    s.keys(&format!("{HOME}z\x7f\x7f"));
+    assert_eq!(s.memory(0x02fd), b'y');
+}
+
+#[test]
+fn history() {
+    let mut s = with_echo(&[]);
+    s.enter("echo a");
+    s.enter("echo bcd");
+    s.enter("echo bcd");
+    s.enter("");
+    s.keys("dra");
+    for (key, want) in [
+        (UP, "/$ echo bcd"),
+        (UP, "/$ echo a"),
+        (UP, "/$ echo a"),
+        (DOWN, "/$ echo bcd"),
+        (DOWN, "/$ dra"),
+        (DOWN, "/$ dra"),
+    ] {
+        s.keys(key);
+        assert_eq!(typed(&s), want);
+    }
+    assert!(s.keys(&format!("{UP}{UP}x\r")).ends_with("\nax\n/$ "));
+    for n in 0..9 {
+        s.enter(&format!("echo {n}"));
+    }
+    s.keys(&UP.repeat(12));
+    assert_eq!(typed(&s), "/$ echo 1");
+    s.keys("\r");
+    let long = format!("echo {}", "l".repeat(123));
+    s.enter(&long);
+    s.keys(UP);
+    assert_eq!(typed(&s), "/$ echo 1");
+    s.keys("\r");
+    s.enter(&long[..127]);
+    s.keys(UP);
+    assert!(s.keys("\r").ends_with(&format!("\n{}\n/$ ", &long[5..127])));
+}
+
+#[test]
+fn typed_text_has_no_history() {
+    let mut s = os::<&str>(&[]);
+    s.enter("cat > n");
+    s.keys(&format!("ab{LEFT}{UP}{DOWN}x\r\ty\r\x04"));
+    assert_eq!(s.root.read("n"), "axb\n    y\n");
+    s.keys(UP);
+    assert_eq!(typed(&s), "/$ cat > n");
+}

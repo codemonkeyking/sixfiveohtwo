@@ -148,3 +148,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0142](0142-rust-is-the-only-host.md) | Rust is the only host | Accepted |
 | [0143](0143-name-the-runner-six.md) | The runner is named `six`, with no aliases for `go65` | Accepted |
 | [0144](0144-second-part-of-the-shell.md) | The shell has a second part that programs overwrite | Accepted |
+| [0145](0145-shell-comforts.md) | Completion, history, variables, scripts and `>>` in the shell | Accepted |

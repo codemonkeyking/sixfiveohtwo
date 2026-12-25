@@ -22,13 +22,15 @@ fn named(key: NamedKey) -> Option<u8> {
         NamedKey::PageDown => 0x06,
         NamedKey::PageUp => 0x02,
         NamedKey::Insert => 0x0f,
+        NamedKey::Home => 0x01,
+        NamedKey::End => 0x05,
         NamedKey::Tab => 0x09,
         _ => return None,
     })
 }
 
-/// Ctrl with a letter: page forward, page back (ADR 0060), and the end of
-/// input (ADR 0065).
+/// Ctrl with a letter: page forward, page back (ADR 0060), the end of input
+/// (ADR 0065), and the start and end of the line (ADR 0145).
 fn chord(key: &Key) -> Press {
     let Key::Character(letter) = key else {
         return Press::None;
@@ -38,6 +40,8 @@ fn chord(key: &Key) -> Press {
         "f" => Press::Keys(vec![0x06]),
         "b" => Press::Keys(vec![0x02]),
         "d" => Press::Keys(vec![0x04]),
+        "a" => Press::Keys(vec![0x01]),
+        "e" => Press::Keys(vec![0x05]),
         _ => Press::None,
     }
 }
@@ -145,6 +149,8 @@ mod tests {
             (NamedKey::PageDown, 0x06),
             (NamedKey::PageUp, 0x02),
             (NamedKey::Insert, 0x0f),
+            (NamedKey::Home, 0x01),
+            (NamedKey::End, 0x05),
             (NamedKey::Tab, 0x09),
         ] {
             // winit gives some of them a text too.
@@ -173,6 +179,8 @@ mod tests {
         assert_eq!(ctrl("f"), keys(0x06));
         assert_eq!(ctrl("b"), keys(0x02));
         assert_eq!(ctrl("D"), keys(0x04));
+        assert_eq!(ctrl("a"), keys(0x01));
+        assert_eq!(ctrl("e"), keys(0x05));
         assert_eq!(ctrl("c"), Press::CtrlC);
         assert_eq!(ctrl("x"), Press::None);
         let more = ModifiersState::CONTROL | ModifiersState::SHIFT;
@@ -195,7 +203,7 @@ mod tests {
         );
         assert_eq!(text("é", NONE), Press::None);
         assert_eq!(text("v", ModifiersState::SUPER), Press::None);
-        assert_eq!(text("a", ModifiersState::CONTROL), Press::None);
+        assert_eq!(text("x", ModifiersState::CONTROL), Press::None);
         assert_eq!(text("ü~\n", NONE), keys(b'~'));
     }
 

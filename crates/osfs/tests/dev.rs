@@ -99,7 +99,7 @@ fn stdout_follows_a_redirect_and_the_others_do_not() {
     f.write(stdout, b"a\r", &mut session).unwrap();
     assert_eq!(session.screen, b"a\r");
     f.write(stdout, b"dropped", &mut NoConsole).unwrap();
-    f.redirect_out(b"out.txt").unwrap();
+    f.redirect_out(b"out.txt", false).unwrap();
     f.write(stdout, b"hi\r", &mut session).unwrap();
     for path in ["/dev/stderr", "/dev/tty"] {
         let h = open(&mut f, path, MODE_WRITE);
@@ -135,7 +135,11 @@ fn redirects_to_devices() {
         ("/dev/random", Some(EACCES), Some(EACCES)),
     ] {
         assert_eq!(f.redirect_in(path.as_bytes()).err(), input, "< {path}");
-        assert_eq!(f.redirect_out(path.as_bytes()).err(), output, "> {path}");
+        assert_eq!(
+            f.redirect_out(path.as_bytes(), false).err(),
+            output,
+            "> {path}"
+        );
     }
     assert_eq!(f.redirects(), (false, false));
 }
@@ -162,7 +166,7 @@ fn redirects_to_null() {
     f.redirect_in(b"in.txt").unwrap();
     f.redirect_in(b"/dev/null").unwrap();
     assert_eq!(f.get(), 4);
-    f.redirect_out(b"/dev/null").unwrap();
+    f.redirect_out(b"/dev/null", false).unwrap();
     f.put(b'x');
     let h = open(&mut f, "/dev/stdout", MODE_WRITE);
     f.write(h, b"y", &mut session).unwrap();

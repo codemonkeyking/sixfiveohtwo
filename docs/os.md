@@ -4,7 +4,19 @@
 
 ## Shell
 
-The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line holds up to 254 characters and is split on spaces. Backspace edits the line.
+The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line holds up to 254 characters and is split on spaces. 
+
+### Typing a line
+
+| Key | What it does |
+| --- | --- |
+| Left, Right, Home, End | Move in the line; in the window also Ctrl+A and Ctrl+E. Typed characters go in at the cursor, Backspace removes the one before it |
+| Up, Down | Bring back the last eight lines, of up to 127 characters each, and go forward again |
+| Tab | Complete the word left of the cursor: a built-in or a program of `/bin` as the first word, else a file. A space or `/` follows a name that is the only match. When nothing can be added, the choices are listed |
+
+In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is no history ([ADR 0145](adr/0145-shell-comforts.md)). In a terminal, moving back over the edge of the row does not show right.
+
+### Commands
 
 | Command | What it does | Errors |
 | --- | --- | --- |
@@ -16,7 +28,8 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line ho
 | `mv src dst` | Move `src` to `dst`, or into `dst` when it is a directory; a file at `dst` is replaced | `mv: src: No such file or directory`, `Permission denied`, `missing operand`, `too many operands` |
 | `more [file]` | Print the file, or standard input, pausing with `--More--` after 23 rows: Space shows a page, Return one row, `q` quits. No pauses when output is redirected | `more: file: No such file or directory` |
 | `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it | `mon: path: No such file or directory`, loader errors |
-| `exit` | End the session | |
+| `sh file` | Run the lines of a file, see [Scripts](#scripts) | `sh: file: No such file or directory`, `Is a directory`, `Too many open files` (over four deep), `missing operand`, `too many operands` |
+| `exit` | End the session, or the script it is in | |
 | `sleep n` | `/bin/sleep`: wait `n` seconds (0–255) on the interval timer; keys typed meanwhile wait for the shell ([ADR 0113](adr/0113-interval-timer-and-irq.md)) | `usage: sleep seconds` |
 | `play file` | `/bin/play`: play a PCM `.wav` file (8 or 16 bits, mono or stereo, 4,000 to 44,100 Hz) or an MP3 file (16,000 to 48,000 Hz) to its end; any key stops it ([ADR 0122](adr/0122-play-wav-files.md), [ADR 0126](adr/0126-play-mp3-files.md)) | `usage: play file`, `play: file.wav: No such file or directory`, `Is a directory`, `Not a WAV or MP3 file that can be played` |
 | `splash` | `/bin/splash`: the startup screen, until a key or for 5 seconds. A window boot runs it first unless `-nosplash` is given ([ADR 0129](adr/0129-startup-screen.md)) | |
@@ -33,9 +46,22 @@ The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line ho
 - A path after `<` or `>` takes no wildcard: `misplaced wildcard`.
 - There are no quotes. `mv` still moves one file.
 
+### Variables
+
+`NAME=value`, alone on a line, sets a variable, and `NAME=` removes it. `$NAME` anywhere in a line becomes the value, or nothing when there is none, before wildcards and redirects are read. A name has letters, digits and `_` and does not start with a digit; a `$` before anything else stays. A value is one word. All of them share 254 bytes (`no room for variables`) and last until the machine starts again. They are not passed to programs.
+
+```
+/$ D=/lib/mcc
+/$ ls $D/*.h
+```
+
+### Scripts
+
+`sh file` runs each line of a file as if it was typed, without showing it. From a `#` at the start of a word, the rest of a line is a comment. A line that fails does not stop the script; Ctrl+C, a crash, and a line over 254 characters (`line too long`) do. `exit` ends the script. A script can run another, up to four deep, and `cd` in it stays in effect. A program in a script reads the keyboard as usual. A redirect of `sh` itself does not reach the lines it runs.
+
 ### Redirection and pipes
 
-Any command, built-in or program, takes `< file` (input), `> file` (output, created or truncated) and `|` between commands. Each operator is its own word: `ls > list.txt`, `cat < a > b`, `cat long.txt | more`. Only the first command of a pipeline may use `<` and only the last may use `>`. The host checks the whole line before anything runs and prints `missing file after >`, `too many redirects`, `missing command near |`, `misplaced redirect`, or `path: No such file or directory`. Commands in a pipeline run one after another: each one's output goes to a temporary host file outside the root that the next one reads, so `cat | more` shows nothing until `cat` ends. Output reaches the file through CHROUT and COUT and input comes from RDKEY ($04 at the end), through the standard-I/O port in [the memory map](memory-map.md) (ADR 0068). Full-screen programs such as `vi` should not be redirected. A command cannot read the file its own output goes to: `cat a all > all` puts `cat: all: File is the output` into `all`.
+Any command, built-in or program, takes `< file` (input), `> file` (output, created or truncated), `>> file` (output, added to the end) and `|` between commands. Each operator is its own word: `ls > list.txt`, `cat < a > b`, `cat long.txt | more`. Only the first command of a pipeline may use `<` and only the last may use `>` or `>>`. The host checks the whole line before anything runs and prints `missing file after >`, `too many redirects`, `missing command near |`, `misplaced redirect`, or `path: No such file or directory`. Commands in a pipeline run one after another: each one's output goes to a temporary host file outside the root that the next one reads, so `cat | more` shows nothing until `cat` ends. Output reaches the file through CHROUT and COUT and input comes from RDKEY ($04 at the end), through the standard-I/O port in [the memory map](memory-map.md) (ADR 0068). Full-screen programs such as `vi` should not be redirected. A command cannot read the file its own output goes to: `cat a all > all` puts `cat: all: File is the output` into `all`.
 
 On the screen `ls` prints as many equal columns as fit, in order down each. Into a file or a pipe it prints a name a line, and so it does on the screen when a name is longer than 38 characters (with its `/`) or the directory has more than 255 entries ([ADR 0127](adr/0127-ls-in-columns.md)):
 

@@ -115,8 +115,8 @@ impl Fs {
         Ok(())
     }
 
-    /// Creates or truncates a file and sends output there.
-    pub fn redirect_out(&mut self, path: &[u8]) -> Result<(), Errno> {
+    /// Creates or truncates a file, or opens it to append, and sends output there.
+    pub fn redirect_out(&mut self, path: &[u8], append: bool) -> Result<(), Errno> {
         let abs = self.resolve(path);
         let mut file = None;
         if is_dev(&abs) {
@@ -124,7 +124,7 @@ impl Fs {
                 return Ok(());
             }
         } else {
-            let output = self.create(&abs, false)?;
+            let output = self.create(&abs, append)?;
             file = Some(BufWriter::with_capacity(BUFFER, output));
         }
         self.red.out = Some(End { file, pipe: None });

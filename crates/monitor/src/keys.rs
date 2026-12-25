@@ -15,6 +15,8 @@ pub const KEY_BACKSPACE: u8 = 0x7f;
 pub const KEY_PAGE_DOWN: u8 = 0x06;
 pub const KEY_PAGE_UP: u8 = 0x02;
 pub const KEY_INSERT: u8 = 0x0f;
+pub const KEY_HOME: u8 = 0x01;
+pub const KEY_END: u8 = 0x05;
 pub(crate) const CTRL_C: u8 = 0x03;
 
 /// Where a session's keys come from.
@@ -43,7 +45,8 @@ fn translate_key(b: u8) -> u8 {
 }
 
 /// The key at the start of `raw`, and how many bytes it takes: ESC [ A-D or
-/// ESC O A-D is an arrow, ESC [ n ~ is Insert (2), Delete (3, sent as
+/// ESC O A-D is an arrow, H and F there are Home and End, ESC [ n ~ is Home (1
+/// or 7), End (4 or 8), Insert (2), Delete (3, sent as
 /// Backspace), Page Up (5) or Page Down (6), Backspace $08 becomes $7F, and LF
 /// becomes CR.
 fn first_key(raw: &[u8]) -> Option<(u8, usize)> {
@@ -52,6 +55,10 @@ fn first_key(raw: &[u8]) -> Option<(u8, usize)> {
         [KEY_ESCAPE, b'[', b'3', b'~', ..] => Some((KEY_BACKSPACE, 4)),
         [KEY_ESCAPE, b'[', b'5', b'~', ..] => Some((KEY_PAGE_UP, 4)),
         [KEY_ESCAPE, b'[', b'6', b'~', ..] => Some((KEY_PAGE_DOWN, 4)),
+        [KEY_ESCAPE, b'[', b'1' | b'7', b'~', ..] => Some((KEY_HOME, 4)),
+        [KEY_ESCAPE, b'[', b'4' | b'8', b'~', ..] => Some((KEY_END, 4)),
+        [KEY_ESCAPE, b'[' | b'O', b'H', ..] => Some((KEY_HOME, 3)),
+        [KEY_ESCAPE, b'[' | b'O', b'F', ..] => Some((KEY_END, 3)),
         [KEY_ESCAPE, b'[' | b'O', b'A', ..] => Some((KEY_UP, 3)),
         [KEY_ESCAPE, b'[' | b'O', b'B', ..] => Some((KEY_DOWN, 3)),
         [KEY_ESCAPE, b'[' | b'O', b'C', ..] => Some((KEY_RIGHT, 3)),
@@ -148,6 +155,12 @@ mod tests {
         ];
         assert_eq!(translate_keys(raw), want);
         assert_eq!(read_all(Cursor::new(raw)), want);
+    }
+
+    #[test]
+    fn home_and_end() {
+        let raw = b"\x1b[H\x1bOH\x1b[1~\x1b[7~\x1b[F\x1bOF\x1b[4~\x1b[8~";
+        assert_eq!(translate_keys(raw), [1, 1, 1, 1, 5, 5, 5, 5]);
     }
 
     #[test]
