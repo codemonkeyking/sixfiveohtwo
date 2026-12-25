@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::thread;
 use std::time::Duration;
 
-use go65_clock::{Clock, DEFAULT_HZ, InvalidRate, MAX_LAG};
+use six_clock::{Clock, DEFAULT_HZ, InvalidRate, MAX_LAG};
 
 const MS: Duration = Duration::from_millis(1);
 

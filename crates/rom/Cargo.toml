@@ -1,5 +1,5 @@
 [package]
-name = "go65-rom"
+name = "six-rom"
 description = "The 6502 ROM sources of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true
@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dev-dependencies]
-go65-assemble = { path = "../assemble" }
-go65-cpu = { path = "../cpu" }
-go65-osfs = { path = "../osfs" }
-go65-testroot = { path = "../testroot" }
+six-assemble = { path = "../assemble" }
+six-cpu = { path = "../cpu" }
+six-osfs = { path = "../osfs" }
+six-testroot = { path = "../testroot" }

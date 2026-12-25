@@ -11,7 +11,7 @@ use std::fmt;
 use std::path::Path;
 
 use encode::{Labels, encode, parse_value, value};
-use go65_cpu::{Bus, Cpu, RunOptions};
+use six_cpu::{Bus, Cpu, RunOptions};
 
 /// Programs start here if they do not say where (ADR 0067).
 const DEFAULT_ORIGIN: u16 = 0x0a00;

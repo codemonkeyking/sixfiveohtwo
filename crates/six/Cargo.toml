@@ -1,0 +1,33 @@
+[package]
+name = "six"
+description = "The 6502 simulator sixfiveohtwo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+png = "=0.18.1"
+signal-hook = { version = "=0.4.6", default-features = false }
+six-assemble = { path = "../assemble" }
+six-cc = { path = "../cc" }
+six-clock = { path = "../clock" }
+six-computer = { path = "../computer" }
+six-cpu = { path = "../cpu" }
+six-display = { path = "../display" }
+six-keyboard = { path = "../keyboard" }
+six-load = { path = "../load" }
+six-monitor = { path = "../monitor" }
+six-movie = { path = "../movie" }
+six-osfs = { path = "../osfs" }
+six-sound = { path = "../sound" }
+six-speaker = { path = "../speaker" }
+six-tty = { path = "../tty" }
+six-video = { path = "../video" }
+six-window = { path = "../window" }
+
+[dev-dependencies]
+six-testroot = { path = "../testroot" }

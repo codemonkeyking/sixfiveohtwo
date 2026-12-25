@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig, default_host};
-use go65_sound::RATE;
+use six_sound::RATE;
 
 use crate::{Converter, Feed};
 

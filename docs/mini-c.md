@@ -28,7 +28,7 @@ answer: -8 x%
 - `#include "name.h"` is replaced by the text of `name.h`, read from the including file's directory, four files deep. `#include <name.h>` passes through for `mcc`. `#error` stops, `#line` sets the line and file, and `#pragma` is dropped, but for `paged` and `resident` ([below](#overlays)).
 - Comments become a space, and every directive line becomes a blank line or a `#line N "file"` marker, so `mcc` reports errors against the original file and line.
 
-At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `go65.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 125 of the 512 macros.
+At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `six.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 125 of the 512 macros.
 
 Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
@@ -76,7 +76,7 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<go65.h>` gives the kernal: every `k_` and `mm_` function of the cc65 header ([c.md](c.md#go65h)) but `go65_sys`, 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<go65sys.h>` has only `mm_stash`, `mm_fetch`, `go65_stat` and `go65_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
+`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<six.h>` gives the kernal: every `k_` and `mm_` function of the cc65 header ([c.md](c.md#sixh)) but `six_sys`, 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 

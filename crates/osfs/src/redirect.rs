@@ -9,7 +9,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::PathBuf;
 
 use cap_std::fs::{Metadata, MetadataExt as _};
-use go65_assemble::hostfile;
+use six_assemble::hostfile;
 
 use crate::dev::{Target, from_host, is_dev, redirect_target};
 use crate::{Errno, Fs, rel};
@@ -133,7 +133,7 @@ impl Fs {
 
     /// Sends output to a new pipe file in `temp_dir`.
     pub fn pipe_out(&mut self) -> Result<(), Errno> {
-        let created = hostfile::create_temp(&self.temp_dir, "go65-pipe-");
+        let created = hostfile::create_temp(&self.temp_dir, "six-pipe-");
         let (file, path) = created.map_err(|_| Errno::EIO)?;
         self.red.out = Some(End {
             file: Some(BufWriter::with_capacity(BUFFER, file)),

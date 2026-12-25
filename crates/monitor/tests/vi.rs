@@ -7,7 +7,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::LazyLock;
 
 use common::*;
-use go65_monitor::Options;
+use six_monitor::Options;
 
 /// The size of the gap buffer.
 const BUFFER: usize = 0x8000;

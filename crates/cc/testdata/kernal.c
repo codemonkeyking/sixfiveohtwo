@@ -1,7 +1,7 @@
-/* kernal.c: go65.h kernal bindings for the c-programs feature. */
+/* kernal.c: six.h kernal bindings for the c-programs feature. */
 
 #include <stdio.h>
-#include <go65.h>
+#include <six.h>
 
 int main(void)
 {

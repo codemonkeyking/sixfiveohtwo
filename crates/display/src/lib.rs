@@ -12,7 +12,7 @@ pub use image::{
     TEXT_SNAPSHOT_WIDTH, format_bitmap, opaque, snapshot,
 };
 
-use go65_text::{Bank, COLOR_BASE, TEXT_BASE, TEXT_CELLS, TEXT_COLUMNS, slot_color};
+use six_text::{Bank, COLOR_BASE, TEXT_BASE, TEXT_CELLS, TEXT_COLUMNS, slot_color};
 
 /// Clears a terminal and puts its cursor at the top left.
 pub const CLEAR_TERMINAL: &str = "\x1b[2J\x1b[H";

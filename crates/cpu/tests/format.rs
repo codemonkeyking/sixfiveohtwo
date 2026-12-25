@@ -1,6 +1,6 @@
 //! Listings, state lines and hex bytes.
 
-use go65_cpu::{Cpu, Error, parse_hex_bytes};
+use six_cpu::{Cpu, Error, parse_hex_bytes};
 
 #[test]
 fn listing_does_not_execute() {

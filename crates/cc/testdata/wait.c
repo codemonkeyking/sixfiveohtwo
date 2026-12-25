@@ -1,6 +1,6 @@
 /* wait.c: k_wait spends cycles and keeps C locals. */
 
-#include <go65.h>
+#include <six.h>
 
 int main(void)
 {

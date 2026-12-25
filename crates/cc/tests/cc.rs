@@ -6,8 +6,8 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use go65_cc::{Error, Toolchain};
-use go65_testroot::{Root, repository};
+use six_cc::{Error, Toolchain};
+use six_testroot::{Root, repository};
 
 const HOUR: Duration = Duration::from_secs(3600);
 
@@ -164,12 +164,12 @@ fn a_changed_source_is_compiled_again() {
 #[test]
 fn a_changed_toolchain_compiles_again() {
     let real = toolchain();
-    let copy = Root::new(&[("go65/include/", "")]);
+    let copy = Root::new(&[("six/include/", "")]);
     for name in ["bin", "share"] {
         symlink(real.dir.join(name), copy.join(name)).unwrap();
     }
-    for name in ["go65.lib", "go65.cfg", "include/go65.h"] {
-        let name = format!("go65/{name}");
+    for name in ["six.lib", "six.cfg", "include/six.h"] {
+        let name = format!("six/{name}");
         fs::copy(real.dir.join(&name), copy.join(&name)).unwrap();
     }
     let toolchain = Toolchain {
@@ -178,7 +178,7 @@ fn a_changed_toolchain_compiles_again() {
     };
     let cached = Cached::new(toolchain, &[("main.c", MAIN)]);
     assert_eq!(cached.compile().unwrap(), MARK);
-    touch(&copy.join("go65/include/go65.h"));
+    touch(&copy.join("six/include/six.h"));
     cached.is_stale();
 }
 

@@ -5,11 +5,11 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::rc::Rc;
 
-use go65_computer::stdio::STD_OUT;
-use go65_computer::{Devices, HOST_LIMIT, HostedOptions, call_routine};
-use go65_cpu::{Core, Cpu};
-use go65_keyboard::Try;
-use go65_osfs::Console;
+use six_computer::stdio::STD_OUT;
+use six_computer::{Devices, HOST_LIMIT, HostedOptions, call_routine};
+use six_cpu::{Core, Cpu};
+use six_keyboard::Try;
+use six_osfs::Console;
 
 use crate::Registers;
 use crate::keys::{CTRL_C, Keyboard, normalize_key};

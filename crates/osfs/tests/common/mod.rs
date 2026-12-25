@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 
-use go65_computer::filedev::FileInfo;
-use go65_osfs::*;
-use go65_testroot::Root;
+use six_computer::filedev::FileInfo;
+use six_osfs::*;
+use six_testroot::Root;
 
 /// A root with these files, mounted.
 pub fn mount<B: AsRef<[u8]>>(files: &[(&str, B)]) -> (Fs, Root) {

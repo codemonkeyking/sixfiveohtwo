@@ -4,10 +4,10 @@ use std::fs;
 use std::sync::Mutex;
 use std::thread;
 
-use go65_cc::Toolchain;
-use go65_computer::sound::SND_CTL;
-use go65_examples::*;
-use go65_sound::VOICE_STRIDE;
+use six_cc::Toolchain;
+use six_computer::sound::SND_CTL;
+use six_examples::*;
+use six_sound::VOICE_STRIDE;
 
 /// Starts a game and shoots, first left and then right.
 fn volley(frame: u32, frames: u32) -> u8 {

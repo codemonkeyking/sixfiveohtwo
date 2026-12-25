@@ -11,12 +11,12 @@ use std::rc::Rc;
 use std::thread;
 
 use common::*;
-use go65_computer::mm::{MM_CMD, MM_COPY, MM_DBANK, MM_DST};
-use go65_computer::sound::{SMP_CTL, snd};
-use go65_computer::timer::{TMR_CNT, TMR_STAT};
-use go65_examples::*;
-use go65_sound::{Mp3, REG_ROOM, SAMPLE_BUSY};
-use go65_soundtest::WavFile;
+use six_computer::mm::{MM_CMD, MM_COPY, MM_DBANK, MM_DST};
+use six_computer::sound::{SMP_CTL, snd};
+use six_computer::timer::{TMR_CNT, TMR_STAT};
+use six_examples::*;
+use six_sound::{Mp3, REG_ROOM, SAMPLE_BUSY};
+use six_soundtest::WavFile;
 
 #[test]
 fn a_key_quits() {

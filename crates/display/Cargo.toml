@@ -1,5 +1,5 @@
 [package]
-name = "go65-display"
+name = "six-display"
 description = "Pictures of the screen of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true
@@ -10,5 +10,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-text = { path = "../text" }
-go65-video = { path = "../video" }
+six-text = { path = "../text" }
+six-video = { path = "../video" }

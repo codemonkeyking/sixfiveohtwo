@@ -37,7 +37,7 @@
 #pragma resident
 
 #include <string.h>
-#include <go65.h>
+#include <six.h>
 #include "carols.h"
 #include "../lib/xmas/scene.h"
 

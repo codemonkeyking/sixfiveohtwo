@@ -14,7 +14,7 @@
 #ifndef CAROLS_H
 #define CAROLS_H
 
-#include <go65.h>
+#include <six.h>
 
 #define JIFFY   17050   /* cycles in a tick, 1/60 s */
 #define PARTS   3

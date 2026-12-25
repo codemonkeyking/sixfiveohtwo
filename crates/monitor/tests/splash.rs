@@ -7,10 +7,10 @@ use std::fs;
 use std::rc::Rc;
 
 use common::*;
-use go65_computer::Computer;
-use go65_keyboard::Try;
-use go65_testroot::repository;
-use go65_text::{glyph, read_palette};
+use six_computer::Computer;
+use six_keyboard::Try;
+use six_testroot::repository;
+use six_text::{glyph, read_palette};
 
 // The palette slots of the program.
 const GROUND: u8 = 16;

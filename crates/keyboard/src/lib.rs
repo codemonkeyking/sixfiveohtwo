@@ -5,8 +5,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
-use go65_computer::fill_key;
-use go65_cpu::Core;
+use six_computer::fill_key;
+use six_cpu::Core;
 
 const CTRL_C: u8 = 3;
 

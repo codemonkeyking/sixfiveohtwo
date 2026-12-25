@@ -1,6 +1,6 @@
 //! NMOS decimal mode (ADR 0057).
 
-use go65_cpu::Cpu;
+use six_cpu::Cpu;
 
 const ADC: u8 = 0x69;
 const SBC: u8 = 0xe9;

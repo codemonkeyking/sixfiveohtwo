@@ -41,7 +41,7 @@ Feature: Block printing (ADR 0116)
     Given I write the file "say.c":
       """
       #include <stdio.h>
-      #include <go65.h>
+      #include <six.h>
       int main(void) {
         k_print("one\ntwo\n");
         k_printn("three!", 5);

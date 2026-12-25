@@ -1,5 +1,5 @@
 [package]
-name = "go65-assemble"
+name = "six-assemble"
 description = "The host assembler of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true
@@ -10,4 +10,4 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-cpu = { path = "../cpu" }
+six-cpu = { path = "../cpu" }

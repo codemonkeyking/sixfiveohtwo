@@ -490,7 +490,7 @@ Feature: The mini-C compiler (ADR 0086)
     And I write the file "keys.c":
       """
       #include <stdio.h>
-      #include <go65.h>
+      #include <six.h>
       int main(void) {
         int c = k_rdkey();
         printf("key %x wav %d", c & 0x7F, k_wavplay("none.wav"));

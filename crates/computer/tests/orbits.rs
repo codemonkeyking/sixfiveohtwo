@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 
 use common::*;
-use go65_computer::Computer;
-use go65_computer::bank::*;
-use go65_cpu::Stop;
-use go65_display::format_bitmap;
-use go65_text::{FONT_BASE, slot_color};
+use six_computer::Computer;
+use six_computer::bank::*;
+use six_cpu::Stop;
+use six_display::format_bitmap;
+use six_text::{FONT_BASE, slot_color};
 
 // Planets: Earth, Mars, then the four that Voyager flies by.
 const EARTH: usize = 0;
@@ -935,7 +935,7 @@ fn constant_block(c: &Constants) -> String {
 
 /// Solves the launch velocity and the four flyby turns and prints the table
 /// block for examples/orbits.asm:
-/// `cargo test --release -p go65-computer --test orbits -- --ignored --nocapture`.
+/// `cargo test --release -p six-computer --test orbits -- --ignored --nocapture`.
 #[test]
 #[ignore = "a tool that refits the Voyager constants"]
 fn fit_the_constants() {

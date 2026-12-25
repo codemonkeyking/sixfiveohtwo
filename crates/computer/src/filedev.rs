@@ -9,7 +9,7 @@
 
 use std::io::{Read, Seek};
 
-use go65_cpu::{Core, Cpu};
+use six_cpu::{Core, Cpu};
 
 use crate::Devices;
 use crate::bank::{flag, protected};

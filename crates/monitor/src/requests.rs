@@ -2,8 +2,8 @@
 //! calls YIELD; arguments and results sit in zero page $A0-$AF and data in
 //! IOBUF.
 
-use go65_cpu::Core;
-use go65_osfs::{Bank, Errno, Fs, Program, Refusal, is_shell};
+use six_cpu::Core;
+use six_osfs::{Bank, Errno, Fs, Program, Refusal, is_shell};
 
 use crate::Host;
 

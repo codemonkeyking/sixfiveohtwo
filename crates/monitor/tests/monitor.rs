@@ -3,11 +3,11 @@
 mod common;
 
 use common::*;
-use go65_assemble::assemble_file;
-use go65_computer::{Computer, HostedOptions, KEY_WAIT, REQ_BYTE};
-use go65_cpu::{Core, Stop};
-use go65_monitor::MON;
-use go65_testroot::repository;
+use six_assemble::assemble_file;
+use six_computer::{Computer, HostedOptions, KEY_WAIT, REQ_BYTE};
+use six_cpu::{Core, Stop};
+use six_monitor::MON;
+use six_testroot::repository;
 
 fn bank_mut(s: &mut Session, n: u8) -> &mut [u8; 0x10000] {
     s.h.computer.cpu.bus.bank_mut(n).unwrap()

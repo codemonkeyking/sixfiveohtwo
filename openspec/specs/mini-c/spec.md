@@ -563,7 +563,7 @@ A `main` declared `int main(int argc, char* argv[])` MUST receive the number of 
 - **THEN** the screen shows `1`
 
 ### Requirement: The memory manager from C
-`<go65.h>` MUST declare `mm_stash(main, bank, off, len)` and `mm_fetch(main, bank, off, len)`, which copy `len` bytes between main memory and aux bank 1–3 and return 0, or non-zero for a bad bank.
+`<six.h>` MUST declare `mm_stash(main, bank, off, len)` and `mm_fetch(main, bank, off, len)`, which copy `len` bytes between main memory and aux bank 1–3 and return 0, or non-zero for a bad bank.
 
 #### Scenario: Round trip through a bank
 - **WHEN** a program stashes `"bank"` into bank 2 at offset 0, fetches it into a zeroed buffer, and prints it
@@ -633,11 +633,11 @@ Every directive but `#include <name.h>`, `#line` and `#pragma` MUST be an error 
 - **WHEN** `mcc` compiles it
 - **THEN** it prints `file.c:1: run cpp first`
 
-### Requirement: go65.h binds the kernal and hardware for mcc
-`<go65.h>` MUST declare every `k_` and `mm_` function of the cc65 header `include/go65.h`, with the same name, argument order and return value. A function present in one header and missing from the other MUST fail the tests.
+### Requirement: six.h binds the kernal and hardware for mcc
+`<six.h>` MUST declare every `k_` and `mm_` function of the cc65 header `include/six.h`, with the same name, argument order and return value. A function present in one header and missing from the other MUST fail the tests.
 
 #### Scenario: Draw from C
-- **GIVEN** a program that includes `<go65.h>` and calls `k_hplot(300, 10, 5)` on hires page 1
+- **GIVEN** a program that includes `<six.h>` and calls `k_hplot(300, 10, 5)` on hires page 1
 - **WHEN** it is built with `cpp`, `mcc` and `asm` and run
 - **THEN** the byte at column 300, row 10 of page 1 is 5
 
@@ -646,7 +646,7 @@ Every directive but `#include <name.h>`, `#line` and `#pragma` MUST be an error 
 - **THEN** the bytes equal to the key are left out and the others are copied
 
 ### Requirement: The compiler tools use a small header
-`<go65sys.h>` MUST declare `mm_stash`, `mm_fetch`, `go65_stat` and `go65_queue` only, for cc65 and for mcc. A program MUST include `<go65.h>` or `<go65sys.h>`, not both.
+`<sixsys.h>` MUST declare `mm_stash`, `mm_fetch`, `six_stat` and `six_queue` only, for cc65 and for mcc. A program MUST include `<six.h>` or `<sixsys.h>`, not both.
 
 #### Scenario: mcc still compiles itself
 - **WHEN** `mcc` compiles its own source with `-overlay` and the result compiles `hello.c`

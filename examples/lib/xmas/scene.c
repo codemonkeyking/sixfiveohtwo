@@ -11,7 +11,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <go65.h>
+#include <six.h>
 #include "scene.h"
 
 /* The fast kind of locals for cc65, as in xmas.c. */

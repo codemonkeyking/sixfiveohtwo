@@ -1,5 +1,5 @@
 [package]
-name = "go65-movie"
+name = "six-movie"
 description = "Records runs of sixfiveohtwo as MP4 files"
 version.workspace = true
 edition.workspace = true
@@ -10,6 +10,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-go65-assemble = { path = "../assemble" }
-go65-display = { path = "../display" }
-go65-sound = { path = "../sound" }
+six-assemble = { path = "../assemble" }
+six-display = { path = "../display" }
+six-sound = { path = "../sound" }

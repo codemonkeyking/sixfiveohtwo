@@ -9,9 +9,9 @@ use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs};
 
 use common::*;
-use go65_osfs::Errno::*;
-use go65_osfs::*;
-use go65_testroot::Root;
+use six_osfs::Errno::*;
+use six_osfs::*;
+use six_testroot::Root;
 
 #[test]
 fn open_refuses_a_missing_directory_and_a_file() {

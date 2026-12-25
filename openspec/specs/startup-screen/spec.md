@@ -50,10 +50,10 @@ When `splash` ends, the text page MUST be blank except for the new prompt in the
 - **THEN** the prompt is on the top row, and the palette equals the one of a machine that never ran it
 
 ### Requirement: A window boot of the shell shows the screen
-`go65 -root dir` in a window MUST run `splash` before the operator's first prompt when `dir` has `bin/splash` or `bin/splash.asm`. Without either it MUST boot to the prompt with no error.
+`six -root dir` in a window MUST run `splash` before the operator's first prompt when `dir` has `bin/splash` or `bin/splash.asm`. Without either it MUST boot to the prompt with no error.
 
 #### Scenario: Boot with the program
-- **WHEN** `go65 -root examples` opens its window
+- **WHEN** `six -root examples` opens its window
 - **THEN** the picture is shown, and the prompt follows it
 
 #### Scenario: Root without the program
@@ -64,9 +64,9 @@ When `splash` ends, the text page MUST be blank except for the new prompt in the
 Headless sessions, sessions with no window, the monitor without `-root`, `.asm` file runs, and any launch with `-nosplash` MUST NOT show the startup screen.
 
 #### Scenario: Flag
-- **WHEN** `go65 -nosplash -root examples` opens its window
+- **WHEN** `six -nosplash -root examples` opens its window
 - **THEN** the first prompt appears at once
 
 #### Scenario: Headless
-- **WHEN** `go65 -headless -root examples` runs with piped input
+- **WHEN** `six -headless -root examples` runs with piped input
 - **THEN** its output is the same as before this change

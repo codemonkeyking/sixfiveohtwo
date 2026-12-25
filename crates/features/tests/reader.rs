@@ -1,5 +1,5 @@
-use go65_features::gherkin::{Scenario, Step, parse};
-use go65_features::pattern::matches;
+use six_features::gherkin::{Scenario, Step, parse};
+use six_features::pattern::matches;
 
 fn step(line: usize, text: &str, doc: Option<&str>) -> Step {
     Step {

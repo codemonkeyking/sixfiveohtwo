@@ -1,5 +1,5 @@
-use go65_cpu::{Bus, Core, Cpu};
-use go65_text::Bank;
+use six_cpu::{Bus, Core, Cpu};
+use six_text::Bank;
 
 use crate::bank::*;
 use crate::filedev::{FILE_BASE, FILE_CMD, FILE_LAST, FileDev, Files, run_command};

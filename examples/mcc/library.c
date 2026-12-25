@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <go65.h>
+#include <six.h>
 
 int main(void)
 {

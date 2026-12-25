@@ -2,9 +2,9 @@
 
 use std::thread;
 
-use go65_computer::{Computer, HostedOptions, KEY_LATCH};
-use go65_cpu::Stop;
-use go65_examples::*;
+use six_computer::{Computer, HostedOptions, KEY_LATCH};
+use six_cpu::Stop;
+use six_examples::*;
 
 /// Two ticks of 1/60 s, the time the game gives each frame.
 const FRAME: u64 = 2 * JIFFY;

@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 
-use go65_display::Image;
-use go65_sound::RATE;
+use six_display::Image;
+use six_sound::RATE;
 
 /// The frames in a second.
 pub const FRAME_RATE: usize = 60;

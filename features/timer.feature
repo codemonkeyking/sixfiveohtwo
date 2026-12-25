@@ -8,7 +8,7 @@ Feature: Interval timer (ADR 0113)
     Given I write the file "ticks.c":
       """
       #include <stdio.h>
-      #include <go65.h>
+      #include <six.h>
       int main(void) {
         TMRPER = 1000;
         TMRCTL = TMRRUN;

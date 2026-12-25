@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use go65_testroot::repository;
+use six_testroot::repository;
 
 use crate::gherkin::{Scenario, parse};
 use crate::steps::take;

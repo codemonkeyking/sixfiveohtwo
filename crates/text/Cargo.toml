@@ -1,5 +1,5 @@
 [package]
-name = "go65-text"
+name = "six-text"
 description = "The text bank of sixfiveohtwo: glyphs, colors, palette and font"
 version.workspace = true
 edition.workspace = true

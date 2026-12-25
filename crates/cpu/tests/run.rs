@@ -1,6 +1,6 @@
 //! Runs from memory: every way they stop, and interrupts.
 
-use go65_cpu::{Bus, Core, Cpu, Outcome, RunOptions, Stop};
+use six_cpu::{Bus, Core, Cpu, Outcome, RunOptions, Stop};
 
 fn with_program(addr: usize, program: &[u8]) -> Cpu {
     let mut c = Cpu::new();

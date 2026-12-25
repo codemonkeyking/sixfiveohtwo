@@ -7,7 +7,7 @@ mod random;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use go65_assemble::hostfile::TempDir;
+use six_assemble::hostfile::TempDir;
 
 pub use random::{FNV_BASIS, Random, digest};
 
@@ -30,7 +30,7 @@ pub struct Root(TempDir);
 impl Root {
     /// Makes the files, and a directory for each name that ends in a slash.
     pub fn new<B: AsRef<[u8]>>(files: &[(&str, B)]) -> Self {
-        let root = Root(TempDir::new("go65-root-").unwrap());
+        let root = Root(TempDir::new("six-root-").unwrap());
         for (name, body) in files {
             root.write(name, body);
         }

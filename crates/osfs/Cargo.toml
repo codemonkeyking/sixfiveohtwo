@@ -1,5 +1,5 @@
 [package]
-name = "go65-osfs"
+name = "six-osfs"
 description = "The mounted root of sixfiveohtwo: files, /dev, redirects and the program loader"
 version.workspace = true
 edition.workspace = true
@@ -11,10 +11,10 @@ workspace = true
 
 [dependencies]
 cap-std = "=4.0.3"
-go65-assemble = { path = "../assemble" }
-go65-computer = { path = "../computer" }
-go65-cpu = { path = "../cpu" }
-go65-text = { path = "../text" }
+six-assemble = { path = "../assemble" }
+six-computer = { path = "../computer" }
+six-cpu = { path = "../cpu" }
+six-text = { path = "../text" }
 
 [dev-dependencies]
-go65-testroot = { path = "../testroot" }
+six-testroot = { path = "../testroot" }

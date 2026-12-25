@@ -1,11 +1,11 @@
-/* cplot.c: a hires pattern from C through go65.h (ADR 0071).
+/* cplot.c: a hires pattern from C through six.h (ADR 0071).
  *
  * Run it from the OS shell as `cplot`. It switches to the 320x200 bitmap,
  * clears hires page 1, and draws one band of a moving XOR pattern per
  * frame, showing each with BRK, until a key stops it. Then it returns to
  * text mode and the shell. */
 
-#include <go65.h>
+#include <six.h>
 
 #define WIDTH  320
 #define HEIGHT 200

@@ -74,7 +74,7 @@ The two entries SHALL clobber only A, X, Y, `$00`–`$09`, `IOBUF`, the file dev
 - **THEN** zero page from `$0A` up is unchanged
 
 ### Requirement: C can play files
-`include/go65.h` SHALL name the sample registers and bind the entries as `k_wavplay`, which returns 0 or the error code, and `k_wavstop`.
+`include/six.h` SHALL name the sample registers and bind the entries as `k_wavplay`, which returns 0 or the error code, and `k_wavstop`.
 
 #### Scenario: Whistle beside music
 - **WHEN** a C program calls `k_wavplay` once and then plays notes on voice 1

@@ -1,6 +1,6 @@
 //! What a device behind the bus sees, and what it may do to the processor.
 
-use go65_cpu::{Bus, Core, Cpu, Flat, RunOptions, Stop};
+use six_cpu::{Bus, Core, Cpu, Flat, RunOptions, Stop};
 
 /// Does to the processor all that the devices of the machine do.
 #[derive(Default)]

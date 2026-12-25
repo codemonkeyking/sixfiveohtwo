@@ -12,10 +12,10 @@ use std::cell::RefCell;
 use std::io::{Read, sink};
 use std::rc::Rc;
 
-use go65_computer::{Computer, HOST_LIMIT, HostedOptions, KEY_WAIT, REQ_BYTE, YIELD, fill_key};
-use go65_cpu::{Core, Outcome, RunOptions, Stop};
-use go65_keyboard::Try;
-use go65_osfs::Fs;
+use six_computer::{Computer, HOST_LIMIT, HostedOptions, KEY_WAIT, REQ_BYTE, YIELD, fill_key};
+use six_cpu::{Core, Outcome, RunOptions, Stop};
+use six_keyboard::Try;
+use six_osfs::Fs;
 
 pub use keys::*;
 use requests::*;

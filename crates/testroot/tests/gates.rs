@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use go65_testroot::repository;
+use six_testroot::repository;
 
 const ALL: &str = "test lint bdd";
 
@@ -47,7 +47,7 @@ fn the_changed_files_choose_the_gates() {
         (&["rom/kernal.asm"], "test bdd"),
         (&["include/os.asm"], "test bdd"),
         (&["examples/hello-world.asm", "docs/a.md"], "test bdd"),
-        (&["lib/go65/io.c"], "test bdd"),
+        (&["lib/six/io.c"], "test bdd"),
         (&["tools/x"], "test bdd"),
         (&["features/os-shell.feature"], "bdd"),
         (&["features/c-testsuite.skip"], "bdd"),

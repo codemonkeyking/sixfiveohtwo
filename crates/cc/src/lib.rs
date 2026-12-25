@@ -1,7 +1,7 @@
-//! Compiles C source into go65 load images with a cc65 toolchain on the host
+//! Compiles C source into `six` load images with a cc65 toolchain on the host
 //! (ADR 0071). The toolchain directory holds cc65's bin/ and share/cc65/, plus
-//! go65/ with the go65 target's go65.lib, go65.cfg, and include/go65.h and
-//! go65sys.h that `make clib` installs.
+//! six/ with the `six` target's six.lib, six.cfg, and include/six.h and
+//! sixsys.h that `make clib` installs.
 
 mod cache;
 mod confine;
@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use std::{fmt, fs, io};
 
-use go65_assemble::hostfile::{TempDir, describe};
+use six_assemble::hostfile::{TempDir, describe};
 
 /// Why a program could not be compiled.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// The directory has no cc65 or no go65 target.
+    /// The directory has no cc65 or no `six` target.
     NotFound(PathBuf),
     /// The source or an include, as the text calls it, is not in the root.
     OutsideRoot(String),
@@ -43,7 +43,7 @@ fn failed(operation: &str, path: &Path) -> impl FnOnce(io::Error) -> Error {
     move |err| Error::Failed(describe(operation, path, &err))
 }
 
-/// A cc65 install with the go65 target.
+/// A cc65 install with the `six` target.
 #[derive(Clone, Debug)]
 pub struct Toolchain {
     pub dir: PathBuf,
@@ -65,20 +65,20 @@ impl Toolchain {
     }
 
     fn target(&self, name: &str) -> PathBuf {
-        self.dir.join("go65").join(name)
+        self.dir.join("six").join(name)
     }
 
-    /// Reports whether cc65 and the go65 target are there.
+    /// Reports whether cc65 and the `six` target are there.
     pub fn check(&self) -> Result<(), Error> {
         let tools = ["cc65", "ca65", "ld65"].map(|name| self.bin(name));
-        let target = ["go65.lib", "go65.cfg"].map(|name| self.target(name));
+        let target = ["six.lib", "six.cfg"].map(|name| self.target(name));
         if tools.iter().chain(&target).all(|path| path.exists()) {
             return Ok(());
         }
         Err(Error::NotFound(self.dir.clone()))
     }
 
-    /// Compiles a C file for the go65 target and returns the load image: two
+    /// Compiles a C file for the `six` target and returns the load image: two
     /// bytes of load address, then the program. Build files go to a temporary
     /// directory, never beside the source. `#include "..."` resolves from the
     /// source's directory. A compile or link error is the first error line the
@@ -95,7 +95,7 @@ impl Toolchain {
         if !self.allowed(source) {
             return Err(Error::OutsideRoot("source".into()));
         }
-        let temp = TempDir::new("go65-cc-").map_err(failed("mkdir", Path::new("go65-cc-")))?;
+        let temp = TempDir::new("six-cc-").map_err(failed("mkdir", Path::new("six-cc-")))?;
         let [asm, object, out] =
             ["prog.s", "prog.o", "prog.bin"].map(|name| temp.path().join(name));
         // What comes before the name, with its slash: not a parent, which would
@@ -124,8 +124,8 @@ impl Toolchain {
         let mut ca65 = self.command("ca65", dir);
         ca65.args(["-t", "none", "-o"]).arg(&object).arg(&asm);
         let mut ld65 = self.command("ld65", dir);
-        ld65.arg("-C").arg(self.target("go65.cfg")).arg("-o");
-        ld65.arg(&out).arg(&object).arg(self.target("go65.lib"));
+        ld65.arg("-C").arg(self.target("six.cfg")).arg("-o");
+        ld65.arg(&out).arg(&object).arg(self.target("six.lib"));
         for (tool, command) in [("ca65", &mut ca65), ("ld65", &mut ld65)] {
             let run = self::run(command, tool)?;
             check(&run, tool, &[&run.stderr[..], &run.stdout].concat())?;

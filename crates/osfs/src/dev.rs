@@ -1,7 +1,7 @@
 //! The virtual /dev holds the standard streams (ADR 0077). It is served before
 //! the mounted root, so a host directory named dev is shadowed.
 
-use go65_computer::filedev::FileInfo;
+use six_computer::filedev::FileInfo;
 
 use crate::redirect::{CR, LF};
 use crate::{Errno, Fs, Handle, MODE_APPEND, MODE_READ, MODE_WRITE};

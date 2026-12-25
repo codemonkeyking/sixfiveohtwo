@@ -5,13 +5,13 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
-use go65_assemble::assemble_file;
-use go65_computer::Computer;
-use go65_cpu::Cpu;
-use go65_keyboard::Try;
-use go65_monitor::*;
-use go65_osfs::Fs;
-use go65_testroot::{Root, repository};
+use six_assemble::assemble_file;
+use six_computer::Computer;
+use six_cpu::Cpu;
+use six_keyboard::Try;
+use six_monitor::*;
+use six_osfs::Fs;
+use six_testroot::{Root, repository};
 
 pub const HERTZ: u64 = 1_023_000;
 
@@ -36,7 +36,7 @@ pub fn root_with<B: AsRef<[u8]>>(files: &[(&str, B)]) -> Root {
         }
     }
     if !root.exists("bin/sh.asm") {
-        root.write("bin/sh.asm", go65_testroot::shell());
+        root.write("bin/sh.asm", six_testroot::shell());
     }
     root
 }

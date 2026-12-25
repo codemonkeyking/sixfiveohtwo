@@ -1,10 +1,10 @@
 mod common;
 
 use common::*;
-use go65_computer::Computer;
-use go65_computer::bank::*;
-use go65_computer::mm::*;
-use go65_text::{Bank, PALETTE_BASE, PALETTE_BYTES, TEXT_BASE};
+use six_computer::Computer;
+use six_computer::bank::*;
+use six_computer::mm::*;
+use six_text::{Bank, PALETTE_BASE, PALETTE_BYTES, TEXT_BASE};
 
 #[test]
 fn registers_read_back() {

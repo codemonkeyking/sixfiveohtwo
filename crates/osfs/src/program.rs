@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use go65_assemble::{Options, Segment, assemble_overlays, hostfile};
-use go65_computer::bank::{first_firmware, first_firmware_change};
-use go65_cpu::Cpu;
-use go65_text::Bank;
+use six_assemble::{Options, Segment, assemble_overlays, hostfile};
+use six_computer::bank::{first_firmware, first_firmware_change};
+use six_cpu::Cpu;
+use six_text::Bank;
 
 use crate::image::{IMAGE_STAGE, build_image};
 use crate::{Errno, Fs, base, parent, rel};

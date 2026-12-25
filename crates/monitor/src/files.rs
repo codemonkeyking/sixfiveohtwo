@@ -1,11 +1,11 @@
 //! Serves the file port (ADR 0099) and the standard-I/O port (ADR 0068) from
 //! the mounted root.
 
-use go65_computer::Devices;
-use go65_computer::filedev::{Errno, FileDev, FileInfo, SoundFile};
-use go65_computer::stdio::StdIo;
-use go65_cpu::Cpu;
-use go65_osfs::Fs;
+use six_computer::Devices;
+use six_computer::filedev::{Errno, FileDev, FileInfo, SoundFile};
+use six_computer::stdio::StdIo;
+use six_cpu::Cpu;
+use six_osfs::Fs;
 
 use crate::terminal::{Rom, Shared, Terminal};
 

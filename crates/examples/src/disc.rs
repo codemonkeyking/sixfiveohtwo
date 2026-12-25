@@ -3,10 +3,10 @@ use std::fs;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
-use go65_computer::Devices;
-use go65_computer::filedev::{Errno, FileDev, FileInfo, SoundFile};
-use go65_cpu::Cpu;
-use go65_osfs::HANDLES;
+use six_computer::Devices;
+use six_computer::filedev::{Errno, FileDev, FileInfo, SoundFile};
+use six_cpu::Cpu;
+use six_osfs::HANDLES;
 
 use crate::repository;
 

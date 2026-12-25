@@ -1,5 +1,5 @@
 [package]
-name = "go65-video"
+name = "six-video"
 description = "Sizes and modes of the video device of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true

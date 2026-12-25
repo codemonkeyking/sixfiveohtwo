@@ -1,4 +1,4 @@
-/* snake.c: a text-mode snake game in C through go65.h (ADR 0071).
+/* snake.c: a text-mode snake game in C through six.h (ADR 0071).
  *
  * Run it from the OS shell as `snake`. Steer with the arrow keys or
  * WASD, eat the * to grow, and stay off the # walls and your own body.
@@ -18,7 +18,7 @@
  * reads the screen back. The text page is 80x24: the score is on row 0,
  * the walls are on rows 1 and 23 and columns 0 and 79. */
 
-#include <go65.h>
+#include <six.h>
 
 #define COLS     80
 #define ROWS     24

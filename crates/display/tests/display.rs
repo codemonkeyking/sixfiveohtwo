@@ -1,9 +1,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use go65_display::*;
-use go65_text::*;
-use go65_video::{MODE_BITMAP, MODE_TEXT};
+use six_display::*;
+use six_text::*;
+use six_video::{MODE_BITMAP, MODE_TEXT};
 
 fn empty() -> Box<Bank> {
     Box::new([0; 0x10000])

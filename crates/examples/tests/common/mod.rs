@@ -3,8 +3,8 @@
 
 mod xmas;
 
-use go65_examples::*;
-use go65_soundtest::Note;
+use six_examples::*;
+use six_soundtest::Note;
 pub use xmas::*;
 
 /// 2 ms.

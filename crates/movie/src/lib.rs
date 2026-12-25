@@ -11,9 +11,9 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 
-use go65_assemble::hostfile::{TempDir, clean, describe, join, reason};
-use go65_display::Image;
-use go65_sound::{Output, Wav};
+use six_assemble::hostfile::{TempDir, clean, describe, join, reason};
+use six_display::Image;
+use six_sound::{Output, Wav};
 
 pub use frames::{FRAME_BYTES, FRAME_RATE, Frames, HEIGHT, SAMPLES_PER_FRAME, WIDTH};
 
@@ -53,7 +53,7 @@ impl Recorder {
     }
 
     pub fn with_ffmpeg(ffmpeg: &Path, path: &Path) -> Result<Self, String> {
-        const PREFIX: &str = ".go65-video-";
+        const PREFIX: &str = ".six-video-";
         if path.is_dir() {
             return Err(format!("{} is a directory", path.display()));
         }

@@ -10,7 +10,7 @@ A small Linux-style shell in ROM: a prompt with the current directory, `cd`, `mk
 The shell MUST print the absolute current directory followed by `$ ` and read one line with the cursor. Words MUST be separated by spaces. An empty line MUST print a new prompt. The prompt MUST start on a new row.
 
 #### Scenario: Prompt at the root
-- **WHEN** `go65 -root dir` boots
+- **WHEN** `six -root dir` boots
 - **THEN** the screen shows the prompt `/$ `
 
 #### Scenario: Prompt after cd
@@ -127,7 +127,7 @@ On the screen, `ls` of a directory that has a name longer than 38 characters (wi
 - **THEN** the host file `b` holds `xyz`
 
 ### Requirement: Other commands load from /bin
-A command that is not built in MUST run `/bin/<name>` when that file exists, otherwise `/bin/<name>.asm`, and otherwise `/bin/<name>.c`. A binary's first two bytes MUST be its little-endian load address and the rest MUST load there. A `.asm` program MUST be assembled at its origin, as `RUN` does. A `.c` program MUST be compiled with the `go65` target and loaded as a binary. A missing command MUST print `<name>: command not found`.
+A command that is not built in MUST run `/bin/<name>` when that file exists, otherwise `/bin/<name>.asm`, and otherwise `/bin/<name>.c`. A binary's first two bytes MUST be its little-endian load address and the rest MUST load there. A `.asm` program MUST be assembled at its origin, as `RUN` does. A `.c` program MUST be compiled with the `six` target and loaded as a binary. A missing command MUST print `<name>: command not found`.
 
 #### Scenario: Run an assembly program from /bin
 - **GIVEN** a root holding `bin/hello.asm` that prints `HELLO` with COUT and returns
@@ -192,7 +192,7 @@ The OS MUST offer a `screen` syscall. With A nonzero, a terminal session MUST re
 - **THEN** the shell prompt `/$ ` appears and the session stays open
 
 ### Requirement: A path runs that file
-A command word that contains `/` MUST run the file at that path, resolved from the current directory, without searching `/bin`. A path ending in `.asm` MUST be assembled at its origin, with `.include` resolved from that file's directory. A path ending in `.c` MUST be compiled with the `go65` target, with `#include "..."` resolved from that file's directory, and loaded as a binary. Any other path MUST load as a binary whose first two bytes are its load address. The program MUST get its arguments as a `/bin` program does.
+A command word that contains `/` MUST run the file at that path, resolved from the current directory, without searching `/bin`. A path ending in `.asm` MUST be assembled at its origin, with `.include` resolved from that file's directory. A path ending in `.c` MUST be compiled with the `six` target, with `#include "..."` resolved from that file's directory, and loaded as a binary. Any other path MUST load as a binary whose first two bytes are its load address. The program MUST get its arguments as a `/bin` program does.
 
 #### Scenario: Run an assembly file by relative path
 - **GIVEN** a root holding `games/hi.asm`, which prints `HI` with COUT and returns
@@ -484,7 +484,7 @@ Booting with a mounted root MUST load `/bin/sh` (an image, else `/bin/sh.asm`) t
 
 #### Scenario: Boot loads the shell
 - **GIVEN** a root holding `bin/sh.asm`
-- **WHEN** `go65 -root dir` boots
+- **WHEN** `six -root dir` boots
 - **THEN** the screen shows the prompt `/$ `
 - **AND** `$BB00` holds a `JMP`
 

@@ -620,232 +620,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "go65"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-cc",
- "go65-clock",
- "go65-computer",
- "go65-cpu",
- "go65-display",
- "go65-keyboard",
- "go65-load",
- "go65-monitor",
- "go65-movie",
- "go65-osfs",
- "go65-sound",
- "go65-speaker",
- "go65-testroot",
- "go65-tty",
- "go65-video",
- "go65-window",
- "png",
- "signal-hook",
-]
-
-[[package]]
-name = "go65-assemble"
-version = "0.1.0"
-dependencies = [
- "go65-cpu",
-]
-
-[[package]]
-name = "go65-cc"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-testroot",
- "sha2",
-]
-
-[[package]]
-name = "go65-clock"
-version = "0.1.0"
-
-[[package]]
-name = "go65-computer"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-clock",
- "go65-cpu",
- "go65-display",
- "go65-load",
- "go65-rom",
- "go65-sound",
- "go65-soundtest",
- "go65-testroot",
- "go65-text",
- "go65-video",
- "jiff",
-]
-
-[[package]]
-name = "go65-cpu"
-version = "0.1.0"
-
-[[package]]
-name = "go65-display"
-version = "0.1.0"
-dependencies = [
- "go65-text",
- "go65-video",
-]
-
-[[package]]
-name = "go65-examples"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-cc",
- "go65-computer",
- "go65-cpu",
- "go65-monitor",
- "go65-osfs",
- "go65-sound",
- "go65-soundtest",
- "go65-testroot",
-]
-
-[[package]]
-name = "go65-features"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-cc",
- "go65-clock",
- "go65-computer",
- "go65-cpu",
- "go65-monitor",
- "go65-osfs",
- "go65-sound",
- "go65-soundtest",
- "go65-testroot",
-]
-
-[[package]]
-name = "go65-keyboard"
-version = "0.1.0"
-dependencies = [
- "go65-computer",
- "go65-cpu",
-]
-
-[[package]]
-name = "go65-load"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-cpu",
-]
-
-[[package]]
-name = "go65-monitor"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-computer",
- "go65-cpu",
- "go65-display",
- "go65-keyboard",
- "go65-osfs",
- "go65-sound",
- "go65-soundtest",
- "go65-testroot",
- "go65-text",
-]
-
-[[package]]
-name = "go65-movie"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-display",
- "go65-sound",
-]
-
-[[package]]
-name = "go65-osfs"
-version = "0.1.0"
-dependencies = [
- "cap-std",
- "go65-assemble",
- "go65-computer",
- "go65-cpu",
- "go65-testroot",
- "go65-text",
-]
-
-[[package]]
-name = "go65-rom"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
- "go65-cpu",
- "go65-osfs",
- "go65-testroot",
-]
-
-[[package]]
-name = "go65-sound"
-version = "0.1.0"
-dependencies = [
- "nanomp3-core",
-]
-
-[[package]]
-name = "go65-soundtest"
-version = "0.1.0"
-dependencies = [
- "go65-sound",
-]
-
-[[package]]
-name = "go65-speaker"
-version = "0.1.0"
-dependencies = [
- "cpal",
- "go65-sound",
-]
-
-[[package]]
-name = "go65-testroot"
-version = "0.1.0"
-dependencies = [
- "go65-assemble",
-]
-
-[[package]]
-name = "go65-text"
-version = "0.1.0"
-
-[[package]]
-name = "go65-tty"
-version = "0.1.0"
-dependencies = [
- "rustix 1.1.7",
-]
-
-[[package]]
-name = "go65-video"
-version = "0.1.0"
-
-[[package]]
-name = "go65-window"
-version = "0.1.0"
-dependencies = [
- "fontdue",
- "go65-cpu",
- "go65-display",
- "go65-keyboard",
- "go65-text",
- "softbuffer",
- "winit",
-]
-
-[[package]]
 name = "hashbrown"
 version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1878,6 +1652,232 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "six"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "signal-hook",
+ "six-assemble",
+ "six-cc",
+ "six-clock",
+ "six-computer",
+ "six-cpu",
+ "six-display",
+ "six-keyboard",
+ "six-load",
+ "six-monitor",
+ "six-movie",
+ "six-osfs",
+ "six-sound",
+ "six-speaker",
+ "six-testroot",
+ "six-tty",
+ "six-video",
+ "six-window",
+]
+
+[[package]]
+name = "six-assemble"
+version = "0.1.0"
+dependencies = [
+ "six-cpu",
+]
+
+[[package]]
+name = "six-cc"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+ "six-assemble",
+ "six-testroot",
+]
+
+[[package]]
+name = "six-clock"
+version = "0.1.0"
+
+[[package]]
+name = "six-computer"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "six-assemble",
+ "six-clock",
+ "six-cpu",
+ "six-display",
+ "six-load",
+ "six-rom",
+ "six-sound",
+ "six-soundtest",
+ "six-testroot",
+ "six-text",
+ "six-video",
+]
+
+[[package]]
+name = "six-cpu"
+version = "0.1.0"
+
+[[package]]
+name = "six-display"
+version = "0.1.0"
+dependencies = [
+ "six-text",
+ "six-video",
+]
+
+[[package]]
+name = "six-examples"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-cc",
+ "six-computer",
+ "six-cpu",
+ "six-monitor",
+ "six-osfs",
+ "six-sound",
+ "six-soundtest",
+ "six-testroot",
+]
+
+[[package]]
+name = "six-features"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-cc",
+ "six-clock",
+ "six-computer",
+ "six-cpu",
+ "six-monitor",
+ "six-osfs",
+ "six-sound",
+ "six-soundtest",
+ "six-testroot",
+]
+
+[[package]]
+name = "six-keyboard"
+version = "0.1.0"
+dependencies = [
+ "six-computer",
+ "six-cpu",
+]
+
+[[package]]
+name = "six-load"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-cpu",
+]
+
+[[package]]
+name = "six-monitor"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-computer",
+ "six-cpu",
+ "six-display",
+ "six-keyboard",
+ "six-osfs",
+ "six-sound",
+ "six-soundtest",
+ "six-testroot",
+ "six-text",
+]
+
+[[package]]
+name = "six-movie"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-display",
+ "six-sound",
+]
+
+[[package]]
+name = "six-osfs"
+version = "0.1.0"
+dependencies = [
+ "cap-std",
+ "six-assemble",
+ "six-computer",
+ "six-cpu",
+ "six-testroot",
+ "six-text",
+]
+
+[[package]]
+name = "six-rom"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-cpu",
+ "six-osfs",
+ "six-testroot",
+]
+
+[[package]]
+name = "six-sound"
+version = "0.1.0"
+dependencies = [
+ "nanomp3-core",
+]
+
+[[package]]
+name = "six-soundtest"
+version = "0.1.0"
+dependencies = [
+ "six-sound",
+]
+
+[[package]]
+name = "six-speaker"
+version = "0.1.0"
+dependencies = [
+ "cpal",
+ "six-sound",
+]
+
+[[package]]
+name = "six-testroot"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+]
+
+[[package]]
+name = "six-text"
+version = "0.1.0"
+
+[[package]]
+name = "six-tty"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.7",
+]
+
+[[package]]
+name = "six-video"
+version = "0.1.0"
+
+[[package]]
+name = "six-window"
+version = "0.1.0"
+dependencies = [
+ "fontdue",
+ "six-cpu",
+ "six-display",
+ "six-keyboard",
+ "six-text",
+ "softbuffer",
+ "winit",
+]
 
 [[package]]
 name = "slab"

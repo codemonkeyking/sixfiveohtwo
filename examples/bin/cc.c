@@ -11,14 +11,14 @@
  * after a stage that runs. There is no object format, so there is no -c.
  *
  * A program cannot run another program and wait for it, so cc queues the
- * stages with go65_queue and returns, as make does (ADR 0095); the shell runs
+ * stages with six_queue and returns, as make does (ADR 0095); the shell runs
  * them in order and stops at the first one that fails. The intermediate
  * files file.i and file.asm are kept beside the source. */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65sys.h>
+#include <sixsys.h>
 
 #include "../src/cc/stages.c"
 

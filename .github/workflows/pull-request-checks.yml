@@ -70,8 +70,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: target
-          key: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
+          key: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - id: llvm-cov-cache
         uses: actions/cache@v6
         with:
@@ -109,8 +109,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: target
-          key: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
+          key: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - run: make lint
 
   bdd:
@@ -129,8 +129,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: target
-          key: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
+          key: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
       # cc65 builds from source at the tag in the Makefile (ADR 0071); the
       # build is cached by that tag.
       - id: cc65-version

@@ -2,7 +2,7 @@
 use std::panic::catch_unwind;
 use std::rc::Rc;
 
-use go65_window::run;
+use six_window::run;
 
 /// More than a thread has unless told otherwise. A build that is not optimized
 /// has a few copies of it on the stack.

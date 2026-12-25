@@ -1,5 +1,5 @@
 [package]
-name = "go65-clock"
+name = "six-clock"
 description = "The real-time pace of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true

@@ -155,16 +155,16 @@ Feature: The mini-C preprocessor (ADR 0093)
     Then the file "t.i" contains "#include <stdio.h>"
 
   Scenario: A system header's register names
-    Given I write text "#include <go65.h>\nvoid f(void) { SNDVOL = SNDON; }\n" to "t.c"
+    Given I write text "#include <six.h>\nvoid f(void) { SNDVOL = SNDON; }\n" to "t.c"
     When I enter the shell command "cpp t.c > t.i"
-    Then the file "t.i" contains "#include <go65.h>"
+    Then the file "t.i" contains "#include <six.h>"
     And the file "t.i" contains "(*(volatile unsigned char*)0x0930)"
     And the file "t.i" does not contain "SND"
 
   Scenario: A register name reaches the hardware
     Given I write the file "t.c":
       """
-      #include <go65.h>
+      #include <six.h>
       int main(void) { HCHINK = 7; return 0; }
       """
     When I enter the shell command "cpp t.c > t.i"
@@ -175,13 +175,13 @@ Feature: The mini-C preprocessor (ADR 0093)
   Scenario: The same header from two files
     Given I write the file "defs.h":
       """
-      #include <go65.h>
+      #include <six.h>
       #define LOUD (SNDVOL = 15)
       """
     And I write the file "t.c":
       """
       #include "defs.h"
-      #include <go65.h>
+      #include <six.h>
       void f(void) { LOUD; }
       """
     When I enter the shell command "cpp t.c > t.i"
@@ -190,7 +190,7 @@ Feature: The mini-C preprocessor (ADR 0093)
     And the file "t.i" contains "= 15)"
 
   Scenario: An error after a system header names its own line
-    Given I write text "#include <go65.h>\n#include <stdio.h>\nint main(void) {\n  3 = 1;\n}\n" to "t.c"
+    Given I write text "#include <six.h>\n#include <stdio.h>\nint main(void) {\n  3 = 1;\n}\n" to "t.c"
     When I enter the shell command "cpp t.c > t.i"
     And I enter the shell command "mcc t.i"
     Then the shell shows "t.c:4: invalid assignment"

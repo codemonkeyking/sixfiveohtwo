@@ -5,12 +5,12 @@ use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
 use common::*;
-use go65_computer::filedev::*;
-use go65_computer::sound::*;
-use go65_computer::{Computer, Devices};
-use go65_cpu::Cpu;
-use go65_sound::*;
-use go65_soundtest::Ear;
+use six_computer::filedev::*;
+use six_computer::sound::*;
+use six_computer::{Computer, Devices};
+use six_cpu::Cpu;
+use six_sound::*;
+use six_soundtest::Ear;
 
 /// A file that counts how often it was closed.
 struct Watched(Cursor<Vec<u8>>, Rc<Cell<u32>>);
@@ -399,7 +399,7 @@ trait Pack {
     fn pack(&self) -> [bool; 6];
 }
 
-impl Pack for go65_cpu::Core {
+impl Pack for six_cpu::Core {
     fn pack(&self) -> [bool; 6] {
         [self.n, self.v, self.d, self.i, self.z, self.c]
     }

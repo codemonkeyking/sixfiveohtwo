@@ -1,12 +1,12 @@
 mod common;
 
 use common::*;
-use go65_assemble::assemble;
-use go65_computer::bank::*;
-use go65_computer::*;
-use go65_cpu::{Cpu, Stop};
-use go65_text::{PALETTE_BASE, slot_color};
-use go65_video::{MODE_BITMAP, MODE_TEXT};
+use six_assemble::assemble;
+use six_computer::bank::*;
+use six_computer::*;
+use six_cpu::{Cpu, Stop};
+use six_text::{PALETTE_BASE, slot_color};
+use six_video::{MODE_BITMAP, MODE_TEXT};
 
 #[test]
 fn a_new_machine_has_rom_palette_and_text_mode() {
@@ -23,7 +23,7 @@ fn a_new_machine_has_rom_palette_and_text_mode() {
 #[test]
 fn every_new_machine_has_freshly_assembled_rom() {
     let mut want = Cpu::new();
-    for source in go65_rom::ALL {
+    for source in six_rom::ALL {
         assemble(&mut want, source.as_bytes()).unwrap();
     }
     machine().cpu.core.memory[0xf000] ^= 0xff;

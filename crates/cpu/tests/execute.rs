@@ -1,6 +1,6 @@
 //! Byte streams through `execute_bytes`, and single instructions.
 
-use go65_cpu::{Cpu, Error, opcode_count, opcode_cycles};
+use six_cpu::{Cpu, Error, opcode_count, opcode_cycles};
 
 fn run(bytes: &[u8], setup: impl FnOnce(&mut Cpu)) -> Cpu {
     let mut c = Cpu::new();

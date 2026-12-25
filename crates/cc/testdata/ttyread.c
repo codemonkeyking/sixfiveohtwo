@@ -2,7 +2,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#include "go65.h"
+#include "six.h"
 
 int main(void)
 {

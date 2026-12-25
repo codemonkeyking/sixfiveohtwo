@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 use std::thread;
 
-use go65_keyboard::Try;
+use six_keyboard::Try;
 
 pub const KEY_LEFT: u8 = 0x08;
 pub const KEY_RIGHT: u8 = 0x15;

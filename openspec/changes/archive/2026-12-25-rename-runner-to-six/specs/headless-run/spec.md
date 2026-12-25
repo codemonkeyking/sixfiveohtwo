@@ -1,0 +1,101 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Headless mode opens no window
+With `-headless`, or with `SIX_NO_WINDOW` set, `six` MUST NOT open a window for a `.asm` run, the monitor, or the shell. Keys MUST come from stdin.
+
+#### Scenario: Headless shell on a desktop
+- **WHEN** `six -headless -root examples` reads `cat hello.c` from piped stdin
+- **THEN** no window opens
+- **AND** the output is on stdout
+- **AND** `six` exits when stdin ends
+
+### Requirement: Headless file runs print the final page
+When a headless `.asm` run ends in text mode and stdin or stdout is not a terminal, `six` MUST print the 24 rows of the text page to stdout once, with no escape sequences. Glyph `$00` MUST print as a space, other non-printable bytes as `.`, and trailing spaces MUST be dropped.
+
+#### Scenario: Output read from a file
+- **WHEN** `six -headless examples/hello-world.asm > out.txt` runs
+- **THEN** `out.txt` holds the program's text
+- **AND** it contains no escape byte
+
+#### Scenario: Bitmap mode
+- **WHEN** a headless run ends with `$28` set to `$01`
+- **THEN** no text page is printed
+
+### Requirement: A file run can be bounded in cycles
+With `-cycles n` (n greater than 0), a `.asm` run or a `-root` session MUST stop at the first host stop at or after `n` cycles and count as a successful end. The same program, input and `n` MUST leave the same screen. `n` of 0 or less, or `-cycles` with neither `.asm` files nor `-root`, MUST be an error.
+
+#### Scenario: Endless program
+- **WHEN** `six -headless -cycles 2000000` runs a program that never returns
+- **THEN** `six` exits 0
+
+#### Scenario: No files
+- **WHEN** `six -cycles 100` is given no files and no `-root`
+- **THEN** it exits with an error naming `-cycles`
+
+#### Scenario: Endless shell program
+- **WHEN** `six -headless -root dir -cycles 5000000` reads the name of a program that never returns
+- **THEN** `six` exits 0 with that program's screen still shown
+
+### Requirement: A screenshot is written when the run ends
+With `-screenshot path`, `six` MUST write a PNG of the screen to `path` when the run or session ends, including a run that ends with a program error. A path that cannot be written MUST make `six` exit non-zero with an error naming it.
+
+#### Scenario: Screenshot of a file run
+- **WHEN** `six -headless -screenshot hello.png examples/hello-world.asm` runs
+- **THEN** `hello.png` is a PNG showing the program's text
+
+#### Scenario: Unwritable path
+- **WHEN** the path is in a directory that does not exist
+- **THEN** `six` exits non-zero and names the path
+
+### Requirement: A run can record its sound
+With `-wav file.wav`, a run SHALL write its sound to that file as mono 16-bit PCM, covering the run's cycles with silence where no tone is on. The same program, input, `-hz` and `-cycles` MUST give the same bytes. A file that cannot be written MUST be an error naming `-wav`.
+
+#### Scenario: Headless recording
+- **WHEN** `six -headless -wav out.wav examples/beep.asm` runs
+- **THEN** `out.wav` holds the program's notes and no audio device is opened
+
+#### Scenario: Unwritable path
+- **WHEN** `-wav` names a file in a directory that does not exist
+- **THEN** `six` fails with an error naming `-wav`
+
+### Requirement: A bounded session outlives its input
+In a `-root` session with `-cycles`, the end of stdin MUST NOT stop a program that polls for keys; it MUST run until it returns or the bound is reached. A key wait after the end of stdin MUST end the session. Without `-cycles`, the end of stdin MUST still interrupt such a program.
+
+#### Scenario: Program that ends on any key
+- **WHEN** `echo xmas | six -headless -root examples -cycles 20000000` runs
+- **THEN** `xmas` runs until the bound
+
+#### Scenario: Program returns before the bound
+- **WHEN** the program returns to the shell and stdin has ended
+- **THEN** the session ends there
+
+#### Scenario: No bound
+- **WHEN** the same input is given without `-cycles`
+- **THEN** the program is interrupted, as before
+
+### Requirement: A run can be recorded as a video
+With `-video file.mp4`, `six` MUST write the run or session to that file as an MP4 with H.264 video and AAC sound, including a run that ends with a program error. It MUST work with and without a window, and together with `-wav` and `-screenshot`.
+
+#### Scenario: Headless recording
+- **WHEN** `six -headless -video beep.mp4 examples/beep.asm` runs
+- **THEN** `beep.mp4` holds the program's screen and its notes, and no window or audio device is opened
+
+### Requirement: Video errors are reported
+If `ffmpeg` is not installed or the output directory cannot be written, `six` MUST fail before the run with an error naming `-video`. If encoding fails, it MUST exit non-zero with an error naming `-video` and the encoder's message. A failed recording MUST leave any existing file at the path unchanged.
+
+#### Scenario: No ffmpeg
+- **WHEN** `-video` is given and `ffmpeg` is not on the path
+- **THEN** `six` runs nothing and its error names `-video` and `ffmpeg`
+
+#### Scenario: Encoder fails
+- **WHEN** `ffmpeg` exits with an error during the run
+- **THEN** `six` exits non-zero with its message and leaves no temporary files
+
+### Requirement: Headless recordings are not paced
+A headless `-video` run whose stdin is not a terminal MUST NOT wait for the `-hz` clock. The recorded timing MUST still follow `-hz`.
+
+#### Scenario: Faster than real time
+- **WHEN** a program that halts on the timer for 60 seconds of cycles is recorded headless from piped input
+- **THEN** `six` never sleeps to pace it, and the video lasts 60 seconds

@@ -3,9 +3,9 @@
 mod common;
 
 use common::*;
-use go65_computer::rtc::LocalTime;
-use go65_osfs::Errno::*;
-use go65_osfs::*;
+use six_computer::rtc::LocalTime;
+use six_osfs::Errno::*;
+use six_osfs::*;
 
 const DEVICES: [&str; 8] = [
     "stdin", "stdout", "stderr", "null", "zero", "tty", "rtc", "random",

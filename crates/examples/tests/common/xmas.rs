@@ -1,6 +1,6 @@
 //! What xmas.c draws: its palette slots and where things are on the page.
 
-use go65_examples::Show;
+use six_examples::Show;
 
 pub const SKY: u8 = 16;
 pub const SNOW: u8 = 17;

@@ -1,5 +1,5 @@
-use go65_computer::Computer;
-use go65_display::{CLEAR_TERMINAL, format_text_page};
+use six_computer::Computer;
+use six_display::{CLEAR_TERMINAL, format_text_page};
 
 use crate::terminal::Output;
 

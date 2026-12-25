@@ -1,5 +1,5 @@
 [package]
-name = "go65-sound"
+name = "six-sound"
 description = "The sound device of sixfiveohtwo"
 version.workspace = true
 edition.workspace = true

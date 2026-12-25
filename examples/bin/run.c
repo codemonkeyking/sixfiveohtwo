@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <go65.h>
+#include <six.h>
 
 #include "../src/cc/stages.c"
 
@@ -58,7 +58,7 @@ int main(int argc, char* argv[])
         strcat(line, " ");
         strcat(line, argv[i]);
     }
-    if (go65_queue(line) != 0) {
+    if (six_queue(line) != 0) {
         die("shell queue full", "");
     }
     return 0;

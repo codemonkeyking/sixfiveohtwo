@@ -8,9 +8,9 @@ use std::io::{Cursor, Read};
 use std::thread;
 
 use common::*;
-use go65_cpu::Stop;
-use go65_examples::*;
-use go65_sound::Mp3;
+use six_cpu::Stop;
+use six_examples::*;
+use six_sound::Mp3;
 
 fn xmas(disc: Disc) -> Show {
     Show::image(&Compiler::Cc65.build(&bin("xmas.c")), EVENING, disc)

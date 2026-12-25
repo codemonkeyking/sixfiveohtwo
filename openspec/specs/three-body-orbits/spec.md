@@ -31,7 +31,7 @@ Shows the Sun, Earth through Neptune, and Voyager 2 flying by gravity past the f
 - **AND** Uranus and Neptune each cover at least one bank 2 pixel
 
 ### Requirement: Orbits yields the host each frame and restores text
-After each frame the program MUST BRK. When KEYLAT is non-zero it MUST JSR TEXT then RTS so `go65` can exit.
+After each frame the program MUST BRK. When KEYLAT is non-zero it MUST JSR TEXT then RTS so `six` can exit.
 
 #### Scenario: KEYLAT ends the demo
 - **GIVEN** a computer with kernal loaded

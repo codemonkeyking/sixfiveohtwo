@@ -3,12 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use go65_assemble::assemble;
-use go65_computer::bank::*;
-use go65_computer::mm::*;
-use go65_computer::{Computer, HostedOptions};
-use go65_cpu::{Outcome, RunOptions, Stop};
-use go65_text::Bank;
+use six_assemble::assemble;
+use six_computer::bank::*;
+use six_computer::mm::*;
+use six_computer::{Computer, HostedOptions};
+use six_cpu::{Outcome, RunOptions, Stop};
+use six_text::Bank;
 
 pub fn machine() -> Computer {
     Computer::new().unwrap()
@@ -22,7 +22,7 @@ pub fn repository() -> PathBuf {
 pub fn example(name: &str) -> Computer {
     let mut m = machine();
     let path = repository().join("examples").join(name);
-    go65_load::file(&mut m.cpu, &path).unwrap();
+    six_load::file(&mut m.cpu, &path).unwrap();
     m
 }
 

@@ -5,7 +5,7 @@ use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
 use common::*;
-use go65_sound::{Mp3, PERIOD_ONE};
+use six_sound::{Mp3, PERIOD_ONE};
 
 fn testdata(name: &str) -> Vec<u8> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/");

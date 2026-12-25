@@ -7,7 +7,7 @@ Gives 6502 code a Linux-style view of one mounted host directory: absolute and r
 ## Requirements
 
 ### Requirement: The mounted directory is the root
-With `go65 -root dir`, `/` MUST be the host directory `dir`. Absolute paths MUST start at `/`. Relative paths MUST start at the current directory. `.` and `..` MUST work, and `..` at `/` MUST stay at `/`. No path, `..` or symlink included, MUST reach a host file outside `dir`, except that an `.asm` file in `dir` MAY `.include` files in the system include directory (`include/`, or `$GO65_INCLUDE`), and a `.c` file in `dir` MAY `#include` the cc65 and `go65` headers. An include of any other file outside `dir` MUST fail. cc65 itself opens a `#include` before the host can check it, so for a `.c` file the host MUST discard everything the build produced, its error text included, and report only that the include is outside the mounted root (ADR 0083).
+With `six -root dir`, `/` MUST be the host directory `dir`. Absolute paths MUST start at `/`. Relative paths MUST start at the current directory. `.` and `..` MUST work, and `..` at `/` MUST stay at `/`. No path, `..` or symlink included, MUST reach a host file outside `dir`, except that an `.asm` file in `dir` MAY `.include` files in the system include directory (`include/`, or `$SIX_INCLUDE`), and a `.c` file in `dir` MAY `#include` the cc65 and `six` headers. An include of any other file outside `dir` MUST fail. cc65 itself opens a `#include` before the host can check it, so for a `.c` file the host MUST discard everything the build produced, its error text included, and report only that the include is outside the mounted root (ADR 0083).
 
 #### Scenario: Parent of the root stays at the root
 - **GIVEN** a shell on a mounted root

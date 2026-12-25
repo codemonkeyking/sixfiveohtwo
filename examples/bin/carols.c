@@ -6,7 +6,7 @@
  * title. Any key stops it. */
 
 #include <stdio.h>
-#include <go65.h>
+#include <six.h>
 #include "carols.h"
 
 #define READY 3         /* ticks to get a song ready */

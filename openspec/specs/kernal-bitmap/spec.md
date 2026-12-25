@@ -160,7 +160,7 @@ JSR `$FFF6` (LINE) MUST draw a straight line in the color index in A from (X0, Y
 - **THEN** no pixel changes
 
 ### Requirement: C can call LINE
-`include/go65.h` MUST declare `k_line(x0, y0, x1, y1, color)`, and `lib/go65/kernal.s` MUST provide `_k_line`.
+`include/six.h` MUST declare `k_line(x0, y0, x1, y1, color)`, and `lib/six/kernal.s` MUST provide `_k_line`.
 
 #### Scenario: The clock draws with it
 - **WHEN** `examples/bin/clock.c` is built
