@@ -1,0 +1,201 @@
+//! Where the ROM images lie. The tests that need the shell of /bin come with
+//! the file system.
+
+use go65_assemble::assemble;
+use go65_cpu::Cpu;
+use go65_rom::*;
+
+const IMAGES: [(&str, &str); 4] = [
+    ("kernal", KERNAL),
+    ("monitor", MONITOR),
+    ("shell", SHELL),
+    ("monitor extension", MON_EXT),
+];
+
+/// Assembles a source over two different fills and reports the addresses it
+/// writes, so segments that overlap or overflow show up.
+fn used(source: &str) -> Vec<bool> {
+    let [a, b] = [0xaa, 0x55].map(|fill| {
+        let mut c = Cpu::new();
+        c.core.memory.fill(fill);
+        assemble(&mut c, source.as_bytes()).unwrap();
+        c.core.memory
+    });
+    a.iter().zip(&b[..]).map(|(a, b)| a == b).collect()
+}
+
+fn assembled(source: &str) -> (Cpu, u16) {
+    let mut c = Cpu::new();
+    let origin = assemble(&mut c, source.as_bytes()).unwrap();
+    (c, origin)
+}
+
+#[test]
+fn the_shell_stays_below_the_monitor() {
+    let (c, origin) = assembled(SHELL);
+    assert_eq!(origin, 0xd900);
+    for (addr, &b) in c.core.memory.iter().enumerate().skip(0xf000) {
+        // The shell's texts in gaps of the monitor and the kernal, ADR 0128.
+        let texts = matches!(
+            addr,
+            0xf7db..0xf7f0 | 0xfc8e..0xfca0 | 0xfdcc..0xfded | 0xfdf0..0xfe00 | 0xfeba..0xff00
+        );
+        assert!(b == 0 || texts, "the shell reaches ${addr:04X}");
+    }
+}
+
+/// The shell's blocks are in one source, so one that grows into the next would
+/// only overwrite it. The system calls and the loader end below the texts.
+#[test]
+fn the_loader_ends_below_the_texts() {
+    let (first, _) = SHELL.split_once("* = $D870").unwrap();
+    let last = used(first).iter().rposition(|&used| used).unwrap();
+    assert!(last < 0xdf8e, "the loader ends at ${last:04X}");
+}
+
+#[test]
+fn images_do_not_overlap() {
+    let all = IMAGES.map(|(_, source)| used(source));
+    for addr in 0..0x10000 {
+        let users: Vec<&str> = IMAGES
+            .iter()
+            .zip(&all)
+            .filter(|(_, used)| used[addr])
+            .map(|(image, _)| image.0)
+            .collect();
+        assert!(users.len() < 2, "{users:?} at ${addr:04X}");
+        if let 0x0800..=0x09ff = addr {
+            assert!(users.is_empty(), "{users:?} in the I/O page");
+        }
+        if all[1][addr] {
+            assert!(addr <= 0xf7f0, "the monitor passes YIELD at ${addr:04X}");
+        }
+        if all[3][addr] {
+            // Its own window, bank lines (ADR 0107), the IRQ handler (ADR
+            // 0113) and the beep (ADR 0114).
+            let own = matches!(
+                addr,
+                0xd000..0xd900 | 0xe800..0xee00 | 0xefa0..=0xefae | 0xefb0..0xefc8 | 0xfffe..
+            );
+            assert!(own, "the monitor extension reaches ${addr:04X}");
+        }
+    }
+    assert!(all[3][0xd000]);
+}
+
+#[test]
+fn wait_and_its_neighbors_have_gaps() {
+    let used = used(KERNAL);
+    assert!(used[0xfca8] && used[0xfc20] && used[0xfcd8]);
+    let end = (0xfca8..0xfd0c).find(|&addr| !used[addr]).unwrap();
+    // Its loops must stay in page $FC.
+    assert!(end < 0xfcd8, "WAIT reaches ${end:04X}");
+    // COLUMNS and SLOT (ADR 0127) sit in the gaps around WAIT. Free bytes on
+    // both sides show that nothing has grown into them, or they into WAIT.
+    for gap in [0xfc1a..0xfc20, 0xfca0..0xfca8, end..0xfcd8, 0xfd00..0xfd0c] {
+        assert!(!used[gap.clone()].contains(&true), "{gap:04X?}");
+    }
+}
+
+/// An image is assembled in one go, so a section that runs into another one of
+/// the same image overwrites it without an error. This has the assembler write
+/// down where each section ends, and compares them.
+#[test]
+fn sections_do_not_overlap() {
+    for (name, source) in IMAGES {
+        let mut starts = Vec::new();
+        let mut marked = String::new();
+        for line in source.lines() {
+            let start = line.strip_prefix("* = $").filter(|hex| hex.len() == 4);
+            if let Some(start) = start.and_then(|hex| usize::from_str_radix(hex, 16).ok()) {
+                if !starts.is_empty() {
+                    marked += &format!("zzend{}:\n", starts.len() - 1);
+                }
+                starts.push(start);
+            }
+            marked += line;
+            marked += "\n";
+        }
+        marked += &format!("zzend{}:\n* = $1000\n", starts.len() - 1);
+        for i in 0..starts.len() {
+            marked += &format!("  .byte <zzend{i}, >zzend{i}\n");
+        }
+        let (c, _) = assembled(&marked);
+        let ends = starts.iter().enumerate().map(|(i, &start)| {
+            let at = 0x1000 + 2 * i;
+            let end = usize::from(c.core.memory[at]) | usize::from(c.core.memory[at + 1]) << 8;
+            // A section up to $FFFF ends at 0.
+            if end < start { end + 0x10000 } else { end }
+        });
+        let mut sections: Vec<_> = starts.iter().copied().zip(ends).collect();
+        sections.retain(|(start, end)| start < end);
+        sections.sort_unstable();
+        for pair in sections.windows(2) {
+            assert!(pair[0].1 <= pair[1].0, "{name}: {pair:04X?}");
+        }
+    }
+}
+
+/// The bytes of $D000-$FFFF that no image writes. The minimums only go down
+/// with an ADR; `rom/free_test.go` has their history.
+#[test]
+fn free_rom_does_not_shrink() {
+    let all = IMAGES.map(|(_, source)| used(source));
+    let free = |addr: &usize| all.iter().all(|used| !used[*addr]);
+    for (name, range, least) in [
+        ("ROM", 0xd000..=0xffff, 102),
+        ("monitor extension window", 0xd000..=0xd8ff, 4),
+        ("shell window", 0xd900..=0xe7ff, 14),
+        ("loader window", 0xe9c2..=0xedff, 5),
+    ] {
+        let got = range.filter(free).count();
+        assert!(got >= least, "{name}: {got} free, want at least {least}");
+    }
+}
+
+/// The routines the monitor shares sit at fixed addresses (ADR 0109): each is a
+/// JMP in the monitor image, and each user names the address in its own source.
+#[test]
+fn shared_routines_sit_at_fixed_addresses() {
+    let (c, _) = assembled(MONITOR);
+    for (name, addr) in [
+        ("HEXHI", 0xf7c0),
+        ("HEXLO", 0xf7c3),
+        ("HEXVAL", 0xf7c6),
+        ("TOUPPER", 0xf7c9),
+    ] {
+        let entry = &c.core.memory[addr..addr + 3];
+        let target = u16::from_le_bytes([entry[1], entry[2]]);
+        assert_eq!(entry[0], 0x4c, "{name}");
+        assert!((0xf000..0xf7f0).contains(&target), "{name}: ${target:04X}");
+        let lines = MON_EXT.lines().chain(SHELL.lines());
+        let mut users = 0;
+        for line in lines {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            if let [first, _, value, ..] = fields[..]
+                && first == name
+            {
+                users += 1;
+                assert!(
+                    value.eq_ignore_ascii_case(&format!("${addr:04X}")),
+                    "{line}"
+                );
+            }
+        }
+        assert!(users > 0, "no image names {name}");
+    }
+}
+
+/// The shell and the extension reach the monitor's routines, so the monitor
+/// image must never need them to run.
+#[test]
+fn the_monitor_does_not_call_the_shell() {
+    for line in MONITOR.lines() {
+        let upper = line.to_uppercase();
+        let code = upper.split(';').next().unwrap();
+        let fields: Vec<&str> = code.split_whitespace().collect();
+        let names = fields.len() == 3 && fields[0] == "SYSOPEN";
+        let calls = upper.contains("JSR $D9") || upper.contains("JMP $D9");
+        assert!(!names && !calls, "{line}");
+    }
+}

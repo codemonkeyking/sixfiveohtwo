@@ -261,20 +261,20 @@ functional: functional-rom ## Run the CPU against Klaus Dormann's functional tes
 	@FUNCTIONAL_TEST_REQUIRED=1 $(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
 
 # Go and Rust are compared (ADR 0133): the processors, with the functional test
-# when its ROM has been fetched, the assembler and the screen (ADR 0135), and
-# sound (ADR 0136).
+# when its ROM has been fetched, the assembler and the screen (ADR 0135), sound
+# (ADR 0136), and the computer with its devices and ROM (ADR 0137).
 PARITY_GO     := target/parity-go
 PARITY_RUST   := target/release/examples
 PARITY_SOURCE := $(shell git ls-files '*.asm')
 PARITY_MP3    := $(wildcard internal/sound/testdata/*.mp3 examples/bin/*.mp3)
 
-.PHONY: parity-build parity-cpu parity-host parity-sound
+.PHONY: parity-build parity-cpu parity-host parity-sound parity-machine
 parity: parity-build ## Compare the Rust packages with the Go ones
-	@$(MAKE) --no-print-directory -j3 parity-cpu parity-host parity-sound
+	@$(MAKE) --no-print-directory -j4 parity-cpu parity-host parity-sound parity-machine
 
 parity-build:
 	@mkdir -p $(PARITY_GO)
-	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace ./internal/parity/soundtrace
+	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace ./internal/parity/soundtrace ./internal/parity/machinetrace
 	@$(CARGO) build --quiet --locked --release --workspace --examples
 
 parity-cpu:
@@ -296,6 +296,10 @@ parity-sound:
 	@$(PARITY_GO)/soundtrace -pcm $(PARITY_PCM)/go $(PARITY_MP3)
 	@$(PARITY_RUST)/soundtrace -pcm $(PARITY_PCM)/rust $(PARITY_MP3)
 	@$(PARITY_GO)/soundtrace -compare $(PARITY_PCM)/go,$(PARITY_PCM)/rust $(PARITY_MP3)
+
+parity-machine:
+	@PARITY_WORK=target/parity/machine scripts/parity.sh $(PARITY_GO)/machinetrace $(PARITY_RUST)/machinetrace \
+		-names include/kernal.asm -mp3 internal/sound/testdata/mono44100.mp3 $(wildcard examples/*.asm)
 
 # The parts run at once; cargo makes those that share a build wait. Their
 # output stays in target/gate until the next run.
@@ -334,8 +338,10 @@ rust-format:
 rust-clippy:
 	@$(CARGO) clippy --quiet --locked --workspace --all-targets -- -D warnings
 
-rust-cover:
-	@$(CARGO) llvm-cov --quiet --locked --workspace --fail-under-lines $(COVER_FLOOR)
+rust-cover: # each test in a process of its own, which is ten times as fast
+	@host="$$($(CARGO) -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')"; \
+	env "CARGO_TARGET_$${host}_RUNNER=$(CURDIR)/scripts/each-test.sh" \
+		$(CARGO) llvm-cov --quiet --locked --workspace --fail-under-lines $(COVER_FLOOR)
 
 rust-scripts:
 	@$(GO) test -count=1 ./scripts ./internal/parity/... # the cache does not see the shell scripts change

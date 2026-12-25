@@ -1,0 +1,26 @@
+[package]
+name = "go65-computer"
+description = "The machine of sixfiveohtwo: processor, banks, devices and ROM"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+go65-assemble = { path = "../assemble" }
+go65-clock = { path = "../clock" }
+go65-cpu = { path = "../cpu" }
+go65-rom = { path = "../rom" }
+go65-sound = { path = "../sound" }
+go65-text = { path = "../text" }
+go65-video = { path = "../video" }
+jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+
+[dev-dependencies]
+go65-display = { path = "../display" }
+go65-load = { path = "../load" }
+go65-soundtest = { path = "../soundtest" }
+go65-trace = { path = "../trace" }
