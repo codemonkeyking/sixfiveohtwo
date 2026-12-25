@@ -6,7 +6,7 @@ Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not
 
 ## Run
 
-Needs [mise](https://mise.jdx.dev/) for Go 1.27.5 (`mise.toml`).
+Needs [mise](https://mise.jdx.dev/) for Go 1.27.5 and Rust 1.100.1 (`mise.toml`). The simulator is the Go program; a port to Rust has begun with the processor ([ADR 0133](docs/adr/0133-port-the-host-to-rust.md)).
 
 ```sh
 mise exec -- go run ./cmd/go65
@@ -161,6 +161,7 @@ flowchart LR
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |
+| `crates/` | Rust versions of the Go packages; so far `cpu` |
 | `features/` | Gherkin scenarios (`make bdd`, Godog) |
 | `docs/adr/` | Architecture decisions |
 
@@ -171,9 +172,10 @@ make help
 mise exec -- make test
 mise exec -- make lint
 mise exec -- make bdd
+mise exec -- make rust
 ```
 
-Go tests use `testing` with a 90% statement floor (`make test`). Gherkin under `features/` runs with Godog (`make bdd`).
+Go tests use `testing` with a 90% statement floor (`make test`). Gherkin under `features/` runs with Godog (`make bdd`). `make rust` checks the Rust processor in `crates/cpu`: format, clippy, tests with a 90% line floor, and the same results as the Go one on the same inputs (`make parity`).
 
 ## License
 

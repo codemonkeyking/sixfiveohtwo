@@ -21,6 +21,8 @@ env:
   GO_VERSION: "1.27.5"
   FYNE_BUILD_DEPS: libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
   GOLANGCI_LINT_VERSION: v2.16.0
+  RUST_VERSION: "1.100.1"
+  CARGO_LLVM_COV_VERSION: "0.9.4"
 
 jobs:
   # Chooses the jobs the changed files can affect, with the same table the
@@ -32,6 +34,7 @@ jobs:
       test: ${{ steps.gates.outputs.test }}
       lint: ${{ steps.gates.outputs.lint }}
       bdd: ${{ steps.gates.outputs.bdd }}
+      rust: ${{ steps.gates.outputs.rust }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,14 +45,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          gates="test lint bdd"
+          gates="test lint bdd rust"
           if [ "$EVENT" = "pull_request" ]; then
             if files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
-              gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd"
+              gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd rust"
             fi
           fi
           echo "changed-file gates: ${gates:-none}"
-          for g in test lint bdd; do
+          for g in test lint bdd rust; do
             case " $gates " in
               *" $g "*) echo "$g=true" >> "$GITHUB_OUTPUT" ;;
               *) echo "$g=false" >> "$GITHUB_OUTPUT" ;;
@@ -154,3 +157,39 @@ jobs:
           key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
       - run: make cc65 clib
       - run: make bdd
+
+  # Format, clippy, tests with coverage, and parity with the Go processor
+  # (ADR 0133). The Go side does not link the window, so no Fyne headers.
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt,llvm-tools
+          rustup default "$RUST_VERSION"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            target
+          key: rust-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ env.GO_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ env.GO_VERSION }}-
+      - id: llvm-cov-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-llvm-cov
+          key: cargo-llvm-cov-${{ runner.os }}-${{ env.CARGO_LLVM_COV_VERSION }}-rust${{ env.RUST_VERSION }}
+      - name: Install cargo-llvm-cov
+        if: steps.llvm-cov-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-llvm-cov --version "$CARGO_LLVM_COV_VERSION" --locked
+      # Fetches Klaus Dormann's functional test (GPLv3, not committed), so the
+      # parity check of `make rust` has it too.
+      - run: make rust-functional
+      - run: make rust

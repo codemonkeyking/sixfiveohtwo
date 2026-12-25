@@ -45,7 +45,7 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0039](0039-kernal-rnd.md) | Kernal RND from a zero-page seed | Accepted |
 | [0040](0040-pin-go-with-mise.md) | Pin Go with mise | Superseded by ADR 0042 |
 | [0041](0041-assembler-go.md) | Assembler GO after encode | Accepted; Node assembler superseded by ADR 0042 |
-| [0042](0042-go-only-host.md) | Go is the only host | Accepted |
+| [0042](0042-go-only-host.md) | Go is the only host | Superseded by ADR 0133 |
 | [0043](0043-godog-features.md) | Godog runs restored Gherkin features | Accepted |
 | [0044](0044-go65-argv.md) | go65 parses help flags and assembly files | Accepted |
 | [0045](0045-cpu-store-hook.md) | CPU store hook for memory-mapped devices | Accepted |
@@ -136,3 +136,5 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0130](0130-segments-in-the-image-file.md) | Program segments that stay in the image file | Accepted |
 | [0131](0131-page-some-functions.md) | A pragma that pages some functions, and songs in a data file | Accepted |
 | [0132](0132-xmas-loads-its-scene.md) | xmas loads its scene from a file | Accepted |
+| [0133](0133-port-the-host-to-rust.md) | Port the host to Rust, side by side with Go | Accepted |
+| [0134](0134-rust-processor-core-and-bus.md) | The Rust processor is a core and a bus | Accepted |

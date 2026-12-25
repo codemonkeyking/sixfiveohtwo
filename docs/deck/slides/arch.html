@@ -7,7 +7,7 @@
 <div class="card rise" style="--i:0;padding:22px 28px"><p class="addr">cmd/go65</p><p class="body">Parses flags, builds the computer, starts a session.</p></div>
 <div class="card rise" style="--i:1;padding:22px 28px"><p class="addr">internal/monitor · osfs</p><p class="body">Host adapter: keys, files, GO, syscalls.</p></div>
 <div class="card rise" style="--i:2;padding:22px 28px"><p class="addr">internal/computer</p><p class="body">Memory, I/O page, aux banks, ROM and palette.</p></div>
-<div class="card rise" style="--i:3;padding:22px 28px"><p class="addr">internal/cpu</p><p class="body">Decode and execute; opcode families register handlers.</p></div>
+<div class="card rise" style="--i:3;padding:22px 28px"><p class="addr">internal/cpu</p><p class="body">Decode and execute. crates/cpu is the same in Rust, compared case by case.</p></div>
 </div>
 <div class="col grow" style="gap:20px">
 <h3>6502 ROM, assembled at boot</h3>
@@ -17,5 +17,5 @@
 <div class="card hl rise" style="--i:7;padding:22px 28px"><p class="addr">$D000 rom/monext.asm</p><p class="body">Disassembler, one-line assembler, CLS.</p></div>
 </div>
 </div>
-<aside>Dependency inversion: the launcher and host adapter depend on the processor; the processor imports nothing above it. ROM code reaches the host by storing a request code at $93 and calling the yield at $F7F0.</aside>
+<aside>Dependency inversion: the launcher and host adapter depend on the processor; the processor imports nothing above it. The host is being ported to Rust one layer at a time (ADR 0133); go65 stays the Go program until every layer is done. ROM code reaches the host by storing a request code at $93 and calling the yield at $F7F0.</aside>
 </section>
