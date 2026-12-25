@@ -140,3 +140,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0134](0134-rust-processor-core-and-bus.md) | The Rust processor is a core and a bus | Accepted |
 | [0135](0135-rust-assembler-and-display.md) | The Rust assembler and display need no crates and read as Go | Accepted |
 | [0136](0136-rust-sound-and-nanomp3.md) | Sound in Rust, with nanomp3 as the decoder | Accepted |
+| [0137](0137-rust-computer-and-devices.md) | The Rust computer is a processor whose bus is the devices | Accepted |

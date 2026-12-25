@@ -34,6 +34,8 @@ func TestGateSelection(t *testing.T) {
 		{"ported display", []string{"internal/display/image.go"}, "test lint bdd rust"},
 		{"ported sound", []string{"internal/sound/voice.go", "internal/soundtest/ear.go"}, "test lint bdd rust"},
 		{"sound test file", []string{"internal/sound/testdata/mono44100.mp3"}, "test lint bdd rust"},
+		{"ported computer", []string{"internal/computer/mm.go", "internal/keyboard/keyboard.go"}, "test lint bdd rust"},
+		{"rom package", []string{"rom/rom.go"}, "test lint bdd rust"},
 		{"the speaker", []string{"internal/sound/speaker/speaker.go"}, "test lint bdd"},
 		{"go decoder", []string{"third_party/go-mp3/decode.go"}, "test lint bdd rust"},
 		{"the window", []string{"internal/display/window/window.go"}, "test lint bdd"},
