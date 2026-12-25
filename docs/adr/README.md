@@ -142,3 +142,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0136](0136-rust-sound-and-nanomp3.md) | Sound in Rust, with nanomp3 as the decoder | Accepted |
 | [0137](0137-rust-computer-and-devices.md) | The Rust computer is a processor whose bus is the devices | Accepted |
 | [0138](0138-rust-files-session-and-c.md) | Files, the session and C in Rust | Accepted |
+| [0139](0139-rust-headless-program.md) | The headless program in Rust, compared by whole runs | Accepted |

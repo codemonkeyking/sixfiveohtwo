@@ -7,7 +7,7 @@ Queued requests for `/openspec-propose`. None of these has been planned or built
 3. **Joystick and mouse port.** Button and pointer input beside the keyboard. PR 11 (D5).
 4. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
 5. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
-6. **Rust port, step 6: headless program.** The options, screenshots (equal in every pixel), `-wav` and `-video`; whole runs of the examples are compared. The order, crates and comparison rules are in [ADR 0133](adr/0133-port-the-host-to-rust.md). Items 3 to 5 wait for the step that ports their package, or are written twice.
-7. **Rust port, step 7: window and speaker.** To decide: the text window would show the built-in 8×8 font and not Fyne's. Needs item 6.
-8. **Rust port, step 8: features.** The feature files and the c-testsuite on a Rust runner. Needs item 7.
-9. **Rust port, step 9: remove Go.** `go65` becomes the Rust program; Go, its gates and its pins go; `AGENTS.md`, the docs and the deck follow. Needs item 8.
+6. **Rust port, step 7: window and speaker.** To decide: the text window would show the built-in 8×8 font and not Fyne's. It also brings what only a window has: its keys and Ctrl+C, the startup screen, and `-nosplash`. The order, crates and comparison rules are in [ADR 0133](adr/0133-port-the-host-to-rust.md). Items 3 to 5 wait for the step that ports their package, or are written twice.
+7. **Rust port, step 8: features.** The feature files and the c-testsuite on a Rust runner. Needs item 6.
+8. **Rust port, step 9: remove Go.** `go65` becomes the Rust program; Go, its gates and its pins go; `AGENTS.md`, the docs and the deck follow. Needs item 7.
+9. **Rename the runner.** "when go is retired, we need to rename the runner. The name should be independent from the underlying language that implements it - so not rust65". Suggested name: `six`, short to type and from the project's own name. To decide: the name, and how far it reaches: the command, the `go65-*` crates, the `GO65_*` variables and the cache directory, and the cc65 target (`go65.h`, `go65sys.h`, `go65.lib`, `go65.cfg`), which C programs include. Needs item 8.

@@ -262,23 +262,24 @@ functional: functional-rom ## Run the CPU against Klaus Dormann's functional tes
 
 # Go and Rust are compared (ADR 0133): the processors, with the functional test
 # when its ROM has been fetched, the assembler and the screen (ADR 0135), sound
-# (ADR 0136), the computer with its devices and ROM (ADR 0137), and files,
-# sessions and C (ADR 0138), the last when cc65 has been built.
+# (ADR 0136), the computer with its devices and ROM (ADR 0137), files, sessions
+# and C (ADR 0138), and whole runs of the two programs (ADR 0139). C is compared
+# when cc65 has been built.
 PARITY_GO     := target/parity-go
 PARITY_RUST   := target/release/examples
 PARITY_SOURCE := $(shell git ls-files '*.asm')
 PARITY_CC     := $(if $(wildcard $(CLIB_OUT)/go65.lib),$(CC65_DIR))
 PARITY_MP3    := $(wildcard internal/sound/testdata/*.mp3 examples/bin/*.mp3)
 
-.PHONY: parity-build parity-cpu parity-host parity-sound parity-machine parity-session
+.PHONY: parity-build parity-cpu parity-host parity-sound parity-machine parity-session parity-runs
 parity: parity-build ## Compare the Rust packages with the Go ones
-	@$(MAKE) --no-print-directory -j5 parity-cpu parity-host parity-sound parity-machine parity-session
+	@$(MAKE) --no-print-directory -j6 parity-cpu parity-host parity-sound parity-machine parity-session parity-runs
 
 parity-build:
 	@mkdir -p $(PARITY_GO)
 	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace ./internal/parity/soundtrace \
-		./internal/parity/machinetrace ./internal/parity/sessiontrace
-	@$(CARGO) build --quiet --locked --release --workspace --examples
+		./internal/parity/machinetrace ./internal/parity/sessiontrace ./internal/parity/runs ./cmd/go65
+	@$(CARGO) build --quiet --locked --release --workspace --examples --bins
 
 parity-cpu:
 	@if [ ! -f "$(FUNCTIONAL_ROM)" ]; then \
@@ -312,6 +313,9 @@ parity-session:
 	else \
 		printf '$(C_YELLOW)$(ICON_INFO)$(C_RESET)  parity without C programs (make clib builds cc65)\n'; \
 	fi
+
+parity-runs:
+	@$(PARITY_GO)/runs $(if $(PARITY_CC),-cc "$(PARITY_CC)") $(PARITY_GO)/go65 target/release/go65
 
 # The parts run at once; cargo makes those that share a build wait. Their
 # output stays in target/gate until the next run.

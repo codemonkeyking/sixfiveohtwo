@@ -159,7 +159,8 @@ jobs:
       - run: make bdd
 
   # Format, clippy, tests with coverage, and parity with the Go processor
-  # (ADR 0133). The Go side does not link the window, so no Fyne headers.
+  # (ADR 0133). Parity runs the Go program itself, which links the window (ADR
+  # 0139).
   rust:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -170,6 +171,8 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: false
+      - name: Install Fyne build headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $FYNE_BUILD_DEPS
       - name: Install Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt,llvm-tools
