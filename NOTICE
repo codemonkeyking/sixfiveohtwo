@@ -45,6 +45,11 @@ Steam train and whistle (examples/bin/whistle.mp3)
       -ac 1 -ar 22050 -c:a pcm_s16le -bitexact whistle.wav
   and then made an MP3 of 80 kbit/s.
 
+nanomp3 (the package nanomp3-core, used by crates/sound)
+  https://github.com/robbie01/nanomp3, under the MIT license or the Apache
+  License 2.0. A port of minimp3, https://github.com/lieff/minimp3, which is
+  in the public domain (CC0). Cargo fetches it; no copy is here (ADR 0136).
+
 go-mp3 (third_party/go-mp3)
   A copy of https://github.com/hajimehoshi/go-mp3 v0.3.4 with one line
   corrected, as its README.md says. Copyright Hajime Hoshi and the authors in

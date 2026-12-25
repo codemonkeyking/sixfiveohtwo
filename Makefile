@@ -261,18 +261,20 @@ functional: functional-rom ## Run the CPU against Klaus Dormann's functional tes
 	@FUNCTIONAL_TEST_REQUIRED=1 $(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
 
 # Go and Rust are compared (ADR 0133): the processors, with the functional test
-# when its ROM has been fetched, and the assembler and the screen (ADR 0135).
+# when its ROM has been fetched, the assembler and the screen (ADR 0135), and
+# sound (ADR 0136).
 PARITY_GO     := target/parity-go
 PARITY_RUST   := target/release/examples
 PARITY_SOURCE := $(shell git ls-files '*.asm')
+PARITY_MP3    := $(wildcard internal/sound/testdata/*.mp3 examples/bin/*.mp3)
 
-.PHONY: parity-build parity-cpu parity-host
+.PHONY: parity-build parity-cpu parity-host parity-sound
 parity: parity-build ## Compare the Rust packages with the Go ones
-	@$(MAKE) --no-print-directory -j2 parity-cpu parity-host
+	@$(MAKE) --no-print-directory -j3 parity-cpu parity-host parity-sound
 
 parity-build:
 	@mkdir -p $(PARITY_GO)
-	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace
+	@$(GO) build -o $(PARITY_GO)/ ./internal/parity/cputrace ./internal/parity/hosttrace ./internal/parity/soundtrace
 	@$(CARGO) build --quiet --locked --release --workspace --examples
 
 parity-cpu:
@@ -285,6 +287,15 @@ parity-cpu:
 parity-host:
 	@PARITY_WORK=target/parity/host scripts/parity.sh $(PARITY_GO)/hosttrace $(PARITY_RUST)/hosttrace \
 		-cases internal/parity/hosttrace/sources.txt $(PARITY_SOURCE)
+
+# Decoded MP3 samples may differ by a little, so files hold them.
+PARITY_PCM := target/parity/sound/pcm
+parity-sound:
+	@PARITY_WORK=target/parity/sound scripts/parity.sh $(PARITY_GO)/soundtrace $(PARITY_RUST)/soundtrace $(PARITY_MP3)
+	@mkdir -p $(PARITY_PCM)/go $(PARITY_PCM)/rust
+	@$(PARITY_GO)/soundtrace -pcm $(PARITY_PCM)/go $(PARITY_MP3)
+	@$(PARITY_RUST)/soundtrace -pcm $(PARITY_PCM)/rust $(PARITY_MP3)
+	@$(PARITY_GO)/soundtrace -compare $(PARITY_PCM)/go,$(PARITY_PCM)/rust $(PARITY_MP3)
 
 # The parts run at once; cargo makes those that share a build wait. Their
 # output stays in target/gate until the next run.

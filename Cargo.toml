@@ -10,3 +10,10 @@ publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# The tests render minutes of sound. Overflow checks stay on.
+[profile.dev.package.go65-sound]
+opt-level = 3
+
+[profile.dev.package.nanomp3-core]
+opt-level = 3

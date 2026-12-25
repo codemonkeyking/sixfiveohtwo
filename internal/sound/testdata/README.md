@@ -37,4 +37,14 @@ ffmpeg -y -f lavfi -i "anoisesrc=r=22050:d=0.6:seed=1:a=0.3:c=pink" \
   -map_metadata -1 -fflags +bitexact -flags:a +bitexact -ac 1 -b:a 80k \
   -id3v2_version 0 -write_xing 0 noise22050.mp3
 ffmpeg -y -i noise22050.mp3 -f s16le noise22050.pcm
+
+# Left and right that differ by a tone, coded as their sum and difference
+# (ADR 0136).
+ffmpeg -y -f lavfi -i "anoisesrc=r=44100:d=0.4:seed=1:a=0.3:c=pink" \
+  -f lavfi -i "sine=frequency=700:sample_rate=44100:duration=0.4,volume=0.3" \
+  -filter_complex "[0]asplit[a][b];[1]asplit[c][d];[a][c]amix=2:normalize=0[l];\
+[d]volume=-1[e];[b][e]amix=2:normalize=0[r];[l][r]amerge=inputs=2" \
+  -map_metadata -1 -fflags +bitexact -flags:a +bitexact -b:a 96k \
+  -id3v2_version 0 -write_xing 0 wide44100.mp3
+ffmpeg -y -i wide44100.mp3 -f s16le wide44100.pcm
 ```
