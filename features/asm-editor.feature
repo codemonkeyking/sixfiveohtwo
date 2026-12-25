@@ -129,3 +129,21 @@ Feature: vi, the /bin editor run from the OS shell
     Then the editor status shows "line 11"
     When I press "25G"
     Then the editor status shows "line 25"
+
+  Scenario: Find a word and change it
+    Given I write text "LDA one\nSTA two\nRTS\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "/two\rcwthree\e:w\r"
+    Then the file "t.asm" holds text "LDA one\nSTA three\nRTS\n"
+
+  Scenario: Replace a word in every line
+    Given I write text "LDA a\nADC a\nSTA b\n" to "t.asm"
+    When I edit "t.asm"
+    And I press ":%s/ a/ sum/\r:w\r"
+    Then the file "t.asm" holds text "LDA sum\nADC sum\nSTA b\n"
+
+  Scenario: Undo a deleted line
+    Given I write text "LDA #1\nRTS\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "ddu:w\r"
+    Then the file "t.asm" holds text "LDA #1\nRTS\n"

@@ -3,7 +3,7 @@
 <h2>A gap buffer in aux bank 3, files through syscalls</h2>
 <div class="row" style="gap:40px">
 <div class="col grow" style="gap:32px">
-<div class="rise" style="--i:0"><p class="addr">AUX GAP BUFFER</p><p class="body">Up to 32KiB of text lives in bank 3, the second hires page, so main RAM is left alone.</p></div>
+<div class="rise" style="--i:0"><p class="addr">AUX GAP BUFFER</p><p class="body">Up to 32KiB of text lives in bank 3, the second hires page, so main RAM is left alone. The other half of the bank holds the text from before the last change, for <span class="mono">u</span>.</p></div>
 <div class="rise" style="--i:1"><p class="addr">SYSOPEN · SYSREAD · SYSWRITE</p><p class="body">Reads the file in, and :w writes it back in 256-byte blocks with LF line ends.</p></div>
 <div class="rise" style="--i:2"><p class="addr">SYSSCREEN</p><p class="body">In a terminal session it switches to the full 80×24 page until you leave.</p></div>
 </div>
@@ -13,5 +13,5 @@
 <div class="card rise" style="--i:5"><p class="addr">STATUS ROW</p><p class="body">Row 23 is written straight into text bank 1 at offset $0B30.</p></div>
 </div>
 </div>
-<aside>ADRs 0059 and 0060 cover the resident editor, paging and replace mode. The editor later moved from the monitor to a /bin program under the OS.</aside>
+<aside>ADRs 0059 and 0060 cover the resident editor, paging and replace mode. ADR 0146 covers search, replace and undo. The editor later moved from the monitor to a /bin program under the OS.</aside>
 </section>

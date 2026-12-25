@@ -95,13 +95,19 @@ C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make
 | Insert | Switch between insert and replace while editing; like `i` in normal mode |
 | Esc | Back to normal mode (from insert or replace mode or the `:` line) |
 | `x` / `dd` | Delete the character / the line (the line goes to the register) |
+| `dw` / `d$` or `D` | Delete to the next word / to the end of the line, into the register |
+| `cw` / `c$` or `C` / `cc` | The same for the word without the blanks after it / to the end of the line / the whole line, and go on in insert mode |
+| `J` | Join the next line to this one |
+| `u` | Undo the last change; again, redo it |
+| `/text` `?text` / `n` `N` | Find text forward or back, around the ends / the next match, the other way |
 | `yy` or `Y` / `yw` / `y$` | Copy the line / to the next word / to the end of the line |
 | `p` / `P` | Put lines below / above the line, or characters after / before the cursor |
-| Count, e.g. `3yy` `2dd` `10j` `25G` | Repeat a motion, `x`, `p`, or `P`; count lines for `yy` `Y` `dd`, words for `yw`; `NG` goes to line N |
+| Count, e.g. `3yy` `2dd` `10j` `25G` | Repeat a motion, `x`, `p`, `P`, `n` or `N`; count lines for `yy` `Y` `dd` `cc` `J`, words for `yw` `dw` `cw`; `NG` goes to line N |
+| `:s/old/new/` / `:%s/old/new/` | Replace the first `old` in the line / in each line; with `g` at the end, all of them. Any punctuation can stand for `/` |
 | `:w` / `:w path` | Write the file (LF line ends) / write to another path |
 | `:q` / `:q!` / `:wq` | Quit (refused with unsaved changes) / quit without writing / write and quit |
 
-Bytes outside printable ASCII show as `.` and are written back unchanged. There is no undo or search. The register keeps its first 255 bytes, and columns past 255 are not reachable.
+Bytes outside printable ASCII show as `.` and are written back unchanged. Search and replace take text as it is, without patterns, and undo goes back one change ([ADR 0146](docs/adr/0146-vi-search-replace-undo.md)). The register keeps its first 255 bytes, and columns past 255 are not reachable.
 
 ## Memory
 

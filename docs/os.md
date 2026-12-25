@@ -162,4 +162,4 @@ Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7
 
 ## vi
 
-`vi path` runs `examples/bin/vi.asm`. It reads the file through `SYSOPEN`/`SYSREAD` into a gap buffer in aux bank 3 behind the `$2000`–`$9FFF` window with `BANKSEL` `$03` (files over 32768 bytes are refused), stashes each screen row into the text bank through the memory manager, puts `BANKSEL` back on exit, uses `SYSSCREEN` for full screen, and writes `:w` through `SYSWRITE` in 256-byte blocks. Keys are listed in the [README](../README.md#vi).
+`vi path` runs `examples/bin/vi.asm`. It reads the file through `SYSOPEN`/`SYSREAD` into a gap buffer in aux bank 3 behind the `$2000`–`$9FFF` window with `BANKSEL` `$03` (files over 32768 bytes are refused), keeps the text from before the last change in the upper half of that bank for `u` ([ADR 0146](adr/0146-vi-search-replace-undo.md)), stashes each screen row into the text bank through the memory manager, puts `BANKSEL` back on exit, uses `SYSSCREEN` for full screen, and writes `:w` through `SYSWRITE` in 256-byte blocks. Keys are listed in the [README](../README.md#vi).
