@@ -96,24 +96,18 @@ DASH    = $2D   ; '-'
 GATE    = 112   ; flyby check only within 112/256 AU of a planet's orbit
 FROZR   = $64   ; stop Voyager's physics at 100 AU ($6400 / 256)
 ; Earth's phase step per frame, in 1/65536 orbit. It is also the mission
-; clock step: 65536/STEPL = 575 frames per year. A frame is about 107000
+; clock step: 65536/STEPL = 575 frames per year. A frame is 107000
 ; cycles at 1023000 Hz, so one year is about one minute. The other
 ; planets' steps are in the stepf/stepl/steph tables, from their periods.
 STEPL   = $72
 STEPH   = 0
+TICKLO  = $A9   ; timer period 17833 cycles, and six of them are a frame
+TICKHI  = $45
+FRTICKS = 6
 RADIUS  = $3B
 SUNX    = $41
 SUNY    = $42
-BLOBR   = $54
-COLR    = $55
-CENTX   = $56
-CENTXH  = $57
-CENTY   = $58
-DYOFF   = $59
-HALFW   = $5A
-R2LO    = $5B
-R2HI    = $5C
-ROWY    = $5D
+TICKS   = $54   ; timer ticks at the last frame, low byte
 POSX    = $5E
 POSXH   = $5F
 POSY    = $60
@@ -234,6 +228,15 @@ previ:
   JSR KBCLS
   JSR drawsun
   JSR title
+; A frame is ready in about half its time, and the timer keeps the pace.
+  LDA #TICKLO
+  STA TMRPER
+  LDA #TICKHI
+  STA TMRPERH
+  LDA #TMRRUN
+  STA TMRCTL
+  LDA #ZERO
+  STA TICKS
 ; Each frame: Voyager's new pixel joins the trail on page 2, BCOPY lays
 ; page 2 over page 1, and the planets are drawn on page 1 on top.
 frame:
@@ -246,6 +249,20 @@ frame:
   LDA #BANKP1
   STA BANKSEL
   JSR draw
+pace:
+  SEC
+  LDA TMRCNT
+  SBC TICKS
+  CMP #FRTICKS
+  BCS paced
+  STA TMRHALT     ; sleep until the next tick
+  STA TMRSTAT
+  JMP pace
+paced:
+  LDA TICKS
+  CLC
+  ADC #FRTICKS
+  STA TICKS
   BRK
   LDA KEYLAT
   BNE done
@@ -362,8 +379,7 @@ drawsun:
   STA BITX
   LDA #ZERO
   STA BITXH
-  LDA #RSUN
-  STA BLOBR
+  LDX #RSUN
   LDY SUNY
   LDA #COLSUN
   JMP disk
@@ -377,10 +393,12 @@ dr1:
   STA BITX
   LDA PIXH,X
   STA BITXH
-  LDA prad,X
-  STA BLOBR
   LDY PIXY,X
   LDA pcol,X
+  PHA
+  LDA prad,X
+  TAX
+  PLA
   JSR disk
   LDX BKIX
   INX
@@ -1353,88 +1371,11 @@ ud2:
   BNE ud1
   RTS
 
-; Filled disk: center BITX/Y, radius BLOBR, color A. HPLOT clips.
+; Filled disk in color A: center BITX, Y, radius X.
 disk:
-  STA COLR
-  STY CENTY
-  LDA BITX
-  STA CENTX
-  LDA BITXH
-  STA CENTXH
-  LDA #ZERO
-  STA DYOFF
-drow:
-  LDA BLOBR
-  STA MULALO
-  STA MULBLO
-  LDA #ZERO
-  STA MULAHI
-  STA MULBHI
-  JSR KUMUL
-  LDA PROD0
-  STA R2LO
-  LDA PROD1
-  STA R2HI
-  LDA DYOFF
-  STA MULALO
-  STA MULBLO
-  LDA #ZERO
-  STA MULAHI
-  STA MULBHI
-  JSR KUMUL
-  SEC
-  LDA R2LO
-  SBC PROD0
-  STA MULALO
-  LDA R2HI
-  SBC PROD1
-  STA MULAHI
-  JSR KUSQRT
-  LDA MULALO
-  STA HALFW
-  LDA CENTY
-  CLC
-  ADC DYOFF
-  JSR dspan
-  LDA DYOFF
-  BEQ dnext
-  LDA CENTY
-  SEC
-  SBC DYOFF
-  JSR dspan
-dnext:
-  INC DYOFF
-  LDA DYOFF
-  CMP BLOBR
-  BCC drow
-  BEQ drow
-  RTS
-
-dspan:
-  STA ROWY
-  LDA CENTX
-  SEC
-  SBC HALFW
-  STA BITX
-  LDA CENTXH
-  SBC #ZERO
-  STA BITXH
-  LDA HALFW
-  ASL A
-  CLC
-  ADC #ONEVAL
-  TAX
-dpix:
-  LDA COLR
-  LDY ROWY
-  JSR KHPLOT
-  INC BITX
-  BNE dinc
-  INC BITXH
-dinc:
-  DEX
-  BNE dpix
-  RTS
+  STX OVALRX
+  STX OVALRY
+  JMP KFOVAL
 
 ; The title text on page 2 (BANKSEL is BANKP2), green, left to right.
 ; BKIX is the character index; HCHAR keeps BITX, so it steps by one cell.

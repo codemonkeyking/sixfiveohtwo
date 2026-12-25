@@ -577,6 +577,16 @@ fn a_frame_fits_a_one_minute_year() {
     frame(&mut m);
     let took = m.cpu.core.cycles - before;
     assert!((98_000..=116_000).contains(&took), "{took} cycles");
+    // The timer keeps the pace, also when a label is drawn (ADR 0148).
+    let start = m.cpu.core.cycles;
+    for n in 1..=600 {
+        frame(&mut m);
+        let mean = (m.cpu.core.cycles - start) / n;
+        assert!(
+            n < 10 || (105_930..=108_070).contains(&mean),
+            "{mean} cycles"
+        );
+    }
 }
 
 #[test]

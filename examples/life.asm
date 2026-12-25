@@ -27,12 +27,15 @@ LIFE_FIRST = 1
 LIFE_LAST  = 23
 ; The text page is in aux bank 1 (ADR 0067). Life works on a main-memory
 ; shadow of the whole page (glyphs then colors, the same layout as the text
-; bank) and copies it out with the memory manager before each BRK.
+; bank) and builds the next generation in a second one. The memory manager
+; copies the second over the first and the first to the text bank before each
+; BRK. Both hold the panel and the banner, so those are painted only once.
 GLYPH      = $4000
 COLORRAM   = $4780
 NEXTG      = $5000
 NEXTC      = $5780
 PAGESZ     = 3840
+GLYCOLH    = $07   ; high byte of COLORRAM - GLYPH
 SPACE      = $20
 HEALTH1    = $10
 HEALTHMAX  = $0F
@@ -65,12 +68,8 @@ NXTGP      = $1A
 NXTGH      = $1B
 NXTCP      = $1C
 NXTCH      = $1D
-IDXLO      = $1E
-IDXHI      = $1F
 NBRP       = $20
 NBRH       = $21
-ADDLO      = $22
-ADDHI      = $23
 GUNPTR     = $30
 GUNPTRH    = $31
 PREVGP     = $40
@@ -133,16 +132,19 @@ seed:
   JMP seed
 seeded:
   JSR push
-  JSR paint_banner
+  LDA #>GLYPH     ; the next page gets the panel and the banner once
+  LDX #>NEXTG
+  JSR copypage
 ; One painted generation per BRK. Host Fill/TryFill sets KEYLAT to stop.
 frame:
   BRK
   LDA KEYLAT
   BNE done
   JSR step
-  JSR blit
+  LDA #>NEXTG
+  LDX #>GLYPH
+  JSR copypage
   JSR push
-  JSR paint_banner
   JMP frame
 done:
   RTS
@@ -349,142 +351,52 @@ cs_right:
 cs_done:
   RTS
 
-; From CELLX=col, CELLY=row, set glyph/color/scratch pointers at that cell.
+; From CELLX=col, CELLY=row, set the glyph and color pointers at that cell:
+; row * 80 + col from the start of each half of the shadow page.
 set_ptrs:
-  JSR index
-  CLC
-  LDA IDXLO
-  ADC #<GLYPH
-  STA DSTGP
-  LDA IDXHI
-  ADC #>GLYPH
-  STA DSTGH
-  CLC
-  LDA IDXLO
-  ADC #<COLORRAM
-  STA DSTCP
-  LDA IDXHI
-  ADC #>COLORRAM
-  STA DSTCH
-  CLC
-  LDA IDXLO
-  ADC #<NEXTG
-  STA NXTGP
-  LDA IDXHI
-  ADC #>NEXTG
-  STA NXTGH
-  CLC
-  LDA IDXLO
-  ADC #<NEXTC
-  STA NXTCP
-  LDA IDXHI
-  ADC #>NEXTC
-  STA NXTCH
-  RTS
-
-; IDXLO/IDXHI := row (CELLY) * 80 + col (CELLX). 80 = 64 + 16.
-index:
-  LDA #ZERO
-  STA IDXHI
   LDA CELLY
-  STA IDXLO
-  ASL IDXLO
-  ROL IDXHI
-  ASL IDXLO
-  ROL IDXHI
-  ASL IDXLO
-  ROL IDXHI
-  ASL IDXLO
-  ROL IDXHI
-  LDA IDXLO
-  STA ADDLO
-  LDA IDXHI
-  STA ADDHI
-  ASL IDXLO
-  ROL IDXHI
-  ASL IDXLO
-  ROL IDXHI
+  STA MULALO
+  LDA #COLS
+  STA MULBLO
+  LDA #ZERO
+  STA MULAHI
+  STA MULBHI
+  JSR KUMUL
   CLC
-  LDA IDXLO
-  ADC ADDLO
-  STA IDXLO
-  LDA IDXHI
-  ADC ADDHI
-  STA IDXHI
-  CLC
-  LDA IDXLO
+  LDA PROD0
   ADC CELLX
-  STA IDXLO
-  LDA IDXHI
-  ADC #ZERO
-  STA IDXHI
-  RTS
-
-; Copy 50 columns of NEXTG/NEXTC onto glyph/color RAM for rows 1-23.
-; Leaves row 0 and columns 50-79 alone.
-blit:
-  LDA #<NEXTG+80
   STA DSTGP
-  LDA #>NEXTG+80
+  LDA PROD1
+  ADC #>GLYPH     ; its low byte is 0
   STA DSTGH
-  LDA #<GLYPH+80
-  STA DSTCP
-  LDA #>GLYPH+80
-  STA DSTCH
-  LDA #<NEXTC+80
-  STA NXTGP
-  LDA #>NEXTC+80
-  STA NXTGH
-  LDA #<COLORRAM+80
-  STA NXTCP
-  LDA #>COLORRAM+80
-  STA NXTCH
-  LDX #LIFE_LAST
-blitrow:
-  LDY #ZERO
-blitcol:
-  LDA (DSTGP),Y
-  STA (DSTCP),Y
-  LDA (NXTGP),Y
-  STA (NXTCP),Y
-  INY
-  CPY #LIFE_W
-  BNE blitcol
   CLC
   LDA DSTGP
-  ADC #COLS
-  STA DSTGP
-  LDA DSTGH
-  ADC #ZERO
-  STA DSTGH
-  CLC
-  LDA DSTCP
-  ADC #COLS
+  ADC #<COLORRAM
   STA DSTCP
-  LDA DSTCH
-  ADC #ZERO
+  LDA DSTGH
+  ADC #GLYCOLH
   STA DSTCH
-  CLC
-  LDA NXTGP
-  ADC #COLS
-  STA NXTGP
-  LDA NXTGH
-  ADC #ZERO
-  STA NXTGH
-  CLC
-  LDA NXTCP
-  ADC #COLS
-  STA NXTCP
-  LDA NXTCH
-  ADC #ZERO
-  STA NXTCH
-  DEX
-  BEQ blit_done
-  JMP blitrow
-blit_done:
   RTS
 
-; Once after CLS: WRAP the rules in columns 52-77, then "|" in column 50.
+; Copy the page at NEXTG over the shadow page, or back (A and X are the high
+; bytes of source and destination; both pages start at a low byte of 0). The
+; memory manager does it in one step, panel and banner included.
+copypage:
+  STA MMMAIN+1
+  STX MMDST+1
+  LDA #ZERO
+  STA MMMAIN
+  STA MMDST
+  LDA #<PAGESZ
+  STA MMLEN
+  LDA #>PAGESZ
+  STA MMLEN+1
+  LDA #MMMAINM
+  STA MMCMD
+  RTS
+
+; Once after CLS: WRAP the rules in columns 52-77 and the banner, fetch the page
+; into the shadow, then "|" in column 50.
 paint_panel:
   LDA #FGINK
   STA PACKCOL
@@ -496,6 +408,7 @@ paint_panel:
   LDY #ZERO
   LDA #PANELLST
   JSR KWRAP
+  JSR paint_banner
   JSR pull
   LDA #<GLYPH
   STA DSTGP

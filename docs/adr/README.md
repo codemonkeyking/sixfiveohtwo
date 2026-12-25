@@ -151,3 +151,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0145](0145-shell-comforts.md) | Completion, history, variables, scripts and `>>` in the shell | Accepted |
 | [0146](0146-vi-search-replace-undo.md) | Search, replace and undo in vi | Accepted |
 | [0147](0147-santa-rides-the-last-train.md) | Santa rides the last train of `xmas` | Accepted |
+| [0148](0148-refreshed-examples.md) | Examples use what the machine has, and some stay simple | Accepted |

@@ -162,7 +162,7 @@ vi_shut:
   JSR SYSCLOSE
   PLA
 vi_fail:
-  JSR errtext
+  JSR SYSERRT
   PHA
   TXA
   PHA
@@ -2087,7 +2087,7 @@ wr_close:
   JSR SYSCLOSE
   PLA
 wr_fail:
-  JSR errtext
+  JSR SYSERRT
   JSR set_msg
   JSR back_save
   SEC
@@ -2143,21 +2143,11 @@ pb_cr:
   STA TMPB
   RTS
 
-; Print the string at A/X through KCOUT, before full screen.
+; Print the string at A/X, before full screen.
 cputs:
-  STA PTRB
-  STX PTRB+1
-  LDY #0
-cp_lp:
-  LDA (PTRB),Y
-  BEQ cp_out
-  STY CNTR
-  JSR KCOUT
-  LDY CNTR
-  INY
-  BNE cp_lp
-cp_out:
-  RTS
+  STA TXTPTR
+  STX TXTPTRH
+  JMP KPRINT
 
 ; Print "vi: PATH: ".
 vi_name:
@@ -2170,24 +2160,6 @@ vi_name:
   LDA #<s_colon
   LDX #>s_colon
   JMP cputs
-
-; A/X := the message for errno A.
-errtext:
-  LDX #0
-et_find:
-  LDY ecodes,X
-  BEQ et_put
-  CMP ecodes,X
-  BEQ et_put
-  INX
-  BNE et_find
-et_put:
-  LDA emsglo,X
-  PHA
-  LDA emsghi,X
-  TAX
-  PLA
-  RTS
 
 ; Print SIZE (24-bit) in decimal through KCOUT.
 putsize:
@@ -2752,28 +2724,6 @@ p10md:
   .byte $96, $42, $86, $27, $03, $00, $00, $00
 p10hi:
   .byte $98, $0F, $01, $00, $00, $00, $00, $00
-
-ecodes:
-  .byte EACCES, ENOTDIR, EISDIR, EMFILE, 0
-emsglo:
-  .byte <m_acces, <m_notdir, <m_isdir, <m_mfile, <m_io
-emsghi:
-  .byte >m_acces, >m_notdir, >m_isdir, >m_mfile, >m_io
-m_acces:
-  .text "Permission denied"
-  .byte 0
-m_notdir:
-  .text "Not a directory"
-  .byte 0
-m_isdir:
-  .text "Is a directory"
-  .byte 0
-m_mfile:
-  .text "Too many open files"
-  .byte 0
-m_io:
-  .text "I/O error"
-  .byte 0
 
 ; What does not fit in zero page.
 CMDCH:

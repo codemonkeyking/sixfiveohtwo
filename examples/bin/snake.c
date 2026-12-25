@@ -14,6 +14,9 @@
  * cells are about twice as tall as wide, so a vertical move waits twice
  * as long, which keeps the speed on screen even.
  *
+ * Food plays a note and a crash makes noise, on voice 1 of the sound device
+ * (ADR 0121).
+ *
  * The game keeps its own grid and a ring of body cells, so it never
  * reads the screen back. The text page is 80x24: the score is on row 0,
  * the walls are on rows 1 and 23 and columns 0 and 79. */
@@ -39,6 +42,10 @@
 #define C_FOOD   0x90
 #define C_TEXT   0xB0
 
+#define FADE     0x07           /* SNDAD: up at once, gone in a quarter second */
+#define EATEN    1552           /* the period of E5, 659 Hz */
+#define CRASH    4000
+
 #define KEY_ESC  0x1B
 #define KEY_RET  0x0D
 
@@ -61,11 +68,15 @@ static void cell(unsigned char x, unsigned char y, char ch, unsigned char color)
     k_chrout(ch);
 }
 
-static void text(const char* s)
+/* Start a sound that fades by itself: a note for food, noise for a crash.
+ * Another call cuts it off. */
+static void sound(unsigned char wave, unsigned period)
 {
-    while (*s) {
-        k_chrout(*s++);
-    }
+    SNDCTL = wave;
+    SNDPER = period;
+    SNDAD = FADE;
+    SNDSR = 0;
+    SNDCTL = wave | SNDGATE;
 }
 
 /* Write n in decimal at the cursor. */
@@ -86,7 +97,7 @@ static void draw_score(void)
 {
     k_plot(0, 0);
     k_setcol(C_TEXT);
-    text("SCORE ");
+    k_print("SCORE ");
     number(score);
 }
 
@@ -106,12 +117,7 @@ static void new_game(void)
 {
     unsigned char i;
 
-    for (i = 0; i < ROWS; ++i) {
-        unsigned char j;
-        for (j = 0; j < COLS; ++j) {
-            grid[i][j] = EMPTY;
-        }
-    }
+    k_mfill(grid, EMPTY, sizeof grid);
     k_cls();
     score = 0;
     delay = SLOW;
@@ -214,6 +220,7 @@ static unsigned char step(void)
     cell(nx, ny, '@', C_HEAD);
     if (ate) {
         ++score;
+        sound(SNDPUL, EATEN);
         draw_score();
         if (score % 5 == 0 && delay > FAST) {
             --delay;
@@ -268,7 +275,8 @@ int main(void)
         k_plot(0, 0);
         k_setcol(C_TEXT);
         draw_score();
-        text("  GAME OVER");
+        sound(SNDNOI, CRASH);
+        k_print("  GAME OVER");
         do {
             key = k_rdkey();
             if (key == KEY_ESC || key == 'q') {
