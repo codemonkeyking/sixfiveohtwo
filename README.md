@@ -138,7 +138,7 @@ flowchart LR
 | `crates/load` | Load assembly into a computer and GO from its origin (default `$0A00`) |
 | `crates/text` | Text bank glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
 | `crates/display` | Text page and bitmap as cells, images and ANSI |
-| `crates/window` | The text window: draws the page or the bitmap, gives keys to RDKEY |
+| `crates/window` | The text window: draws the page or the bitmap, gives keys to RDKEY, and has the icon ([ADR 0149](docs/adr/0149-icon-on-the-dock-tile.md)) |
 | `crates/sound`, `crates/speaker` | The sound device, and its output |
 | `crates/movie` | Records runs with ffmpeg |
 | `crates/rom` | Embeds `kernal.asm`, `monitor.asm`, `shell.asm`, and `monext.asm` for `crates/computer` |

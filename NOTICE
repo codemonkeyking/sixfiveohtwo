@@ -65,6 +65,11 @@ winit, softbuffer, fontdue and cpal (used by crates/window and crates/speaker)
   https://github.com/mooman219/fontdue under those or the zlib license. Cargo
   fetches them and what they need; no copy is here (ADR 0140).
 
+objc2, objc2-foundation and objc2-app-kit (used by crates/window on macOS)
+  https://github.com/madsmtm/objc2, the first two under the MIT license, the
+  third under that, the zlib license or the Apache License 2.0. Cargo fetches
+  them; no copy is here (ADR 0149).
+
 Other crates (Cargo.lock)
   Cargo downloads what the packages above need when you build. Each keeps its
   own license.
