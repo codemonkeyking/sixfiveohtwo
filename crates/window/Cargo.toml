@@ -17,5 +17,11 @@ six-display = { path = "../display" }
 six-keyboard = { path = "../keyboard" }
 six-text = { path = "../text" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSControl", "NSDockTile", "NSImage", "NSImageView", "NSResponder", "NSView"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSData"] }
+png = "=0.18.1"
+
 [dev-dependencies]
 six-cpu = { path = "../cpu" }

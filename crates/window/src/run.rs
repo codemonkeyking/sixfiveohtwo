@@ -14,7 +14,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::window::{Window, WindowId};
+use winit::window::{Icon, Window, WindowId};
 
 use crate::keys::{Keyboard, Press};
 use crate::{Canvas, Screen};
@@ -22,6 +22,9 @@ use crate::{Canvas, Screen};
 /// The size in points: a bitmap whose pixels are doubled. The text page is 16
 /// points lower.
 const SIZE: LogicalSize<u32> = LogicalSize::new(640, 400);
+
+/// The side of the window's icon in pixels.
+const ICON: u32 = 128;
 
 /// What the main thread has unless told otherwise. Tests have less.
 const STACK: usize = 8 << 20;
@@ -103,6 +106,11 @@ pub fn run<T: Send + 'static>(program: impl FnOnce(Opener) -> T + Send + 'static
     }
 }
 
+/// The icon for the title bar and the task bar. Only X11 and Windows show it.
+fn window_icon() -> Option<Icon> {
+    Icon::from_rgba(crate::icon(ICON as usize, 0.0), ICON, ICON).ok()
+}
+
 /// The window and what draws into it.
 struct View {
     window: Rc<Window>,
@@ -114,7 +122,8 @@ impl View {
     fn open(events: &ActiveEventLoop) -> Result<Self, String> {
         let attributes = Window::default_attributes()
             .with_title(crate::TITLE)
-            .with_inner_size(SIZE);
+            .with_inner_size(SIZE)
+            .with_window_icon(window_icon());
         let window = events.create_window(attributes);
         let window = Rc::new(window.map_err(|err| err.to_string())?);
         let context = Context::new(window.clone()).map_err(|err| err.to_string())?;
@@ -177,6 +186,8 @@ impl<T> ApplicationHandler for App<T> {
         if self.view.is_some() {
             return;
         }
+        #[cfg(target_os = "macos")]
+        crate::dock::show_icon();
         match View::open(events) {
             Ok(view) => {
                 self.view = Some(view);
@@ -242,5 +253,15 @@ impl<T> ApplicationHandler for App<T> {
     /// has to end first.
     fn exiting(&mut self, _: &ActiveEventLoop) {
         self.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::window_icon;
+
+    #[test]
+    fn the_window_system_takes_the_icon() {
+        assert!(window_icon().is_some());
     }
 }
