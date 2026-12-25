@@ -147,3 +147,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0141](0141-rust-feature-runner.md) | The features and the c-testsuite on the Rust host, with a reader of our own | Accepted |
 | [0142](0142-rust-is-the-only-host.md) | Rust is the only host | Accepted |
 | [0143](0143-name-the-runner-six.md) | The runner is named `six`, with no aliases for `go65` | Accepted |
+| [0144](0144-second-part-of-the-shell.md) | The shell has a second part that programs overwrite | Accepted |

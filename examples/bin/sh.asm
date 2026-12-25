@@ -5,6 +5,11 @@
 ; host checks each line for < > and | and hands the shell one stage at a time.
 ; A command word with / runs the .asm or binary file at that path.
 ;
+; The part from $C800 on is the C stack of a program, so it does not stay: it
+; waits in the text bank at $1700 and comes back before every line (ADR 0144).
+; What runs once a program is loaded, and what a program calls, has to be in
+; the first part.
+;
 ; The entry table at $BB00 is what the ROM calls: shell (cold), abort, prompt
 ; and the queue syscall. The file syscalls are ROM at $D900 (include/os.asm).
 ; Zero page: $A0-$AF syscall arguments, $B0-$BF and $40-$4C shell scratch.
@@ -102,6 +107,9 @@ QSLOTH   = $F0
 QMAX     = 16
 QMASK    = 15
 QSIZE    = 80
+PART2    = $C800 ; the second part of the shell, 2,048 bytes (ADR 0144)
+PART2LEN = $0800
+PART2AT  = $1700 ; where it waits in the text bank
 PLTAB    = $0300 ; stage table page, rebuilt from bank 1 $FC00 for every stage
 PLENT    = $0310 ; 16 entries of cmd, in, out offsets; paths follow from $0340
 
@@ -160,6 +168,8 @@ syscall:
 
 ; Cold entry: text mode, shell color, clear screen.
 shell:
+  LDA #MMSTASH    ; keep the second part before anything overwrites it
+  JSR part2
   JSR qdrop       ; start with an empty command queue
   JSR KTEXT
   LDA #SHCOL
@@ -394,8 +404,11 @@ settle:
 st_ok:
   RTS
 
-; Clear the key latch, leave full screen, text mode, shell color.
+; Fetch the second part of the shell, clear the key latch, leave full screen,
+; text mode, shell color. Runs before every line, queued line and stage.
 tidy:
+  LDA #MMFETCH
+  JSR part2
   LDA #0
   STA KEYLAT
   JSR sys_screen
@@ -414,6 +427,20 @@ td_set:
   STX CLRNOW
   STX CLRCHK
   RTS
+
+; Stash the second part to the text bank, or fetch it (A = MMSTASH, MMFETCH).
+part2:
+  LDX #<PART2
+  STX MMMAIN
+  LDX #>PART2
+  STX MMMAIN+1
+  LDX #0
+  STX PLLEN
+  LDX #>PART2LEN
+  STX PLLEN+1
+  LDX #<PART2AT
+  LDY #>PART2AT
+  JMP mmrun
 
 ; Print the host's message in IOBUF and a new line.
 perr:
@@ -475,315 +502,10 @@ cd_arg:
   JSR setpath
 cd_go:
   JSR sys_chdir
-  BCS failj
-  RTS
-
-; mkdir dir
-b_mkdir:
-  LDA WORDN
-  CMP #2
-  BCS mk_arg
-no_arg:
-  LDA #EMMISS
-opmsg:
-  PHA
-  JSR name0
-  PLA
-  JMP fl_msg
-mk_arg:
-  LDX #1
-  JSR setpath
-  JSR sys_mkdir
-  BCS failj
-  RTS
-failj:
+  BCC cd_rts
   JMP fail
-
-; ls [-al] [path...]. -a also lists names that start with a dot. One path, or none, is listed as it is. With more, the
-; files come first, then each directory under its name.
-b_ls:
-  LDA STDSTAT
-  AND #$80
-  STA LONGF
-  LDA #0
-  STA LSCNT
-  STA LSLIN
-  STA LSALL
-  LDX #1
-ls_args:
-  CPX WORDN
-  BCS ls_go
-  JSR ls_opt
-  BNE ls_arg
-ls_flag:
-  INY
-  LDA LINE,Y
-  BEQ ls_next
-  CMP #$61
-  BNE ls_flagl
-  STA LSALL
-ls_flagl:
-  CMP #$6C
-  BNE ls_flag
-  LDA #$40
-  ORA LONGF
-  STA LONGF
-  BNE ls_flag
-ls_arg:
-  INC LSCNT
-  JSR setpath
-ls_next:
-  INX
-  BNE ls_args
-ls_go:
-  LDA LSCNT
-  BNE ls_some
-  LDA #<s_dot
-  STA PATHPTR
-  LDA #>s_dot
-  STA PATHPTR+1
-ls_path:
-  JSR openr
-  BCC ls_ok
-  JMP fail
-ls_ok:
-  BIT DFLAG
-  BPL ls_file
-  JMP ls_dir
-ls_file:
-  LDA PATHPTR
-  STA PRLO
-  LDA PATHPTR+1
-  STA PRHI
-  JMP entry
-
-ls_some:
-  CMP #1
-  BEQ ls_path     ; PATHPTR is the only one
-ls_files:
-  JSR ls_first
-ls_fnext:
-  JSR ls_stat
-  BCS ls_fskip
-  BIT DFLAG
-  BMI ls_fskip
-  LDA LONGF
-  ORA LSLIN
-  BEQ ls_fcol
-  JSR ls_file
-  JMP ls_fskip
-ls_fcol:
-  LDY #$FF
-ls_fcopy:
-  INY
-  LDA (PATHPTR),Y
-  STA IOBUF,Y
-  BNE ls_fcopy
-  JSR ls_put
-  BCC ls_fskip
-  INC LSLIN       ; does not fit columns: again, a name a line
-  BNE ls_files
-ls_fskip:
-  JSR ls_step
-  BCC ls_fnext
-  JSR ls_cols
-  JSR ls_first
-ls_dnext:
-  JSR ls_stat
-  BCC ls_dstat
-  JSR fail
-  JMP ls_dskip
-ls_dstat:
-  BIT DFLAG
-  BPL ls_dskip
-  JSR putpath
-  LDA #$3A
-  JSR out
-  JSR crout
-  JSR ls_path
-  JSR ls_close
-ls_dskip:
-  JSR ls_step
-  BCC ls_dnext
+cd_rts:
   RTS
-
-; Z set when word X is an option; Y = its offset in LINE.
-ls_opt:
-  LDY WORDS,X
-  LDA LINE,Y
-  CMP #$2D
-  RTS
-
-; Go to the first path, or from word CATI to the next. Carry set past the end.
-; Also empties the columns.
-ls_first:
-  JSR ls_empty
-  STA CATI
-ls_step:
-  INC CATI
-  LDX CATI
-  CPX WORDN
-  BCS ls_srts
-  JSR ls_opt
-  BEQ ls_step
-  CLC
-ls_srts:
-  RTS
-
-; Describe the path at word CATI.
-ls_stat:
-  LDX CATI
-  JSR setpath
-  JMP sys_stat
-
-; Open PATHPTR for reading -> INFD.
-openr:
-  LDA #0
-  STA OMODE
-  JSR sys_open
-  BCS or_rts      ; A = the error
-  LDA FD
-  STA INFD
-or_rts:
-  RTS
-
-ls_close:
-  LDA INFD
-  STA FD
-  JMP SYSCLOSE
-
-; A directory on the screen goes in columns (ADR 0127): stash every name in
-; bank 1, then let the ROM lay them out. A name too long for two columns, or
-; one more than there are slots, starts again with a name a line.
-ls_dir:
-  LDA LONGF
-  BNE ls_line
-  JSR ls_empty
-ls_name:
-  JSR ls_get
-  BEQ ls_cols
-  TAY
-  BIT DFLAG
-  BPL ls_nul
-  CPY #COLMAX
-  BCS ls_again
-  LDA #$2F
-  STA IOBUF,Y
-  INY
-ls_nul:
-  LDA #0
-  STA IOBUF,Y
-  JSR ls_put
-  BCC ls_name
-ls_again:
-  JSR ls_close
-  JSR openr
-  BCC ls_line
-  JMP fail
-ls_line:
-  JSR ls_get
-  BEQ ls_end
-  LDA #<IOBUF
-  STA PRLO
-  LDA #>IOBUF
-  STA PRHI
-  JSR entry
-  JMP ls_line
-
-ls_empty:
-  LDA #0
-  STA COLN
-  STA COLW
-  RTS
-
-; Print the names stashed so far, if any, in columns.
-ls_cols:
-  LDA COLN
-  BEQ ls_end
-  JMP SYSCOLS
-
-; Stash the name in IOBUF, Y characters long. Carry set when it does not fit.
-ls_put:
-  CPY #COLMAX+1
-  BCS ls_end
-  CPY COLW
-  BCC ls_stash
-  STY COLW
-ls_stash:
-  LDA COLN
-  CMP #255
-  BCS ls_end
-  JSR SYSSLOT
-  LDA #MMSTASH
-  STA MMCMD
-  INC COLN
-  CLC
-  RTS
-
-; ls_read, but without the names that start with a dot unless -a is given.
-ls_get:
-  JSR ls_read
-  BEQ ls_end
-  LDX IOBUF
-  CPX #$2E
-  BNE ls_end
-  LDX LSALL
-  BEQ ls_get
-  RTS
-
-; Next entry of the directory INFD: A = its name's length, 0 and Z at the end.
-ls_read:
-  LDA INFD
-  STA FD
-  JSR sys_rdir
-  LDA #0
-  BCS ls_end
-  LDA COUNT
-ls_end:
-  RTS
-
-; Print one listing line for the name at PRLO/PRHI with DFLAG and SIZE.
-entry:
-  BIT LONGF
-  BVC en_name
-  LDA #$2D
-  BIT DFLAG
-  BPL en_type
-  LDA #$64
-en_type:
-  JSR out
-  LDA #$20
-  JSR out
-  BIT DFLAG
-  BPL en_size
-  LDX #7
-en_pad:
-  LDA #$20
-  JSR out
-  DEX
-  BNE en_pad
-  LDA #$2D
-  JSR out
-  JMP en_gap
-en_size:
-  LDA SIZE
-  STA NUMB
-  LDA SIZE+1
-  STA NUMB+1
-  LDA SIZE+2
-  STA NUMB+2
-  JSR SYSNUM8
-en_gap:
-  LDA #$20
-  JSR out
-en_name:
-  JSR putpr
-  BIT DFLAG
-  BPL en_cr
-  LDA #$2F
-  JSR out
-en_cr:
-  JMP crout
 
 ; cat file...: print each file. With no file, copy standard input: input
 ; bytes until $04 when it is redirected, otherwise typed lines until
@@ -855,189 +577,6 @@ ca_pipe:
   JSR out
   JMP ca_pipe
 ca_end:
-  RTS
-
-; rm file...: remove each file; report the ones that fail.
-b_rm:
-  LDA WORDN
-  CMP #2
-  BCS rm_go
-  JMP no_arg      ; the same missing-operand message as mkdir
-rm_go:
-  LDX #1
-rm_loop:
-  STX CATI
-  JSR setpath
-  JSR sys_remove
-  BCC rm_next
-  JSR fail
-rm_next:
-  LDX CATI
-  INX
-  CPX WORDN
-  BCC rm_loop
-  RTS
-
-; mv src dst: move src to dst, or into dst when it is a directory. The
-; destination path goes to IOBUF for SYSRENAME.
-b_mv:
-  LDA WORDN
-  CMP #3
-  BEQ mv_go
-  BCC no_argj
-  LDA #EMMANY
-  JMP opmsg
-no_argj:
-  JMP no_arg
-mv_go:
-  LDX #2
-  JSR wordptr
-  LDY #$FF
-mv_copy:
-  INY
-  LDA (PRLO),Y
-  STA IOBUF,Y
-  BNE mv_copy
-  LDX #1
-  JSR setpath
-  JSR sys_rename
-  BCS failk
-  RTS
-
-; more [file]: print the file, or standard input until $04, pausing with
-; --More-- after 23 rows unless output is redirected. Space shows a page,
-; Return one row, q quits.
-b_more:
-  LDA #0
-  STA MROWS
-  STA MCOL
-  STA MREM
-  STA MREM+1
-  STA MSRC
-  LDA WORDN
-  CMP #2
-  BCC mr_next
-  LDX #1
-  JSR setpath
-  JSR openr
-  BCC mr_open
-failk:
-  JMP fail
-mr_open:
-  INC MSRC
-mr_next:
-  JSR mr_get
-  BCS mr_done
-  STA TEMPB
-  JSR out
-  BIT STDSTAT
-  BMI mr_next
-  LDA TEMPB
-  CMP #$0D
-  BEQ mr_row
-  INC MCOL
-  LDA MCOL
-  CMP #80
-  BCC mr_next
-mr_row:
-  LDA #0
-  STA MCOL
-  INC MROWS
-  LDA MROWS
-  CMP #23
-  BCC mr_next
-  JSR mr_wait
-  BCC mr_next
-mr_done:
-  LDA MSRC
-  BEQ mr_end
-  JSR ls_close
-mr_end:
-  RTS
-
-; Next byte in A, LF as CR; carry set at the end.
-mr_get:
-  LDA MSRC
-  BNE mg_file
-  JSR RDKEY
-  CMP #$04
-  BEQ mg_end
-  CLC
-  RTS
-mg_end:
-  SEC
-  RTS
-mg_file:
-  LDA MREM
-  ORA MREM+1
-  BNE mg_byte
-  LDA INFD
-  STA FD
-  JSR sys_read
-  BCS mg_end
-  LDA COUNT
-  STA MREM
-  LDA COUNT+1
-  STA MREM+1
-  ORA MREM
-  BEQ mg_end
-  LDA #0
-  STA MIDX
-mg_byte:
-  LDX MIDX
-  LDA IOBUF,X
-  INC MIDX
-  LDX MREM
-  BNE mg_dec
-  DEC MREM+1
-mg_dec:
-  DEC MREM
-  CMP #$0A
-  BNE mg_ok
-  LDA #$0D
-mg_ok:
-  CLC
-  RTS
-
-; --More-- on the bottom row; read a key from the keyboard under hold.
-; Carry set when q quits.
-mr_wait:
-  LDA #<m_more
-  LDX #>m_more
-  JSR puts
-mw_key:
-  LDA #STDHOLD
-  STA STDSTAT
-  JSR RDKEY
-  LDX #0
-  STX STDSTAT
-  CMP #$20
-  BEQ mw_page
-  CMP #$0D
-  BEQ mw_line
-  CMP #$71
-  BNE mw_key
-  JSR mw_erase
-  SEC
-  RTS
-mw_page:
-  LDX #0
-  BEQ mw_set
-mw_line:
-  LDX #22
-mw_set:
-  STX MROWS
-  JSR mw_erase
-  CLC
-  RTS
-mw_erase:
-  LDA #0
-  STA CURCOL
-  LDA #<m_blank
-  LDX #>m_blank
-  JSR puts
-  LDA #0
-  STA CURCOL
   RTS
 
 ; Print COUNT bytes of IOBUF, LF as a new line.
@@ -1950,6 +1489,505 @@ qp_end:
   CLC
   RTS
 
+zerob:
+  .byte 0
+
+; ---------------------------------------------------------------------------
+; The second part (ADR 0144): built-ins and wildcards. A program may overwrite
+; it. It must end below $D000.
+; ---------------------------------------------------------------------------
+* = $C800
+
+; mkdir dir
+b_mkdir:
+  LDA WORDN
+  CMP #2
+  BCS mk_arg
+no_arg:
+  LDA #EMMISS
+opmsg:
+  PHA
+  JSR name0
+  PLA
+  JMP fl_msg
+mk_arg:
+  LDX #1
+  JSR setpath
+  JSR sys_mkdir
+  BCS failj
+  RTS
+failj:
+  JMP fail
+
+; ls [-al] [path...]. -a also lists names that start with a dot. One path, or none, is listed as it is. With more, the
+; files come first, then each directory under its name.
+b_ls:
+  LDA STDSTAT
+  AND #$80
+  STA LONGF
+  LDA #0
+  STA LSCNT
+  STA LSLIN
+  STA LSALL
+  LDX #1
+ls_args:
+  CPX WORDN
+  BCS ls_go
+  JSR ls_opt
+  BNE ls_arg
+ls_flag:
+  INY
+  LDA LINE,Y
+  BEQ ls_next
+  CMP #$61
+  BNE ls_flagl
+  STA LSALL
+ls_flagl:
+  CMP #$6C
+  BNE ls_flag
+  LDA #$40
+  ORA LONGF
+  STA LONGF
+  BNE ls_flag
+ls_arg:
+  INC LSCNT
+  JSR setpath
+ls_next:
+  INX
+  BNE ls_args
+ls_go:
+  LDA LSCNT
+  BNE ls_some
+  LDA #<s_dot
+  STA PATHPTR
+  LDA #>s_dot
+  STA PATHPTR+1
+ls_path:
+  JSR openr
+  BCC ls_ok
+  JMP fail
+ls_ok:
+  BIT DFLAG
+  BPL ls_file
+  JMP ls_dir
+ls_file:
+  LDA PATHPTR
+  STA PRLO
+  LDA PATHPTR+1
+  STA PRHI
+  JMP entry
+
+ls_some:
+  CMP #1
+  BEQ ls_path     ; PATHPTR is the only one
+ls_files:
+  JSR ls_first
+ls_fnext:
+  JSR ls_stat
+  BCS ls_fskip
+  BIT DFLAG
+  BMI ls_fskip
+  LDA LONGF
+  ORA LSLIN
+  BEQ ls_fcol
+  JSR ls_file
+  JMP ls_fskip
+ls_fcol:
+  LDY #$FF
+ls_fcopy:
+  INY
+  LDA (PATHPTR),Y
+  STA IOBUF,Y
+  BNE ls_fcopy
+  JSR ls_put
+  BCC ls_fskip
+  INC LSLIN       ; does not fit columns: again, a name a line
+  BNE ls_files
+ls_fskip:
+  JSR ls_step
+  BCC ls_fnext
+  JSR ls_cols
+  JSR ls_first
+ls_dnext:
+  JSR ls_stat
+  BCC ls_dstat
+  JSR fail
+  JMP ls_dskip
+ls_dstat:
+  BIT DFLAG
+  BPL ls_dskip
+  JSR putpath
+  LDA #$3A
+  JSR out
+  JSR crout
+  JSR ls_path
+  JSR ls_close
+ls_dskip:
+  JSR ls_step
+  BCC ls_dnext
+  RTS
+
+; Z set when word X is an option; Y = its offset in LINE.
+ls_opt:
+  LDY WORDS,X
+  LDA LINE,Y
+  CMP #$2D
+  RTS
+
+; Go to the first path, or from word CATI to the next. Carry set past the end.
+; Also empties the columns.
+ls_first:
+  JSR ls_empty
+  STA CATI
+ls_step:
+  INC CATI
+  LDX CATI
+  CPX WORDN
+  BCS ls_srts
+  JSR ls_opt
+  BEQ ls_step
+  CLC
+ls_srts:
+  RTS
+
+; Describe the path at word CATI.
+ls_stat:
+  LDX CATI
+  JSR setpath
+  JMP sys_stat
+
+; Open PATHPTR for reading -> INFD.
+openr:
+  LDA #0
+  STA OMODE
+  JSR sys_open
+  BCS or_rts      ; A = the error
+  LDA FD
+  STA INFD
+or_rts:
+  RTS
+
+ls_close:
+  LDA INFD
+  STA FD
+  JMP SYSCLOSE
+
+; A directory on the screen goes in columns (ADR 0127): stash every name in
+; bank 1, then let the ROM lay them out. A name too long for two columns, or
+; one more than there are slots, starts again with a name a line.
+ls_dir:
+  LDA LONGF
+  BNE ls_line
+  JSR ls_empty
+ls_name:
+  JSR ls_get
+  BEQ ls_cols
+  TAY
+  BIT DFLAG
+  BPL ls_nul
+  CPY #COLMAX
+  BCS ls_again
+  LDA #$2F
+  STA IOBUF,Y
+  INY
+ls_nul:
+  LDA #0
+  STA IOBUF,Y
+  JSR ls_put
+  BCC ls_name
+ls_again:
+  JSR ls_close
+  JSR openr
+  BCC ls_line
+  JMP fail
+ls_line:
+  JSR ls_get
+  BEQ ls_end
+  LDA #<IOBUF
+  STA PRLO
+  LDA #>IOBUF
+  STA PRHI
+  JSR entry
+  JMP ls_line
+
+ls_empty:
+  LDA #0
+  STA COLN
+  STA COLW
+  RTS
+
+; Print the names stashed so far, if any, in columns.
+ls_cols:
+  LDA COLN
+  BEQ ls_end
+  JMP SYSCOLS
+
+; Stash the name in IOBUF, Y characters long. Carry set when it does not fit.
+ls_put:
+  CPY #COLMAX+1
+  BCS ls_end
+  CPY COLW
+  BCC ls_stash
+  STY COLW
+ls_stash:
+  LDA COLN
+  CMP #255
+  BCS ls_end
+  JSR SYSSLOT
+  LDA #MMSTASH
+  STA MMCMD
+  INC COLN
+  CLC
+  RTS
+
+; ls_read, but without the names that start with a dot unless -a is given.
+ls_get:
+  JSR ls_read
+  BEQ ls_end
+  LDX IOBUF
+  CPX #$2E
+  BNE ls_end
+  LDX LSALL
+  BEQ ls_get
+  RTS
+
+; Next entry of the directory INFD: A = its name's length, 0 and Z at the end.
+ls_read:
+  LDA INFD
+  STA FD
+  JSR sys_rdir
+  LDA #0
+  BCS ls_end
+  LDA COUNT
+ls_end:
+  RTS
+
+; Print one listing line for the name at PRLO/PRHI with DFLAG and SIZE.
+entry:
+  BIT LONGF
+  BVC en_name
+  LDA #$2D
+  BIT DFLAG
+  BPL en_type
+  LDA #$64
+en_type:
+  JSR out
+  LDA #$20
+  JSR out
+  BIT DFLAG
+  BPL en_size
+  LDX #7
+en_pad:
+  LDA #$20
+  JSR out
+  DEX
+  BNE en_pad
+  LDA #$2D
+  JSR out
+  JMP en_gap
+en_size:
+  LDA SIZE
+  STA NUMB
+  LDA SIZE+1
+  STA NUMB+1
+  LDA SIZE+2
+  STA NUMB+2
+  JSR SYSNUM8
+en_gap:
+  LDA #$20
+  JSR out
+en_name:
+  JSR putpr
+  BIT DFLAG
+  BPL en_cr
+  LDA #$2F
+  JSR out
+en_cr:
+  JMP crout
+
+; rm file...: remove each file; report the ones that fail.
+b_rm:
+  LDA WORDN
+  CMP #2
+  BCS rm_go
+  JMP no_arg      ; the same missing-operand message as mkdir
+rm_go:
+  LDX #1
+rm_loop:
+  STX CATI
+  JSR setpath
+  JSR sys_remove
+  BCC rm_next
+  JSR fail
+rm_next:
+  LDX CATI
+  INX
+  CPX WORDN
+  BCC rm_loop
+  RTS
+
+; mv src dst: move src to dst, or into dst when it is a directory. The
+; destination path goes to IOBUF for SYSRENAME.
+b_mv:
+  LDA WORDN
+  CMP #3
+  BEQ mv_go
+  BCC no_argj
+  LDA #EMMANY
+  JMP opmsg
+no_argj:
+  JMP no_arg
+mv_go:
+  LDX #2
+  JSR wordptr
+  LDY #$FF
+mv_copy:
+  INY
+  LDA (PRLO),Y
+  STA IOBUF,Y
+  BNE mv_copy
+  LDX #1
+  JSR setpath
+  JSR sys_rename
+  BCS failk
+  RTS
+
+; more [file]: print the file, or standard input until $04, pausing with
+; --More-- after 23 rows unless output is redirected. Space shows a page,
+; Return one row, q quits.
+b_more:
+  LDA #0
+  STA MROWS
+  STA MCOL
+  STA MREM
+  STA MREM+1
+  STA MSRC
+  LDA WORDN
+  CMP #2
+  BCC mr_next
+  LDX #1
+  JSR setpath
+  JSR openr
+  BCC mr_open
+failk:
+  JMP fail
+mr_open:
+  INC MSRC
+mr_next:
+  JSR mr_get
+  BCS mr_done
+  STA TEMPB
+  JSR out
+  BIT STDSTAT
+  BMI mr_next
+  LDA TEMPB
+  CMP #$0D
+  BEQ mr_row
+  INC MCOL
+  LDA MCOL
+  CMP #80
+  BCC mr_next
+mr_row:
+  LDA #0
+  STA MCOL
+  INC MROWS
+  LDA MROWS
+  CMP #23
+  BCC mr_next
+  JSR mr_wait
+  BCC mr_next
+mr_done:
+  LDA MSRC
+  BEQ mr_end
+  JSR ls_close
+mr_end:
+  RTS
+
+; Next byte in A, LF as CR; carry set at the end.
+mr_get:
+  LDA MSRC
+  BNE mg_file
+  JSR RDKEY
+  CMP #$04
+  BEQ mg_end
+  CLC
+  RTS
+mg_end:
+  SEC
+  RTS
+mg_file:
+  LDA MREM
+  ORA MREM+1
+  BNE mg_byte
+  LDA INFD
+  STA FD
+  JSR sys_read
+  BCS mg_end
+  LDA COUNT
+  STA MREM
+  LDA COUNT+1
+  STA MREM+1
+  ORA MREM
+  BEQ mg_end
+  LDA #0
+  STA MIDX
+mg_byte:
+  LDX MIDX
+  LDA IOBUF,X
+  INC MIDX
+  LDX MREM
+  BNE mg_dec
+  DEC MREM+1
+mg_dec:
+  DEC MREM
+  CMP #$0A
+  BNE mg_ok
+  LDA #$0D
+mg_ok:
+  CLC
+  RTS
+
+; --More-- on the bottom row; read a key from the keyboard under hold.
+; Carry set when q quits.
+mr_wait:
+  LDA #<m_more
+  LDX #>m_more
+  JSR puts
+mw_key:
+  LDA #STDHOLD
+  STA STDSTAT
+  JSR RDKEY
+  LDX #0
+  STX STDSTAT
+  CMP #$20
+  BEQ mw_page
+  CMP #$0D
+  BEQ mw_line
+  CMP #$71
+  BNE mw_key
+  JSR mw_erase
+  SEC
+  RTS
+mw_page:
+  LDX #0
+  BEQ mw_set
+mw_line:
+  LDX #22
+mw_set:
+  STX MROWS
+  JSR mw_erase
+  CLC
+  RTS
+mw_erase:
+  LDA #0
+  STA CURCOL
+  LDA #<m_blank
+  LDX #>m_blank
+  JSR puts
+  LDA #0
+  STA CURCOL
+  RTS
+
 ; Replace each word of LINE whose last path part holds * or ? with the names
 ; that match, in name order; a word that matches nothing stays (ADR 0128). The
 ; new line is built at NEWLINE and copied back. A line with no wildcard is not
@@ -2160,6 +2198,3 @@ gm_go:
 gm_no:
   CLC
   RTS
-
-zerob:
-  .byte 0

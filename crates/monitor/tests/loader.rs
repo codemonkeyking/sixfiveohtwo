@@ -99,8 +99,10 @@ fn edges() {
         ("tail", &image(0xbaff, &[0x60, 0x60], 0xbaff, &[])),
     ]);
     loads(&mut s, "entry", "0A01");
-    loads(&mut s, "top", "CFFF");
+    // Looked at in the monitor: at the prompt the shell is back there (ADR 0144).
+    s.enter("mon top");
     assert_eq!(s.memory(0xcfff), 0x60);
+    s.enter("X");
     loads(&mut s, "one", "0A00");
     loads(&mut s, "below", "BAFF");
     for (name, want) in [
