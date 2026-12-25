@@ -1,0 +1,74 @@
+# Spec Delta
+
+## Purpose
+
+Keeps the Go and Rust versions of the host interchangeable while both exist, so that each part of the port is shown to be right before the Go part is removed.
+
+## ADDED Requirements
+
+### Requirement: Both processors execute alike
+Given the same registers, flags, memory and cycle total, the Rust processor MUST end every one of the 256 opcode bytes in the same state as the Go processor, cycle total included.
+
+#### Scenario: Legal opcode
+- **GIVEN** both processors in the same state
+- **WHEN** each executes `$7D $FF $20` with decimal mode set
+- **THEN** registers, flags, memory, program counter and cycle total are equal
+
+#### Scenario: Undocumented opcode
+- **WHEN** each is given `$02`
+- **THEN** both refuse it with the same error text
+- **AND** neither processor has changed
+
+### Requirement: Both processors use memory alike
+The Rust processor MUST make the same loads and stores as the Go processor, in the same order, and a device MUST see the same cycle total at each of them.
+
+#### Scenario: Device sees a store
+- **GIVEN** a device that records each access with the cycle total
+- **WHEN** both processors execute `$EE $00 $20`
+- **THEN** the two records are equal
+
+### Requirement: Both processors stop alike
+A run from memory MUST end after the same instruction and for the same reason in both: return, BRK, unknown opcode, break, pause, halt, slice or limit. An interrupt MUST be taken before the same instruction.
+
+#### Scenario: Interrupt during a run
+- **GIVEN** a device that holds the IRQ line from a set cycle on
+- **WHEN** both processors run the same program
+- **THEN** both take the interrupt at the same program counter and cycle total
+
+#### Scenario: Instruction limit
+- **WHEN** both run an endless loop with a limit of 1,000 instructions
+- **THEN** both stop for the limit in the same state
+
+### Requirement: Both processors give the same texts
+State lines, listings, parsed hex bytes and error messages MUST be the same, byte for byte.
+
+#### Scenario: Listing across the end of memory
+- **WHEN** both list `$FFFE` to `$0001`
+- **THEN** the lines are equal
+
+### Requirement: The Rust processor passes the functional test
+Klaus Dormann's 6502 functional test MUST reach its success address on the Rust processor, decimal tests included, with the same instruction count and cycle total as on the Go processor.
+
+#### Scenario: Functional test
+- **WHEN** the functional test runs on both
+- **THEN** both stop at `$3469`
+- **AND** their instruction counts and cycle totals are equal
+
+### Requirement: A difference is reported so it can be repeated
+The parity check MUST fail when the two versions differ, and MUST name the first input that differs with both results. The same command MUST always test the same inputs.
+
+#### Scenario: One flag wrong
+- **GIVEN** a Rust processor that sets V wrongly in one decimal subtraction
+- **WHEN** the parity check runs
+- **THEN** it fails, and prints the case number, the opcode and both end states
+
+#### Scenario: One side does not run
+- **WHEN** either version fails to build, or ends early
+- **THEN** the check fails
+
+### Requirement: The shipped program stays complete
+While parts of the host exist only in Go, `go65` MUST keep every feature it has.
+
+#### Scenario: After the processor is ported
+- **WHEN** a user runs `go65` as before
+- **THEN** its options, output and window are unchanged

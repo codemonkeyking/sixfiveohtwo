@@ -3,6 +3,8 @@ go = "1.27.5"
 golangci-lint = "2.16.0"
 bats = "1.14.0"
 ffmpeg = "9.1.0"
+rust = { version = "1.100.1", components = "clippy,rustfmt,llvm-tools" }
+"aqua:taiki-e/cargo-llvm-cov" = "0.9.4"
 
 [env]
 CGO_LDFLAGS = "{% if os() == 'macos' %}-Wl,-no_warn_duplicate_libraries{% endif %}"

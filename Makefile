@@ -7,6 +7,7 @@ SHELL := /bin/bash
 COVER_FLOOR := 90
 GO          ?= go
 GOFMT       ?= gofmt
+CARGO       ?= cargo
 
 ifeq ($(shell uname -s),Darwin)
 export CGO_LDFLAGS := $(strip $(CGO_LDFLAGS) -Wl,-no_warn_duplicate_libraries)
@@ -71,7 +72,7 @@ print("coverage {:.1f}%".format(pct))
 endef
 export COVER_PY
 
-.PHONY: spin sprites help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots shapes mandel check functional-rom functional c-testsuite-fetch c-testsuite
+.PHONY: spin sprites help cc65 clib test lint fmt bdd run lorem scroll rscroll hello wheel life ttt dots shapes mandel check functional-rom functional rust parity rust-functional c-testsuite-fetch c-testsuite
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -258,6 +259,69 @@ functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not co
 
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
 	@FUNCTIONAL_TEST_REQUIRED=1 $(GO) test ./internal/cpu -run TestKlausDormannFunctional -v
+
+# The two processors are compared (ADR 0133), with the functional test when
+# its ROM has been fetched.
+CPUTRACE_GO   := target/cputrace-go
+CPUTRACE_RUST := target/release/examples/cputrace
+
+parity: ## Compare the Rust processor with the Go one
+	@mkdir -p target
+	@$(GO) build -o $(CPUTRACE_GO) ./internal/parity/cputrace
+	@$(CARGO) build --quiet --locked --release --package go65-cpu --example cputrace
+	@if [ -f "$(FUNCTIONAL_ROM)" ]; then \
+		scripts/parity.sh $(CPUTRACE_GO) $(CPUTRACE_RUST) -rom "$(FUNCTIONAL_ROM)"; \
+	else \
+		printf '$(C_YELLOW)$(ICON_INFO)$(C_RESET)  parity without the functional test (make functional-rom fetches it)\n'; \
+		scripts/parity.sh $(CPUTRACE_GO) $(CPUTRACE_RUST); \
+	fi
+
+# The parts run at once; cargo makes those that share a build wait. Their
+# output stays in target/gate until the next run.
+RUST_PARTS := rust-format rust-clippy rust-cover rust-scripts parity
+RUST_LOGS  := target/gate
+.PHONY: $(RUST_PARTS)
+
+rust: ## Format-check, clippy, tests with 90% line coverage, and parity for Rust
+	@printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  Rust checks (≥$(COVER_FLOOR)%% lines)$(C_RESET)\n'
+	@mkdir -p $(RUST_LOGS); \
+	pids=""; \
+	trap 'kill $$pids 2>/dev/null; exit 130' INT TERM; \
+	set --; \
+	for part in $(RUST_PARTS); do \
+		$(MAKE) --no-print-directory "$$part" >"$(RUST_LOGS)/$$part.log" 2>&1 & \
+		pids="$$pids $$!"; \
+		set -- "$$@" "$$!:$$part"; \
+	done; \
+	fail=0; \
+	for job in "$$@"; do \
+		IFS=: read -r pid part <<<"$$job"; \
+		if wait "$$pid"; then \
+			printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  %s\n' "$$part"; \
+		else \
+			cat "$(RUST_LOGS)/$$part.log"; \
+			printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  %s failed\n' "$$part"; \
+			fail=1; \
+		fi; \
+	done; \
+	grep -h 'parity' "$(RUST_LOGS)/parity.log"; \
+	exit "$$fail"
+
+rust-format:
+	@$(CARGO) fmt --all --check
+
+rust-clippy:
+	@$(CARGO) clippy --quiet --locked --workspace --all-targets -- -D warnings
+
+rust-cover:
+	@$(CARGO) llvm-cov --quiet --locked --workspace --fail-under-lines $(COVER_FLOOR)
+
+rust-scripts:
+	@$(GO) test -count=1 ./scripts ./internal/parity/... # the cache does not see the shell scripts change
+
+rust-functional: functional-rom ## Run the Rust processor against the functional test, and compare it with Go
+	@FUNCTIONAL_TEST_REQUIRED=1 $(CARGO) test --locked --release --package go65-cpu --test functional
+	@$(MAKE) --no-print-directory parity
 
 C_TESTSUITE_SHA := 5c7275656d751de0e68b2d340a95b5681858ed07
 C_TESTSUITE_DIR := features/testdata/c-testsuite

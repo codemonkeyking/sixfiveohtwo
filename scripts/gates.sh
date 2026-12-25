@@ -10,32 +10,40 @@
 set -e
 
 classify() {
-  test=0 lint=0 bdd=0 all=0 seen=0
+  test=0 lint=0 bdd=0 rust=0 all=0 seen=0
   while IFS= read -r f || [ -n "$f" ]; do
     [ -n "$f" ] || continue
     seen=1
     case "$f" in
       # Prose and agent configuration: nothing in the build reads them.
       docs/*|openspec/*|.agents/*|.claude/*|README.md|AGENTS.md) ;;
-      # Go code and what builds, lints, or pins it.
-      *.go|go.mod|go.sum|.golangci.yml|mise.toml|Makefile|cmd/*|internal/*)
+      # The gates, the hooks and the workflow.
+      .github/*|scripts/*|.husky/*) all=1 ;;
+      # Rust code: nothing in Go reads it (ADR 0133).
+      crates/*|Cargo.toml|Cargo.lock) rust=1 ;;
+      # What pins and builds everything, and the Go packages that have a Rust
+      # version to agree with.
+      mise.toml|Makefile|internal/cpu/*|internal/parity/*)
+        test=1 lint=1 bdd=1 rust=1 ;;
+      # Go code and what lints or pins it.
+      *.go|go.mod|go.sum|.golangci.yml|cmd/*|internal/*)
         test=1 lint=1 bdd=1 ;;
       # 6502 and C sources and the features that run them: tests and BDD read
       # them, golangci-lint does not.
       rom/*|include/*|examples/*|lib/*|features/*|tools/*)
         test=1 bdd=1 ;;
-      # The gates, the hooks, the workflow, and anything unrecognized.
-      .github/*|scripts/*|.husky/*) all=1 ;;
+      # Anything unrecognized.
       *) all=1 ;;
     esac
   done
   if [ "$seen" = 0 ] || [ "$all" = 1 ]; then
-    test=1 lint=1 bdd=1
+    test=1 lint=1 bdd=1 rust=1
   fi
   out=""
   [ "$test" = 1 ] && out="$out test"
   [ "$lint" = 1 ] && out="$out lint"
   [ "$bdd" = 1 ] && out="$out bdd"
+  [ "$rust" = 1 ] && out="$out rust"
   echo "${out# }"
 }
 
@@ -45,7 +53,7 @@ if [ "$1" = "--classify" ]; then
 fi
 
 if [ "$GATES" = "all" ]; then
-  gates="test lint bdd"
+  gates="test lint bdd rust"
 else
   gates="$(git diff --cached --name-only --no-renames | classify)"
 fi
