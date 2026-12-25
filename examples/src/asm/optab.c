@@ -1,7 +1,7 @@
 /* optab.c: the mnemonics and their opcodes (ADR 0096).
  *
- * Generated from the encoder tables in internal/assemble/assemble.go; the Go
- * test TestOptabMatchesAssembler fails when a row differs. Each mnemonic has
+ * Generated from the encoder tables in crates/assemble; the test
+ * optab_of_the_machine_is_the_same fails when a row differs. Each mnemonic has
  * 12 opcodes in this order: implied, accumulator, immediate, zero page,
  * zero page X, zero page Y, absolute, absolute X, absolute Y, (indirect,X),
  * (indirect),Y, relative. 255 means the mode does not exist. JMP (indirect)

@@ -1,5 +1,4 @@
 //! Reads the part of Gherkin that the feature files use, and refuses the rest.
-//! `make parity` compares it with the parser of Godog.
 
 use std::iter::Enumerate;
 use std::str::Lines;

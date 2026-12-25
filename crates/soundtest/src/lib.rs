@@ -1,5 +1,5 @@
 //! Hears notes in the stores to the sound device, and builds `.wav` files, for
-//! tests. It is the Rust version of the Go package `internal/soundtest`.
+//! tests.
 
 use std::f64::consts::TAU;
 

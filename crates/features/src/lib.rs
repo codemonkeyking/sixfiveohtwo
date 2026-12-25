@@ -1,5 +1,4 @@
-//! Runs the feature files in features/ and the c-testsuite on the Rust host
-//! (ADR 0141). The Go version is in features/*_test.go.
+//! Runs the feature files in features/ and the c-testsuite (ADR 0141).
 
 pub mod gherkin;
 pub mod pattern;

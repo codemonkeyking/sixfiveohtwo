@@ -1,11 +1,8 @@
 //! The host side of the OS shell's file system (ADR 0065): one host directory
 //! mounted as /, a current directory, and a small table of open files and
 //! directory listings. Every host access goes through a directory handle that
-//! no path leaves, with `..` and symlinks included. It is the Rust version of
-//! the Go package `internal/osfs` (ADR 0138).
-//!
-//! Go's version can also write a program into memory itself. No session asks
-//! for that, so here a program is always an image for the shell's loader.
+//! no path leaves, with `..` and symlinks included. A program is
+//! always an image for the shell's loader (ADR 0138).
 
 mod dev;
 mod errno;

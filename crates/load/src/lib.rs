@@ -1,5 +1,4 @@
-//! Loads assembly sources into the processor. It is the Rust version of the
-//! Go package `internal/load`.
+//! Loads assembly sources into the processor.
 
 use std::path::Path;
 

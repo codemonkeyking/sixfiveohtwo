@@ -1,5 +1,5 @@
-//! Host paths and files as Go's standard library treats them, so that both
-//! versions resolve the same paths and print the same errors (ADR 0135).
+//! Host paths and files, resolved and with errors worded as Go's standard
+//! library does, because the first host was written in it (ADR 0135).
 
 use std::ffi::OsStr;
 use std::fs::{self, File};

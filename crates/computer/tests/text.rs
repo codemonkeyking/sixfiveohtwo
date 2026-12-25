@@ -10,8 +10,8 @@ use go65_computer::bank::*;
 use go65_computer::stdio::{STD_HOLD, StdIo};
 use go65_computer::{Computer, KEY_WAIT};
 use go65_cpu::Stop;
+use go65_testroot::{FNV_BASIS, digest};
 use go65_text::glyph;
-use go65_trace::{FNV_BASIS, digest};
 
 const WAIT: u16 = 0xfca8;
 const CHROUT: u16 = 0xffd2;
@@ -190,11 +190,11 @@ fn mcopy_and_mfill() {
 
 /// The PCG generator of Go's `math/rand/v2`, from which the pinned hash of the
 /// wrapped pages comes.
-struct GoRandom(u128);
+struct Pcg(u128);
 
-impl GoRandom {
+impl Pcg {
     fn new(seed1: u64, seed2: u64) -> Self {
-        GoRandom(u128::from(seed1) << 64 | u128::from(seed2))
+        Pcg(u128::from(seed1) << 64 | u128::from(seed2))
     }
 
     fn draw(&mut self) -> u64 {
@@ -227,7 +227,7 @@ impl GoRandom {
 /// PRINT and PRINTN leave the page and cursor that a COUT loop leaves.
 #[test]
 fn print_matches_cout() {
-    let mut r = GoRandom::new(1, 2);
+    let mut r = Pcg::new(1, 2);
     for i in 0..150 {
         let most = if i % 10 == 0 { 3000 } else { 120 };
         let mut text = vec![0; r.below(most) as usize];
@@ -346,11 +346,11 @@ fn printing_stays_within_its_cycles() {
     }
 }
 
-/// The digest of the pages and cursors these wraps leave, recorded in Go from
+/// The digest of the pages and cursors these wraps leave, recorded from
 /// the WRAP that wrote one character at a time.
 #[test]
 fn wrap_lays_out_the_same_pages() {
-    let mut r = GoRandom::new(3, 4);
+    let mut r = Pcg::new(3, 4);
     let mut hash = FNV_BASIS;
     for _ in 0..600 {
         let mut text = vec![0; r.below(700) as usize];
@@ -428,7 +428,7 @@ fn hchar_background_and_edges() {
     assert_eq!(page(&mut m, 1)[40 * 320 + 40..][..16], [3; 16]);
 }
 
-/// The digest of every bank after these draws, recorded in Go from the
+/// The digest of every bank after these draws, recorded from the
 /// HPLOT-per-pixel HCHAR that ADR 0116 replaced.
 #[test]
 fn hchar_draws_the_same_pixels() {

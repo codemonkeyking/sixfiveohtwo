@@ -138,7 +138,7 @@ fn sections_do_not_overlap() {
 }
 
 /// The bytes of $D000-$FFFF that no image writes. The minimums only go down
-/// with an ADR; `rom/free_test.go` has their history.
+/// with an ADR: 0114, 0116, 0118 to 0120, 0122, 0126 to 0128.
 #[test]
 fn free_rom_does_not_shrink() {
     let all = IMAGES.map(|(_, source)| used(source));

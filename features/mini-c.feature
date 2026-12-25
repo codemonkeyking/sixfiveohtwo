@@ -477,7 +477,7 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell shows "tall 24"
 
   Scenario: The kernal bindings from mini-C
-    Given the root has the file "kernal.c" from "internal/cc/testdata/kernal.c"
+    Given the root has the file "kernal.c" from "crates/cc/testdata/kernal.c"
     When I enter the shell command "cpp kernal.c > kernal.i"
     And I enter the shell command "mcc kernal.i"
     And I enter the shell command "./kernal.asm"

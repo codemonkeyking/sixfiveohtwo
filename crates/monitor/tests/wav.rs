@@ -213,7 +213,7 @@ fn formats() {
 }
 
 fn mp3(name: &str) -> Vec<u8> {
-    std::fs::read(repository().join("internal/sound/testdata").join(name)).unwrap()
+    std::fs::read(repository().join("crates/sound/testdata").join(name)).unwrap()
 }
 
 /// The name does not say what is in the file.

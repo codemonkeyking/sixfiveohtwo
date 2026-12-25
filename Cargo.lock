@@ -676,8 +676,8 @@ dependencies = [
  "go65-rom",
  "go65-sound",
  "go65-soundtest",
+ "go65-testroot",
  "go65-text",
- "go65-trace",
  "go65-video",
  "jiff",
 ]
@@ -685,9 +685,6 @@ dependencies = [
 [[package]]
 name = "go65-cpu"
 version = "0.1.0"
-dependencies = [
- "go65-trace",
-]
 
 [[package]]
 name = "go65-display"
@@ -726,7 +723,6 @@ dependencies = [
  "go65-sound",
  "go65-soundtest",
  "go65-testroot",
- "go65-trace",
 ]
 
 [[package]]
@@ -743,9 +739,6 @@ version = "0.1.0"
 dependencies = [
  "go65-assemble",
  "go65-cpu",
- "go65-display",
- "go65-text",
- "go65-trace",
 ]
 
 [[package]]
@@ -753,7 +746,6 @@ name = "go65-monitor"
 version = "0.1.0"
 dependencies = [
  "go65-assemble",
- "go65-cc",
  "go65-computer",
  "go65-cpu",
  "go65-display",
@@ -763,7 +755,6 @@ dependencies = [
  "go65-soundtest",
  "go65-testroot",
  "go65-text",
- "go65-trace",
 ]
 
 [[package]]
@@ -801,7 +792,6 @@ dependencies = [
 name = "go65-sound"
 version = "0.1.0"
 dependencies = [
- "go65-trace",
  "nanomp3-core",
 ]
 
@@ -829,10 +819,6 @@ dependencies = [
 
 [[package]]
 name = "go65-text"
-version = "0.1.0"
-
-[[package]]
-name = "go65-trace"
 version = "0.1.0"
 
 [[package]]

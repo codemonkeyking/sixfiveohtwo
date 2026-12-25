@@ -230,7 +230,7 @@ fn reads(p: &Shot, text: &str, x: usize, y: usize, ink: u8) {
 fn the_text() {
     let p = picture();
     reads(&p, "64 KB - 320 X 200 - 256 COLORS", 40, 14, CYAN);
-    reads(&p, "An NMOS 6502 simulator in Go with a", 20, 88, SOFT);
+    reads(&p, "An NMOS 6502 simulator in Rust with a", 12, 88, SOFT);
     reads(&p, "kernal, a hex monitor, a vi editor", 24, 100, SOFT);
     reads(&p, "and a small OS, all in 6502 code.", 28, 112, SOFT);
     let mut x = 16;

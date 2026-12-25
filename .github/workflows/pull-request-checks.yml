@@ -14,13 +14,7 @@ on:
 permissions:
   contents: read
 
-# Fyne's GLFW driver (internal/display/window, imported by cmd/go65) is cgo and
-# builds both the X11 and Wayland backends on Linux, so the runner needs their
-# headers to compile anything that links the window. See ADR 0055.
 env:
-  GO_VERSION: "1.27.5"
-  FYNE_BUILD_DEPS: libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
-  GOLANGCI_LINT_VERSION: v2.16.0
   RUST_VERSION: "1.100.1"
   CARGO_LLVM_COV_VERSION: "0.9.4"
 
@@ -34,7 +28,6 @@ jobs:
       test: ${{ steps.gates.outputs.test }}
       lint: ${{ steps.gates.outputs.lint }}
       bdd: ${{ steps.gates.outputs.bdd }}
-      rust: ${{ steps.gates.outputs.rust }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,145 +38,40 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          gates="test lint bdd rust"
+          gates="test lint bdd"
           if [ "$EVENT" = "pull_request" ]; then
             if files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
-              gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd rust"
+              gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd"
             fi
           fi
           echo "changed-file gates: ${gates:-none}"
-          for g in test lint bdd rust; do
+          for g in test lint bdd; do
             case " $gates " in
               *" $g "*) echo "$g=true" >> "$GITHUB_OUTPUT" ;;
               *) echo "$g=false" >> "$GITHUB_OUTPUT" ;;
             esac
           done
 
-  go-unit-tests:
+  # The ruleset of main requires these jobs by name (ADR 0006, ADR 0142).
+
+  test:
     needs: changes
     if: needs.changes.outputs.test == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # setup-go's built-in cache uses one key for every job, so whichever job
-      # finishes first wins and the cgo builds are never saved. Each job keeps
-      # its own build cache instead.
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-
-      - name: Install Fyne build headers
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $FYNE_BUILD_DEPS
-      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
-      # build is cached by that tag.
-      - id: cc65-version
-        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        with:
-          path: tools/cc65
-          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
-      - run: make cc65 clib
-      - run: make test
-      # Klaus Dormann's functional test (GPLv3, fetched, not committed). The
-      # target fails, rather than skips, when the binary is missing.
-      - run: make functional
-      # c-testsuite (ISC and LGPL tests, fetched at a pinned commit, not committed).
-      - run: make c-testsuite
-
-  go-lint:
-    needs: changes
-    if: needs.changes.outputs.lint == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-            .cache/golangci
-          key: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-
-      - name: Install Fyne build headers
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $FYNE_BUILD_DEPS
-      # golangci-lint is built with the pinned Go so it can load Go 1.27
-      # packages (ADR 0046); release binaries may be built with an older Go.
-      # The built binary is cached by linter and Go version.
-      - id: golangci-lint-cache
-        uses: actions/cache@v6
-        with:
-          path: .bin/golangci-lint
-          key: golangci-lint-${{ runner.os }}-${{ env.GOLANGCI_LINT_VERSION }}-go${{ env.GO_VERSION }}
-      - name: Install golangci-lint
-        if: steps.golangci-lint-cache.outputs.cache-hit != 'true'
-        run: GOBIN="$PWD/.bin" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$GOLANGCI_LINT_VERSION
-      - run: make lint
-
-  godog:
-    needs: changes
-    if: needs.changes.outputs.bdd == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ env.GO_VERSION }}-${{ github.job }}-
-      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
-      # build is cached by that tag.
-      - id: cc65-version
-        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        with:
-          path: tools/cc65
-          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
-      - run: make cc65 clib
-      - run: make bdd
-
-  # Format, clippy, tests with coverage, the features and the c-testsuite (ADR
-  # 0141), and parity with the Go host (ADR 0133). Parity runs the Go program itself, which links the window (ADR
-  # 0139).
-  rust:
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - name: Install the headers of Fyne and of ALSA (ADR 0140)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $FYNE_BUILD_DEPS libasound2-dev
+      - name: Install the headers of ALSA (ADR 0140)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
       - name: Install Rust
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt,llvm-tools
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component llvm-tools
           rustup default "$RUST_VERSION"
+      # Each job keeps its own build, because their builds differ.
       - uses: actions/cache@v6
         with:
-          path: |
-            ~/.cache/go-build
-            target
-          key: rust-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ env.GO_VERSION }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ env.GO_VERSION }}-
+          path: target
+          key: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
       - id: llvm-cov-cache
         uses: actions/cache@v6
         with:
@@ -192,16 +80,66 @@ jobs:
       - name: Install cargo-llvm-cov
         if: steps.llvm-cov-cache.outputs.cache-hit != 'true'
         run: cargo install cargo-llvm-cov --version "$CARGO_LLVM_COV_VERSION" --locked
-      # The tests and the parity check compile C programs (ADR 0138).
+      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
+      # build is cached by that tag.
       - id: cc65-version
         run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         with:
           path: tools/cc65
           key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
-      - run: make cc65 clib
-      # Fetches Klaus Dormann's functional test (GPLv3, not committed), so the
-      # parity check of `make rust` has it too.
-      - run: make rust-functional
-      - run: make rust-c-testsuite
-      - run: make rust
+      # Klaus Dormann's functional test (GPLv3, fetched, not committed). The
+      # target fails, rather than skips, when the binary is missing.
+      - run: make functional
+      - run: make test
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the headers of ALSA (ADR 0140)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST_VERSION"
+      # Each job keeps its own build, because their builds differ.
+      - uses: actions/cache@v6
+        with:
+          path: target
+          key: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
+      - run: make lint
+
+  bdd:
+    needs: changes
+    if: needs.changes.outputs.bdd == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the headers of ALSA (ADR 0140)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      # Each job keeps its own build, because their builds differ.
+      - uses: actions/cache@v6
+        with:
+          path: target
+          key: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
+      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
+      # build is cached by that tag.
+      - id: cc65-version
+        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: tools/cc65
+          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
+      # c-testsuite (ISC and LGPL tests, fetched at a pinned commit, not
+      # committed). `make bdd` then runs it with the features.
+      - run: make c-testsuite-fetch
+      - run: make bdd

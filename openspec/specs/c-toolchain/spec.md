@@ -7,7 +7,7 @@ Build a pinned cc65 toolchain for this repo and turn a C source file into a 6502
 ## Requirements
 
 ### Requirement: The repo builds a pinned cc65
-`make cc65` MUST build the cc65 release named in the repo from source into `tools/cc65/`. When that version is already built, it MUST do nothing. `tools/` MUST be git-ignored. CI MUST build or restore the same version before tests and Godog run.
+`make cc65` MUST build the cc65 release named in the repo from source into `tools/cc65/`. When that version is already built, it MUST do nothing. `tools/` MUST be git-ignored. CI MUST build or restore the same version before tests and features run.
 
 #### Scenario: Build once
 - **GIVEN** no `tools/cc65/`

@@ -36,14 +36,14 @@ Feature: C programs in the OS shell (ADR 0071)
     And the shell does not show "HELLO"
 
   Scenario: go65.h reaches the kernal
-    Given the root has the file "kernal.c" from "internal/cc/testdata/kernal.c"
+    Given the root has the file "kernal.c" from "crates/cc/testdata/kernal.c"
     When I enter the shell command "./kernal.c"
     Then the shell shows "120000 -120000 300 1 31"
     And bank 2 offset $190A is $05
     And memory $0028 is $00
 
   Scenario: stdio reads and writes files in the root
-    Given the root has the file "stdio.c" from "internal/cc/testdata/stdio.c"
+    Given the root has the file "stdio.c" from "crates/cc/testdata/stdio.c"
     When I enter the shell command "./stdio.c"
     Then the shell shows "got abc"
     And the shell shows "1 1 2 1"
@@ -72,7 +72,7 @@ Feature: C programs in the OS shell (ADR 0071)
     And memory $0028 is $00
 
   Scenario: A C program writes to the standard streams in /dev
-    Given the root has the file "dev.c" from "internal/cc/testdata/dev.c"
+    Given the root has the file "dev.c" from "crates/cc/testdata/dev.c"
     And I write text "in\n" to "in.txt"
     When I enter the shell command "./dev.c < in.txt > out.txt"
     Then the shell shows "err"
@@ -80,18 +80,18 @@ Feature: C programs in the OS shell (ADR 0071)
     And the file "out.txt" holds text "out\nin\n"
 
   Scenario: /dev/stdout draws on the screen without a redirect
-    Given the root has the file "dev.c" from "internal/cc/testdata/dev.c"
+    Given the root has the file "dev.c" from "crates/cc/testdata/dev.c"
     When I enter the shell command "./dev.c"
     Then the shell shows "out"
     And the shell shows "err"
 
   Scenario: A C program reads typed keys from /dev/tty
-    Given the root has the file "ttyread.c" from "internal/cc/testdata/ttyread.c"
+    Given the root has the file "ttyread.c" from "crates/cc/testdata/ttyread.c"
     When I enter the shell command "./ttyread.c > out.txt" and type "k"
     Then the file "out.txt" holds text "got k"
 
   Scenario: A C program uses null, zero, tty, rtc and random in /dev
-    Given the root has the file "devmore.c" from "internal/cc/testdata/devmore.c"
+    Given the root has the file "devmore.c" from "crates/cc/testdata/devmore.c"
     When I enter the shell command "./devmore.c > out.txt"
     Then the shell shows "tty"
     And the file "out.txt" holds text "ZR20"

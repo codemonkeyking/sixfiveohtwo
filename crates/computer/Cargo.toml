@@ -23,4 +23,4 @@ jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-sy
 go65-display = { path = "../display" }
 go65-load = { path = "../load" }
 go65-soundtest = { path = "../soundtest" }
-go65-trace = { path = "../trace" }
+go65-testroot = { path = "../testroot" }

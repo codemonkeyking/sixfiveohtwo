@@ -1,6 +1,5 @@
 //! Records a run as an MP4 file (ADR 0117). The sound samples are the video's
-//! clock, so the picture cannot drift from the sound. It is the Rust version of
-//! the Go package `internal/movie`.
+//! clock, so the picture cannot drift from the sound.
 
 mod frames;
 

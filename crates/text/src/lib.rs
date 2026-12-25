@@ -1,5 +1,4 @@
-//! The text bank: glyphs, colors, palette and hires font. It is the Rust
-//! version of the Go package `internal/text`.
+//! The text bank: glyphs, colors, palette and hires font.
 
 mod font;
 

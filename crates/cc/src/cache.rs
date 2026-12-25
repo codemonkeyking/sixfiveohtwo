@@ -1,5 +1,4 @@
-//! Keeps images of compiled programs (ADR 0078). Go's version has the same
-//! names and files, so both can share a cache.
+//! Keeps images of compiled programs (ADR 0078).
 
 use std::ffi::OsStr;
 use std::fs;

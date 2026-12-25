@@ -227,8 +227,8 @@ fn nobody_listens() {
     assert_eq!(closed.get(), 1);
 }
 
-/// Plays samples in each way for a second beside a voice. The sum is the one
-/// the Go tests pin.
+/// Plays samples in each way for a second beside a voice. The sum is
+/// pinned.
 #[test]
 fn sampled_sound_is_the_same_on_every_host() {
     let mut s = Synth::new();

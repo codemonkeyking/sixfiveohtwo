@@ -546,7 +546,7 @@ fn unused_registers_do_nothing() {
     assert_eq!(peak(&s.run(10 * MS)), 0);
 }
 
-/// Uses every feature for a second. The sum is the one the Go tests pin: a
+/// Uses every feature for a second. The sum is pinned: a
 /// change to the synthesizer changes it, a new host must not.
 #[test]
 fn samples_are_the_same_on_every_host() {

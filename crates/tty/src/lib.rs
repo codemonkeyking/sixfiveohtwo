@@ -1,4 +1,4 @@
-//! Raw terminal input. It is the Rust version of the Go package `internal/tty`.
+//! Raw terminal input.
 
 use std::fs::File;
 use std::os::fd::AsFd;

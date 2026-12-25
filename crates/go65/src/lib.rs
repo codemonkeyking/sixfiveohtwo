@@ -1,5 +1,5 @@
 //! The program: options, runs of files, sessions, and what they leave behind.
-//! It is the Rust version of the Go command `cmd/go65` (ADR 0139, ADR 0140).
+//! See ADR 0139 and ADR 0140.
 
 mod audio;
 mod interrupt;

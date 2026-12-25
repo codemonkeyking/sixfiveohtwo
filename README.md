@@ -6,21 +6,25 @@ Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not
 
 ## Run
 
-Needs [mise](https://mise.jdx.dev/) for Go 1.27.5 and Rust 1.100.1 (`mise.toml`). The simulator is the Go program; a port to Rust is under way, one package at a time ([ADR 0133](docs/adr/0133-port-the-host-to-rust.md)).
+Needs [mise](https://mise.jdx.dev/) for Rust 1.100.1 (`mise.toml`), and on Linux the headers of ALSA (`libasound2-dev`).
 
 ```sh
-mise exec -- go run ./cmd/go65
-mise exec -- go run ./cmd/go65 -h
-mise exec -- go run ./cmd/go65 examples/hello-world.asm
-mise exec -- go run ./cmd/go65 -hz 1000 examples/hello-world.asm
-mise exec -- go run ./cmd/go65 examples/ttt.asm
-mise exec -- go run ./cmd/go65 examples/wheel.asm
-mise exec -- go run ./cmd/go65 examples/life.asm
-mise exec -- go run ./cmd/go65 -root examples
-mise exec -- go run ./cmd/go65 -headless -screenshot hello.png examples/hello-world.asm
-mise exec -- go run ./cmd/go65 -headless -cycles 2000000 -screenshot life.png examples/life.asm
-echo xmas | mise exec -- go run ./cmd/go65 -headless -root examples -cycles 720000000 -video xmas.mp4
+mise exec -- cargo build --release   # makes target/release/go65
+alias go65="$PWD/target/release/go65"
+go65
+go65 -h
+go65 examples/hello-world.asm
+go65 -hz 1000 examples/hello-world.asm
+go65 examples/ttt.asm
+go65 examples/wheel.asm
+go65 examples/life.asm
+go65 -root examples
+go65 -headless -screenshot hello.png examples/hello-world.asm
+go65 -headless -cycles 2000000 -screenshot life.png examples/life.asm
+echo xmas | go65 -headless -root examples -cycles 720000000 -video xmas.mp4
 ```
+
+`make hello`, `make run` and others (`make help`) build and run in one step.
 
 `go65` with no files creates the computer and launches the resident monitor at `$F000`. `-h` or `-help` prints usage. One or more `.asm` files are assembled into memory, executed from the first origin, then the process exits. On a graphical session a text window shows colored glyph RAM (from color RAM and the palette) and feeds RDKEY from window keys; without a window the display device paints ANSI on the TTY and keys come from stdin. File-run TTYs use raw input for single keys but keep interrupt processing, so Ctrl+C in that terminal still kills the process. `-hz` sets CPU cycles per second (default 1,023,000). `-root dir` boots the OS shell instead of the monitor, with `dir` mounted as `/` (see [OS shell](#os-shell)); it cannot be combined with `.asm` files. With no files the monitor runs in the text window when one can open (keys from the window, output on its 80×24 page); otherwise typed bytes go to RDKEY, the ROM prints `*`, and on a TTY the host also prints `6502 monitor`.
 
@@ -114,21 +118,24 @@ flowchart LR
 | Path | Role |
 | --- | --- |
 | `Makefile` | `make help` — tests, lint, monitor, examples |
-| `cmd/go65` | Launch: creates the computer and starts `$F000` |
-| `internal/cpu` | Public processor (tests import this package, not opcode families) |
-| `internal/cpu/{registers,flags,branches,math,control}` | Opcode families |
-| `internal/monitor` | Host adapter for the resident monitor |
-| `internal/computer` | Machine: CPU, kernal, monitor ROM, aux banks, memory manager, default text bank palette |
-| `internal/assemble` | Two-pass host assembler; `.include "path"` relative to the including file; `GO` / `GO addr` runs after encode |
-| `internal/load` | Load assembly into a computer and GO from its origin (default `$0A00`) |
-| `internal/text` | Text bank glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
-| `internal/display` | Text page: colored window of glyph RAM, window keys for RDKEY, ANSI fallback |
-| `rom/firmware.go` | Embeds `kernal.asm`, `monitor.asm`, `shell.asm`, and `monext.asm` for `internal/computer` |
+| `crates/go65` | Launch: creates the computer and starts `$F000` |
+| `crates/cpu` | Public processor (tests use the crate, not its opcode families) |
+| `crates/cpu/src/{registers,flags,branches,math,control}.rs` | Opcode families |
+| `crates/monitor` | Host adapter for the resident monitor |
+| `crates/computer` | Machine: CPU, kernal, monitor ROM, aux banks, memory manager, default text bank palette |
+| `crates/assemble` | Two-pass host assembler; `.include "path"` relative to the including file; `GO` / `GO addr` runs after encode |
+| `crates/load` | Load assembly into a computer and GO from its origin (default `$0A00`) |
+| `crates/text` | Text bank glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
+| `crates/display` | Text page and bitmap as cells, images and ANSI |
+| `crates/window` | The text window: draws the page or the bitmap, gives keys to RDKEY |
+| `crates/sound`, `crates/speaker` | The sound device, and its output |
+| `crates/movie` | Records runs with ffmpeg |
+| `crates/rom` | Embeds `kernal.asm`, `monitor.asm`, `shell.asm`, and `monext.asm` for `crates/computer` |
 | `include/kernal.asm` | Documented jump-table and zero-page `=` names for programs; `.include` from `examples/` |
 | `rom/kernal.asm` | FOVAL `$FF00`, UMUL `$FFB0`, UDIV `$FFB6`, USQRT `$FFBC`, TEXT `$FFC0`, GRAPH `$FFC3`, BCLS `$FFC6`, HPLOT `$FFC9`, HLINE `$FFCC`, WRAP `$FFCF`, CHROUT `$FFD2`, … PLOT `$FFED` |
 | `rom/monitor.asm` | Resident hex monitor at `$F000` |
 | `rom/shell.asm` | OS shell at `$D900`: syscall jump table, prompt, built-ins, `/bin` dispatch |
-| `internal/osfs` | Host side of the OS: the mounted root, current directory, file handles, `/bin` loading |
+| `crates/osfs` | Host side of the OS: the mounted root, current directory, file handles, `/bin` loading |
 | `include/os.asm` | Syscall, zero-page, and error-code `=` names for `/bin` programs |
 | `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
 | `examples/bin/echo.asm` | Prints its arguments (`echo one two`) |
@@ -140,7 +147,7 @@ flowchart LR
 | `examples/bin/carols.c`, `xmas.c`, `carols.h`, `whistle.mp3`, `examples/lib/carols/`, `examples/lib/xmas/` | Twenty Christmas songs for organ, in three parts and random order (`carols`), and a decorated hires tree between Mt. St. Helens and Mt. Hood, under a slowly turning sky, with a train of presents that slowly pulls in to a minute of a recorded steam train and blows steam with its whistle, then drives round to the songs while Santa flies past now and then, between a curtain that opens and one that closes (`xmas`); `carols.h` is the player, and the songs are in `lib/carols/songs`, made from `songs.asm`; `xmas` loads its scene from `lib/xmas/scene`, which `scene.c` draws |
 | `lib/go65/` | cc65 `go65` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
 | `include/go65.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
-| `internal/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
+| `crates/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (arrows or A/D steer, S stops, space fires, Esc quits) |
@@ -161,8 +168,8 @@ flowchart LR
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |
-| `crates/` | Rust versions of the Go packages: `cpu`, `assemble`, `load`, `text`, `video`, `clock`, `display`, `sound`, `rom`, `computer`, `keyboard`, `osfs`, `tty`, `monitor`, `cc`, `movie`, `window`, `speaker` and `go65` itself; `features` runs the scenarios |
-| `features/` | Gherkin scenarios (`make bdd` runs them with Godog, `make rust` on the Rust host) |
+| `crates/examples` | Tests of the C examples |
+| `features/`, `crates/features` | Gherkin scenarios, and what runs them (`make bdd`) |
 | `docs/adr/` | Architecture decisions |
 
 ## Tests
@@ -172,10 +179,10 @@ make help
 mise exec -- make test
 mise exec -- make lint
 mise exec -- make bdd
-mise exec -- make rust
+mise exec -- make check   # all three at once
 ```
 
-Go tests use `testing` with a 90% statement floor (`make test`). Gherkin under `features/` runs with Godog (`make bdd`). `make rust` checks the Rust packages in `crates/`: format, clippy, tests with a 90% line floor, the same Gherkin scenarios, and the same results as the Go ones on the same inputs (`make parity`).
+`make test` runs the tests in `crates/` with a floor of 90% of lines covered, and those of the C examples. `make lint` checks the format and runs clippy. `make bdd` runs the Gherkin scenarios under `features/`, and the c-testsuite once `make c-testsuite-fetch` has fetched it. `make functional` fetches Klaus Dormann's functional test and runs the processor against it.
 
 ## License
 

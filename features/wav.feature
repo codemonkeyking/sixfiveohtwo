@@ -23,7 +23,7 @@ Feature: Playing .wav and MP3 files (ADR 0122, 0126)
     And the shell shows "play tone.wav\n/$ "
 
   Scenario: play plays an MP3 file to its end
-    Given the root has the file "tone.mp3" from "internal/sound/testdata/mono22050.mp3"
+    Given the root has the file "tone.mp3" from "crates/sound/testdata/mono22050.mp3"
     And a mounted root
     And the samples are recorded
     When I enter the shell command "play tone.mp3"
@@ -32,7 +32,7 @@ Feature: Playing .wav and MP3 files (ADR 0122, 0126)
     And the shell shows "play tone.mp3\n/$ "
 
   Scenario: A key stops an MP3 file
-    Given the root has the file "tone.mp3" from "internal/sound/testdata/mono22050.mp3"
+    Given the root has the file "tone.mp3" from "crates/sound/testdata/mono22050.mp3"
     And a mounted root
     And the samples are recorded
     When I enter the shell command "play tone.mp3" and type "q"
@@ -86,7 +86,7 @@ Feature: Playing .wav and MP3 files (ADR 0122, 0126)
     And 500 Hz is heard for 800 ms
 
   Scenario: A C program plays an MP3 file
-    Given the root has the file "tone.mp3" from "internal/sound/testdata/stereo44100.mp3"
+    Given the root has the file "tone.mp3" from "crates/sound/testdata/stereo44100.mp3"
     And I write the file "one.c":
       """
       #include <go65.h>

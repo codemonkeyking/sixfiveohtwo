@@ -38,8 +38,7 @@ impl Write for Stdout {
     }
 }
 
-/// Reports whether this is a terminal or another character device, which is
-/// what the Go version asks.
+/// Reports whether this is a terminal or another character device.
 fn is_tty(stream: impl AsFd) -> bool {
     let file = stream.as_fd().try_clone_to_owned().map(File::from);
     let info = file.and_then(|file| file.metadata());

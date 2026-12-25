@@ -1,5 +1,5 @@
-//! The opcode of each mnemonic in each addressing mode, as in the Go assembler
-//! and in `examples/src/asm/optab.c`.
+//! The opcode of each mnemonic in each addressing mode, as in
+//! `examples/src/asm/optab.c`.
 
 pub type Table = &'static [(&'static str, u8)];
 

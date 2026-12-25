@@ -1,6 +1,4 @@
-//! The machine: processor, aux banks, devices and ROM. It is the Rust version
-//! of the Go package `internal/computer` (ADR 0133, 0137), and `make parity`
-//! compares the two.
+//! The machine: processor, aux banks, devices and ROM. See ADR 0137.
 
 pub mod bank;
 mod devices;

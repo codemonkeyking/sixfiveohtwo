@@ -1,5 +1,4 @@
-//! Keys from a window, from standard input, or from whichever comes first. It is
-//! the Rust version of the Go package `internal/keyboard`.
+//! Keys from a window, from standard input, or from whichever comes first.
 
 use std::io::{BufRead, BufReader, Read};
 use std::sync::mpsc::{Receiver, Sender, channel};
