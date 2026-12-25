@@ -171,8 +171,8 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: false
-      - name: Install Fyne build headers
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $FYNE_BUILD_DEPS
+      - name: Install the headers of Fyne and of ALSA (ADR 0140)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $FYNE_BUILD_DEPS libasound2-dev
       - name: Install Rust
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt,llvm-tools

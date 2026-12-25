@@ -9,6 +9,7 @@ fn go65(args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_go65"));
     command
         .args(args)
+        .env("GO65_NO_WINDOW", "1")
         .env("GO65_INCLUDE", repository().join("include"));
     command
         .stdin(Stdio::piped())

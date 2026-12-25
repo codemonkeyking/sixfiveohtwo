@@ -10,7 +10,7 @@ use std::fmt::Write;
 pub use device::{Device, Screen, Sink};
 pub use image::{
     BITMAP_SNAPSHOT_HEIGHT, BITMAP_SNAPSHOT_WIDTH, Image, TEXT_SNAPSHOT_HEIGHT,
-    TEXT_SNAPSHOT_WIDTH, format_bitmap, snapshot,
+    TEXT_SNAPSHOT_WIDTH, format_bitmap, opaque, snapshot,
 };
 
 use go65_text::{Bank, COLOR_BASE, TEXT_BASE, TEXT_CELLS, TEXT_COLUMNS, slot_color};

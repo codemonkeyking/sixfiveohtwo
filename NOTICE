@@ -11,6 +11,11 @@ describe memory-map and monitor conventions the simulator follows.
   Public Domain. It is based on a public domain VGA font credited to
   Marcel Sondaar and International Business Machines.
 
+JetBrains Mono Regular (crates/window/fonts/JetBrainsMono-Regular.ttf)
+  https://github.com/JetBrains/JetBrainsMono, Copyright 2020 The JetBrains
+  Mono Project Authors. An unchanged copy under the SIL Open Font License 1.1,
+  which is in crates/window/fonts/OFL.txt (ADR 0140).
+
 6502 instruction cycle counts (internal/cpu/nmos_cycles_test.go,
 crates/cpu/tests/cycles.rs, ADR 0048)
   Checked against the NMOS table at https://www.masswerk.at/6502/6502_instruction_set.html
@@ -53,6 +58,13 @@ nanomp3 (the package nanomp3-core, used by crates/sound)
 jiff (the packages jiff and jiff-core, used by crates/computer)
   https://github.com/BurntSushi/jiff, under the MIT license or the Unlicense.
   Cargo fetches it; no copy is here (ADR 0137).
+
+winit, softbuffer, fontdue and cpal (used by crates/window and crates/speaker)
+  https://github.com/rust-windowing/winit and https://github.com/RustAudio/cpal
+  under the Apache License 2.0; https://github.com/rust-windowing/softbuffer
+  under the MIT license or the Apache License 2.0; and
+  https://github.com/mooman219/fontdue under those or the zlib license. Cargo
+  fetches them and what they need; no copy is here (ADR 0140).
 
 go-mp3 (third_party/go-mp3)
   A copy of https://github.com/hajimehoshi/go-mp3 v0.3.4 with one line

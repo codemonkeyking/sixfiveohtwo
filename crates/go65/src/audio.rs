@@ -115,14 +115,20 @@ pub struct Audio {
 }
 
 impl Audio {
-    /// Connects the computer's sound to the files.
-    pub fn listen(computer: &mut Computer, hz: i64, recording: Recording) -> Self {
+    /// Connects the computer's sound to the files, and to the speaker of a run
+    /// with a window.
+    pub fn listen(
+        computer: &mut Computer,
+        hz: i64,
+        recording: Recording,
+        speaker: Option<Box<dyn Output>>,
+    ) -> Self {
         let wav = recording.wav.map(Shared::new);
         let film = recording.movie.map(|movie| Film {
             movie: Shared::new(movie),
             shown: Shared::new(u64::MAX),
         });
-        let mut outputs: Vec<Box<dyn Output>> = Vec::new();
+        let mut outputs: Vec<Box<dyn Output>> = speaker.into_iter().collect();
         if let Some(wav) = &wav {
             outputs.push(Box::new(wav.clone()));
         }
@@ -176,8 +182,8 @@ impl Audio {
         }
     }
 
-    /// Renders the rest of the run and finishes the files. The result is the
-    /// first error.
+    /// Renders the rest of the run, finishes the files and plays what the
+    /// speaker still has. The result is the first error.
     pub fn close(self, computer: &mut Computer) -> Result<(), String> {
         self.advance(computer.cpu.core.cycles);
         computer.cpu.bus.set_sound(None);

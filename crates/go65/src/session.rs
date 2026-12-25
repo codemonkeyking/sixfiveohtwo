@@ -1,28 +1,49 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use go65_assemble::hostfile::absolute;
 use go65_cc::Toolchain;
 use go65_clock::Clock;
 use go65_computer::Computer;
-use go65_monitor::{self as monitor, Options, RunHooks, SHELL};
+use go65_keyboard::{Source, Try};
+use go65_monitor::{self as monitor, Keyboard, Options, RunHooks, SHELL};
 use go65_osfs::Fs;
+use go65_window::Screen;
 
 use crate::audio::{Audio, Recording};
 use crate::interrupt::Interrupt;
+use crate::live::Live;
 use crate::options::Launch;
-use crate::run::System;
+use crate::run::{System, sink};
 
 /// The toolchain that `make cc65` builds, relative to the working directory.
 const CC65: &str = "tools/cc65";
 /// The system's include files for .asm programs in a mounted root.
 const INCLUDE: &str = "include";
 
-/// Paces a program of the shell, and stops it on Ctrl+C.
+/// The first line of a shell in a window: the startup screen (ADR 0129).
+const SPLASH: &[u8] = b"splash\r";
+
+/// Paces a program of the shell, and stops it on Ctrl+C or when its window is
+/// closed.
 struct Hooks {
     clock: Clock,
     audio: Audio,
     interrupt: Interrupt,
+    window: Option<Arc<Screen>>,
+}
+
+struct Keys(Arc<Screen>);
+
+impl Keyboard for Keys {
+    fn poll(&mut self) -> Try {
+        self.0.try_read()
+    }
+
+    fn wait(&mut self) -> Option<u8> {
+        self.0.read()
+    }
 }
 
 impl RunHooks for Hooks {
@@ -37,7 +58,8 @@ impl RunHooks for Hooks {
     }
 
     fn interrupted(&mut self) -> bool {
-        self.interrupt.take()
+        let closed = self.window.as_ref().is_some_and(|window| window.closed());
+        self.interrupt.take() || closed
     }
 
     fn done(&mut self) {
@@ -94,37 +116,56 @@ impl Launch {
         Ok(fs)
     }
 
-    /// Runs the shell if a root is mounted, else the monitor, on the terminal.
+    /// Runs the shell if a root is mounted, else the monitor, in the window or
+    /// on the terminal.
     pub(crate) fn session(
         &self,
         mut computer: Computer,
         fs: Option<Fs>,
         clock: Clock,
         recording: Recording,
-        system: System,
+        mut system: System,
     ) -> Result<Computer, String> {
         computer.cpu.core.pc = monitor::MON;
-        // Without a window nothing blanks the page, and its colors start black
-        // on black; clear it so a screenshot can be read.
-        if self.no_window(&system) || self.screenshot.is_some() {
-            monitor::clear_page(&mut computer);
+        let window = self.window(&mut system);
+        let mut options = Options {
+            start: fs.is_some().then_some(SHELL),
+            cycle_limit: self.cycles,
+            ..Options::default()
+        };
+        let mut speaker = None;
+        let interrupt;
+        if let Some(window) = &window {
+            speaker = Some(system.speaker());
+            interrupt = Interrupt::quiet();
+            let asks = interrupt.clone();
+            window.set_interrupt(move || asks.ask());
+            if !self.no_splash && fs.as_ref().is_some_and(Fs::has_startup_screen) {
+                options.typed = SPLASH.into();
+            }
+            let live = Live::new(&computer, Some(sink(window)), system.out.clone());
+            options.screen = Some(Box::new(live));
+            options.keyboard = Some(Box::new(Keys(window.clone())));
+            let titled = window.clone();
+            options.title = Some(Box::new(move |name| titled.set_program(name)));
+        } else {
+            // Without a window nothing blanks the page, and its colors start
+            // black on black; clear it so a screenshot can be read.
+            if self.no_window(&system) || self.screenshot.is_some() {
+                monitor::clear_page(&mut computer);
+            }
+            if system.in_tty && fs.is_none() {
+                system.print("6502 monitor\n");
+            }
+            interrupt = Interrupt::new().map_err(|err| err.to_string())?;
         }
-        if system.in_tty && fs.is_none() {
-            system.print("6502 monitor\n");
-        }
-        let interrupt = Interrupt::new().map_err(|err| err.to_string())?;
-        let audio = Audio::listen(&mut computer, clock.hz(), recording);
+        options.fs = fs;
+        let audio = Audio::listen(&mut computer, clock.hz(), recording, speaker);
         if !self.no_beep {
             // The beep leaves the processor and its cycles as they were.
             computer.beep();
             audio.rebase(computer.cpu.core.cycles);
         }
-        let mut options = Options {
-            start: fs.is_some().then_some(SHELL),
-            fs,
-            cycle_limit: self.cycles,
-            ..Options::default()
-        };
         if audio.is_on() {
             let audio = audio.clone();
             options.advance_sound = Some(Box::new(move |cycles| audio.advance(cycles)));
@@ -137,8 +178,16 @@ impl Launch {
             clock,
             audio: audio.clone(),
             interrupt,
+            window: window.clone(),
         }));
-        let host = monitor::start(computer, system.input, system.out, options);
+        let host = if let Some(window) = window {
+            let host = monitor::start_window(computer, options);
+            window.close();
+            host
+        } else {
+            let _raw = system.raw();
+            monitor::start(computer, system.input, system.out, options)
+        };
         let mut computer = host.computer;
         self.finish(&mut computer, audio, Ok(()))?;
         Ok(computer)

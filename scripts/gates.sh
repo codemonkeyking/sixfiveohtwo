@@ -21,8 +21,6 @@ classify() {
       .github/*|scripts/*|.husky/*) all=1 ;;
       # Rust code: nothing in Go reads it (ADR 0133).
       crates/*|Cargo.toml|Cargo.lock) rust=1 ;;
-      # The window and the speaker have no Rust version yet.
-      internal/display/window/*|internal/sound/speaker/*) test=1 lint=1 bdd=1 ;;
       # What pins and builds everything, and the Go packages that have a Rust
       # version to agree with.
       mise.toml|Makefile|cmd/go65/*|internal/parity/*|\
