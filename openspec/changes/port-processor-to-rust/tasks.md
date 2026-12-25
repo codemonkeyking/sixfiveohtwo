@@ -36,7 +36,7 @@ Write each task's test first and see it fail for the expected reason. Run the fu
 
 - [x] 5.1 Change the cases in `scripts/gates_test.go`: `crates/` and the Cargo files give `rust`; `internal/cpu/` and `internal/parity/` give all four; other Go files give the three as before; `mise.toml`, `Makefile`, workflow, scripts, unknown and empty give all four; 6502 files and docs are unchanged. Then change `scripts/gates.sh`. `go test ./scripts` passes.
 - [x] 5.2 Add `make rust` (format check, clippy with warnings as errors, tests with 90% line coverage, parity; parts that do not depend on each other at the same time) and `make rust-functional`. Both pass, `make rust` fails for an unformatted file and for a clippy warning, and with a warm build it takes under a minute.
-- [ ] 5.3 Add the `rust` job to the workflow, with its output from `changes`, Go and Rust at the pinned versions, its own cache, `make rust` and `make rust-functional`. On the pull request the job runs and passes.
+- [x] 5.3 Add the `rust` job to the workflow, with its output from `changes`, Go and Rust at the pinned versions, its own cache, `make rust` and `make rust-functional`. On the pull request the job runs and passes.
 - [x] 5.4 Update `AGENTS.md` (Rust section: toolchain, layout, `make rust`; a ported package changes in both languages in one commit) and `README.md` (Rust in the setup and test sections). The commands in them run as written.
 - [x] 5.5 Update the deck slides `glance` (ADR count and text), `arch` and `next` (the port to Rust has begun, processor first), and republish those files. The live artifact shows them.
 
