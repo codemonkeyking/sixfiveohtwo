@@ -254,7 +254,7 @@ FUNCTIONAL_ROM_URL := https://raw.githubusercontent.com/Klaus2m5/6502_65C02_func
 
 functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not committed)
 	@mkdir -p $(dir $(FUNCTIONAL_ROM))
-	@curl -fsSL -o $(FUNCTIONAL_ROM) $(FUNCTIONAL_ROM_URL)
+	@curl -fsSL --retry 5 -o $(FUNCTIONAL_ROM) $(FUNCTIONAL_ROM_URL)
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched $(FUNCTIONAL_ROM)\n'
 
 functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
