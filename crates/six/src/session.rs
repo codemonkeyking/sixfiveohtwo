@@ -110,8 +110,10 @@ impl Launch {
             };
             image.map_err(|err| err.to_string())
         }));
-        let include = var("SIX_INCLUDE").unwrap_or_else(|| INCLUDE.into());
-        fs.include_dir = absolute(Path::new(&include)).ok();
+        let include = self.include.clone();
+        let include = include.or_else(|| var("SIX_INCLUDE").map(PathBuf::from));
+        let include = include.unwrap_or_else(|| INCLUDE.into());
+        fs.include_dir = absolute(&include).ok();
         fs.native_build = self.native_build(system);
         Ok(fs)
     }

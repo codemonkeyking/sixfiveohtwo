@@ -28,8 +28,9 @@ Klaus Dormann's 6502 functional test (crates/cpu/tests/functional.rs)
 
 cc65 V2.19 (Makefile, lib/six, include/six.h)
   https://github.com/cc65/cc65, zlib-style license. It is built from source
-  into tools/cc65 and is not committed. If a release bundles cc65 or a
-  six.lib that embeds the cc65 runtime, include cc65's license text with it.
+  into tools/cc65 and is not committed. The macOS app has programs with its
+  runtime in them, so the app holds its license, a copy of which is in
+  crates/bundle/licenses/cc65.txt (ADR 0150).
 
 c-testsuite (crates/features/src/suite.rs, ADR 0092)
   https://github.com/c-testsuite/c-testsuite at commit 5c72756. The runner is
@@ -69,6 +70,15 @@ objc2, objc2-foundation and objc2-app-kit (used by crates/window on macOS)
   https://github.com/madsmtm/objc2, the first two under the MIT license, the
   third under that, the zlib license or the Apache License 2.0. Cargo fetches
   them; no copy is here (ADR 0149).
+
+License texts in crates/bundle/licenses (ADR 0150)
+  Copies for the macOS app, for crates whose packages have none: objc2.txt
+  from https://github.com/madsmtm/objc2, for objc2, block2, dispatch2, objc-sys
+  and the objc2-* crates; dasp_sample.txt from
+  https://github.com/RustAudio/dasp; and dispatch.txt, the text of the MIT
+  license, which https://github.com/SSheldon/rust-dispatch names without a
+  text. `make dmg` puts them, those of all other crates in the program, and
+  the notices of Rust's library into the app.
 
 Other crates (Cargo.lock)
   Cargo downloads what the packages above need when you build. Each keeps its

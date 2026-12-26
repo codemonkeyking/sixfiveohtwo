@@ -1,17 +1,19 @@
 //! Starts the program with the real terminal, clock, ffmpeg, window and speaker.
 
 use std::cell::RefCell;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::FileTypeExt;
+use std::path::Path;
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::{env, thread};
 
 use signal_hook::consts::SIGPIPE;
 use signal_hook::low_level::emulate_default_handler;
-use six::{Launch, System};
+use six::{App, Launch, System, dialog};
 use six_movie::Recorder;
 use six_speaker::Speaker;
 use six_tty::raw;
@@ -45,9 +47,16 @@ fn is_tty(stream: impl AsFd) -> bool {
     info.is_ok_and(|info| info.file_type().is_char_device())
 }
 
-fn start(window: Opener) -> Result<(), String> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
-    let Some(launch) = Launch::parse(&args, &mut Stdout)? else {
+fn launch(app: Option<&App>, args: &[OsString]) -> Result<Option<Launch>, String> {
+    let Some(app) = app else {
+        return Launch::parse(args, &mut Stdout);
+    };
+    let home = env::var_os("HOME").ok_or("HOME is not set")?;
+    app.launch(Path::new(&home)).map(Some)
+}
+
+fn start(window: Opener, app: Option<&App>, args: &[OsString]) -> Result<(), String> {
+    let Some(launch) = launch(app, args)? else {
         return Ok(());
     };
     let system = System {
@@ -68,12 +77,20 @@ fn start(window: Opener) -> Result<(), String> {
 fn main() -> ExitCode {
     // The error is printed here, since macOS may end the process as soon as
     // the program has ended.
-    six_window::run(|window| match start(window) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            // Nobody can be told that standard error is gone.
-            let _ = writeln!(io::stderr(), "{err}");
-            ExitCode::FAILURE
+    six_window::run(|window| {
+        let args: Vec<_> = env::args_os().skip(1).collect();
+        let app = env::current_exe().ok();
+        let app = app.and_then(|exe| App::find(&exe, &args));
+        match start(window, app.as_ref(), &args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                // Nobody can be told that standard error is gone.
+                let _ = writeln!(io::stderr(), "{err}");
+                if app.is_some() {
+                    let _ = dialog(&err).status();
+                }
+                ExitCode::FAILURE
+            }
         }
     })
 }
