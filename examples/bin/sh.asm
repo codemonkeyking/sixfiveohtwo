@@ -72,8 +72,9 @@ RDKEY    = $FD0C
 LINE     = $0200
 WORDS    = $0300 ; offsets of up to 127 words, over the stage table once a stage is open
 NEWLINE  = $0700 ; the line with its wildcards expanded; the image loader's buffer and argv later
-LINEM1   = $01FF ; LINE - 1 and NEWLINE - 1
+LINEM1   = $01FF ; LINE - 1, NEWLINE - 1 and WORDS - 1
 NEWM1    = $06FF
+WORDSM1  = $02FF
 ARGBUF   = $0600
 MMMAIN   = $0880 ; memory manager (ADR 0067): the stage list lives in bank 1
 MMOFF    = $0882
@@ -94,6 +95,9 @@ PLCUR    = $56
 PLLEN    = $57 ; memory-manager length ($57/$58)
 PLMMC    = $59
 PLSIZ    = $5A
+VFROM    = $47 ; special parameters: the first and the last word to copy,
+VTO      = $48
+VCOUNT   = $49 ;   and how many there are
 COLN     = $50 ; completion: names in the slots, and the longest; SYSCOLS uses $50-$55
 COLW     = $51
 COLMAX   = 38 ; longest name that leaves room for two columns
@@ -120,6 +124,8 @@ KUP      = $10
 KDOWN    = $0E
 KHOME    = $01
 KEND     = $05
+WORDPG   = $EB   ; bank 1 $EB00: the last word of the previous command, for $_, and
+                 ;   from $EC00 a page for each script: its name and arguments (ADR 0152)
 PART2    = $C800 ; the second part of the shell, 2,048 bytes (ADR 0144)
 PART2LEN = $0800
 PART2AT  = $1700 ; where it waits in the text bank
@@ -231,6 +237,7 @@ pr_next:
   JSR tidy        ; between stages: no prompt and no new row
   LDA DFLAG
   BEQ pr_go
+  STA queued
   JSR echoq       ; a queued line: show it, then run it as if typed
   JMP pr_line
 pr_go:
@@ -268,11 +275,17 @@ pr_cmd:
   BNE pr_have
   JMP prompt
 pr_have:
+  JSR lastword    ; for $_
   LDX #0
   JSR wordptr
   JSR builtin
   BNE d_bin
   LDA TEMPA
+  CMP #2
+  BEQ pr_exit     ; exit leaves the status of the command before it
+  LDX #0
+  STX status
+pr_exit:
   ASL A
   TAX
   LDA btab,X
@@ -317,15 +330,17 @@ d_bin:
   BCC d_run
   CMP #EBUILD
   BEQ d_build
+  LDX #126        ; it cannot be loaded
   CMP #ENOENT
   BNE d_err
+  INX             ; it does not exist
   LDA IOBUF     ; a path's error has text; a /bin miss has none
   BNE d_err
   LDA #EMCNF
   JSR plerr
+  LDX #127
 d_err:
-  LDA #1
-  STA EXITST
+  STX EXITST
   JSR name0
   JSR putio
   JMP prompt
@@ -341,6 +356,7 @@ d_noarg:
   STA ARGPTR
   LDA #0
   STA EXITST
+  STA status
 d_jsr:
   JSR d_call
   JMP prompt
@@ -400,12 +416,14 @@ db_done:
   JMP prompt
 
 ; The host stops a program here (Ctrl+C, an unknown opcode): it leaves the
-; reason in IOBUF. Print it on a fresh text row, then prompt.
+; reason in IOBUF and the status in EXITST. Print it on a fresh text row, then
+; prompt.
 abort:
   LDX #$FF
   TXS
   JSR settle
-  JSR scdrop      ; the scripts end too
+  JSR qexit       ; the queue and the scripts end too
+  JSR scdrop
   JSR putio
   JSR crout
   JMP pr_row
@@ -424,6 +442,8 @@ eq_go:
 ; Close every handle, leave full screen, and start a fresh text row in
 ; the shell color.
 settle:
+  LDA #0
+  STA queued
   LDA #$FF
   STA FD
   JSR sys_close
@@ -502,13 +522,13 @@ putio:
 ; Print "<word 0>: <PATHPTR>: <message for A>", then a new line.
 fail:
   PHA
-  LDA #1
-  STA EXITST
   JSR name0
   JSR putpath
   JSR sep
   PLA
 fl_msg:
+  LDX #1
+  STX EXITST
   JSR errmsg
   JMP crout
 
@@ -547,6 +567,8 @@ b_mon:
   JSR setpath
   JSR sys_load
   BCC mo_ok
+  LDA #1
+  STA EXITST
   JSR name0
   JSR putpath
   JSR sep
@@ -1595,10 +1617,12 @@ qdrop:
   STA QCNT
   JMP qput
 
-; A nonzero exit status ends the queue and is cleared.
+; A nonzero exit status is kept for $?, ends the queue and is cleared. The kept
+; one gets its 0 when a command starts, so an empty line does not change it.
 qexit:
   LDA EXITST
   BEQ qx_ret
+  STA status
   LDA #0
   STA EXITST
   JMP qdrop
@@ -1675,7 +1699,8 @@ qp_end:
   CLC
   RTS
 
-; Replace each $NAME of the line by its value (ADR 0145). The new line is built
+; Replace each $NAME of the line by its value (ADR 0145), and the special
+; parameters (ADR 0152). The new line is built
 ; and copied back as for wildcards.
 vexp:
   LDY #0
@@ -1700,6 +1725,8 @@ ve_char:
   INX
   CMP #$24
   BNE ve_put
+  JSR vspec
+  BCS ve_loop
   LDA LINE,X
   JSR vfirst
   LDA #$24
@@ -1834,6 +1861,7 @@ vs_cut:
 vs_yes:
   JSR vfetch
   LDX #0
+  STX status
   STX GOUT
   LDY #0
 vs_loop:
@@ -1899,12 +1927,214 @@ m_long:
 
 zerob:
   .byte 0
+status:
+  .byte 0         ; $?: the exit status of the last command
+queued:
+  .byte 0         ; not 0 while a line from the queue runs
 
 ; ---------------------------------------------------------------------------
 ; The second part (ADR 0144): wildcards, completion and scripts. A program may overwrite
 ; it. It must end below $D000.
 ; ---------------------------------------------------------------------------
 * = $C800
+
+; Keep the last word of the command for $_, unless it comes from the queue.
+lastword:
+  LDA queued
+  BNE lw_rts
+  LDX WORDN
+  LDA WORDSM1,X
+  LDX #>LINE
+  LDY #WORDPG
+
+; Stash the 256 bytes at A (lo) / X (hi) as page Y of bank 1.
+pgput:
+  PHA
+  TXA
+  LDX #0
+  JSR mmset
+  PLA
+  STA MMMAIN
+  LDA #MMSTASH
+pg_run:
+  LDX #0
+  JMP mmrun
+lw_rts:
+  RTS
+
+; ARGBUF := page Y of bank 1.
+pgget:
+  LDA #>ARGBUF
+  LDX #0
+  JSR mmset
+  LDA #MMFETCH
+  BNE pg_run
+
+; ARGBUF := the name and the arguments of the running script, or sh.
+sargs:
+  JSR scget
+  LDA SDEP
+  BEQ sa_none
+  CLC
+  ADC #WORDPG
+  TAY
+  BNE pgget
+sa_none:
+  LDX #2
+sa_1:
+  LDA s_sh,X
+  STA ARGBUF,X
+  DEX
+  BPL sa_1
+  RTS
+
+; Add the value of the special parameter whose character is at LINE,X (ADR
+; 0152): carry set and X after it. Carry clear and X as it was when it is none.
+vspec:
+  STX VNAME
+  LDA LINE,X
+  CMP #$5F        ; _, unless a longer name starts with it
+  BNE vp_stat
+  LDA LINE+1,X
+  JSR vchar
+  BCS vp_no
+  LDY #WORDPG
+  JSR pgget
+  LDA #0
+  BEQ vp_one
+vp_stat:
+  CMP #$3F        ; ?
+  BNE vp_job
+  LDA status
+  JSR vnum
+  JMP vp_yes
+vp_job:
+  CMP #$21        ; !: there are no background jobs
+  BEQ vp_yes
+  CMP #$2A        ; * and @
+  BEQ vp_all
+  CMP #$40
+  BEQ vp_all
+  CMP #$23        ; #
+  BNE vp_digit
+  JSR sargs
+  LDA #$FF        ; copies none, but counts
+  JSR vp_words
+  LDX VCOUNT
+  DEX
+  TXA
+  JSR vnum
+  JMP vp_yes
+vp_all:
+  JSR sargs
+  LDA #$FF
+  STA VTO
+  LDA #1
+  STA VFROM
+  JSR vwords
+  JMP vp_yes
+vp_digit:
+  CMP #$30
+  BCC vp_no
+  CMP #$3A
+  BCS vp_no
+  AND #$0F
+  PHA
+  JSR sargs
+  PLA
+vp_one:
+  JSR vp_words
+vp_yes:
+  LDX VNAME
+  INX
+  SEC
+  RTS
+vp_no:
+  LDX VNAME
+  CLC
+  RTS
+
+; Add the words VFROM to VTO of ARGBUF, counted from 0, with a space between.
+; VCOUNT = how many ARGBUF has. vp_words adds only word A.
+vp_words:
+  STA VFROM
+  STA VTO
+vwords:
+  LDX #0
+  STX VCOUNT
+vw_skip:
+  LDA ARGBUF,X
+  BEQ vw_rts
+  INX
+  CMP #$20
+  BEQ vw_skip
+  DEX
+  LDA VCOUNT
+  CMP VFROM
+  BEQ vw_copy
+  BCC vw_pass
+  CMP VTO
+  BEQ vw_space
+  BCS vw_pass
+vw_space:
+  LDA #$20
+  JSR gl_put
+vw_copy:
+  LDA ARGBUF,X
+  BEQ vw_next
+  CMP #$20
+  BEQ vw_next
+  JSR gl_put
+  INX
+  BNE vw_copy
+vw_pass:
+  LDA ARGBUF,X
+  BEQ vw_next
+  CMP #$20
+  BEQ vw_next
+  INX
+  BNE vw_pass
+vw_next:
+  INC VCOUNT
+  BNE vw_skip
+vw_rts:
+  RTS
+
+; Add A in decimal.
+vnum:
+  LDX #2
+  STX VTO         ; bit 7: a digit was added, so zeros count
+vn_digit:
+  LDY #$30
+vn_sub:
+  CMP s_tens,X
+  BCC vn_put
+  SBC s_tens,X
+  INY
+  BNE vn_sub
+vn_put:
+  PHA
+  TYA
+  CPX #0
+  BEQ vn_yes
+  CMP #$30
+  BNE vn_yes
+  BIT VTO
+  BPL vn_no
+vn_yes:
+  LDY #$80
+  STY VTO
+  JSR gl_put
+vn_no:
+  PLA
+  DEX
+  BPL vn_digit
+  RTS
+s_tens:
+  .byte 1, 10, 100
+s_sh:
+  .text "sh"
+  .byte 0
 
 ; Open PATHPTR for reading -> INFD.
 openr:
@@ -2479,18 +2709,12 @@ opmsg:
   PLA
   JMP fl_msg
 
-; sh file: run its lines (ADR 0145). It is opened again for each one, so its
-; path is kept from the root.
+; sh file [args]: run its lines (ADR 0145). It is opened again for each one, so
+; its path is kept from the root.
 b_sh:
   LDA WORDN
   CMP #2
-  BEQ sh_go
-  LDA #EMMANY
-  BCS sh_op
-  LDA #EMMISS
-sh_op:
-  JMP opmsg
-sh_go:
+  BCC no_arg
   LDX #1
   JSR setpath
   JSR openr
@@ -2545,6 +2769,13 @@ sh_p1:
 sh_put:
   INC SDEP
   JSR scput
+  LDA SDEP        ; its name and arguments, for $0 to $9
+  CLC
+  ADC #WORDPG
+  TAY
+  LDA WORDS+1
+  LDX #>ARGBUF
+  JSR pgput
   LDA #MMSTASH
 
 ; Stash or fetch the record of the running script.
@@ -2631,12 +2862,13 @@ sn_st:
   CPY #255
   BNE sn_copy
   JSR scdrop
+  LDA #1
+  STA EXITST
   LDA #<m_long
   LDX #>m_long
   JSR puts
   JSR crout
-  CLC
-  RTS
+  JMP sn_end
 sn_err:
   PHA
   JSR scdrop
@@ -2644,6 +2876,8 @@ sn_err:
   JSR sep
   PLA
   JSR fl_msg
+sn_end:
+  JSR qexit       ; the prompt follows without its check of the status
   CLC
   RTS
 sn_last:

@@ -82,7 +82,8 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | `more [file]` | Page a file or standard input: Space, Return, `q` |
 | `cmd < in > out`, `cmd >> log`, `a \| b` | Redirect any command's input and output, or append; pipe one command into the next |
 | `NAME=value`, `$NAME` | Set a variable, and use it anywhere in a line |
-| `sh file` | Run the lines of a file, with `#` comments |
+| `sh file [arg...]` | Run the lines of a file, with `#` comments; `$1` to `$9`, `$#` and `$*` are its arguments |
+| `$?`, `$_` | The exit status of the last command, and its last word |
 | Tab; Up, Down; Left, Right, Home, End | Complete a name or show the choices; bring back earlier lines; move in the line |
 | `mon [path]` | Enter the hex monitor; its `X` or `Q` comes back to the shell. With a path, first load that `.asm` or binary and print its load address (then `G` it in the monitor) |
 | `exit` | End the session |

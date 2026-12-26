@@ -613,12 +613,18 @@ fn ls_hides_dot_files() {
 
 /// echo, and empty files; a name that ends in / is a directory.
 fn with_echo(names: &[&str]) -> Session {
+    let files: Vec<_> = names.iter().map(|&name| (name, "")).collect();
+    with_files(&files)
+}
+
+/// The same, with a text in each file.
+fn with_files(files: &[(&str, &str)]) -> Session {
     let echo = format!(
         "{NAMES}* = $0A00\n  LDY #0\nnext:\n  LDA (ARGPTR),Y\n  BEQ done\n  JSR $FDED\n  INY\n  BNE next\ndone:\n  LDA #$0D\n  JMP $FDED\n"
     );
-    let mut files = vec![("bin/echo.asm", echo.as_str())];
-    files.extend(names.iter().map(|&name| (name, "")));
-    os(&files)
+    let mut all = vec![("bin/echo.asm", echo.as_str())];
+    all.extend(files);
+    os(&all)
 }
 
 fn count(s: &Session, dir: &str) -> usize {
@@ -968,7 +974,7 @@ fn append() {
 fn variables() {
     let mut s = with_echo(&["d/a.txt", "d/b.txt"]);
     s.want("D=d", "");
-    s.want("echo $D/x $D.$D $D_ 5$ $ $1 $NONE.", "d/x d.d  5$ $ $1 .\n");
+    s.want("echo $D/x $D.$D $D_ 5$ $ $$ $NONE.", "d/x d.d  5$ $ $$ .\n");
     s.want("ls $D/*.txt", "d/a.txt  d/b.txt\n");
     s.want("E=$D/a.txt", "");
     s.want("echo $E", "d/a.txt\n");
@@ -1025,7 +1031,6 @@ fn scripts() {
     s.want("sh var", one);
     s.want("cat $X", one);
     s.want("sh", "sh: missing operand\n");
-    s.want("sh a b", "sh: too many operands\n");
     s.want("sh nope", "sh: nope: No such file or directory\n");
     s.want("sh bin", "sh: bin: Is a directory\n");
     let end = one.repeat(4);
@@ -1036,6 +1041,190 @@ fn scripts() {
         &format!("cat: nope: No such file or directory\n{one}"),
     );
     s.want_at("/d", "sh ../quit", "cat: a: No such file or directory\n");
+}
+
+/// Sets the exit status to 3.
+const FAILS: &str = "* = $A000\n  LDA #3\n  STA $AD\n  RTS\n";
+
+#[test]
+fn the_exit_status() {
+    let mut s = with_files(&[
+        ("bin/fails.asm", FAILS),
+        ("bin/bad.asm", "* = $F000\nRTS\n"),
+        ("a", "x\n"),
+    ]);
+    s.want("echo $?", "0\n");
+    s.want("fails", "");
+    s.want("", "");
+    s.want("   ", "");
+    s.want("echo $? a$?b", "3 a3b\n");
+    s.want("echo $?", "0\n");
+    for (line, status) in [
+        ("nosuch", 127),
+        ("./nosuch", 127),
+        ("bad", 126),
+        ("./bin", 126),
+        ("cd nope", 1),
+        ("cd /", 0),
+        ("cat nope", 1),
+        ("cat >", 1),
+        ("cat < nope", 1),
+        ("cat a > n*", 1),
+        ("fails | cat", 0),
+        ("cat a | fails", 3),
+        ("nosuch | cat", 127),
+        ("sh", 1),
+        ("sh nope", 1),
+        ("mon nope", 1),
+    ] {
+        s.enter(line);
+        s.want("echo $?", &format!("{status}\n"));
+        s.enter("fails");
+        s.enter(line);
+        s.want("echo $?", &format!("{status}\n"));
+    }
+    s.enter("fails");
+    s.want("X=$?", "");
+    s.want("echo $X $?", "3 0\n");
+    s.want(&format!("V={}", "v".repeat(230)), "");
+    s.want(&format!("W={}", "v".repeat(230)), "no room for variables\n");
+    s.want("echo $?", "1\n");
+}
+
+#[test]
+fn the_exit_status_in_decimal() {
+    let mut s = with_echo(&[]);
+    for status in [1, 9, 10, 99, 100, 109, 200, 255] {
+        let program = FAILS.replace("#3", &format!("#{status}"));
+        s.root.write("bin/fails.asm", program);
+        s.enter("fails");
+        s.want("echo $?", &format!("{status}\n"));
+    }
+}
+
+#[test]
+fn a_stopped_program_has_a_status() {
+    let mut s = with_files(&[("bin/frames.asm", FRAMES)]);
+    s.root.write("bin/crash", b"\x00\xa0\xea\x02");
+    s.enter("frames");
+    s.keys("\x03");
+    s.want("echo $?", "130\n");
+    s.enter("crash");
+    s.want("echo $?", "132\n");
+}
+
+#[test]
+fn a_stopped_program_ends_the_queue() {
+    let q = queue(&["frames", "echo two"], "");
+    let r = queue(&["crash", "echo two"], "");
+    let mut s = with_files(&[("bin/frames.asm", FRAMES), ("q.asm", &q), ("r.asm", &r)]);
+    s.root.write("bin/crash", b"\x00\xa0\xea\x02");
+    s.enter("./q.asm");
+    s.keys("\x03");
+    s.want("echo ok", "ok\n");
+    s.enter("./r.asm");
+    s.want("echo ok", "ok\n");
+}
+
+#[test]
+fn the_exit_status_of_scripts_and_queues() {
+    let long = format!("echo {}\n", "x".repeat(255));
+    let q = queue(&["echo one", "nosuch", "echo two"], "");
+    let mut s = with_files(&[
+        ("bin/fails.asm", FAILS),
+        ("last", "echo $?\nfails\n\n# end\n"),
+        ("quit", "nosuch\nexit\necho no\n"),
+        ("both", "sh last\necho $?\n"),
+        ("gone", "rm gone\n"),
+        ("empty", ""),
+        ("long", &long),
+        ("q.asm", &q),
+    ]);
+    s.enter("nosuch");
+    s.want("sh last", "0\n");
+    s.want("echo $?", "3\n");
+    s.enter("sh quit");
+    s.want("echo $?", "127\n");
+    s.want("sh both", "0\n3\n");
+    s.enter("fails");
+    s.want("sh empty", "");
+    s.want("echo $?", "0\n");
+    s.want("sh long", "line too long\n");
+    s.want("echo $?", "1\n");
+    s.enter("sh gone");
+    s.want("echo $?", "1\n");
+    s.enter("./q.asm");
+    s.want("echo $?", "127\n");
+}
+
+#[test]
+fn the_arguments_of_a_script() {
+    let mut s = with_files(&[
+        ("go", "echo $0 $# $2 $1 $3. $* $10\n"),
+        ("all", "echo $#:$@\necho $9$8.\n"),
+        ("count", "echo $#\n"),
+        ("d/a.txt", ""),
+        ("d/b.txt", ""),
+        ("one", "cat $1\ncat < $1 > $2\n"),
+        ("text", "t\n"),
+    ]);
+    s.want("sh go a b", "go 2 b a . a b a0\n");
+    s.want("sh ./go", "./go 0   .  0\n");
+    s.want(
+        "sh all  1 2   3 4 5 6 7 8 9 ten ",
+        "10:1 2 3 4 5 6 7 8 9 ten\n98.\n",
+    );
+    s.want("sh count d/*.txt", "2\n");
+    s.want("sh one text out", "t\n");
+    assert_eq!(s.root.read("out"), "t\n");
+    s.want(&format!("sh count{}", " a".repeat(122)), "122\n");
+    s.want("echo $0 $#$1$*$@$9.", "sh 0.\n");
+}
+
+#[test]
+fn each_script_has_its_own_arguments() {
+    let mut s = with_files(&[
+        ("a", "sh b $1 2\necho $0 $*\n"),
+        ("b", "sh c $* 3\necho $0 $*\n"),
+        ("c", "sh d $* 4\necho $0 $*\n"),
+        ("d", "echo $0 $*\n"),
+    ]);
+    s.want("sh a 1", "d 1 2 3 4\nc 1 2 3\nb 1 2\na 1\n");
+    s.want("echo $0$1", "sh\n");
+}
+
+#[test]
+fn the_last_word() {
+    let q = queue(&["echo one"], "");
+    let mut s = with_files(&[
+        ("a.txt", "1\n"),
+        ("b.txt", "2\n"),
+        ("bin/q.asm", &q),
+        ("go", "echo $_\necho $1 z\necho $_\n"),
+    ]);
+    s.want("echo $_.", ".\n");
+    s.want("cat a.txt", "1\n");
+    s.want("", "");
+    s.want("X=5", "");
+    s.want("cat $_ $_", "1\n1\n");
+    s.want("cat *.txt > all", "");
+    s.want("echo $_", "b.txt\n");
+    s.want("cat a.txt | cat", "1\n");
+    s.want("echo $_", "cat\n");
+    s.want("q x", "echo one\none\n");
+    s.want("echo $_", "x\n");
+    s.want("nosuch y", "nosuch: command not found\n");
+    s.want("echo $_", "y\n");
+    s.want("_x9=v", "");
+    s.want("echo $_x9 $_.", "v y.\n");
+    s.want("sh go w", "w\nw z\nz\n");
+}
+
+#[test]
+fn no_background_job_and_plain_dollars() {
+    let mut s = with_echo(&[]);
+    s.want("echo a$!b $!.", "ab .\n");
+    s.want("echo $$ $. $- $% $", "$$ $. $- $% $\n");
 }
 
 #[test]

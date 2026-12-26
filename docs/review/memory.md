@@ -36,7 +36,7 @@ Only `mcc` is short of memory. The ROM is full.
 | --- | --- | --- |
 | 1 | `$0000`–`$03FF` | 1,024, now the shell's history |
 | 1 | `$1700`–`$1FFF` | 2,304, now the shell's second part and variables |
-| 1 | `$B800`–`$EFFF` | 14,336; `xmas` keeps pictures up to `$EAFF` |
+| 1 | `$B800`–`$EFFF` | 14,336; `xmas` keeps pictures up to `$EAFF`, and the shell now has `$EB00`–`$EFFF` for arguments ([ADR 0152](../adr/0152-special-parameters-of-the-shell.md)) |
 | 1 | `$F502`–`$F7FF`, `$FB00`–`$FBFF` | 766 and 256; the shell now has `$F600`–`$F7FF` for scripts |
 | 2, 3 | `$FA00`–`$FFFF` of each | 1,536 each, behind the hires pages |
 
@@ -47,7 +47,7 @@ Only `mcc` is short of memory. The ROM is full.
 1. **RAM under the ROM: 12 KB.** [hardware.md](../hardware.md) has a 64K chip whose top 12 KB are never selected. A soft switch that maps them in, as the language card of an Apple II did, would give a program 12,288 bytes. The kernal, the syscalls and the IRQ vector are gone while it is on, so it is for data, or needs a common area. It is the only large gain, and changes the memory map and the hardware design. *Backlog.*
 2. **A second part for the shell: 2 KB.** Built with this review ([ADR 0144](../adr/0144-second-part-of-the-shell.md)).
 3. **Shell routines and texts out of the ROM: about 700 bytes.** `SYSERRT` and its texts, `SYSCOLS`, `SYSNUM8` and `SYSMATCH` are in the ROM only because the shell was full. Moving them back makes room there for the error texts and the drivers of new ports, which the backlog plans and the 27 free bytes cannot hold. They are listed as syscalls, so a program that calls them would have to change; in `examples/` the shell does, and since [ADR 0148](../adr/0148-refreshed-examples.md) `vi` calls `SYSERRT`. Do it before the ROM images are frozen. *Backlog.*
-4. **Tables of `mcc` in `$B800`–`$EFFF` of bank 1.** `mcc` already keeps names and strings in bank 2. 14 KB more is there when it next runs out of main memory. Not before: each access from a bank costs code. *Nothing to do now.*
+4. **Tables of `mcc` in `$B800`–`$EAFF` of bank 1.** `mcc` already keeps names and strings in bank 2. 12 KB more is there when it next runs out of main memory. Not before: each access from a bank costs code. *Nothing to do now.*
 5. **The free ends of banks 2 and 3: 3 KB.** Too scattered for programs, but good for a buffer that has to outlive one, as a clipboard of `vi`. *Nothing to do now.*
 
 What does not pay: a smaller C stack, as the shell uses the same 2 KB between programs, and packing the zero page, as no program is short of it.

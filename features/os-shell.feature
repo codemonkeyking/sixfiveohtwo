@@ -158,6 +158,31 @@ Feature: OS shell on a mounted root
     When I enter the shell command "sh go"
     Then the shell shows "1\n"
 
+  Scenario: The exit status of the last command
+    Given the root has the sample program "echo"
+    And I write text "xyz\n" to "a.txt"
+    And a mounted root
+    When I enter the shell command "grep zzz a.txt"
+    And I enter the shell command "echo $?"
+    Then the shell shows "1\n"
+    When I enter the shell command "nosuch"
+    And I enter the shell command "echo $?"
+    Then the shell shows "127\n"
+
+  Scenario: A script takes arguments
+    Given the root has the sample program "echo"
+    And I write text "echo $0 $# $2 $1\n" to "go"
+    And a mounted root
+    When I enter the shell command "sh go a b"
+    Then the shell shows "go 2 b a\n"
+
+  Scenario: The last word of the previous command
+    Given I write text "xyz\n" to "notes.txt"
+    And a mounted root
+    When I enter the shell command "ls notes.txt"
+    And I enter the shell command "cat $_"
+    Then the shell shows "xyz\n"
+
   Scenario: An earlier line is mended and entered again
     Given I write text "xyz\n" to "ab"
     And a mounted root
