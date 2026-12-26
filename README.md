@@ -4,6 +4,23 @@ A MOS NMOS 6502 simulator with an Apple IIe–style hex monitor. You deposit byt
 
 Legal documented NMOS opcodes are implemented. It is not a 65C02 and it does not execute undocumented encodings. Decimal mode (`SED`) follows NMOS ADC and SBC behavior, including its N, V, and Z quirks. Instruction cycle costs follow the MOS 6502 tables as published at [masswerk](https://www.masswerk.at/6502/6502_instruction_set.html).
 
+## Install on macOS
+
+On a Mac with Apple silicon (macOS 11 or later), open `six-<version>-arm64.dmg`, if a [release](https://github.com/codemonkeyking/sixfiveohtwo/releases) has one, or build it with `make dmg`. Drag `six` to Applications and open it: it boots the [OS shell](#os-shell), and nothing else has to be installed.
+
+The app is not notarized by Apple, so macOS blocks a downloaded copy the first time. Close that message, open System Settings > Privacy & Security, scroll down to the line about `six`, and choose Open Anyway. A copy that you built yourself is not blocked.
+
+The shell's `/` is the folder `six` in your Documents. The first start makes it and copies the examples there. If a folder of that name is there already, macOS asks whether the app may use Documents. A newer version updates the ones you have not changed, and leaves your changes, your own files and what you deleted. If iCloud syncs your Documents, it syncs this folder too. [docs/os.md](docs/os.md#the-macos-app) has the details ([ADR 0150](docs/adr/0150-an-app-for-macos.md)).
+
+### Uninstall
+
+1. Quit `six`. To clear its entries in Privacy & Security too, run `tccutil reset All io.github.codemonkeyking.six` in Terminal while the app is still installed.
+2. Move `six` from Applications to the Trash.
+3. In Finder, choose Go > Go to Folder, enter `~/Library/Application Support`, and move the folder `six` there to the Trash. It records which files the app installed.
+4. Move the folder `six` in your Documents to the Trash, but only if you want nothing in it: it also holds every file that you made or changed in the shell.
+
+The app installs no background services. If you keep the folder in Documents and install the app again, it leaves the files that you changed alone.
+
 ## Run
 
 Needs [mise](https://mise.jdx.dev/) for Rust 1.100.1 (`mise.toml`), and on Linux the headers of ALSA (`libasound2-dev`).
@@ -159,6 +176,7 @@ flowchart LR
 | `lib/six/` | cc65 `six` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
 | `include/six.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
 | `crates/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
+| `crates/bundle`, `scripts/dmg.sh` | Prepare the macOS app and make its disk image (`make dmg`) |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (arrows or A/D steer, S stops, space fires, Esc quits) |

@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 png = "=0.18.1"
+sha2 = { version = "=0.11.3", default-features = false }
 signal-hook = { version = "=0.4.6", default-features = false }
 six-assemble = { path = "../assemble" }
 six-cc = { path = "../cc" }

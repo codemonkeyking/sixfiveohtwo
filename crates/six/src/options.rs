@@ -20,6 +20,8 @@ pub struct Launch {
     pub hz: i64,
     pub root: Option<PathBuf>,
     pub cc65: Option<PathBuf>,
+    /// The system's include files, which an app has with it. No option sets it.
+    pub include: Option<PathBuf>,
     pub headless: bool,
     pub screenshot: Option<PathBuf>,
     pub wav: Option<PathBuf>,

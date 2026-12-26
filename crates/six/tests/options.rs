@@ -49,6 +49,7 @@ fn every_option_is_taken() {
         hz: 16,
         root: Some("disk".into()),
         cc65: Some("/opt/cc65".into()),
+        include: None,
         headless: true,
         screenshot: Some("s.png".into()),
         wav: Some("a.wav".into()),

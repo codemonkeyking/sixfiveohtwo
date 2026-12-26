@@ -94,6 +94,16 @@ A program that would write the I/O page `$0800`–`$09FF` or `$D000`–`$FFFF` i
 
 The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. A program can draw in frames: each BRK shows the page, keeps the clock in step, latches a pending key in `KEYLAT`, and continues after the BRK, so `./life.asm` or `./orbits.asm` runs until a key stops it. Ctrl+C stops a program, and an unknown opcode stops it with `name: stopped at $XXXX (unknown)`; either way the shell prompts again. A key the program leaves latched is cleared at the prompt. In the window the title names the running program.
 
+## The macOS app
+
+`make dmg` builds a disk image with `six.app` ([ADR 0150](adr/0150-an-app-for-macos.md)); the [README](../README.md#install-on-macos) says how to install it. Opened, it boots the shell with `~/Documents/six` as `/`. Started with arguments, as in `/Applications/six.app/Contents/MacOS/six -h`, it is the `six` of the command line.
+
+- The first start copies the examples into that folder, and never replaces a file that is there. A new version replaces the files you have not changed. If you delete the whole folder, the next start makes it again.
+- `~/Library/Application Support/six/installed` records what was installed. Without it, the app takes every file that differs from its own for yours.
+- The programs are built already. Edit a source, and the next run builds it, which can take minutes at the machine's speed.
+- An image in `/bin` comes before its source. So after an edit to one of these, build its image: `asm -o /bin/sh /bin/sh.asm` or `asm -o /bin/splash /bin/splash.asm`. `run`, `cc`, `asm`, `cpp`, `mcc` and `make` are images from cc65; `cc` builds them too, `mcc` with `-overlay`.
+- `/include` is inside the app, so the include files change with it.
+
 ## Syscalls
 
 `.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`, but for the last five. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.

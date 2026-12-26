@@ -41,7 +41,7 @@ ICON_HELP := 📖
 
 EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin ttt
 
-.PHONY: help cc65 clib test lint fmt bdd check functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
+.PHONY: help cc65 clib test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -150,10 +150,10 @@ lint-clippy:
 test-cover: # each test in a process of its own, which is ten times as fast
 	@host="$$($(CARGO) -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')"; \
 	env "CARGO_TARGET_$${host}_RUNNER=$(CURDIR)/scripts/each-test.sh" \
-		$(CARGO) llvm-cov --quiet --locked --workspace --exclude six-examples --exclude six-features --fail-under-lines $(COVER_FLOOR)
+		$(CARGO) llvm-cov --quiet --locked --workspace --exclude six-bundle --exclude six-examples --exclude six-features --fail-under-lines $(COVER_FLOOR)
 
 test-examples: # they test C and 6502 code, for minutes if not optimized
-	@$(CARGO) test --quiet --locked --release --package six-examples
+	@$(CARGO) test --quiet --locked --release --package six-examples --package six-bundle
 
 bdd-features: # FEATURES=text runs the scenarios whose file and name hold the text (ADR 0141)
 	@$(CARGO) test --quiet --locked --release --package six-features -- --nocapture
@@ -186,6 +186,9 @@ SIX := $(CARGO) run --quiet --locked --release --package six --
 
 run: clib ## Boot the OS shell with examples/ mounted as / (six -root examples)
 	@$(SIX) -root examples < /dev/tty
+
+dmg: clib ## Build the macOS app and its disk image into target/dmg (ADR 0150)
+	@CARGO="$(CARGO)" scripts/dmg.sh
 
 lorem: ## Run examples/lorem.asm
 scroll: ## Run examples/scroll.asm

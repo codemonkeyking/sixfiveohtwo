@@ -1,0 +1,23 @@
+[package]
+name = "six-bundle"
+description = "Prepares what the macOS app of sixfiveohtwo holds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+png = "=0.18.1"
+six = { path = "../six" }
+six-assemble = { path = "../assemble" }
+six-cc = { path = "../cc" }
+six-computer = { path = "../computer" }
+six-monitor = { path = "../monitor" }
+six-osfs = { path = "../osfs" }
+six-window = { path = "../window" }
+
+[dev-dependencies]
+six-testroot = { path = "../testroot" }
