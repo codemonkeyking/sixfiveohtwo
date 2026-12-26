@@ -396,7 +396,7 @@ impl Host {
 
     fn break_program(&mut self) {
         if self.program.is_some() && self.interrupted() {
-            self.stop_program("interrupted");
+            self.stop_program("interrupted", STATUS_INTERRUPTED);
         }
     }
 
@@ -407,13 +407,13 @@ impl Host {
     fn step_program(&mut self, result: Outcome, wait: bool) -> bool {
         if result.stop != Stop::Brk {
             let reason = format!("stopped at ${:04X} ({})", self.core().pc, result.stop);
-            self.stop_program(&reason);
+            self.stop_program(&reason, STATUS_CRASHED);
             return true;
         }
         self.show_frame();
         let key = self.terminal.borrow_mut().poll_key();
         if key == Try::Closed || self.interrupted() {
-            self.stop_program("interrupted");
+            self.stop_program("interrupted", STATUS_INTERRUPTED);
             return true;
         }
         match key {
@@ -423,11 +423,12 @@ impl Host {
     }
 
     /// Abandons the program and resumes the shell where it prints
-    /// "name: reason" and prompts again.
-    fn stop_program(&mut self, reason: &str) {
+    /// "name: reason", keeps the status for $? and prompts again.
+    fn stop_program(&mut self, reason: &str, status: u8) {
         let name = self.program.clone().unwrap_or_default();
         let text = [&name, &b": "[..], reason.as_bytes()].concat();
         put_string(self.core(), IO_BUF, &text);
+        self.core().memory[EXIT_STATUS] = status;
         self.end_program();
         self.reset_devices();
         self.core().pc = SHELL_ABORT;

@@ -38,6 +38,11 @@ const PATH: u16 = 0xa0;
 const MODE: usize = 0xa3;
 const COUNT: u16 = 0xa4;
 pub(crate) const ERRNO: usize = 0xa6;
+/// The exit status of a program.
+pub(crate) const EXIT_STATUS: usize = 0xad;
+/// The statuses of a program that Ctrl+C or a crash stopped, as in sh.
+pub(crate) const STATUS_INTERRUPTED: u8 = 130;
+pub(crate) const STATUS_CRASHED: u8 = 132;
 const DIR_FLAG: usize = 0xa7;
 const ENTRY: usize = 0xab;
 pub(crate) const IO_BUF: u16 = 0x0400;

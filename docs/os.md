@@ -35,7 +35,7 @@ In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is 
 | `grep [-inv] text [file...]` | Print the lines that hold `text`, in files or in standard input. The text is one word without special characters, but the shell expands `*` and `?` in it. `-i` ignores case, `-n` prints line numbers, `-v` prints the other lines. Lines over 4,096 bytes are searched in pieces. The exit status is 0, 1 when no line was printed, or 2 after an error | `usage: grep [-inv] text [file...]` |
 | `clear` | Blank the screen and restore the boot colors; nothing when output is redirected | |
 | `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it. `ls` and the other programs load at `$0A00`, so to see what a program left there, enter `mon` before any of them | `mon: path: No such file or directory`, loader errors |
-| `sh file` | Run the lines of a file, see [Scripts](#scripts) | `sh: file: No such file or directory`, `Is a directory`, `Too many open files` (over four deep), `missing operand`, `too many operands` |
+| `sh file [arg...]` | Run the lines of a file with these arguments, see [Scripts](#scripts) | `sh: file: No such file or directory`, `Is a directory`, `Too many open files` (over four deep), `missing operand` |
 | `exit` | End the session, or the script it is in | |
 | `sleep n` | `/bin/sleep`: wait `n` seconds (0–255) on the interval timer; keys typed meanwhile wait for the shell ([ADR 0113](adr/0113-interval-timer-and-irq.md)) | `usage: sleep seconds` |
 | `play file` | `/bin/play`: play a PCM `.wav` file (8 or 16 bits, mono or stereo, 4,000 to 44,100 Hz) or an MP3 file (16,000 to 48,000 Hz) to its end; any key stops it ([ADR 0122](adr/0122-play-wav-files.md), [ADR 0126](adr/0126-play-mp3-files.md)) | `usage: play file`, `play: file.wav: No such file or directory`, `Is a directory`, `Not a WAV or MP3 file that can be played` |
@@ -55,16 +55,59 @@ In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is 
 
 ### Variables
 
-`NAME=value`, alone on a line, sets a variable, and `NAME=` removes it. `$NAME` anywhere in a line becomes the value, or nothing when there is none, before wildcards and redirects are read. A name has letters, digits and `_` and does not start with a digit; a `$` before anything else stays. A value is one word. All of them share 254 bytes (`no room for variables`) and last until the machine starts again. They are not passed to programs.
+`NAME=value`, alone on a line, sets a variable, and `NAME=` removes it. `$NAME` anywhere in a line becomes the value, or nothing when there is none, before wildcards and redirects are read. A name has letters, digits and `_` and does not start with a digit; a `$` before anything else stays, except in the special parameters below. A value is one word. All of them share 254 bytes (`no room for variables`) and last until the machine starts again. They are not passed to programs.
 
 ```
 /$ D=/lib/mcc
 /$ ls $D/*.h
 ```
 
+### Special parameters
+
+These are replaced where variables are, and mean what they mean in `sh` ([ADR 0152](adr/0152-special-parameters-of-the-shell.md)):
+
+| Parameter | Value |
+| --- | --- |
+| `$?` | The exit status of the last command |
+| `$_` | The last word of the previous command, after wildcards and without redirects; lines that a program queued do not count |
+| `$0` | The name of the script as given to `sh`, or `sh` at the prompt |
+| `$1` to `$9` | An argument of the script, or nothing; `$10` is `$1` and a `0` |
+| `$#` | How many arguments there are |
+| `$*`, `$@` | All arguments |
+| `$!` | Nothing, as there are no background jobs |
+
+`$$` stays, as there are no processes. Without quotes there is no way to type `$1` or `$?` as text.
+
+```
+/$ grep zzz notes.txt
+/$ echo $?
+1
+/$ cat notes.txt
+milk
+/$ wc $_
+       1       1       5 notes.txt
+```
+
+| Status | After |
+| --- | --- |
+| 0 | A command that worked, or a variable that was set |
+| 1 to 255 | A program that said so: `exit(n)` in C, `EXITST` in assembly |
+| 1 | A built-in that failed, a line the shell refused, or a script that could not be read |
+| 126 | A program that cannot be loaded |
+| 127 | A command or path that does not exist |
+| 130 | Ctrl+C |
+| 132 | An unknown opcode |
+
+A pipeline has the status of the last stage that ran, a script that of its last command, and a program that queued lines that of the last line that ran. An empty line, a comment and `exit` in a script change nothing.
+
 ### Scripts
 
-`sh file` runs each line of a file as if it was typed, without showing it. From a `#` at the start of a word, the rest of a line is a comment. A line that fails does not stop the script; Ctrl+C, a crash, and a line over 254 characters (`line too long`) do. `exit` ends the script. A script can run another, up to four deep, and `cd` in it stays in effect. A program in a script reads the keyboard as usual. A redirect of `sh` itself does not reach the lines it runs.
+`sh file` runs each line of a file as if it was typed, without showing it. From a `#` at the start of a word, the rest of a line is a comment. A line that fails does not stop the script; Ctrl+C, a crash, and a line over 254 characters (`line too long`) do. `exit` ends the script. A script can run another, up to four deep, and `cd` in it stays in effect. Words after the file are its arguments, and each script has its own. A program in a script reads the keyboard as usual. A redirect of `sh` itself does not reach the lines it runs. With the line `cat $1 | grep $2` in a file `find`:
+
+```
+/$ sh find notes.txt milk
+milk
+```
 
 ### Redirection and pipes
 
