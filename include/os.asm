@@ -27,6 +27,10 @@ SYSQUEUE = $D933 ; queue the NUL-terminated line at PATHPTR for the shell to run
 SYSSLOT  = $FCD8 ; point the memory manager at IOBUF and slot A (0-254) of the 64-byte slots in bank 1 from $7800; then store 0 (stash) or 1 (fetch) to $0887
 SYSCOLS  = $FC20 ; print the NUL-terminated names of slots 0 on in columns: $50 = how many (1-255), $51 = the longest (1-38 characters) (ADR 0127)
 
+SHGETLN  = $BB0C ; read a typed line with the shell's line editor: SHLINEN characters at SHLINE; carry set for Ctrl+D on an empty line; uses $B0-$B5 (ADR 0151)
+SHLINE   = $0200
+SHLINEN  = $B0
+
 SYSERRT  = $D870 ; A = an error code: returns the address of its text in A (low) and X (high) (ADR 0128)
 SYSNUM8  = $EF33 ; print the 24-bit number at $42-$44 as eight right-aligned columns; uses $42-$49 (ADR 0128)
 SYSMATCH = $EA1C ; carry set when the name in IOBUF matches the pattern (* and ?) from $0200 + X to $0200 + ($B4); X is not 0; uses $B8, $B9 (ADR 0128)

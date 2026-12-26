@@ -15,7 +15,7 @@ In native build mode the shell runs a `.asm` or `.c` program by building it with
 - **THEN** the program runs and `bin/hi.img` exists
 
 ### Requirement: Native mode runs sources through run
-In native build mode, a command that resolves to a `.asm` or `.c` file MUST run through `run` with the command's arguments instead of the host assembler or compiler, except `/bin/splash.asm`, which the host MUST assemble as it does `/bin/sh.asm`. A resolved binary MUST load as before and take precedence over a source. A miss MUST report `command not found` as before.
+In native build mode, a command that resolves to a `.asm` or `.c` file MUST run through `run` with the command's arguments instead of the host assembler or compiler, except `/bin/splash.asm` and the commands of the shell, which the host MUST assemble as it does `/bin/sh.asm`. A resolved binary MUST load as before and take precedence over a source. A miss MUST report `command not found` as before.
 
 #### Scenario: Run an assembly program in native mode
 - **GIVEN** native mode and a root holding `bin/hello.asm` and the `asm` image
@@ -46,3 +46,16 @@ While `/bin/run`, `/bin/cc`, `/bin/asm` (and for C `/bin/cpp` and `/bin/mcc`) ar
 #### Scenario: Headless default
 - **WHEN** `six -headless -root dir` runs a `.asm` program
 - **THEN** the host assembler builds it
+
+### Requirement: The host assembles the commands of the shell
+In native mode the host MUST assemble `ls`, `cat`, `more`, `rm`, `mv`, `mkdir`, `clear`, `cp`, `head`, `wc` and `grep` when `/bin` has only their `.asm` source, so that they run at once and keep their pipes and redirects.
+
+#### Scenario: A pipeline in native mode
+- **GIVEN** native mode with all the tools in `/bin`, and a file `notes.txt`
+- **WHEN** the operator enters `ls | grep notes`
+- **THEN** the screen shows `notes.txt`, and no `run` line is shown
+
+#### Scenario: A redirect in native mode
+- **GIVEN** native mode with all the tools in `/bin`, and a file `a` that holds `xyz`
+- **WHEN** the operator enters `cat a > b`
+- **THEN** the host file `b` holds `xyz`

@@ -218,7 +218,7 @@ fn hooks_hear_the_end_of_each_program_once() {
         ("bin/frames.asm", FRAMES.as_bytes()),
     ];
     let mut s = os_with(&files, hooks.options());
-    for (line, ended) in [("ls", 0), ("quick", 1), ("crash", 2)] {
+    for (line, ended) in [("cd", 0), ("quick", 1), ("crash", 2)] {
         s.enter(line);
         assert_eq!((hooks.dones(), hooks.starts()), (ended, ended), "{line}");
     }
@@ -226,7 +226,7 @@ fn hooks_hear_the_end_of_each_program_once() {
     assert_eq!(hooks.dones(), 2);
     s.keys("\x03");
     assert_eq!(hooks.dones(), 3);
-    for line in ["quick | quick", "ls"] {
+    for line in ["quick | quick", "cd"] {
         s.enter(line);
         assert_eq!((hooks.dones(), hooks.starts()), (5, 5), "{line}");
     }

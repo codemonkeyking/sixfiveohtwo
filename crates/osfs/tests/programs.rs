@@ -367,6 +367,22 @@ fn the_host_builds_the_startup_screen() {
     assert!(f.has_startup_screen());
 }
 
+#[test]
+fn the_host_builds_the_commands_of_the_shell() {
+    assert_eq!(COMMANDS, six_testroot::COMMANDS);
+    let paths = COMMANDS.map(|name| format!("bin/{name}.asm"));
+    let mut files: Vec<_> = paths.iter().map(|path| (&path[..], HI)).collect();
+    files.extend([("bin/echo.asm", HI), ("ls.asm", HI), ("bin/wc.c", HI)]);
+    let (mut f, root) = native(&["run", "cc", "asm"], &files);
+    for name in COMMANDS {
+        assert_eq!(exec(&mut f, name), "/dev/image: 00 0B 60", "{name}");
+    }
+    assert_eq!(exec(&mut f, "echo"), "build /bin/echo.asm");
+    assert_eq!(exec(&mut f, "./ls.asm"), "build /ls.asm");
+    root.write("bin/ls", TOOL);
+    assert_eq!(exec(&mut f, "ls"), "/bin/ls: 00 0A 60");
+}
+
 /// A directory with root/, sys/ and outside.inc; sys holds sys.inc.
 fn include_fixture() -> (Fs, Root) {
     let parent = Root::new(&[

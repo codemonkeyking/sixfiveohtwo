@@ -29,7 +29,7 @@ pub use dev::{Console, NoConsole};
 use dev::{DEV, Device, is_dev};
 pub use errno::Errno;
 pub use image::{IMAGE_STAGE, build_image};
-pub use program::{PROGRAM_BASE, Program, Refusal, SHELL_BASE, SHELL_END, is_shell};
+pub use program::{COMMANDS, PROGRAM_BASE, Program, Refusal, SHELL_BASE, SHELL_END, is_shell};
 use redirect::Redirect;
 pub use six_text::Bank;
 

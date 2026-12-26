@@ -66,6 +66,16 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "echo one two"
     Then the shell shows "one two"
 
+  Scenario: The commands of the shell keep their pipes and redirects
+    Given I write text "xyz" to "notes.txt"
+    And native build is on with the toolchain installed
+    When I enter the shell command "ls | grep notes"
+    Then the shell shows "grep notes\nnotes.txt\n/$ "
+    And the shell does not show "run "
+    When I enter the shell command "cat notes.txt > copy"
+    Then the file "copy" holds text "xyz"
+    And the shell does not show "run "
+
   Scenario: Without the tools native build falls back to the host
     Given I write the file "hello.asm":
       """

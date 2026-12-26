@@ -16,12 +16,45 @@ pub fn repository() -> PathBuf {
     here.ancestors().nth(2).unwrap_or(here).to_owned()
 }
 
-/// The source of examples/bin/sh.asm with its include of include/os.asm written
-/// out, so it assembles in any root.
+/// The programs of examples/bin that are the commands of the shell (ADR 0151).
+pub const COMMANDS: [&str; 11] = [
+    "ls", "cat", "more", "rm", "mv", "mkdir", "clear", "cp", "head", "wc", "grep",
+];
+
+/// A source of the repository with its includes written out, so it assembles in
+/// any root.
+fn whole(path: &Path) -> String {
+    let source = fs::read_to_string(path).unwrap();
+    let mut out = String::new();
+    for line in source.lines() {
+        let include = line.strip_prefix(".include \"");
+        match include.and_then(|rest| rest.strip_suffix('"')) {
+            Some(name) => out += &whole(&path.parent().unwrap().join(name)),
+            None => out += line,
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// The source of a program of examples/bin, for any root.
+pub fn program(name: &str) -> String {
+    whole(&repository().join(format!("examples/bin/{name}.asm")))
+}
+
+/// The source of the shell, for any root.
 pub fn shell() -> String {
-    let read = |name: &str| fs::read_to_string(repository().join(name)).unwrap();
-    let include = ".include \"../../include/os.asm\"";
-    read("examples/bin/sh.asm").replacen(include, &read("include/os.asm"), 1)
+    program("sh")
+}
+
+/// Writes the shell and its commands into bin/, but for those that are there.
+pub fn install_shell(root: &Root) {
+    for name in ["sh"].iter().chain(&COMMANDS) {
+        let path = format!("bin/{name}.asm");
+        if !root.exists(&path) {
+            root.write(&path, program(name));
+        }
+    }
 }
 
 /// A temporary directory, which goes when this is dropped.
@@ -41,12 +74,10 @@ impl Root {
         Self::new::<&str>(&[])
     }
 
-    /// The files and the shell.
+    /// The files, the shell and its commands.
     pub fn with_shell<B: AsRef<[u8]>>(files: &[(&str, B)]) -> Self {
         let root = Self::new(files);
-        if !root.join("bin/sh.asm").exists() {
-            root.write("bin/sh.asm", shell());
-        }
+        install_shell(&root);
         root
     }
 

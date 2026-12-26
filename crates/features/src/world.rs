@@ -13,7 +13,7 @@ use six_computer::Computer;
 use six_cpu::Cpu;
 use six_monitor::{Host, Options, Registers, SHELL, start};
 use six_osfs::{Fs, build_image};
-use six_testroot::{Root, repository, shell};
+use six_testroot::{Root, install_shell, repository};
 
 use crate::sound::{Listener, Recorder};
 
@@ -186,9 +186,7 @@ impl World {
         if self.root.is_none() {
             self.workspace();
         }
-        if !self.root().exists("bin/sh.asm") {
-            self.root().write("bin/sh.asm", shell());
-        }
+        install_shell(self.root());
         self.mounted = true;
         // The shell takes the machine over from the monitor.
         if let Some(host) = self.session.take() {

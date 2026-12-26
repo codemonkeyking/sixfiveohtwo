@@ -166,6 +166,7 @@ flowchart LR
 | `crates/osfs` | Host side of the OS: the mounted root, current directory, file handles, `/bin` loading |
 | `include/os.asm` | Syscall, zero-page, and error-code `=` names for `/bin` programs |
 | `examples/bin/vi.asm` | vi-style editor run from the shell as `vi path` |
+| `examples/bin/ls.asm`, `cat`, `more`, `rm`, `mv`, `mkdir`, `clear`, `cp`, `head`, `wc`, `grep` | The commands of the shell; `examples/lib/bin/tool.asm` has what they share ([docs/os.md](docs/os.md#commands)) |
 | `examples/bin/echo.asm` | Prints its arguments (`echo one two`) |
 | `examples/bin/sleep.asm` | Waits `n` seconds on the interval timer (`sleep 2`) |
 | `examples/bin/play.asm` | Plays a `.wav` or MP3 file until its end or a key (`play tone.wav`); `-wav` makes a `.wav` |

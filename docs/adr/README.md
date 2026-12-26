@@ -154,3 +154,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0148](0148-refreshed-examples.md) | Examples use what the machine has, and some stay simple | Accepted |
 | [0149](0149-icon-on-the-dock-tile.md) | An icon drawn by code, on a view in the Dock tile | Accepted |
 | [0150](0150-an-app-for-macos.md) | An app for macOS, with the examples in Documents | Accepted |
+| [0151](0151-commands-in-bin.md) | Commands of the shell as programs of `/bin` | Accepted |

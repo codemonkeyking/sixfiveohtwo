@@ -18,6 +18,8 @@ In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is 
 
 ### Commands
 
+`cd`, `mon`, `sh` and `exit` are built in. All others are programs of `/bin` ([ADR 0151](adr/0151-commands-in-bin.md)), so a root needs their sources or images there, as `examples/bin` has: with `sh.asm` alone, `ls` is `command not found`. A root's own `/bin/ls` replaces `ls`. The host assembles `ls`, `cat`, `more`, `rm`, `mv`, `mkdir`, `clear`, `cp`, `head`, `wc` and `grep` also in native mode, so they keep their pipes and redirects. A command that reports an error leaves an exit status that is not 0, which drops queued lines.
+
 | Command | What it does | Errors |
 | --- | --- | --- |
 | `cd [dir]` | Change directory; no argument goes to `/` | `cd: dir: No such file or directory`, `Not a directory` |
@@ -26,8 +28,13 @@ In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is 
 | `cat [file...]` | Print each file; a missing one is reported and skipped. With no file, copy standard input: typed lines until Ctrl+D on an empty line, or the redirected input | `cat: file: No such file or directory`, `Is a directory` |
 | `rm file...` | Remove each file; a failure is reported and the rest go on | `rm: file: No such file or directory`, `Is a directory`, `missing operand` |
 | `mv src dst` | Move `src` to `dst`, or into `dst` when it is a directory; a file at `dst` is replaced | `mv: src: No such file or directory`, `Permission denied`, `missing operand`, `too many operands` |
-| `more [file]` | Print the file, or standard input, pausing with `--More--` after 23 rows: Space shows a page, Return one row, `q` quits. No pauses when output is redirected | `more: file: No such file or directory` |
-| `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it | `mon: path: No such file or directory`, loader errors |
+| `more [file...]` | Print the files, or standard input, pausing with `--More--` after 23 rows: Space shows a page, Return one row, `q` quits. No pauses when output is redirected | `more: file: No such file or directory` |
+| `cp src dst`, `cp src... dir` | Copy a file to `dst`, or files into a directory, byte for byte; a file at the destination is replaced. The copy is written to `.cp~` beside it and renamed, so a copy that fails leaves the old file | `cp: src: No such file or directory`, `Is a directory`, `cp: dst: Not a directory`, `missing operand` |
+| `head [-n count] [file...]` | Print the first 10 lines, or `count` (0–65535), of each file or of standard input. Several files get a line `==> file <==` each | `usage: head [-n count] [file...]` |
+| `wc [-lwc] [file...]` | Count lines, words and bytes of each file or of standard input, and a `total` of several files. Options choose the counts | `usage: wc [-lwc] [file...]` |
+| `grep [-inv] text [file...]` | Print the lines that hold `text`, in files or in standard input. The text is one word without special characters, but the shell expands `*` and `?` in it. `-i` ignores case, `-n` prints line numbers, `-v` prints the other lines. Lines over 4,096 bytes are searched in pieces. The exit status is 0, 1 when no line was printed, or 2 after an error | `usage: grep [-inv] text [file...]` |
+| `clear` | Blank the screen and restore the boot colors; nothing when output is redirected | |
+| `mon [path]` | Jump to the hex monitor at `$F000`; its `X` or `Q` comes back to the prompt. With a path, first load that file (`.asm` assembled, else a binary with its load address) and print `$XXXX`, without running it. `ls` and the other programs load at `$0A00`, so to see what a program left there, enter `mon` before any of them | `mon: path: No such file or directory`, loader errors |
 | `sh file` | Run the lines of a file, see [Scripts](#scripts) | `sh: file: No such file or directory`, `Is a directory`, `Too many open files` (over four deep), `missing operand`, `too many operands` |
 | `exit` | End the session, or the script it is in | |
 | `sleep n` | `/bin/sleep`: wait `n` seconds (0–255) on the interval timer; keys typed meanwhile wait for the shell ([ADR 0113](adr/0113-interval-timer-and-irq.md)) | `usage: sleep seconds` |
@@ -101,7 +108,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 - The first start copies the examples into that folder, and never replaces a file that is there. A new version replaces the files you have not changed. If you delete the whole folder, the next start makes it again.
 - `~/Library/Application Support/six/installed` records what was installed. Without it, the app takes every file that differs from its own for yours.
 - The programs are built already. Edit a source, and the next run builds it, which can take minutes at the machine's speed.
-- An image in `/bin` comes before its source. So after an edit to one of these, build its image: `asm -o /bin/sh /bin/sh.asm` or `asm -o /bin/splash /bin/splash.asm`. `run`, `cc`, `asm`, `cpp`, `mcc` and `make` are images from cc65; `cc` builds them too, `mcc` with `-overlay`.
+- An image in `/bin` comes before its source. So after an edit to `sh.asm`, `splash.asm` or a command such as `ls.asm`, build its image: `asm -o /bin/ls /bin/ls.asm`. `run`, `cc`, `asm`, `cpp`, `mcc` and `make` are images from cc65; `cc` builds them too, `mcc` with `-overlay`.
 - `/include` is inside the app, so the include files change with it.
 
 ## Syscalls
@@ -125,7 +132,8 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSLOAD` | `$D927` | `PATHPTR` = a path (never `/bin`) | File loaded by the 6502 loader, `ENTRY`; error text in `IOBUF` |
 | `SYSREMOVE` | `$D92A` | `PATHPTR` | File removed; `EISDIR` for a directory |
 | `SYSRENAME` | `$D92D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
-| `SYSCLEAR` | `$D936` | | Palette and text page back to the boot defaults; the next prompt is white on black (the `clear` built-in uses it, ADR 0110) |
+| `SYSCLEAR` | `$D936` | | Palette and text page back to the boot defaults; the next prompt is white on black (`clear` uses it, ADR 0110) |
+| `SHGETLN` | `$BB0C` | | A line typed with the shell's line editor: `SHLINEN` (`$B0`) characters at `SHLINE` (`$0200`). Carry set for Ctrl+D on an empty line. Uses `$B0`–`$B5` (ADR 0151) |
 | `SYSSLOT` | `$FCD8` | A = 0–254 | Memory manager set to `IOBUF` and slot A, 64 bytes at `$7800` + 64 × A of bank 1; a store of 0 (stash) or 1 (fetch) to `MMCMD` then copies it (ADR 0127) |
 | `SYSCOLS` | `$FC20` | `$50` = how many names are in the slots (1–255), `$51` = the longest (1–38) | The names in columns through PRINT and COUT; uses `$50`–`$55` and `IOBUF` (ADR 0127) |
 | `SYSERRT` | `$D870` | A = an error code | Address of its text in A (low) and X (high); `I/O error` for an unknown one (ADR 0128) |
