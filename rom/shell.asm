@@ -1,7 +1,7 @@
 ; OS syscall image at $D900 (ADR 0065, ADR 0110). `six -root dir` boots here with
 ; dir mounted as /. The image holds the syscall jump table (include/os.asm), the
 ; file-device syscall stubs, the image loader (ADR 0108) and a boot stub that
-; loads /bin/sh into $BB00-$C7FF and runs it. The prompt, built-ins, pipelines,
+; loads /bin/sh into $BB00-$C7FF and runs it. The prompt, pipelines,
 ; queue and line editor are the shell, examples/bin/sh.asm.
 ;
 ; Syscalls store a request code (13-22, 24, 26-29) at $93 and call YIELD; the host

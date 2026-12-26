@@ -98,6 +98,12 @@ fn the_shell_runs_and_builds_programs() {
     assert!(!out.contains("asm -o"), "{out}");
     assert!(session.enter("cc -o hi hello.c").contains("cpp hello.c"));
     assert_eq!(session.enter("./hi"), "./hi\nHELLO\n/$ ");
+    for name in six_osfs::COMMANDS {
+        let image = format!("Documents/six/bin/{name}");
+        assert!(session.home.join(&image).is_file(), "{name}");
+    }
+    let out = session.enter("ls | grep hello.c");
+    assert!(out.ends_with("\nhello.c\n/$ "), "{out}");
     // An edited source is built again, one from the app is not.
     let file = session.home.join("Documents/six/bin/echo.asm");
     let source = fs::read_to_string(&file).unwrap() + "\n; mine\n";
@@ -120,7 +126,8 @@ fn a_source_that_does_not_build_is_named() {
     let mut names = Vec::new();
     for name in tracked(&repository(), "examples").unwrap() {
         if name.contains('/') && !name.ends_with(".mp3") && !name.starts_with("mcc/") {
-            let tool = ["asm", "cc", "cpp", "make", "mcc", "run", "sh", "splash"];
+            let mut tool = vec!["asm", "cc", "cpp", "make", "mcc", "run", "sh", "splash"];
+            tool.extend(six_osfs::COMMANDS);
             let stem = name
                 .strip_prefix("bin/")
                 .and_then(|name| name.split('.').next());

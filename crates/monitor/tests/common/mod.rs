@@ -11,7 +11,7 @@ use six_cpu::Cpu;
 use six_keyboard::Try;
 use six_monitor::*;
 use six_osfs::Fs;
-use six_testroot::{Root, repository};
+use six_testroot::{Root, install_shell, repository};
 
 pub const HERTZ: u64 = 1_023_000;
 
@@ -21,7 +21,7 @@ pub struct Session {
     pub root: Root,
 }
 
-/// Writes the files into a root with the shell. @INC@ is the repository's
+/// Writes the files into a root with the shell and its commands. @INC@ is the repository's
 /// include directory from the directory of a file, because an include that
 /// starts with a slash is read from the root (ADR 0086).
 pub fn root_with<B: AsRef<[u8]>>(files: &[(&str, B)]) -> Root {
@@ -35,9 +35,7 @@ pub fn root_with<B: AsRef<[u8]>>(files: &[(&str, B)]) -> Root {
             Err(_) => root.write(name, body),
         }
     }
-    if !root.exists("bin/sh.asm") {
-        root.write("bin/sh.asm", six_testroot::shell());
-    }
+    install_shell(&root);
     root
 }
 

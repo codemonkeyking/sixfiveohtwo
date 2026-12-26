@@ -42,9 +42,15 @@ fn mkdir() {
 
 #[test]
 fn ls() {
-    let mut s = os(&[("a.txt", "12345"), ("bin/vi", "xx")]);
+    let mut s = os(&[
+        ("a.txt", "12345"),
+        ("bin/", ""),
+        ("d/sh", ""),
+        ("d/vi", "xx"),
+    ]);
+    s.want("ls -l d", "-        0 sh\n-        2 vi\n");
+    std::fs::remove_dir_all(s.root.join("d")).unwrap();
     s.want("ls -l", "-        5 a.txt\nd        - bin/\n");
-    s.want("ls bin", "sh.asm  vi\n");
     s.want("ls -l a.txt", "-        5 a.txt\n");
     s.want("ls nope", "ls: nope: No such file or directory\n");
     s.want("ls -x", "a.txt  bin/\n");
@@ -403,8 +409,8 @@ fn more_pages() {
 #[test]
 fn redirects_and_pipes() {
     let mut s = os(&[("a", "xyz"), ("long.txt", &numbered(30))]);
-    s.want("ls bin > list.txt", "");
-    assert_eq!(s.root.read("list.txt"), "sh.asm\n");
+    s.want("ls a long.txt > list.txt", "");
+    assert_eq!(s.root.read("list.txt"), "a\nlong.txt\n");
     s.want("cat < a > b", "");
     assert_eq!(s.root.read("b"), "xyz");
     s.want("cat < nope.txt", "nope.txt: No such file or directory\n");
@@ -534,14 +540,14 @@ fn ls_prints_columns() {
     listed(&strs(&names)).want("ls d", &columns(&strs(&names), 20));
 }
 
-/// The names wait in bank 1, so the program in main memory is not touched.
+/// The names wait in bank 1, so ls needs no main memory but its own.
 #[test]
-fn ls_keeps_main_memory() {
+fn ls_keeps_the_memory_above_it() {
     let mut s = listed(&strs(&numbers("n", 40)));
-    let fill: Vec<u8> = (0x0a00..0xbb00).map(|at: u32| (at * 7) as u8).collect();
-    s.poke(0x0a00, &fill);
+    let fill: Vec<u8> = (0x1000..0xbb00).map(|at: u32| (at * 7) as u8).collect();
+    s.poke(0x1000, &fill);
     assert!(s.enter("ls d").contains("n001  n00"));
-    assert!(s.bytes(0x0a00, fill.len()) == fill);
+    assert!(s.bytes(0x1000, fill.len()) == fill);
 }
 
 #[test]
@@ -771,10 +777,11 @@ fn a_line_too_long_for_the_queue_says_so() {
 #[test]
 fn a_redirect_takes_no_wildcard() {
     let mut s = os(&[("a", "1")]);
+    let programs = count(&s, "bin");
     for line in ["ls > *.txt", "cat < ?", "cat a | cat > *", "ls > bin/?"] {
         s.want(line, "misplaced wildcard\n");
     }
-    assert_eq!((count(&s, "."), count(&s, "bin")), (2, 1));
+    assert_eq!((count(&s, "."), count(&s, "bin")), (2, programs));
 }
 
 #[test]

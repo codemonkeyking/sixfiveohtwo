@@ -30,6 +30,21 @@ pub fn is_shell(abs: &[u8]) -> bool {
 /// does not wait for the tools (ADR 0129).
 const STARTUP: [&[u8]; 2] = [b"/bin/splash", b"/bin/splash.asm"];
 
+/// The commands of the shell that are programs of /bin (ADR 0151). The host
+/// builds these too: a source that `run` builds loses its pipe or redirect.
+pub const COMMANDS: [&str; 11] = [
+    "ls", "cat", "more", "rm", "mv", "mkdir", "clear", "cp", "head", "wc", "grep",
+];
+
+/// Reports whether `abs` is the source of a program that the host builds in
+/// native mode too.
+fn is_for_host(abs: &[u8]) -> bool {
+    let name = abs.strip_prefix(b"/bin/");
+    let name = name.and_then(|name| name.strip_suffix(b".asm"));
+    let command = |name: &[u8]| COMMANDS.iter().any(|command| command.as_bytes() == name);
+    STARTUP.contains(&abs) || name.is_some_and(command)
+}
+
 /// What the shell does to run a program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Program {
@@ -153,7 +168,7 @@ impl Fs {
             _ => return None,
         };
         let installed = |tool: &&str| self.loadable(&[b"/bin/", tool.as_bytes()].concat());
-        let native = !STARTUP.contains(&&abs[..]) && tools.iter().all(installed);
+        let native = !is_for_host(&abs) && tools.iter().all(installed);
         native.then_some(abs)
     }
 

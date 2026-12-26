@@ -116,7 +116,8 @@ fn an_app_boots_the_shell_in_documents() {
 #[test]
 fn the_include_directory_of_the_app_is_read() {
     let shell = six_testroot::shell();
-    let mac = Mac::new(&[("bin/sh.asm", &shell)]);
+    let cat = six_testroot::program("cat");
+    let mac = Mac::new(&[("bin/sh.asm", &shell), ("bin/cat.asm", &cat)]);
     let inside = mac.resources().join("include/x.asm");
     fs::write(inside, "from the app\n").unwrap();
     let world = World::typing("cat /include/x.asm\nexit\n");

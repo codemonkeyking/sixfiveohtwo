@@ -36,7 +36,7 @@ With their names and table entries (44 bytes) that is about 900 bytes: 700 in th
 
 **`cat` calls the shell's line editor** through a fifth `JMP` in the entry table at `$BB0C`, named in `include/os.asm`. `getline` is in the first part, which stays while programs run, and touches the second only at the prompt. Rejected: a second line editor in `cat`, which would lose the arrow keys or repeat about 200 bytes; and leaving `cat` built in, which keeps 150 bytes in the part with the least room.
 
-**`cp` writes `.cp~` beside the destination and renames it.** Opening the destination would empty it, which destroys the file for `cp a a`, and paths alone do not show that two names are one file. With the rename that case is harmless, and a copy that fails leaves the old file. `cp` uses `SYSREAD` and `SYSWRITE`, so no byte changes. A joined path over 255 bytes is an `I/O error`, as in `sh`.
+**`cp` writes `.cp~` beside the destination and renames it.** Opening the destination would empty it, which destroys the file for `cp a a`, and paths alone do not show that two names are one file. With the rename that case is harmless, and a copy that fails leaves the old file. `cp` uses `SYSREAD` and `SYSWRITE`, so no byte changes. A joined path over 255 bytes is an `I/O error`, as in `sh`. A typed line is too short to make one, so no test reaches it.
 
 **`grep` finds a fixed text.** Without quotes a pattern could hold no space and `*` would be expanded by the shell. `SYSMATCH` compares whole names of up to 255 bytes, so it does not help. A line is held in a buffer of 4,096 bytes; what is longer is searched in pieces of that size.
 
@@ -51,6 +51,7 @@ With their names and table entries (44 bytes) that is about 900 bytes: 700 in th
 - [A root of the user's without the programs loses `ls`] → `docs/os.md` says which files a root needs. The app installs them.
 - [In the app they are images, so an edit to `ls.asm` shows only after `asm -o /bin/ls /bin/ls.asm`] → the same as `sh`; add them to that list in `docs/os.md`.
 - [`mon` after `ls` no longer shows the last program's memory] → documented; `mon` right after the program works.
+- [In a window the host paces programs, but not built-ins, so `cat` of 1,000 lines takes 2 seconds] → Accepted: it is the machine's speed, and Ctrl+C now stops it.
 - [Loading a program for each command takes time] → measure `ls` in cycles before and after, and record it in the ADR.
 - [Ctrl+C in `cp` leaves `.cp~`] → the next `cp` in that directory replaces it.
 - [The 139 command lines in `crates/monitor/tests/shell.rs` guard this change] → they stay as they are, except where they list `bin`.

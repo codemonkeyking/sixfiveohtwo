@@ -11,7 +11,7 @@ use six_assemble::hostfile::TempDir;
 use six_cc::Toolchain;
 use six_computer::Computer;
 use six_monitor::{Host, Options, SHELL};
-use six_osfs::Fs;
+use six_osfs::{COMMANDS, Fs};
 
 use crate::{read, write};
 
@@ -19,9 +19,17 @@ use crate::{read, write};
 /// cannot build itself.
 const TOOLS: [&str; 6] = ["run", "cc", "asm", "cpp", "mcc", "make"];
 
-/// The programs that the host would assemble at each boot. As images they do
-/// not need the include directory beside the root.
-const BOOT: [&str; 2] = ["sh", "splash"];
+/// What the host would assemble each time it runs: the shell, its commands and
+/// the startup screen. As images they do not need the include directory beside
+/// the root.
+fn hosted() -> impl Iterator<Item = &'static str> {
+    ["sh", "splash"].into_iter().chain(COMMANDS)
+}
+
+/// The programs of /bin that are there as `name`, not as `name.img`.
+fn ready() -> impl Iterator<Item = &'static str> {
+    TOOLS.into_iter().chain(hosted())
+}
 
 /// Where the root has programs. What is below other directories is a part of
 /// one.
@@ -65,7 +73,7 @@ impl Program {
         let name = source.strip_suffix(".c").or(source.strip_suffix(".asm"))?;
         let at = name.rfind('/').map_or(0, |at| at + 1);
         let (dir, base) = name.split_at(at);
-        let ready = dir == "bin/" && TOOLS.iter().chain(&BOOT).any(|tool| *tool == base);
+        let ready = dir == "bin/" && ready().any(|tool| tool == base);
         (PLACES.contains(&dir) && !ready).then(|| Program {
             source: source.into(),
             name: name.into(),
@@ -149,7 +157,7 @@ impl Contents<'_> {
         copy(from, &self.root(), names)?;
         copy(self.include.0, &self.include_dir(), self.include.1)?;
         at_once(&TOOLS, |tool| self.compile(tool))?;
-        for name in BOOT {
+        for name in hosted() {
             let line = format!("asm -o bin/{name} bin/{name}.asm");
             let out = enter(&self.root(), &self.include_dir(), &line)?;
             if !self.root().join("bin").join(name).is_file() {
@@ -178,8 +186,7 @@ impl Contents<'_> {
         let temp = TempDir::new("six-bundle-").map_err(|err| err.to_string())?;
         let (from, names) = self.examples;
         copy(from, temp.path(), names)?;
-        let ready = TOOLS.iter().chain(&BOOT);
-        let ready: Vec<_> = ready.map(|name| format!("bin/{name}")).collect();
+        let ready: Vec<_> = ready().map(|name| format!("bin/{name}")).collect();
         copy(&self.root(), temp.path(), &ready)?;
         let line = format!("cc -u -o {}.img {}", program.name, program.source);
         let out = enter(temp.path(), &self.include_dir(), &line)?;
@@ -194,7 +201,7 @@ impl Contents<'_> {
     /// Writes the list that the app installs from.
     fn list(&self) -> Result<(), String> {
         let (_, names) = self.examples;
-        let ready = TOOLS.iter().chain(&BOOT).map(|name| format!("bin/{name}"));
+        let ready = ready().map(|name| format!("bin/{name}"));
         let built = names.iter().filter_map(|name| Program::of(name));
         let built = built.flat_map(|program| program.built());
         let mut names: Vec<_> = names.iter().cloned().chain(ready).chain(built).collect();

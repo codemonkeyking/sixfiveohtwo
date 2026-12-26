@@ -1,8 +1,8 @@
 ; sh: the OS shell, run from the ROM boot stub as /bin/sh (ADR 0065, ADR 0110).
 ; Loads at $BB00 and stays resident while programs run: a program returns to
-; it with RTS. A /path$ prompt, built-ins cd, mkdir, ls [-al], cat, rm, mv,
-; more, clear, mon, and exit, and /bin programs for every other name. The
-; host checks each line for < > and | and hands the shell one stage at a time.
+; it with RTS. A /path$ prompt, the built-ins cd, mon, exit and sh, and /bin
+; programs for every other name, ls and cat among them (ADR 0151). The host
+; checks each line for < > and | and hands the shell one stage at a time.
 ; A command word with / runs the .asm or binary file at that path.
 ;
 ; The part from $C800 on is the C stack of a program, so it does not stay: it
@@ -22,9 +22,7 @@ HEXHI    = $F7C0 ; the monitor's shared hex output (ADR 0109)
 HEXLO    = $F7C3
 COUT     = $FDED
 KPRINT   = $E400 ; print the string at TXTPTR (ADR 0116)
-KPRINTN  = $E403 ; print LINLEN bytes at TXTPTR
 TXTPTR   = $0E
-LINLEN   = $14
 RDKCUR   = $D00F
 KTEXT    = $FFC0
 KCLS     = $FFE7
@@ -41,9 +39,6 @@ PALPTR   = $0A ; SETPAL source pointer ($0A/$0B)
 
 SHLEN    = $B0 ; typed line length
 WORDN    = $B1 ; words on the line
-LSCNT    = $B2 ; ls: paths on the line
-LSLIN    = $B3 ; ls: nonzero when the files do not fit columns
-LSALL    = $B4 ; ls: nonzero with -a
 GPAT     = $B2 ; wildcards ($B2-$B9): offset of the word's last path part,
 GSTART   = $B3 ;   of the word,
 GEND     = $B4 ;   and of its end
@@ -52,16 +47,9 @@ GFLAG    = $B6 ; 1 when only the last path part has a wildcard
 GREDIR   = $B7 ; the word before was < or >
 GSTAR    = $B8 ; matcher: pattern offset after the last *, 0 before one
 GNAME    = $B9 ;   and where in the name it began to match
-LONGF    = $BA ; ls: $40 -l, $80 output is not the screen; 0 means columns
 INFD     = $BB
 PRLO     = $BD ; print / compare pointer
 PRHI     = $BE
-CATI     = $BF ; word being worked on
-MROWS    = $40 ; more: rows shown since the last pause
-MCOL     = $41 ; more: column, for wrapped rows
-MREM     = $42 ; more: bytes left in IOBUF ($42/$43)
-MIDX     = $44 ; more: next byte in IOBUF
-MSRC     = $45 ; more: 0 standard input, else a file
 ECUR     = $B2 ; line editor ($B2-$B4): cursor's offset in the line,
 EMODE    = $B3 ;   1 at the prompt, 0 for text typed to a command,
 HPOS     = $B4 ;   and how many lines back in the history, 0 the typed one
@@ -73,7 +61,6 @@ CPCMD    = $B9 ;   1 when the word is a command,
 CPDIR    = $BA ;   and $80 when the first match is a directory
 VNAME    = $B2 ; variables: offset of a name in the line
 SDEP     = $5A ; how many scripts are running
-NUMB     = $42 ; 24-bit number ($42-$44) for SYSNUM8, which uses $42-$49
 TEMPA    = $47
 TEMPB    = $48
 TEMPC    = $49
@@ -82,8 +69,6 @@ CLRNOW   = $4D ; $F0 with CLRCHK $0F: the next prompt is white on black
 CLRCHK   = $4E
 
 RDKEY    = $FD0C
-STDSTAT  = $08A0 ; standard-I/O port (ADR 0068)
-STDHOLD  = $01
 LINE     = $0200
 WORDS    = $0300 ; offsets of up to 127 words, over the stage table once a stage is open
 NEWLINE  = $0700 ; the line with its wildcards expanded; the image loader's buffer and argv later
@@ -109,7 +94,7 @@ PLCUR    = $56
 PLLEN    = $57 ; memory-manager length ($57/$58)
 PLMMC    = $59
 PLSIZ    = $5A
-COLN     = $50 ; ls: names in the slots, and the longest; SYSCOLS uses $50-$55
+COLN     = $50 ; completion: names in the slots, and the longest; SYSCOLS uses $50-$55
 COLW     = $51
 COLMAX   = 38 ; longest name that leaves room for two columns
 QHEAD    = $50 ; queue head slot, then count: the same $50-$55 scratch (ADR 0106)
@@ -148,6 +133,7 @@ PLENT    = $0310 ; 16 entries of cmd, in, out offsets; paths follow from $0340
   JMP abort
   JMP prompt
   JMP sys_queue
+  JMP getline     ; for cat and others (ADR 0151)
 
 ; The ROM syscalls under the shell's own names.
 sys_open = SYSOPEN
@@ -155,13 +141,9 @@ sys_read = SYSREAD
 sys_write = SYSWRITE
 sys_rdir = SYSRDIR
 sys_chdir = SYSCHDIR
-sys_mkdir = SYSMKDIR
 sys_getcwd = SYSGETCWD
 sys_screen = SYSSCREEN
 sys_load = SYSLOAD
-sys_remove = SYSREMOVE
-sys_rename = SYSRENAME
-sys_stat = SYSSTAT
 
 ; Close-all also ends the pipeline.
 sys_close:
@@ -555,90 +537,6 @@ cd_go:
 cd_rts:
   RTS
 
-; cat file...: print each file. With no file, copy standard input: input
-; bytes until $04 when it is redirected, otherwise typed lines until
-; Ctrl+D, echoed to the screen under hold.
-b_cat:
-  LDA WORDN
-  CMP #2
-  BCS ca_src
-  JMP ca_std
-ca_src:
-  LDX #1
-ca_loop:
-  STX CATI
-  CPX WORDN
-  BCC ca_open
-  RTS
-ca_open:
-  JSR setpath
-  JSR openr
-  BCC ca_inok
-  JSR fail
-  JMP ca_more
-ca_inok:
-ca_read:
-  LDA INFD
-  STA FD
-  JSR sys_read
-  BCC ca_got
-  JSR fail
-  JMP ca_close
-ca_got:
-  LDA COUNT
-  ORA COUNT+1
-  BEQ ca_close
-  JSR pbuf
-  JMP ca_read
-ca_close:
-  JSR ls_close
-ca_more:
-  LDX CATI
-  INX
-  JMP ca_loop
-
-ca_std:
-  BIT STDSTAT
-  BVS ca_pipe
-ca_type:
-  LDA #STDHOLD
-  STA STDSTAT
-  JSR getline
-  LDA #0
-  STA STDSTAT
-  BCS ca_end
-  LDY #0
-ca_put:
-  CPY SHLEN
-  BEQ ca_cr
-  LDA LINE,Y
-  JSR out
-  INY
-  BNE ca_put
-ca_cr:
-  JSR crout
-  JMP ca_type
-ca_pipe:
-  JSR RDKEY
-  CMP #$04
-  BEQ ca_end
-  JSR out
-  JMP ca_pipe
-ca_end:
-  RTS
-
-; Print COUNT bytes of IOBUF, LF as a new line.
-pbuf:
-  LDA #<IOBUF
-  STA TXTPTR
-  LDA #>IOBUF
-  STA TXTPTR+1
-  LDA COUNT
-  STA LINLEN
-  LDA COUNT+1
-  STA LINLEN+1
-  JMP KPRINTN
-
 ; mon [path]: load the file at path (printing its load address) and enter
 ; the monitor without running it.
 b_mon:
@@ -672,17 +570,6 @@ hexout:
   PLA
   JSR HEXLO
   JMP out
-
-; clear: put the palette and the screen back to the boot defaults (SYSCLEAR in
-; ROM, ADR 0110), then show the next prompt. Output that is redirected to a
-; file or a pipe is left alone: nothing is written and the screen and palette
-; stay as they are.
-b_clear:
-  BIT STDSTAT
-  BMI cl_done
-  JSR SYSCLEAR
-cl_done:
-  RTS
 
 ; exit ends the session (request 23). The monitor's X and Q (request 4)
 ; come back to the prompt instead while a root is mounted.
@@ -1118,31 +1005,15 @@ out:
 bnames:
   .text "cd"
   .byte 0
-  .text "mkdir"
-  .byte 0
-  .text "ls"
-  .byte 0
-  .text "cat"
-  .byte 0
   .text "mon"
   .byte 0
   .text "exit"
-  .byte 0
-  .text "rm"
-  .byte 0
-  .text "mv"
-  .byte 0
-  .text "more"
-  .byte 0
-  .text "clear"
   .byte 0
   .text "sh"
   .byte 0
   .byte 0
 btab:
-  .byte <b_cd, >b_cd, <b_mkdir, >b_mkdir, <b_ls, >b_ls
-  .byte <b_cat, >b_cat, <b_mon, >b_mon, <b_exit, >b_exit
-  .byte <b_rm, >b_rm, <b_mv, >b_mv, <b_more, >b_more, <b_clear, >b_clear, <b_sh, >b_sh
+  .byte <b_cd, >b_cd, <b_mon, >b_mon, <b_exit, >b_exit, <b_sh, >b_sh
 
 s_root:
   .text "/"
@@ -1155,12 +1026,6 @@ m_sep:
   .byte 0
 m_run:
   .text "run "
-  .byte 0
-m_more:
-  .text "--More--"
-  .byte 0
-m_blank:
-  .text "        "
   .byte 0
 ; ---------------------------------------------------------------------------
 ; Pipelines and redirects, parsed here (ADR 0101). A line with a bare | < or >
@@ -2036,168 +1901,10 @@ zerob:
   .byte 0
 
 ; ---------------------------------------------------------------------------
-; The second part (ADR 0144): built-ins and wildcards. A program may overwrite
+; The second part (ADR 0144): wildcards, completion and scripts. A program may overwrite
 ; it. It must end below $D000.
 ; ---------------------------------------------------------------------------
 * = $C800
-
-; mkdir dir
-b_mkdir:
-  LDA WORDN
-  CMP #2
-  BCS mk_arg
-no_arg:
-  LDA #EMMISS
-opmsg:
-  PHA
-  JSR name0
-  PLA
-  JMP fl_msg
-mk_arg:
-  LDX #1
-  JSR setpath
-  JSR sys_mkdir
-  BCS failj
-  RTS
-failj:
-  JMP fail
-
-; ls [-al] [path...]. -a also lists names that start with a dot. One path, or none, is listed as it is. With more, the
-; files come first, then each directory under its name.
-b_ls:
-  LDA STDSTAT
-  AND #$80
-  STA LONGF
-  LDA #0
-  STA LSCNT
-  STA LSLIN
-  STA LSALL
-  LDX #1
-ls_args:
-  CPX WORDN
-  BCS ls_go
-  JSR ls_opt
-  BNE ls_arg
-ls_flag:
-  INY
-  LDA LINE,Y
-  BEQ ls_next
-  CMP #$61
-  BNE ls_flagl
-  STA LSALL
-ls_flagl:
-  CMP #$6C
-  BNE ls_flag
-  LDA #$40
-  ORA LONGF
-  STA LONGF
-  BNE ls_flag
-ls_arg:
-  INC LSCNT
-  JSR setpath
-ls_next:
-  INX
-  BNE ls_args
-ls_go:
-  LDA LSCNT
-  BNE ls_some
-  LDA #<s_dot
-  STA PATHPTR
-  LDA #>s_dot
-  STA PATHPTR+1
-ls_path:
-  JSR openr
-  BCC ls_ok
-  JMP fail
-ls_ok:
-  BIT DFLAG
-  BPL ls_file
-  JMP ls_dir
-ls_file:
-  LDA PATHPTR
-  STA PRLO
-  LDA PATHPTR+1
-  STA PRHI
-  JMP entry
-
-ls_some:
-  CMP #1
-  BEQ ls_path     ; PATHPTR is the only one
-ls_files:
-  JSR ls_first
-ls_fnext:
-  JSR ls_stat
-  BCS ls_fskip
-  BIT DFLAG
-  BMI ls_fskip
-  LDA LONGF
-  ORA LSLIN
-  BEQ ls_fcol
-  JSR ls_file
-  JMP ls_fskip
-ls_fcol:
-  LDY #$FF
-ls_fcopy:
-  INY
-  LDA (PATHPTR),Y
-  STA IOBUF,Y
-  BNE ls_fcopy
-  JSR ls_put
-  BCC ls_fskip
-  INC LSLIN       ; does not fit columns: again, a name a line
-  BNE ls_files
-ls_fskip:
-  JSR ls_step
-  BCC ls_fnext
-  JSR ls_cols
-  JSR ls_first
-ls_dnext:
-  JSR ls_stat
-  BCC ls_dstat
-  JSR fail
-  JMP ls_dskip
-ls_dstat:
-  BIT DFLAG
-  BPL ls_dskip
-  JSR putpath
-  LDA #$3A
-  JSR out
-  JSR crout
-  JSR ls_path
-  JSR ls_close
-ls_dskip:
-  JSR ls_step
-  BCC ls_dnext
-  RTS
-
-; Z set when word X is an option; Y = its offset in LINE.
-ls_opt:
-  LDY WORDS,X
-  LDA LINE,Y
-  CMP #$2D
-  RTS
-
-; Go to the first path, or from word CATI to the next. Carry set past the end.
-; Also empties the columns.
-ls_first:
-  JSR ls_empty
-  STA CATI
-ls_step:
-  INC CATI
-  LDX CATI
-  CPX WORDN
-  BCS ls_srts
-  JSR ls_opt
-  BEQ ls_step
-  CLC
-ls_srts:
-  RTS
-
-; Describe the path at word CATI.
-ls_stat:
-  LDX CATI
-  JSR setpath
-  JMP sys_stat
 
 ; Open PATHPTR for reading -> INFD.
 openr:
@@ -2214,44 +1921,6 @@ ls_close:
   LDA INFD
   STA FD
   JMP SYSCLOSE
-
-; A directory on the screen goes in columns (ADR 0127): stash every name in
-; bank 1, then let the ROM lay them out. A name too long for two columns, or
-; one more than there are slots, starts again with a name a line.
-ls_dir:
-  LDA LONGF
-  BNE ls_line
-  JSR ls_empty
-ls_name:
-  JSR ls_get
-  BEQ ls_cols
-  TAY
-  BIT DFLAG
-  BPL ls_nul
-  CPY #COLMAX
-  BCS ls_again
-  LDA #$2F
-  STA IOBUF,Y
-  INY
-ls_nul:
-  LDA #0
-  STA IOBUF,Y
-  JSR ls_put
-  BCC ls_name
-ls_again:
-  JSR ls_close
-  JSR openr
-  BCC ls_line
-  JMP fail
-ls_line:
-  JSR ls_get
-  BEQ ls_end
-  LDA #<IOBUF
-  STA PRLO
-  LDA #>IOBUF
-  STA PRHI
-  JSR entry
-  JMP ls_line
 
 ls_empty:
   LDA #0
@@ -2283,17 +1952,6 @@ ls_stash:
   CLC
   RTS
 
-; ls_read, but without the names that start with a dot unless -a is given.
-ls_get:
-  JSR ls_read
-  BEQ ls_end
-  LDX IOBUF
-  CPX #$2E
-  BNE ls_end
-  LDX LSALL
-  BEQ ls_get
-  RTS
-
 ; Next entry of the directory INFD: A = its name's length, 0 and Z at the end.
 ls_read:
   LDA INFD
@@ -2303,232 +1961,6 @@ ls_read:
   BCS ls_end
   LDA COUNT
 ls_end:
-  RTS
-
-; Print one listing line for the name at PRLO/PRHI with DFLAG and SIZE.
-entry:
-  BIT LONGF
-  BVC en_name
-  LDA #$2D
-  BIT DFLAG
-  BPL en_type
-  LDA #$64
-en_type:
-  JSR out
-  LDA #$20
-  JSR out
-  BIT DFLAG
-  BPL en_size
-  LDX #7
-en_pad:
-  LDA #$20
-  JSR out
-  DEX
-  BNE en_pad
-  LDA #$2D
-  JSR out
-  JMP en_gap
-en_size:
-  LDA SIZE
-  STA NUMB
-  LDA SIZE+1
-  STA NUMB+1
-  LDA SIZE+2
-  STA NUMB+2
-  JSR SYSNUM8
-en_gap:
-  LDA #$20
-  JSR out
-en_name:
-  JSR putpr
-  BIT DFLAG
-  BPL en_cr
-  LDA #$2F
-  JSR out
-en_cr:
-  JMP crout
-
-; rm file...: remove each file; report the ones that fail.
-b_rm:
-  LDA WORDN
-  CMP #2
-  BCS rm_go
-  JMP no_arg      ; the same missing-operand message as mkdir
-rm_go:
-  LDX #1
-rm_loop:
-  STX CATI
-  JSR setpath
-  JSR sys_remove
-  BCC rm_next
-  JSR fail
-rm_next:
-  LDX CATI
-  INX
-  CPX WORDN
-  BCC rm_loop
-  RTS
-
-; mv src dst: move src to dst, or into dst when it is a directory. The
-; destination path goes to IOBUF for SYSRENAME.
-b_mv:
-  LDA WORDN
-  CMP #3
-  BEQ mv_go
-  BCC no_argj
-  LDA #EMMANY
-  JMP opmsg
-no_argj:
-  JMP no_arg
-mv_go:
-  LDX #2
-  JSR wordptr
-  LDY #$FF
-mv_copy:
-  INY
-  LDA (PRLO),Y
-  STA IOBUF,Y
-  BNE mv_copy
-  LDX #1
-  JSR setpath
-  JSR sys_rename
-  BCS failk
-  RTS
-
-; more [file]: print the file, or standard input until $04, pausing with
-; --More-- after 23 rows unless output is redirected. Space shows a page,
-; Return one row, q quits.
-b_more:
-  LDA #0
-  STA MROWS
-  STA MCOL
-  STA MREM
-  STA MREM+1
-  STA MSRC
-  LDA WORDN
-  CMP #2
-  BCC mr_next
-  LDX #1
-  JSR setpath
-  JSR openr
-  BCC mr_open
-failk:
-  JMP fail
-mr_open:
-  INC MSRC
-mr_next:
-  JSR mr_get
-  BCS mr_done
-  STA TEMPB
-  JSR out
-  BIT STDSTAT
-  BMI mr_next
-  LDA TEMPB
-  CMP #$0D
-  BEQ mr_row
-  INC MCOL
-  LDA MCOL
-  CMP #80
-  BCC mr_next
-mr_row:
-  LDA #0
-  STA MCOL
-  INC MROWS
-  LDA MROWS
-  CMP #23
-  BCC mr_next
-  JSR mr_wait
-  BCC mr_next
-mr_done:
-  LDA MSRC
-  BEQ mr_end
-  JSR ls_close
-mr_end:
-  RTS
-
-; Next byte in A, LF as CR; carry set at the end.
-mr_get:
-  LDA MSRC
-  BNE mg_file
-  JSR RDKEY
-  CMP #$04
-  BEQ mg_end
-  CLC
-  RTS
-mg_end:
-  SEC
-  RTS
-mg_file:
-  LDA MREM
-  ORA MREM+1
-  BNE mg_byte
-  LDA INFD
-  STA FD
-  JSR sys_read
-  BCS mg_end
-  LDA COUNT
-  STA MREM
-  LDA COUNT+1
-  STA MREM+1
-  ORA MREM
-  BEQ mg_end
-  LDA #0
-  STA MIDX
-mg_byte:
-  LDX MIDX
-  LDA IOBUF,X
-  INC MIDX
-  LDX MREM
-  BNE mg_dec
-  DEC MREM+1
-mg_dec:
-  DEC MREM
-  CMP #$0A
-  BNE mg_ok
-  LDA #$0D
-mg_ok:
-  CLC
-  RTS
-
-; --More-- on the bottom row; read a key from the keyboard under hold.
-; Carry set when q quits.
-mr_wait:
-  LDA #<m_more
-  LDX #>m_more
-  JSR puts
-mw_key:
-  LDA #STDHOLD
-  STA STDSTAT
-  JSR RDKEY
-  LDX #0
-  STX STDSTAT
-  CMP #$20
-  BEQ mw_page
-  CMP #$0D
-  BEQ mw_line
-  CMP #$71
-  BNE mw_key
-  JSR mw_erase
-  SEC
-  RTS
-mw_page:
-  LDX #0
-  BEQ mw_set
-mw_line:
-  LDX #22
-mw_set:
-  STX MROWS
-  JSR mw_erase
-  CLC
-  RTS
-mw_erase:
-  LDA #0
-  STA CURCOL
-  LDA #<m_blank
-  LDX #>m_blank
-  JSR puts
-  LDA #0
-  STA CURCOL
   RTS
 
 ; Replace each word of LINE whose last path part holds * or ? with the names
@@ -3038,6 +2470,14 @@ s_ext:
   .byte 0
   .text ".c"
   .byte 0, 0
+
+no_arg:
+  LDA #EMMISS
+opmsg:
+  PHA
+  JSR name0
+  PLA
+  JMP fl_msg
 
 ; sh file: run its lines (ADR 0145). It is opened again for each one, so its
 ; path is kept from the root.
