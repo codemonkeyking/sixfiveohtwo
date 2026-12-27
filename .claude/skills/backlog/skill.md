@@ -16,4 +16,4 @@ Run `.claude/skills/backlog/renumber.sh` to renumber the items sequentially from
 
 ## A number (e.g. `/backlog 3`)
 
-Read `docs/backlog.md` and find the item with that number. Extract its title and full description text. Then invoke the `openspec-propose` skill, passing that description as the argument so it becomes the proposal request. After the proposal is created, remove the item from `docs/backlog.md`.
+Read `docs/backlog.md` and find the item with that number. Extract its title and full description text. Then invoke the `openspec-propose` skill, passing that description as the argument so it becomes the proposal request. After the proposal is created, remove the item from `docs/backlog.md`: its entry under "Items" and its row under "Priority". Number the "Order" column from 1 again, and correct what other rows and items say about waiting for this one.
