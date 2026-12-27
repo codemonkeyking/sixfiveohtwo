@@ -600,7 +600,7 @@ Feature: The mini-C compiler (ADR 0086)
     And there is no file "big.asm"
 
   Scenario: A failed load leaves the overlays alone
-    Given I write text "  .overlay 0\n  NOP\n  * = $F000\n  NOP\n" to "fw.asm"
+    Given I write text "  .overlay 0\n  NOP\n  * = $0800\n  NOP\n" to "fw.asm"
     When I enter the shell command "./fw.asm"
     Then the shell shows "writes firmware"
 

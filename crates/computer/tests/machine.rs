@@ -24,7 +24,7 @@ fn a_new_machine_has_rom_palette_and_text_mode() {
 fn every_new_machine_has_the_rom() {
     let mut want = Cpu::new();
     for source in six_rom::ALL {
-        assemble(&mut want, source.as_bytes()).unwrap();
+        assemble(&mut want, six_rom::sorted(source).as_bytes()).unwrap();
     }
     machine().cpu.core.memory[0xf000] ^= 0xff;
     assert_eq!(

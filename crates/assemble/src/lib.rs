@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::Path;
 
-use encode::{Labels, encode, name_in, name_used, parse_value, value};
-use six_cpu::{Bus, Cpu, RunOptions};
+use encode::{Labels, byte, encode, name_in, name_used, parse_value, value};
+use six_cpu::{Bus, Cpu, MEMORY_SIZE, RunOptions};
 
 /// Programs start here if they do not say where (ADR 0067).
 const DEFAULT_ORIGIN: u16 = 0x0a00;
@@ -24,6 +24,8 @@ const DEFAULT_ORIGIN: u16 = 0x0a00;
 pub const OVERLAY_BASE: u16 = 0x7800;
 /// The size of the window and so of the longest segment.
 pub const OVERLAY_SIZE: u16 = 0x4000;
+/// Segments 0 to 31 (ADR 0130).
+const OVERLAYS: u8 = 32;
 
 /// Why a source was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,69 +107,72 @@ pub fn assemble_overlays<B: Bus>(
 ) -> Result<(u16, Vec<Segment>), Error> {
     let program = build(source, options)?;
     if !program.segments.is_empty() {
-        let window = usize::from(OVERLAY_BASE)..usize::from(OVERLAY_BASE + OVERLAY_SIZE);
-        for (addr, bytes) in &program.writes {
-            let at = usize::from(*addr);
-            if at < window.end && at + bytes.len() > window.start {
-                return Err(Error(format!(
-                    "the program passes the overlay window at ${OVERLAY_BASE:04X}"
-                )));
-            }
+        let last = program.writes.last();
+        let end = last.map_or(0, |(addr, bytes)| usize::from(*addr) + bytes.len());
+        if end > usize::from(OVERLAY_BASE) {
+            return Err(Error(format!(
+                "the program passes the overlay window at ${OVERLAY_BASE:04X}"
+            )));
         }
     }
     program.install(c);
-    let segments = program.segments.into_iter().filter_map(|(n, bytes)| {
-        let n = u8::try_from(n).ok()?;
-        Some(Segment { n, bytes })
-    });
-    Ok((program.origin, segments.collect()))
+    let segments = program.segments.into_iter();
+    let segments = segments.map(|(n, bytes)| Segment { n, bytes }).collect();
+    Ok((program.origin, segments))
 }
 
 /// The section that lines belong to: main memory, or a segment, whose position
 /// survives a visit to another section.
 #[derive(Default)]
 struct Sections {
-    segment: Option<i64>,
+    segment: Option<u8>,
     main_pc: u16,
-    segment_pcs: BTreeMap<i64, u16>,
+    segment_pcs: BTreeMap<u8, u16>,
 }
 
 impl Sections {
     /// Handles a section line and returns the new pc, or `None` when the line
     /// is not one. An origin line leaves a segment for main memory.
-    fn step(&mut self, line: &[u8], mut pc: u16) -> Option<u16> {
-        let Some(number) = overlay(line) else {
+    fn step(&mut self, line: &[u8], mut pc: u16) -> Result<Option<u16>, Error> {
+        let Some(number) = overlay(line)? else {
             if self.segment.is_some() && origin(line).is_some() {
                 self.segment_pcs
                     .extend(self.segment.take().map(|n| (n, pc)));
             }
-            return None;
+            return Ok(None);
         };
         if let Some(n) = self.segment.take() {
             self.segment_pcs.insert(n, pc);
             pc = self.main_pc;
         }
         let Some(n) = number else {
-            return Some(pc);
+            return Ok(Some(pc));
         };
         self.main_pc = pc;
         self.segment = Some(n);
-        Some(self.segment_pcs.get(&n).copied().unwrap_or(OVERLAY_BASE))
+        let next = self.segment_pcs.get(&n).copied();
+        Ok(Some(next.unwrap_or(OVERLAY_BASE)))
     }
 }
 
 /// The number on an `.overlay` line, if it is one and has one.
-fn overlay(line: &[u8]) -> Option<Option<i64>> {
-    let rest = scan::prefix(line, ".overlay")?;
+fn overlay(line: &[u8]) -> Result<Option<Option<u8>>, Error> {
+    let Some(rest) = scan::prefix(line, ".overlay") else {
+        return Ok(None);
+    };
     if rest.is_empty() {
-        return Some(None);
+        return Ok(Some(None));
     }
-    let digits = scan::spaced(rest)?;
+    let Some(digits) = scan::spaced(rest) else {
+        return Ok(None);
+    };
     if !digits.iter().all(u8::is_ascii_digit) {
-        return None;
+        return Err(fail("invalid overlay: ", line));
     }
-    let number = str::from_utf8(digits).ok()?.parse();
-    Some(Some(number.unwrap_or(i64::MAX)))
+    let number = str::from_utf8(digits).ok().and_then(|n| n.parse().ok());
+    let number = number.filter(|&n| n < OVERLAYS);
+    let number = number.ok_or_else(|| fail("an overlay is 0 to 31: ", line))?;
+    Ok(Some(Some(number)))
 }
 
 /// The expression of a `* =` or `.org` line.
@@ -201,14 +206,24 @@ struct Needs {
 
 impl Needs {
     /// Whether a line is one of the two, or left out.
-    fn drops(&mut self, line: &[u8], labels: Option<&Labels>) -> bool {
-        if scan::prefix(line, ".endneed").is_some_and(<[u8]>::is_empty) {
+    fn drops(&mut self, line: &[u8], labels: Option<&Labels>) -> Result<bool, Error> {
+        if let Some(rest) = scan::prefix(line, ".endneed").and_then(scan::argument) {
+            if !rest.is_empty() {
+                return Err(fail("invalid .endneed: ", line));
+            }
             self.skips = false;
-            return true;
+            return Ok(true);
         }
-        let Some(names) = scan::prefix(line, ".need").and_then(scan::spaced) else {
-            return self.skips;
+        let Some(names) = scan::prefix(line, ".need").and_then(scan::argument) else {
+            return Ok(self.skips);
         };
+        if names.is_empty()
+            || !names
+                .iter()
+                .all(|&b| scan::is_word(b) || b.is_ascii_whitespace())
+        {
+            return Err(fail("invalid .need: ", line));
+        }
         if let Some(labels) = labels {
             let mut names = names.split(u8::is_ascii_whitespace);
             let kept = names.any(|name| self.wanted.contains(name) && !labels.contains_key(name));
@@ -216,7 +231,7 @@ impl Needs {
         }
         self.skips = !self.kept[self.next];
         self.next += 1;
-        true
+        Ok(true)
     }
 
     /// Remembers the names that a line uses.
@@ -234,11 +249,15 @@ impl Needs {
     }
 }
 
+/// A line without the label before it.
+fn behind_label(line: &[u8]) -> &[u8] {
+    let label = scan::word(line).and_then(|(_, rest)| rest.strip_prefix(b":"));
+    label.map_or(line, scan::trim)
+}
+
 /// The mnemonic and operand of a line, behind its label.
 fn instruction(line: &[u8]) -> Option<(&[u8], &[u8])> {
-    let label = scan::word(line).and_then(|(_, rest)| rest.strip_prefix(b":"));
-    let rest = label.map_or(line, scan::trim);
-    let (name, rest) = rest.split_at_checked(3)?;
+    let (name, rest) = behind_label(line).split_at_checked(3)?;
     let operand = scan::argument(rest)?;
     name.iter()
         .all(u8::is_ascii_alphabetic)
@@ -280,7 +299,7 @@ fn emit(line: &[u8], labels: &Labels, pc: u16, resolve: bool) -> Result<Emit, Er
         if !resolve {
             return Ok(Emit::Bytes(vec![0; parts.len()]));
         }
-        let bytes = parts.iter().map(|part| Ok(value(part, labels)? as u8));
+        let bytes = parts.iter().map(|part| byte(part, labels));
         return Ok(Emit::Bytes(bytes.collect::<Result<_, Error>>()?));
     }
     if let Some(text) = scan::prefix(line, ".text").and_then(scan::spaced) {
@@ -290,12 +309,11 @@ fn emit(line: &[u8], labels: &Labels, pc: u16, resolve: bool) -> Result<Emit, Er
         let quoted = quoted.ok_or_else(|| fail("invalid text: ", text))?;
         return Ok(Emit::Bytes(quoted.to_vec()));
     }
-    if let Some(after) = scan::word(line).and_then(|(_, rest)| rest.strip_prefix(b":"))
-        && scan::trim(after).is_empty()
-    {
+    if behind_label(line).is_empty() {
         return Ok(Emit::Bytes(Vec::new()));
     }
-    let (name, operand) = instruction(line).ok_or_else(|| fail("unknown mnemonic: ", line))?;
+    let (name, operand) =
+        instruction(line).ok_or_else(|| fail("unknown mnemonic: ", behind_label(line)))?;
     encode(name, operand, labels, pc, resolve).map(Emit::Bytes)
 }
 
@@ -303,18 +321,15 @@ fn emit(line: &[u8], labels: &Labels, pc: u16, resolve: bool) -> Result<Emit, Er
 struct Program {
     origin: u16,
     writes: Vec<(u16, Vec<u8>)>,
-    segments: BTreeMap<i64, Vec<u8>>,
+    segments: BTreeMap<u8, Vec<u8>>,
     go: Option<u16>,
 }
 
 impl Program {
     fn install<B: Bus>(&self, c: &mut Cpu<B>) {
         for (addr, bytes) in &self.writes {
-            let mut at = *addr;
-            for &b in bytes {
-                c.core.memory[usize::from(at)] = b;
-                at = at.wrapping_add(1);
-            }
+            let at = usize::from(*addr);
+            c.core.memory[at..at + bytes.len()].copy_from_slice(bytes);
         }
         if let Some(addr) = self.go {
             c.call_from_memory(addr, RunOptions::default());
@@ -327,12 +342,12 @@ fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
     let mut needs = Needs::default();
     let mut labels = Labels::new();
     let mut sections = Sections::default();
-    let mut pc = 0_u16;
+    let mut pc = DEFAULT_ORIGIN;
     for line in lines {
-        if needs.drops(line, Some(&labels)) {
+        if needs.drops(line, Some(&labels))? {
             continue;
         }
-        if let Some(next) = sections.step(line, pc) {
+        if let Some(next) = sections.step(line, pc)? {
             pc = next;
             continue;
         }
@@ -340,7 +355,8 @@ fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
             if opcodes::is_mnemonic(name) {
                 return Err(fail("a name cannot be an instruction: ", line));
             }
-            let value = value(text, &labels).map_err(|_| fail("invalid constant: ", line))?;
+            let value = parse_value(text, &labels)?;
+            let value = value.ok_or_else(|| fail("invalid constant: ", line))?;
             labels.insert(name.to_vec(), value);
             continue;
         }
@@ -371,12 +387,12 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
     let mut first_origin = None;
     let mut last_origin = DEFAULT_ORIGIN;
     let mut sections = Sections::default();
-    let mut pc = 0_u16;
+    let mut pc = DEFAULT_ORIGIN;
     for line in &lines {
-        if needs.drops(line, None) {
+        if needs.drops(line, None)? {
             continue;
         }
-        if let Some(next) = sections.step(line, pc) {
+        if let Some(next) = sections.step(line, pc)? {
             pc = next;
             continue;
         }
@@ -400,11 +416,32 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
         }
     }
     program.origin = first_origin.unwrap_or(DEFAULT_ORIGIN);
+    program.check_order()?;
     Ok(program)
 }
 
 impl Program {
-    fn add_to_segment(&mut self, n: i64, pc: u16, bytes: &[u8]) -> Result<(), Error> {
+    /// Main memory is written upward from the origin, as in an image, and up to
+    /// its end.
+    fn check_order(&self) -> Result<(), Error> {
+        let mut end = usize::from(self.origin);
+        for (addr, bytes) in &self.writes {
+            let at = usize::from(*addr);
+            if end == MEMORY_SIZE {
+                return Err(Error("the program passes $FFFF".into()));
+            }
+            if at < end {
+                return Err(Error("origin moves backwards".into()));
+            }
+            end = at + bytes.len();
+            if end > MEMORY_SIZE {
+                return Err(Error("the program passes $FFFF".into()));
+            }
+        }
+        Ok(())
+    }
+
+    fn add_to_segment(&mut self, n: u8, pc: u16, bytes: &[u8]) -> Result<(), Error> {
         let end = |at: usize| at + bytes.len();
         let at = pc
             .checked_sub(OVERLAY_BASE)

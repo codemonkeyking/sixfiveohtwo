@@ -576,6 +576,7 @@ static unsigned char findmacro(void)
 static void callmacro(unsigned char m)
 {
     char* p;
+    unsigned char n;
 
     p = line;
     while (isw(*p)) {
@@ -584,7 +585,11 @@ static void callmacro(unsigned char m)
     while (isws(*p)) {
         ++p;
     }
-    splitargs(p, xarg, MAXPAR, ARGLEN);
+    n = splitargs(p, xarg, MAXPAR, ARGLEN);
+    if (n < mnpar[m]) {
+        sprintf(line, "%s needs %u arguments, got %u", mnameof(m), mnpar[m], n);
+        die("macro ", line);
+    }
     xm = m;
     xpos = mbeg[m];
 }

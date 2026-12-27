@@ -16,16 +16,15 @@
  *  - .text takes the bytes between its quotes as they are, with no escapes.
  *  - The first .org or `* =` is the origin of the image; without one the
  *    program starts at $0A00 (ADR 0067).
- * Where the host quietly writes something odd, asm reports an error: an
- * operand that does not fit its byte, a mode the mnemonic lacks, or a write
- * below an address already written.
+ * Both refuse the same lines with the same words (ADR 0169): an operand that
+ * does not fit its byte, a mode the mnemonic lacks, or a write below an address
+ * already written.
  * features/asm.feature covers them: "Every addressing mode, forward labels and
  * low and high bytes" (modes, zero page sizing, <, >, +offset, A, .text with a
  * semicolon), "Macros and includes" (macros, relative and root includes),
  * "Zero fill, a later origin and a name with no origin", the error outline,
  * and the outlines that compare each example and mini-C sample with the host.
- * Host behaviors dropped on purpose: GO (no image can hold it),
- * and the host's habit of putting code before the first origin at address 0. */
+ * GO is for the host alone, because no image can hold it. */
 
 #define M_IMP 0
 #define M_ACC 1
@@ -68,12 +67,14 @@ static int hexv(char c)
 }
 
 /* number reads all of s as $hex or decimal digits. It returns 1 and sets *v,
- * or returns 0 when s is anything else. */
+ * or returns 0 when s is anything else. More than 16 bits are an error. */
 static int number(const char* s, long* v)
 {
+    const char* all;
     long n;
     int d;
 
+    all = s;
     n = 0;
     if (s[0] == '$') {
         ++s;
@@ -82,24 +83,30 @@ static int number(const char* s, long* v)
         }
         while (*s != 0) {
             d = hexv(*s);
-            if (d < 0 || n > 0x7FFFFFL) {
+            if (d < 0) {
                 return 0;
             }
-            n = n * 16 + d;
+            if (n <= 0xFFFFL) {
+                n = n * 16 + d;
+            }
             ++s;
         }
-        *v = n;
-        return 1;
-    }
-    if (*s == 0) {
-        return 0;
-    }
-    while (*s != 0) {
-        if (*s < '0' || *s > '9' || n > 0x7FFFFFL) {
+    } else {
+        if (*s == 0) {
             return 0;
         }
-        n = n * 10 + (*s - '0');
-        ++s;
+        while (*s != 0) {
+            if (*s < '0' || *s > '9') {
+                return 0;
+            }
+            if (n <= 0xFFFFL) {
+                n = n * 10 + (*s - '0');
+            }
+            ++s;
+        }
+    }
+    if (n > 0xFFFFL) {
+        die("value does not fit 16 bits: ", all);
     }
     *v = n;
     return 1;
@@ -270,11 +277,11 @@ static void put(unsigned char b)
         return;
     }
     if (pass == 2) {
+        if (outpc > 0xFFFFL) {
+            die("the program passes $FFFF", "");
+        }
         if ((long)pc < outpc) {
             die("origin moves backwards", "");
-        }
-        if ((long)pc > 0xFFFFL) {
-            die("the program passes $FFFF", "");
         }
         while (outpc < (long)pc) {
             fputc(0, outf);
@@ -434,6 +441,9 @@ static void doinst(char* s)
     s[3] = 0;
     mode = classify(opnd);
     if (column(row, M_REL) != ABSENT) {
+        if (mode != M_ADDR && mode != M_IMP && mode != M_ACC) {
+            die("unknown mnemonic: ", s);
+        }
         if (pass == 1) {
             put(0);
             put(0);
@@ -561,6 +571,7 @@ static char* orgexpr(char* s)
 /* equsplit finds `name = value` in s. It cuts the name off, returns the value
  * text, and sets *name. It returns NULL for any other line. */
 static unsigned wordn; /* the length of the word at the start of s */
+static char wordc;     /* and what was behind it before the cut */
 
 static char* equsplit(char* s, char** name)
 {
@@ -593,6 +604,7 @@ static char* equsplit(char* s, char** name)
         die("a name cannot be an instruction: ", s);
     }
     *name = s;
+    wordc = s[n];
     s[n] = 0;
     return p;
 }
@@ -657,6 +669,14 @@ static void need(char* s)
     if (nneed == MAXNEED) {
         die("too many .need lines", "");
     }
+    for (e = s; wtab[*e] || isws(*e); ++e) {
+    }
+    while (isws(*s)) {
+        ++s;
+    }
+    if (*s == 0 || *e != 0) {
+        die("invalid .need: ", line);
+    }
     bit = (unsigned char)(1 << (nneed & 7));
     if (pass == 1) {
         for (;;) {
@@ -705,6 +725,9 @@ static void doline(void)
         return;
     }
     if (dot('e', ".endneed")) {
+        if (line[8] != 0) {
+            die("invalid .endneed: ", line);
+        }
         skipping = 0;
         return;
     }
@@ -715,8 +738,14 @@ static void doline(void)
             ++p;
         }
         if (*p != 0) {
-            if (!value(p, &v)) {
-                die("invalid overlay: ", line);
+            v = 0;
+            for (e = p; *e != 0; ++e) {
+                if (*e < '0' || *e > '9') {
+                    die("invalid overlay: ", line);
+                }
+                if (v < SEGS) {
+                    v = v * 10 + (*e - '0');
+                }
             }
             enterseg(v);
         }
@@ -742,6 +771,7 @@ static void doline(void)
     if (e != NULL) {
         if (pass == 1) {
             if (!value(e, &v)) {
+                name[wordn] = wordc;
                 die("invalid constant: ", name);
             }
             symput(name, v, 0);

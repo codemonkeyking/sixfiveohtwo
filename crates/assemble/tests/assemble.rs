@@ -143,7 +143,7 @@ fn errors() {
         ("LDA A\n", "unknown mnemonic: LDA"),
         ("LDA ($1234)\n", "unknown mnemonic: LDA"),
         ("lda = 5\n", "a name cannot be an instruction: lda = 5"),
-        ("LDA #$80000000\n", "undefined label: $80000000"),
+        ("LDA #$80000000\n", "value does not fit 16 bits: $80000000"),
         (
             ".include \"x.asm\"\n",
             "include requires a file path: x.asm",
@@ -351,6 +351,10 @@ fn overlay_errors() {
             "* = $87FE\n  NOP\n  NOP\n  NOP\n.overlay 0\n  NOP\n",
             "the program passes the overlay window at $7800",
         ),
+        (
+            "* = $0A00\nNOP\n* = $F000\nNOP\n.overlay 0\nNOP\n",
+            "the program passes the overlay window at $7800",
+        ),
     ] {
         let mut c = Cpu::new();
         let err = assemble_overlays(&mut c, source.as_bytes(), &Options::default()).unwrap_err();
@@ -388,4 +392,48 @@ fn needs_keep_what_is_used() {
     // A use that comes too late finds nothing.
     let late = "* = $0A00\n.need a\na:\n  NOP\n.endneed\n  JSR a\n";
     assert_eq!(refused(late), "undefined label: a");
+}
+
+/// What the assembler of the machine refuses, this one does too (ADR 0169).
+#[test]
+fn what_cannot_be_encoded_is_refused() {
+    for (source, want) in [
+        ("STX $1234,X\n", "unknown mnemonic: STX"),
+        ("LDX $1234,X\n", "unknown mnemonic: LDX"),
+        ("ASL $10,Y\n", "unknown mnemonic: ASL"),
+        ("NOP ($12),Y\n", "unknown mnemonic: NOP"),
+        ("JMP ($12,X)\n", "unknown mnemonic: JMP"),
+        ("LDA #300\n", "value does not fit a byte: 300"),
+        ("LDA ($100),Y\n", "value does not fit a byte: $100"),
+        (".byte 1, $FF+1\n", "value does not fit a byte: $FF+1"),
+        ("LDA 70000\n", "value does not fit 16 bits: 70000"),
+        ("LDA $1+65536\n", "value does not fit 16 bits: 65536"),
+        ("X = $10000\n", "value does not fit 16 bits: $10000"),
+        ("NOP\n* = $0900\nNOP\n", "origin moves backwards"),
+        ("NOP\n* = $0B00\nNOP\n", "origin moves backwards"),
+        (
+            "* = $0B00\nNOP\nNOP\n* = $0B01\nNOP\n",
+            "origin moves backwards",
+        ),
+        ("* = $FFFF\nLDA #1\n", "the program passes $FFFF"),
+        ("* = $FFFF\nNOP\nNOP\n", "the program passes $FFFF"),
+        (".need\n", "invalid .need: .need"),
+        (".need a,b\n", "invalid .need: .need a,b"),
+        (".endneed x\n", "invalid .endneed: .endneed x"),
+        ("l: BNE l,X\n", "unknown mnemonic: BNE"),
+        ("l: .byte 1\n", "unknown mnemonic: .byte 1"),
+        (".overlay x\n", "invalid overlay: .overlay x"),
+        (".overlay 32\n", "an overlay is 0 to 31: .overlay 32"),
+    ] {
+        assert_eq!(refused(source), want, "{source}");
+    }
+    // The last byte of memory can be used, and an offset can go back.
+    let c = ok("* = $FFFE\nhere:\n.byte 1, 2\n");
+    assert_eq!(c.core.memory[0xfffe..], [1, 2]);
+    assert_eq!(ok("* = $0A05\nl: JMP l+65535\n").core.memory[0x0a06], 4);
+}
+
+#[test]
+fn a_source_without_an_origin_starts_at_its_default() {
+    assert_eq!(ok("LDA #$01\n").core.memory[0x0a00..0x0a02], [0xa9, 1]);
 }

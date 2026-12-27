@@ -7,12 +7,21 @@ use crate::{Error, fail, scan};
 
 pub type Labels = HashMap<Vec<u8>, i64>;
 
-fn parse_number(text: &[u8]) -> Option<i64> {
-    let text = str::from_utf8(text).ok()?;
-    match text.strip_prefix('$') {
-        Some(digits) => i32::from_str_radix(digits, 16).ok().map(i64::from),
-        None if text.bytes().all(|b| b.is_ascii_digit()) => text.parse().ok(),
-        None => None,
+/// A number, or `None` for any other text. One over 16 bits is an error.
+fn parse_number(text: &[u8]) -> Result<Option<i64>, Error> {
+    let (digits, radix) = match text.strip_prefix(b"$") {
+        Some(digits) => (digits, 16),
+        None => (text, 10),
+    };
+    let mut value = (!digits.is_empty()).then_some(0);
+    for &b in digits {
+        let digit = char::from(b).to_digit(radix).map(i64::from);
+        let next = value.zip(digit).map(|(v, d)| v * i64::from(radix) + d);
+        value = next.map(|v| v.min(0x1_0000));
+    }
+    match value {
+        Some(0x1_0000) => Err(fail("value does not fit 16 bits: ", text)),
+        value => Ok(value),
     }
 }
 
@@ -25,13 +34,13 @@ pub fn parse_value(text: &[u8], labels: &Labels) -> Result<Option<i64>, Error> {
         _ => (0, raw),
     };
     let (base, extra) = match raw.iter().position(|&b| b == b'+') {
-        Some(plus @ 1..) => match parse_number(&raw[plus + 1..]) {
+        Some(plus @ 1..) => match parse_number(&raw[plus + 1..])? {
             Some(extra) => (&raw[..plus], extra),
             None => return Err(fail("invalid offset: ", raw)),
         },
         _ => (raw, 0),
     };
-    let Some(value) = parse_number(base).or_else(|| labels.get(base).copied()) else {
+    let Some(value) = parse_number(base)?.or_else(|| labels.get(base).copied()) else {
         return Ok(None);
     };
     let value = value.wrapping_add(extra) & 0xffff;
@@ -44,6 +53,11 @@ pub fn parse_value(text: &[u8], labels: &Labels) -> Result<Option<i64>, Error> {
 
 pub fn value(text: &[u8], labels: &Labels) -> Result<i64, Error> {
     parse_value(text, labels)?.ok_or_else(|| fail("undefined label: ", text))
+}
+
+/// A value that must fit a byte.
+pub fn byte(text: &[u8], labels: &Labels) -> Result<u8, Error> {
+    u8::try_from(value(text, labels)?).map_err(|_| fail("value does not fit a byte: ", text))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -119,6 +133,9 @@ pub fn encode(
 ) -> Result<Vec<u8>, Error> {
     let name = mnemonic.to_ascii_uppercase();
     let unknown = || fail("unknown mnemonic: ", mnemonic);
+    if !opcodes::is_mnemonic(&name) {
+        return Err(unknown());
+    }
     let squeezed: Vec<u8> = operand
         .iter()
         .copied()
@@ -131,14 +148,21 @@ pub fn encode(
     };
 
     if let Some(op) = find(opcodes::REL, &name) {
+        // `BNE A` goes to a label with that name.
+        if !matches!(
+            kind,
+            Operand::Implied | Operand::Accumulator | Operand::Address
+        ) {
+            return Err(unknown());
+        }
         if !resolve {
             return Ok(vec![0; 2]);
         }
-        let target = value(if expr.is_empty() { operand } else { expr }, labels)?;
+        let target = value(&squeezed, labels)?;
         let offset = target - i64::from(pc.wrapping_add(2));
         return match i8::try_from(offset) {
             Ok(offset) => Ok(vec![op, offset.cast_unsigned()]),
-            Err(_) => Err(fail("branch out of range: ", operand)),
+            Err(_) => Err(fail("branch out of range: ", &squeezed)),
         };
     }
 
@@ -147,7 +171,7 @@ pub fn encode(
         if !resolve {
             return Ok(vec![0; 2]);
         }
-        Ok(vec![op, value(expr, labels)? as u8])
+        Ok(vec![op, byte(expr, labels)?])
     };
     let long = |op: u8| -> Result<Vec<u8>, Error> {
         if !resolve {
@@ -156,8 +180,7 @@ pub fn encode(
         let [lo, hi, ..] = value(expr, labels)?.to_le_bytes();
         Ok(vec![op, lo, hi])
     };
-    // Modes that an instruction does not have give opcode $00 here.
-    let or_zero = |table| find(table, &name).unwrap_or(0);
+    let mode = |table| find(table, &name);
     let (zero_page, absolute) = match kind {
         Operand::Implied => {
             return find(opcodes::IMPLIED, &name)
@@ -169,23 +192,20 @@ pub fn encode(
                 .map(|op| vec![op])
                 .ok_or_else(unknown);
         }
-        Operand::Immediate => return short(find(opcodes::IMM, &name).ok_or_else(unknown)?),
-        Operand::IndirectX => return short(or_zero(opcodes::INDX)),
-        Operand::IndirectY => return short(or_zero(opcodes::INDY)),
+        Operand::Immediate => return short(mode(opcodes::IMM).ok_or_else(unknown)?),
+        Operand::IndirectX => return short(mode(opcodes::INDX).ok_or_else(unknown)?),
+        Operand::IndirectY => return short(mode(opcodes::INDY).ok_or_else(unknown)?),
         Operand::Indirect if name == b"JMP" => return long(0x6c),
         Operand::Indirect => return Err(unknown()),
-        Operand::X => (find(opcodes::ZPX, &name), Some(or_zero(opcodes::ABSX))),
-        Operand::Y => (find(opcodes::ZPY, &name), Some(or_zero(opcodes::ABSY))),
-        Operand::Address => (find(opcodes::ZP, &name), find(opcodes::ABS, &name)),
+        Operand::X => (mode(opcodes::ZPX), mode(opcodes::ABSX)),
+        Operand::Y => (mode(opcodes::ZPY), mode(opcodes::ABSY)),
+        Operand::Address => (mode(opcodes::ZP), mode(opcodes::ABS)),
     };
     // A name that is not known yet counts as a long address.
     let known = if resolve {
         value(expr, labels)?
     } else {
-        match parse_number(expr) {
-            Some(number) => number,
-            None => parse_value(expr, labels).ok().flatten().unwrap_or(-1),
-        }
+        parse_value(expr, labels)?.unwrap_or(-1)
     };
     match (zero_page, absolute) {
         (Some(op), _) if (0..=0xff).contains(&known) => short(op),
