@@ -127,7 +127,9 @@ impl Renderer {
         if self.outputs.is_empty() {
             return;
         }
-        while self.n * self.hz < (cycle - self.base) * STEP_RATE {
+        // The last step of a second starts before the second ends, and then the
+        // base is already up to a step past `cycle`.
+        while self.n * self.hz < cycle.saturating_sub(self.base) * STEP_RATE {
             self.sum += self.step(self.base + self.n * self.hz / STEP_RATE);
             self.steps += 1;
             if self.steps == OVERSAMPLE {
