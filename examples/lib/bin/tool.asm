@@ -243,7 +243,7 @@ fl_msg:
   LDA #1
   STA EXITST
   PLA
-  JSR SYSERRT
+  JSR SHERRT
 ; Print the string at A (low) and X (high), and a new line.
 putline:
   JSR puts

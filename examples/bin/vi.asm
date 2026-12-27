@@ -162,7 +162,7 @@ vi_shut:
   JSR SYSCLOSE
   PLA
 vi_fail:
-  JSR SYSERRT
+  JSR SHERRT
   PHA
   TXA
   PHA
@@ -2087,7 +2087,7 @@ wr_close:
   JSR SYSCLOSE
   PLA
 wr_fail:
-  JSR SYSERRT
+  JSR SHERRT
   JSR set_msg
   JSR back_save
   SEC

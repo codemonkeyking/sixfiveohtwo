@@ -6,9 +6,9 @@
 ; directory under its name.
 
 .include "../lib/bin/tool.asm"
+.include "../lib/bin/num8.asm"
 
-NUMB     = $42 ; SYSNUM8 prints $42-$44
-COLN     = $50 ; SYSCOLS: names in the slots, and the longest
+COLN     = $50 ; SHCOLS: names in the slots, and the longest
 COLW     = $51
 COLMAX   = 38  ; longest name that leaves room for two columns
 MMCMD    = $0887 ; memory manager (ADR 0067)
@@ -166,7 +166,7 @@ ls_stat:
   JMP SYSSTAT
 
 ; A directory on the screen goes in columns (ADR 0127): stash every name in
-; bank 1, then let the ROM lay them out. A name too long for two columns, or
+; bank 1, then let the shell lay them out. A name too long for two columns, or
 ; one more than there are slots, starts again with a name a line.
 ls_dir:
   LDA LONGF
@@ -213,7 +213,7 @@ ls_empty:
 ls_cols:
   LDA COLN
   BEQ ls_end
-  JMP SYSCOLS
+  JMP SHCOLS
 
 ; Stash the name in IOBUF, Y characters long. Carry set when it does not fit.
 ls_put:
@@ -285,7 +285,7 @@ en_size:
   STA NUMB+1
   LDA SIZE+2
   STA NUMB+2
-  JSR SYSNUM8
+  JSR print8
 en_gap:
   LDA #$20
   JSR out

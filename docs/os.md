@@ -156,7 +156,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 
 ## Syscalls
 
-`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`, but for the last five. Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
+`.include "../../include/os.asm"` after `include/kernal.asm`. Each entry is a `JMP` in the table at `$D900`, but for `SYSSLOT` and the entries that start with `SH`, which are in the resident shell at `$BB00` (all but `SHABORT` and `SHWARM`). Arguments and results sit in zero page `$A0`–`$AF`; data moves through `IOBUF` (`$0400`, 256 bytes). On return carry is clear on success. On failure carry is set and A and `ERRNO` hold the error code.
 
 | Entry | Address | In | Out |
 | --- | --- | --- | --- |
@@ -177,11 +177,11 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSRENAME` | `$D92D` | `PATHPTR`, destination in `IOBUF` | Moved, into a directory destination; `ENOENT`, `EISDIR`, `EACCES` ([ADR 0085](adr/0085-rename-syscall.md)) |
 | `SYSCLEAR` | `$D936` | | Palette and text page back to the boot defaults; the next prompt is white on black (`clear` uses it, ADR 0110) |
 | `SHGETLN` | `$BB0C` | | A line typed with the shell's line editor: `SHLINEN` (`$B0`) characters at `SHLINE` (`$0200`). Carry set for Ctrl+D on an empty line. Uses `$B0`–`$B5` (ADR 0151) |
+| `SHERRT` | `$BB0F` | A = an error code | Address of its text in A (low) and X (high); `I/O error` for an unknown one. Clobbers Y (ADR 0153) |
+| `SHCOLS` | `$BB12` | `$50` = how many names are in the slots (1–255), `$51` = the longest (1–38) | The names in columns through PRINT and COUT; uses `$00`–`$09`, `$0E`, `$0F`, `$50`–`$55` and `IOBUF` (ADR 0127, ADR 0153) |
 | `SYSSLOT` | `$FCD8` | A = 0–254 | Memory manager set to `IOBUF` and slot A, 64 bytes at `$7800` + 64 × A of bank 1; a store of 0 (stash) or 1 (fetch) to `MMCMD` then copies it (ADR 0127) |
-| `SYSCOLS` | `$FC20` | `$50` = how many names are in the slots (1–255), `$51` = the longest (1–38) | The names in columns through PRINT and COUT; uses `$50`–`$55` and `IOBUF` (ADR 0127) |
-| `SYSERRT` | `$D870` | A = an error code | Address of its text in A (low) and X (high); `I/O error` for an unknown one (ADR 0128) |
-| `SYSNUM8` | `$EF33` | 24-bit number at `$42`–`$44` | Printed right-aligned in eight columns; uses `$42`–`$49` (ADR 0128) |
-| `SYSMATCH` | `$EA1C` | Name in `IOBUF`, pattern from `$0200` + X (not 0) to `$0200` + (`$B4`) | Carry set when it matches; uses `$B8` and `$B9` (ADR 0128) |
+
+Four entries of the ROM are gone ([ADR 0153](adr/0153-shell-routines-out-of-the-rom.md)): `SHERRT` replaces `SYSERRT`, `SHCOLS` replaces `SYSCOLS`, `examples/lib/bin/num8.asm` replaces `SYSNUM8`, and `SYSMATCH` is private to the shell.
 
 Reading `/dev/tty` through `SYSREAD` returns typed keys: it waits for one, then takes any more that are ready, Return as `$0D`, with no echo; Ctrl+C or the end of input gives 0 bytes ([ADR 0112](adr/0112-tty-reads-the-keyboard.md)).
 
