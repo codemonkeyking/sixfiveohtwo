@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
@@ -83,7 +84,14 @@ pub struct Desk {
     pub keys: String,
     pub pictures: Arc<Mutex<Vec<Arc<Picture>>>>,
     pub titles: Arc<Mutex<Vec<String>>>,
+    /// How long a run may take, `PATIENCE` if it is not set. Then the operator
+    /// closes the window, and the test fails.
+    pub patience: Option<Duration>,
+    late: Arc<AtomicBool>,
 }
+
+/// Far more than any run needs, also on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 pub const CLOSE: char = '\u{4}';
 /// Holds the space bar down when a bitmap is shown, until it is gone.
@@ -117,12 +125,24 @@ impl Desk {
             }
         });
         shared.get_or_init(|| screen.clone());
+        let (patience, late) = (self.patience.unwrap_or(PATIENCE), self.late.clone());
+        let window = screen.clone();
+        thread::spawn(move || {
+            thread::sleep(patience);
+            late.store(true, Ordering::Relaxed);
+            // The first may stop a program, and the shell goes on to read.
+            for _ in 0..100 {
+                window.ctrl_c();
+                window.close();
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
         let (keys, window) = (self.keys.clone(), screen.clone());
         thread::spawn(move || {
             for key in keys.chars() {
                 let bitmap = || matches!(window.picture().as_deref(), Some(Picture::Bitmap(_)));
                 let command = matches!(key, '\u{3}' | CLOSE | FIRE);
-                while command && !bitmap() {
+                while command && !bitmap() && !window.closed() {
                     thread::sleep(Duration::from_millis(1));
                 }
                 match key {
@@ -251,7 +271,10 @@ impl World {
     }
 
     pub fn run(&self, args: &[&str]) -> Result<Computer, String> {
-        parse(args).unwrap().unwrap().run(self.system())
+        let ran = parse(args).unwrap().unwrap().run(self.system());
+        let late = |desk: &Rc<Desk>| desk.late.load(Ordering::Relaxed);
+        assert!(!self.desk.as_ref().is_some_and(late), "the run did not end");
+        ran
     }
 
     pub fn output(&self) -> String {
