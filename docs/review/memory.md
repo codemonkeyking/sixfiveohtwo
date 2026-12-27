@@ -12,7 +12,7 @@ Sizes of images are from loading each program with `mon /bin/name.c` in `six -he
 | `$0200`–`$07FF` | 1,536 | Line, tables and buffers of the OS | None while the shell reads a line |
 | `$0A00`–`$BAFF` | 45,312 | Programs | See below |
 | `$BB00`–`$C7FF` | 3,328 | Resident shell | 1,088 after this review, 0 before; 232 after [ADR 0145](../adr/0145-shell-comforts.md); 41 after ADR 0153 |
-| `$C800`–`$CFFF` | 2,048 | C stack, and the second part of the shell | 925 of the shell's part; 82 after ADR 0145; 213 after [ADR 0153](../adr/0153-shell-routines-out-of-the-rom.md) |
+| `$C800`–`$CFFF` | 2,048 | C stack, and the second part of the shell | 925 of the shell's part; 82 after ADR 0145; 213 after [ADR 0153](../adr/0153-shell-routines-out-of-the-rom.md); 99 after [ADR 0154](../adr/0154-errors-by-number.md) |
 | `$D000`–`$FFFF` | 12,288 | ROM | 27, in gaps of 15 (`$F7F1`) and 12 (`$FD00`); 829 in all after ADR 0153 |
 
 | Program | Image | Last byte |

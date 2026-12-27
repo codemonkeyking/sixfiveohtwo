@@ -332,21 +332,7 @@ d_bin:
   BCC d_run
   CMP #EBUILD
   BEQ d_build
-  LDX #126        ; it cannot be loaded
-  CMP #ENOENT
-  BNE d_err
-  INX             ; it does not exist
-  LDA IOBUF     ; a path's error has text; a /bin miss has none
-  BNE d_err
-  LDA #<t_cnf
-  LDX #>t_cnf
-  JSR plerr
-  LDX #127
-d_err:
-  STX EXITST
-  JSR name0
-  JSR putio
-  JMP prompt
+  JMP d_fail
 d_run:
   LDA #>ARGBUF
   STA ARGPTR+1
@@ -571,12 +557,7 @@ b_mon:
   JSR setpath
   JSR sys_load
   BCC mo_ok
-  LDA #1
-  STA EXITST
-  JSR name0
-  JSR putpath
-  JSR sep
-  JMP putio
+  JMP mo_fail
 mo_ok:
   LDA #$24
   JSR out
@@ -1541,9 +1522,12 @@ ps_last:
   BEQ ps_ok
   JSR sys_redir
   BCC ps_ok
+  PHA
   JSR plkill
-  SEC
-  RTS
+  LDA #MMFETCH    ; an earlier stage may have overwritten the second part
+  JSR part2
+  PLA
+  JMP ioerr
 ps_ok:
   LDA PLSIZ
   STA COUNT
@@ -2878,6 +2862,82 @@ s_ext:
   .byte 0
   .text ".c"
   .byte 0, 0
+
+; The command at PATHPTR cannot start: A = the error, whose text is in IOBUF
+; when the number does not say it all (ADR 0154).
+d_fail:
+  PHA
+  LDX #126        ; it cannot be loaded
+  CMP #ENOENT
+  BNE df_name
+  INX             ; it does not exist
+df_name:
+  STX EXITST
+  JSR name0
+  LDY #0
+df_path:
+  LDA (PATHPTR),Y ; a name without a slash is a command
+  BEQ df_cmd
+  INY
+  CMP #$2F
+  BNE df_path
+df_why:
+  PLA
+  JSR why
+  JMP prompt
+df_cmd:
+  LDA IOBUF
+  BNE df_why
+  LDA #<t_cnf
+  LDX #>t_cnf
+  JSR puts
+  JMP prompt
+
+; The same for mon.
+mo_fail:
+  PHA
+  LDA #1
+  STA EXITST
+  JSR name0
+  JSR putpath
+  JSR sep
+  PLA
+
+; Print the text in IOBUF, or the one for error A when it is empty.
+why:
+  LDX IOBUF
+  BNE wh_io
+  JMP errmsg
+wh_io:
+  JMP putio
+
+; Add ": " and the text for error A to the path in IOBUF, and set carry.
+ioerr:
+  JSR errtext
+  STA PRLO
+  STX PRHI
+  LDX #0
+ie_end:
+  LDA IOBUF,X
+  BEQ ie_sep
+  INX
+  BNE ie_end
+ie_sep:
+  LDA #$3A
+  STA IOBUF,X
+  LDA #$20
+  STA IOBUF+1,X
+  LDY #0
+ie_copy:
+  LDA (PRLO),Y
+  STA IOBUF+2,X
+  BEQ ie_done
+  INX
+  INY
+  BNE ie_copy
+ie_done:
+  SEC
+  RTS
 
 no_arg:
   LDA #EMMISS

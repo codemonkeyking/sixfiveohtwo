@@ -12,12 +12,12 @@ SYSRDIR  = $D90C ; next entry of directory FD: name in IOBUF, COUNT = name lengt
 SYSCHDIR = $D90F ; change the current directory to PATHPTR
 SYSMKDIR = $D912 ; make the directory PATHPTR
 SYSGETCWD = $D915 ; current directory into CWDBUF, NUL-terminated
-SYSEXEC  = $D918 ; load the /bin program or path at PATHPTR -> ENTRY; error text in IOBUF
+SYSEXEC  = $D918 ; load the /bin program or path at PATHPTR -> ENTRY; IOBUF: text of an error, or empty (ADR 0154)
 SYSSCREEN = $D91B ; A nonzero: terminal full screen; A zero: line input
 SHELL    = $D91E ; shell cold entry
 SHABORT  = $D921 ; host-stopped program: print IOBUF, then prompt
 SHWARM   = $D924 ; prompt again (the monitor's X returns here)
-SYSLOAD  = $D927 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; error text in IOBUF
+SYSLOAD  = $D927 ; load the file at PATHPTR (a path, never /bin) -> ENTRY; IOBUF: as SYSEXEC
 SYSREMOVE = $D92A ; remove the file PATHPTR (EISDIR for a directory)
 SYSRENAME = $D92D ; move PATHPTR to the NUL-terminated path in IOBUF (into it when a directory)
 SYSSTAT  = $D930 ; describe PATHPTR: SIZE, DFLAG, and its modification time in seconds as 4 bytes at IOBUF

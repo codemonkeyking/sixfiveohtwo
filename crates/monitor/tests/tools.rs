@@ -155,6 +155,52 @@ fn the_messages_of_the_shell_survive_a_program() {
     }
 }
 
+/// A program that loads a file gets the number of an error, whose text is the
+/// shell's, or the host's own explanation (ADR 0154).
+#[test]
+fn a_load_that_fails_has_a_number() {
+    let load = r#"
+.include "@INC@/os.asm"
+* = $A000
+  LDA ARGPTR
+  STA PATHPTR
+  LDA ARGPTRH
+  STA PATHPTRH
+  JSR SYSLOAD
+  STA $BA00
+  LDA IOBUF
+  STA $BA01
+  RTS
+"#;
+    let mut s = os(&[
+        ("load.asm", load),
+        ("d/", ""),
+        ("bad.asm", "  LDQ #1\n"),
+        ("rom.asm", "* = $F000\n  RTS\n"),
+    ]);
+    for (path, want) in [
+        ("x/hi", [2, 0]),
+        ("d", [21, 0]),
+        ("bad.asm/x", [20, 0]),
+        ("bad.asm", [8, b'u']),
+        ("rom.asm", [8, b'w']),
+    ] {
+        s.enter(&format!("./load.asm {path}"));
+        assert_eq!(s.bytes(0xba00, 2), want, "{path}");
+    }
+}
+
+/// The shell gives the text of a redirect that the host refuses, also when the
+/// program of an earlier stage overwrote the code for it (ADR 0154).
+#[test]
+fn a_late_redirect_that_fails_has_its_text() {
+    let mut s = os(&[
+        ("fill.asm", format!("{FILL}  RTS\n")),
+        ("d/", String::new()),
+    ]);
+    s.want("./fill.asm | cat > d", "d: Is a directory\n");
+}
+
 #[test]
 fn a_root_can_replace_a_command() {
     let mine = "* = $0A00\n  LDA #$4D\n  JMP $FDED\n";
