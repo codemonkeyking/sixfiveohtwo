@@ -1,0 +1,6 @@
+/* The macros of stdio.h, which cpp reads (ADR 0123, ADR 0166). */
+#define EOF (-1)
+#define getc(f) fgetc(f)
+#define stdin mcstdin()
+#define stdout mcstdout()
+#define stderr mcstderr()

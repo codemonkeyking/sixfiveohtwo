@@ -382,6 +382,110 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./pages.asm"
     Then the shell shows "./pages.asm\npages 0\n"
 
+  Scenario: Lines, numbers and parts of strings
+    Given I write the file "lines.c":
+      """
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <string.h>
+      int main(void) {
+        char s[8];
+        FILE *f = fopen("t.txt", "w");
+        fputs("one\ntwo and more\n\nend", f);
+        fclose(f);
+        f = fopen("t.txt", "r");
+        while (fgets(s, 8, f)) printf("[%s]", s);
+        printf(" %d %d\n", fgets(s, 8, f) == 0, fgetc(f) == EOF);
+        fclose(f);
+        f = fopen("t.txt", "r");
+        printf("get %c%c %d\n", fgetc(f), getc(f), fgets(s, 1, f) == s && !*s);
+        printf("atoi %d %d %d %d\n", atoi("42x"), atoi(" \t-321"), atoi("+7"), atoi("-32768"));
+        memset(s, 'x', 7); s[7] = 0;
+        strncpy(s, "abc", 5);
+        printf("ncpy %s %c%c\n", s, s[5], s[6]);
+        strncpy(s, "abcdef", 2);
+        printf("ncpy %s\n", s);
+        printf("ncmp %d %d %d %d\n", strncmp("abc", "abd", 2), strncmp("abc", "abd", 3) < 0, strncmp("a", "a", 9), strncmp("b", "a", 0));
+        printf("rchr %s %d %d\n", strrchr("a/b/c", '/'), strrchr("abc", 'x') == 0, (int)strlen(strrchr("abc", 0)));
+        fprintf(stdout, "out %d\n", 5);
+        return 0;
+      }
+      """
+    When I enter the shell command "cpp lines.c > lines.i"
+    And I enter the shell command "mcc lines.i"
+    And I enter the shell command "./lines.asm"
+    Then the shell shows "[one\n][two and][ more\n][\n][end] 1 1\n"
+    And the shell shows "get on 1\n"
+    And the shell shows "atoi 42 -321 7 -32768\n"
+    And the shell shows "ncpy abc xx\nncpy abc\n"
+    And the shell shows "ncmp 0 1 0 0\n"
+    And the shell shows "rchr /c 1 0\n"
+    And the shell shows "out 5\n"
+
+  Scenario: stdin, stdout and stderr follow redirects
+    Given I write the file "std.c":
+      """
+      #include <stdio.h>
+      int main(void) {
+        char s[40];
+        int n = 0;
+        while (fgets(s, 40, stdin)) fprintf(stdout, "%d %s", ++n, s);
+        fputs("done\n", stderr);
+        fclose(stdout);
+        return n;
+      }
+      """
+    And I write text "first\nsecond\n" to "in.txt"
+    When I enter the shell command "cpp std.c > std.i"
+    And I enter the shell command "mcc std.i"
+    And I enter the shell command "cat in.txt | ./std.asm > out.txt"
+    Then the file "out.txt" holds text "1 first\n2 second\n"
+    And the shell shows "\ndone\n/$ "
+
+  Scenario: malloc, calloc and free
+    Given I write the file "heap.c":
+      """
+      #include <stdio.h>
+      #include <stdlib.h>
+      #define N 20
+      unsigned char *p[N];
+      unsigned size[N], seed = 1;
+      unsigned rnd(void) { seed = seed * 25173 + 13849; return seed >> 4; }
+      int main(void) {
+        unsigned i, k, turn, bad = 0, got = 0;
+        unsigned char *q, *all;
+        all = malloc(20000);
+        free(all);
+        for (turn = 0; turn < 400; ++turn) {
+          i = rnd() % N;
+          if (p[i]) {
+            for (k = 0; k < size[i]; ++k) if (p[i][k] != i + 1) ++bad;
+            free(p[i]);
+            p[i] = 0;
+          } else {
+            size[i] = rnd() % (turn & 1 ? 40 : 700);
+            q = p[i] = turn & 2 ? calloc(size[i], 1) : malloc(size[i]);
+            if (!q) { ++bad; continue; }
+            ++got;
+            for (k = 0; k < size[i]; ++k) { if ((turn & 2) && q[k]) ++bad; q[k] = i + 1; }
+          }
+        }
+        for (i = 0; i < N; ++i) free(p[i]);
+        printf("heap %u %d\n", bad, got > 150);
+        printf("again %d\n", malloc(20000) == all);
+        printf("none %d %d %d\n", malloc(60000) == 0, malloc(65535) == 0, calloc(300, 300) == 0);
+        q = calloc(100, 7);
+        for (k = i = 0; k < 700; ++k) i += q[k];
+        printf("zero %d\n", i);
+        free(0);
+        return 0;
+      }
+      """
+    When I enter the shell command "cpp heap.c > heap.i"
+    And I enter the shell command "mcc heap.i"
+    And I enter the shell command "./heap.asm"
+    Then the shell shows "heap 0 1\nagain 1\nnone 1 1 1\nzero 0\n"
+
   Scenario: Files can be written, read back, renamed, and removed
     Given the root has the file "library.c" from "examples/mcc/library.c"
     When I enter the shell command "mcc library.c"

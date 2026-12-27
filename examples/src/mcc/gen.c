@@ -59,7 +59,7 @@ static unsigned char streams; /* the program opens files */
 /* uses notes that a function is called or pointed to. */
 static void uses(const char* name)
 {
-    if (strcmp(name, "fopen") == 0) {
+    if (strcmp(name, "fopen") == 0 || strcmp(name, "mcstdin") == 0) {
         streams = 1;
     }
 }

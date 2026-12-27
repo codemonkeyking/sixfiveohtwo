@@ -352,3 +352,96 @@ MCCS4:
   RTS
 MCCSET:
   .byte $00, $00, $00, $00, $00, $00, $00, $00, $00
+
+; char* strrchr(char* s, int c): the last c (the NUL counts), or 0.
+F_strrchr:
+  JSR MCSG0
+  JSR MCSG1
+  LDY #$00
+  STY MCAC
+  STY MCACH
+MCSR1:
+  LDA (MCZB),Y
+  CMP MCZA
+  BNE MCSR2
+  TYA
+  CLC
+  ADC MCZB
+  STA MCAC
+  LDA MCZB+1
+  ADC #$00
+  STA MCACH
+MCSR2:
+  LDA (MCZB),Y
+  BEQ MCSR3
+  INY
+  BNE MCSR1
+  INC MCZB+1
+  BNE MCSR1
+MCSR3:
+  RTS
+
+; char* strncpy(char* dst, char* src, unsigned n): exactly n bytes, with NULs
+; after the end of src, which are missing when it is n or longer.
+F_strncpy:
+  JSR MCSG0
+  JSR MCSG1
+  JSR MCSG2
+  LDY #$00
+MCNC1:
+  JSR MCCOUNT1
+  BCS MCNC3
+  LDA (MCZB),Y
+  STA (MCZC),Y
+  BEQ MCNC2       ; stay on the NUL of src
+  INC MCZB
+  BNE MCNC2
+  INC MCZB+1
+MCNC2:
+  INC MCZC
+  BNE MCNC1
+  INC MCZC+1
+  BNE MCNC1
+MCNC3:
+  JMP MCRET4
+
+; int strncmp(char* a, char* b, unsigned n): as strcmp, for n bytes at most.
+F_strncmp:
+  JSR MCSG0
+  JSR MCSG1
+  JSR MCSG2
+  LDY #$00
+MCNP1:
+  JSR MCCOUNT1
+  BCS MCNP2       ; n are the same: A is 0
+  LDA (MCZC),Y
+  CMP (MCZB),Y
+  BNE MCNP3
+  TAX
+  BEQ MCNP3
+  INY
+  BNE MCNP1
+  INC MCZB+1
+  INC MCZC+1
+  BNE MCNP1
+MCNP2:
+  JMP MCDIFF
+MCNP3:
+  SEC
+  SBC (MCZB),Y
+  JMP MCDIFF
+
+; MCCOUNT1 takes 1 from MCZA. Carry set and A = 0 when it was 0.
+MCCOUNT1:
+  LDA MCZA
+  BNE MCCN1
+  LDA MCZA+1
+  BEQ MCCN2
+  DEC MCZA+1
+MCCN1:
+  DEC MCZA
+  CLC
+  RTS
+MCCN2:
+  SEC
+  RTS

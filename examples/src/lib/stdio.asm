@@ -10,7 +10,9 @@
 ; MCFBUF, both defined by mcc after the program (and zeroed with the globals).
 ; A record holds: +0 handle, +1 mode (0 free, 1 read, 2 write, 3 append),
 ; +2/+3 bytes buffered (read: bytes read in; write: bytes waiting), +4/+5 read
-; position, +8/+9 the buffer. FILE* is a pointer to a record.
+; position, +6 whether a return is read as a new line, +8/+9 the buffer. FILE* is a pointer to a record. stdout and stderr
+; are records of 2 bytes with the modes 4 and 5: they have no handle and no
+; buffer, and write to the screen.
 
 ; ---- the sink
 MCSINK:
@@ -611,6 +613,8 @@ MCFPUTC:
   LDA (MCZB),Y
   CMP #$02
   BCC MCFPD
+  CMP #$04
+  BCS MCFPS
   LDY #$08
   LDA (MCZB),Y
   STA MCZC
@@ -635,6 +639,76 @@ MCFPUTC:
   JMP MCFFLUSH
 MCFPD:
   RTS
+MCFPS:
+  AND #$01        ; stderr goes past a redirect (ADR 0077)
+  STA MCSTDHO
+  LDA MCFCHR2
+  JSR MCPUTC
+  LDA #$00
+  STA MCSTDHO
+  RTS
+
+; FILE* mcstdout(void), mcstderr(void): what stdout and stderr stand for.
+F_mcstdout:
+  LDA #<MCSTDO
+  LDX #>MCSTDO
+MCSTDR:
+  STA MCAC
+  STX MCACH
+  RTS
+F_mcstderr:
+  LDA #<MCSTDE
+  LDX #>MCSTDE
+  BNE MCSTDR
+MCSTDO:
+  .byte $00, $04
+MCSTDE:
+  .byte $00, $05
+
+; FILE* mcstdin(void): what stdin stands for. The first call opens it.
+F_mcstdin:
+  LDA MCSTDI
+  LDX MCSTDI+1
+  BNE MCSTD1
+  LDA #<MCSTDN    ; fopen("/dev/stdin", "r")
+  STA MCAC
+  LDA #>MCSTDN
+  STA MCACH
+  JSR MCPUSH
+  LDA #<MCSTDM
+  STA MCAC
+  LDA #>MCSTDM
+  STA MCACH
+  JSR MCPUSH
+  LDA #$04
+  JSR F_fopen
+  LDA #$04
+  JSR MCDROP
+  LDA MCAC
+  LDX MCACH
+  STA MCSTDI
+  STX MCSTDI+1
+  STA MCZB
+  STX MCZB+1
+  CPX #$00        ; 0 when it cannot be opened
+  BEQ MCSTD1
+  LDY #$06        ; what comes from the keyboard or a pipe ends lines with $0D
+  TYA
+  STA (MCZB),Y
+  LDX MCACH
+  LDA MCAC
+MCSTD1:
+  STA MCAC
+  STX MCACH
+  RTS
+MCSTDI:
+  .byte $00, $00
+MCSTDN:
+  .text "/dev/stdin"
+  .byte $00
+MCSTDM:
+  .text "r"
+  .byte $00
 
 ; MCFFLUSH writes MCFLEN bytes from the buffer of the stream at MCZB (MCZC is
 ; its address) and empties it.
@@ -750,6 +824,8 @@ MCFCLOSE:
   LDY #$01
   LDA (MCZB),Y
   BEQ MCFCD
+  CMP #$04
+  BCS MCFCD
   CMP #$02
   BCC MCFC1
   LDY #$02
@@ -880,6 +956,8 @@ MCFO3:
   STA (MCZB),Y
   INY
   STA (MCZB),Y
+  INY
+  STA (MCZB),Y
   LDY #$08
   LDA #<MCFBUF
   STA (MCZB),Y
@@ -927,6 +1005,97 @@ F_fputc:
   LDY #$00
   STY MCACH
   RTS
+
+; int fgetc(FILE* f): the next byte, or -1 at the end.
+F_fgetc:
+  JSR MCFLOADF
+  JSR MCFGETT
+  BCS MCFGCE
+  STA MCAC
+  LDA #$00
+  STA MCACH
+  RTS
+MCFGCE:
+  JMP MCFRETM1
+
+; MCFGETT is MCFGETC for text: in stdin a return is a new line.
+MCFGETT:
+  JSR MCFGETC
+  BCS MCFGTR
+  CMP #$0D
+  BNE MCFGTC
+  LDY #$06
+  LDA (MCZB),Y
+  CMP #$01
+  LDA #$0D
+  BCC MCFGTC
+  LDA #$0A
+MCFGTC:
+  CLC
+MCFGTR:
+  RTS
+
+; char* fgets(char* s, int n, FILE* f): up to n - 1 characters, through the end of
+; the line. Returns s, or 0 when there is nothing more.
+F_fgets:
+  JSR MCFLOADF
+  LDY #$04
+  LDA (MCSP),Y
+  STA MCZA
+  INY
+  LDA (MCSP),Y
+  STA MCZA+1
+  LDY #$02
+  SEC             ; one for the NUL
+  LDA (MCSP),Y
+  SBC #$01
+  STA MCFCNT
+  INY
+  LDA (MCSP),Y
+  SBC #$00
+  STA MCFCNT+1
+  BMI MCFGS4
+MCFGS1:
+  LDA MCFCNT
+  ORA MCFCNT+1
+  BEQ MCFGS3
+  JSR MCFGETT
+  BCS MCFGS2
+  LDY #$00
+  STA (MCZA),Y
+  INC MCZA
+  BNE MCFGS5
+  INC MCZA+1
+MCFGS5:
+  LDX MCFCNT
+  BNE MCFGS6
+  DEC MCFCNT+1
+MCFGS6:
+  DEC MCFCNT
+  CMP #$0A
+  BNE MCFGS1
+MCFGS3:
+  LDY #$00
+  TYA
+  STA (MCZA),Y
+  LDY #$04
+  LDA (MCSP),Y
+  STA MCAC
+  INY
+  LDA (MCSP),Y
+  STA MCACH
+  RTS
+MCFGS2:           ; the end: nothing read when MCZA is still s
+  LDY #$04
+  LDA (MCSP),Y
+  CMP MCZA
+  BNE MCFGS3
+  INY
+  LDA (MCSP),Y
+  CMP MCZA+1
+  BNE MCFGS3
+MCFGS4:
+  JMP MCFRET0
 
 ; int fputs(char* s, FILE* f)
 F_fputs:

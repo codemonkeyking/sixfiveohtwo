@@ -8,10 +8,8 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 1, C library functions | Medium | No example needs them yet |
 
 ## Items
 
 All but the packing of the ROM are from the review of 2026-12-26, which came after ADR 0161.
 
-1. **C library functions.** Gone with cc65 or never there: `fgets`, `fgetc`, `stdin` as a stream, `strncpy`, `strncmp`, `atoi`, `malloc` and `free`. The c-testsuite wants `calloc`, `strncpy` and `fgetc`.
