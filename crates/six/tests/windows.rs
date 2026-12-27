@@ -2,6 +2,9 @@
 mod common;
 
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
+use std::time::Duration;
 
 use common::*;
 use six_computer::Computer;
@@ -341,4 +344,32 @@ fn the_stick_of_the_window_reaches_the_program() {
     let world = World::windowed(&format!("./p.asm\r{FIRE}exit\r"));
     let session = shell(&world, &root, &["-build", "host"]);
     assert_eq!(session.cpu.core.memory[0x0b00], 0x10);
+}
+
+/// A run that does not end fails its test, and leaves no process that waits.
+#[test]
+fn a_run_that_hangs_is_ended() {
+    let impatient = |keys: &str| {
+        let mut desk = Desk::typing(keys);
+        desk.patience = Some(Duration::from_millis(300));
+        World {
+            desk: Some(Rc::new(desk)),
+            ..World::default()
+        }
+    };
+    let ended = |run: &dyn Fn()| {
+        let err = catch_unwind(AssertUnwindSafe(run)).expect_err("it is late");
+        assert_eq!(err.downcast_ref(), Some(&"the run did not end"));
+    };
+    let root = program(WAIT_FIRE);
+    ended(&|| {
+        let _ = impatient("").run(&[&at(&root, "p.asm")]);
+    });
+    // One in the shell, and a shell that waits for a key.
+    let root = Root::with_shell(&[("p.asm", WAIT_FIRE)]);
+    for keys in ["./p.asm\r", "", &format!("{FIRE}")] {
+        ended(&|| {
+            shell(&impatient(keys), &root, &["-build", "host"]);
+        });
+    }
 }
