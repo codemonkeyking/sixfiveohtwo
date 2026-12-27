@@ -4,6 +4,7 @@ use six_text::Bank;
 use crate::bank::*;
 use crate::filedev::{FILE_BASE, FILE_CMD, FILE_LAST, FileDev, Files, run_command};
 use crate::mm::{MM_BASE, MM_LAST, MM_PAL, MM_ROWS, MemoryManager};
+use crate::pad::{JOY_STK, PAD_LAST, Pad, Port as PadPort};
 use crate::rtc::{Clock, LocalTime, RTC_LAST, RTC_SNAP};
 use crate::sound::{SND_CTL, SND_LAST, SoundDevice, SoundSink};
 use crate::stdio::{Port, STD_GET, STD_STAT, StdIo};
@@ -20,6 +21,7 @@ pub struct Devices {
     timer: Timer,
     stdio: Port,
     clock: Clock,
+    pad: PadPort,
     picture: u64,
     lost: u64,
 }
@@ -35,6 +37,7 @@ impl Devices {
             timer: Timer::default(),
             stdio: Port::default(),
             clock: Clock::new(),
+            pad: PadPort::default(),
             picture: 0,
             lost: 0,
         }
@@ -99,6 +102,16 @@ impl Devices {
         self.timer = Timer::default();
     }
 
+    /// The joystick and the mouse, for whoever sees the operator's hands.
+    pub fn pad(&self) -> Pad {
+        self.pad.pad.clone()
+    }
+
+    /// Forgets what was pressed, and has the keys of the stick typed again.
+    pub fn reset_pad(&mut self) {
+        self.pad.reset();
+    }
+
     fn io_load(&mut self, core: &Core, addr: u16) -> u8 {
         if let Some(value) = self.switch_load(addr) {
             return value;
@@ -110,6 +123,7 @@ impl Devices {
             SND_CTL..=SND_LAST => self.sound.load(core, addr),
             RTC_SNAP..=RTC_LAST => self.clock.load(addr),
             FILE_BASE..=FILE_LAST => self.files.load(addr),
+            JOY_STK..=PAD_LAST => self.pad.load(addr),
             _ => 0,
         }
     }
@@ -125,6 +139,7 @@ impl Devices {
             SND_CTL..=SND_LAST => self.sound_store(core, addr, value),
             RTC_SNAP..=RTC_LAST => self.clock.store(addr),
             FILE_BASE..=FILE_LAST => self.files.store(addr, value),
+            JOY_STK..=PAD_LAST => self.pad.store(addr, value),
             _ => self.lost += 1,
         }
     }

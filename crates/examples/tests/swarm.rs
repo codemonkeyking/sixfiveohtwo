@@ -2,6 +2,7 @@
 
 use std::thread;
 
+use six_computer::pad::{JOY_FIRE, JOY_LEFT};
 use six_computer::{Computer, HostedOptions, KEY_LATCH};
 use six_cpu::Stop;
 use six_examples::*;
@@ -142,6 +143,40 @@ fn it_steers_and_shoots() {
         s.frame(b'q');
         let memory = &s.m.cpu.core.memory;
         assert_eq!((s.done, memory[0x28], memory[KEY_LATCH]), (true, 0, 0));
+    });
+}
+
+#[test]
+fn the_stick_steers_while_it_is_held() {
+    both(|mut s| {
+        let pad = s.m.cpu.bus.pad();
+        // The keys are typed until the game starts.
+        assert!(!pad.only());
+        s.frame(b' ');
+        assert!(pad.only());
+        s.frame(0);
+        let (_, start) = s.count(SHIP);
+        pad.press_stick(JOY_LEFT);
+        for _ in 0..5 {
+            s.frame(0);
+        }
+        let (_, left) = s.count(SHIP);
+        assert!(left < start - 6, "it does not go left");
+        pad.release_stick(JOY_LEFT);
+        s.frame(0);
+        let (_, still) = s.count(SHIP);
+        s.frame(0);
+        assert_eq!(s.count(SHIP).1, still);
+        assert_eq!(s.count(SHOT).0, 0);
+        // A tap between two frames fires.
+        pad.press_stick(JOY_FIRE);
+        pad.release_stick(JOY_FIRE);
+        s.frame(0);
+        s.frame(0);
+        assert!(s.count(SHOT).0 > 0);
+        assert!(s.most <= FRAME, "a frame took {} cycles", s.most);
+        s.frame(b'q');
+        assert!(s.done && !pad.only());
     });
 }
 

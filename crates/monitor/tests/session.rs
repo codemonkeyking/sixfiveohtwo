@@ -12,6 +12,7 @@ use std::time::Duration;
 use common::*;
 use six_computer::Computer;
 use six_computer::filedev::*;
+use six_computer::pad::{JOY_FIRE, JOY_HIT, JOY_STK};
 use six_computer::timer::TMR_CTL;
 use six_keyboard::Try;
 use six_monitor::*;
@@ -438,6 +439,20 @@ fn the_timer_stops_after_a_go() {
     s.enter("A00: A9 03 8D 90 08 8D 00 0B 60"); // LDA #3, STA TMRCTL, STA $0B00, RTS
     s.enter("G A00");
     assert_eq!((s.memory(0x0b00), s.h.computer.load(TMR_CTL)), (3, 0));
+}
+
+#[test]
+fn the_stick_is_typed_again_after_a_program() {
+    let only = "* = $A000\n  LDA #1\n  STA $08E2\n  RTS\n";
+    let mut s = os(&[("bin/game.asm", only)]);
+    let pad = s.h.computer.cpu.bus.pad();
+    pad.press_stick(JOY_FIRE);
+    s.enter("game");
+    assert!(!pad.only());
+    assert_eq!(
+        (s.h.computer.load(JOY_STK), s.h.computer.load(JOY_HIT)),
+        (JOY_FIRE, 0)
+    );
 }
 
 /// A character must not repeat when an IRQ lands on COUT.

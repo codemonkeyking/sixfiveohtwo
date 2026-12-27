@@ -142,6 +142,7 @@ impl Launch {
             interrupt = Interrupt::quiet();
             let asks = interrupt.clone();
             window.set_interrupt(move || asks.ask());
+            window.set_pad(computer.cpu.bus.pad());
             if !self.no_splash && fs.as_ref().is_some_and(Fs::has_startup_screen) {
                 options.typed = SPLASH.into();
             }

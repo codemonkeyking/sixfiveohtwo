@@ -325,3 +325,20 @@ fn the_monitor_has_no_startup_screen() {
     let pages = world.desk().pages();
     assert!(!pages.concat().concat().contains("splash"));
 }
+
+/// Shows a bitmap and ends when fire is held.
+const WAIT_FIRE: &str = "* = $A000\n  LDA #1\n  STA $28\nloop:\n  BRK\n  LDA $08E0\n  BEQ loop\n\
+    STA $0B00\n  RTS\n";
+
+#[test]
+fn the_stick_of_the_window_reaches_the_program() {
+    let keys = FIRE.to_string();
+    let root = program(WAIT_FIRE);
+    let world = World::windowed(&keys);
+    let file = world.run(&[&at(&root, "p.asm")]).unwrap();
+    assert_eq!(file.cpu.core.memory[0x0b00], 0x10);
+    let root = Root::with_shell(&[("p.asm", WAIT_FIRE)]);
+    let world = World::windowed(&format!("./p.asm\r{FIRE}exit\r"));
+    let session = shell(&world, &root, &["-build", "host"]);
+    assert_eq!(session.cpu.core.memory[0x0b00], 0x10);
+}

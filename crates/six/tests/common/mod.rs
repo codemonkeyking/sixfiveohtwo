@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use six::{Launch, Movie, System};
 use six_computer::Computer;
+use six_computer::pad::JOY_FIRE;
 use six_display::Image;
 use six_sound::{Output, RATE};
 use six_testroot::{Root, repository};
@@ -85,6 +86,8 @@ pub struct Desk {
 }
 
 pub const CLOSE: char = '\u{4}';
+/// Holds the space bar down, when a bitmap is shown.
+pub const FIRE: char = '\u{6}';
 
 impl Desk {
     pub fn typing(keys: &str) -> Self {
@@ -118,13 +121,14 @@ impl Desk {
         thread::spawn(move || {
             for key in keys.chars() {
                 let bitmap = || matches!(window.picture().as_deref(), Some(Picture::Bitmap(_)));
-                let command = matches!(key, '\u{3}' | CLOSE);
+                let command = matches!(key, '\u{3}' | CLOSE | FIRE);
                 while command && !bitmap() {
                     thread::sleep(Duration::from_millis(1));
                 }
                 match key {
                     '\u{3}' => window.ctrl_c(),
                     CLOSE => window.close(),
+                    FIRE => window.pad().press_stick(JOY_FIRE),
                     key => {
                         while !window.press(key as u8) && !window.closed() {
                             thread::sleep(Duration::from_millis(1));

@@ -199,6 +199,29 @@ TMRVEC   = $0898 ; IRQ handler lo
 TMRVECH  = $0899
 TMRRUN   = $01   ; TMRCTL bit: count
 TMRIRQ   = $02   ; TMRCTL bit: raise an IRQ at each tick
+; Joystick and mouse (ADR 0157), in a window; without one all read $00. The held
+; arrow keys and the space bar are the joystick. A store to JOYHIT or MOUHIT
+; clears it. Load MOUX first: that captures the place for the other bytes.
+JOYSTK   = $08E0 ; held: JOYUP, JOYDOWN, JOYLEFT, JOYRIGHT, JOYFIRE
+JOYHIT   = $08E1 ; the same bits: pressed since the last store here
+JOYCTL   = $08E2 ; store JOYONLY: the keys of the joystick are not typed
+MOUBTN   = $08E4 ; held: MOULEFT, MOURIGHT, MOUMID; MOUON on the picture
+MOUHIT   = $08E5 ; buttons pressed since the last store here
+MOUX     = $08E6 ; hires column lo, 0 to 319
+MOUXH    = $08E7
+MOUY     = $08E8 ; hires row, 0 to 199
+MOUCOL   = $08E9 ; text column, 0 to 79
+MOUROW   = $08EA ; text row, 0 to 23
+JOYUP    = $01
+JOYDOWN  = $02
+JOYLEFT  = $04
+JOYRIGHT = $08
+JOYFIRE  = $10
+JOYONLY  = $01
+MOULEFT  = $01
+MOURIGHT = $02
+MOUMID   = $04
+MOUON    = $80
 ; Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
 ; of a wave in processor cycles (below 2 is silent); every store acts at once.
 ; Storing a waveform with SNDGATE starts a note's envelope, and storing the

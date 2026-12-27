@@ -185,7 +185,7 @@ flowchart LR
 | `crates/bundle`, `scripts/dmg.sh` | Prepare the macOS app and make its disk image (`make dmg`) |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
-| `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (arrows or A/D steer, S stops, space fires, Esc quits) |
+| `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (hold an arrow to fly, or in a terminal A/D steer and S stops; space fires, Esc quits) |
 | `docs/c.md` | C toolchain, memory layout, runtime, and `six.h` |
 | `rom/monext.asm` | Monitor extension at `$D000`: opcode tables, D listing, one-line assembler, CLS |
 | `examples/lorem.asm` | Lorem Ipsum at `$0A00`; JSRs CHROUT, then RDKEY (`make lorem`) |
@@ -197,6 +197,7 @@ flowchart LR
 | `examples/dots.asm` | GRAPH/BCLS/HPLOT 8 bpp dots on hires page 1, then RDKEY (`make dots`) |
 | `examples/shapes.asm` | Circles, ovals, rectangles and a star, filled and outlined (`make shapes`) |
 | `examples/sprites.asm` | Fish and jellyfish sprites over a background, recolored, flipped and clipped (`make sprites`) |
+| `examples/paint.asm` | Draw with the mouse in sixteen colors; C wipes the page, another key ends it (`make paint`) |
 | `examples/spin.asm` | A ship sprite rendered at 16 headings turns as it flies past a planet (`make spin`) |
 | `examples/mandel.asm` | Mandelbrot set on 320×200 8 bpp hires page 1, dim palette, HLINE per row (`make mandel`) |
 | `examples/orbits.asm` | Sun plus Earth through Neptune at Voyager 2 launch (1977-08-20) on a square-root distance scale; Voyager 2 flies by the Sun's gravity with gravity assists at Jupiter, Saturn, Uranus and Neptune, leaving a green trail; one Earth year is about 1 minute (`make orbits`) |

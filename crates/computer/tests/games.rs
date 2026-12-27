@@ -8,6 +8,7 @@ use std::io::Read;
 use std::rc::Rc;
 
 use common::*;
+use six_computer::pad::MOU_LEFT;
 use six_computer::sound::SoundSink;
 use six_computer::{Computer, HostedOptions};
 use six_cpu::Stop;
@@ -170,4 +171,71 @@ fn ttt_sounds_and_shows_its_board() {
         _ => "X:00 O:00",
     };
     assert_eq!(score, want);
+}
+
+/// Runs examples/paint.asm to its next frame.
+fn paint(m: &mut Computer) {
+    let pc = if m.cpu.core.cycles == 0 {
+        0x0a00
+    } else {
+        m.cpu.core.pc
+    };
+    assert_eq!(go(m, pc).stop, Stop::Brk);
+}
+
+fn pixel(m: &Computer, x: usize, y: usize) -> u8 {
+    m.cpu.bus.bank(2).unwrap()[y * 320 + x]
+}
+
+#[test]
+fn paint_draws_where_the_mouse_moves() {
+    let mut m = example("paint.asm");
+    let pad = m.cpu.bus.pad();
+    let to = |x: u16, y: u16| {
+        pad.point(Some((
+            f64::from(x * 2 + 1) / 640.0,
+            f64::from(y * 2 + 1) / 400.0,
+        )));
+    };
+    paint(&mut m);
+    assert_eq!([0, 19, 20, 319].map(|x| pixel(&m, x, 8)), [0, 0, 1, 15]);
+    // Nothing is drawn without the button.
+    to(50, 50);
+    paint(&mut m);
+    assert_eq!(pixel(&m, 50, 50), 0);
+    // A stroke, without gaps.
+    pad.press_button(MOU_LEFT);
+    paint(&mut m);
+    to(300, 50);
+    paint(&mut m);
+    assert!((50..=300).all(|x| pixel(&m, x, 50) == 15));
+    // It stops at the bar, and ends with the release.
+    to(300, 3);
+    paint(&mut m);
+    assert_eq!([15, 16].map(|y| pixel(&m, 299, y)), [14, 0]);
+    assert_eq!(pixel(&m, 300, 16), 15);
+    pad.release_button(MOU_LEFT);
+    paint(&mut m);
+    to(100, 100);
+    paint(&mut m);
+    assert_eq!(pixel(&m, 100, 100), 0);
+    // Clicks between two frames: one picks a color, the next leaves a dot.
+    let click = |m: &mut Computer| {
+        pad.press_button(MOU_LEFT);
+        pad.release_button(MOU_LEFT);
+        paint(m);
+        paint(m);
+    };
+    to(279, 4);
+    click(&mut m);
+    to(100, 100);
+    click(&mut m);
+    assert_eq!([99, 100, 101].map(|x| pixel(&m, x, 100)), [0, 13, 0]);
+    m.cpu.core.memory[0x27] = b'c' | 0x80;
+    paint(&mut m);
+    assert_eq!((pixel(&m, 100, 100), pixel(&m, 20, 8)), (0, 1));
+    m.cpu.core.memory[0x27] = b'q' | 0x80;
+    let pc = m.cpu.core.pc;
+    assert_eq!(go(&mut m, pc).stop, Stop::Rts);
+    assert_eq!(m.cpu.core.memory[0x28], 0);
 }

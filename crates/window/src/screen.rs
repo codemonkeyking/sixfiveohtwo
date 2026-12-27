@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
+use six_computer::pad::Pad;
 use six_display::{Cell, Image, Sink};
 use six_keyboard::{Source, Try};
 
@@ -31,6 +32,7 @@ pub struct Screen {
     state: Mutex<State>,
     keyed: Condvar,
     interrupt: Mutex<Option<Interrupt>>,
+    pad: Mutex<Pad>,
     wake: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -46,6 +48,7 @@ impl Screen {
             state: Mutex::default(),
             keyed: Condvar::new(),
             interrupt: Mutex::default(),
+            pad: Mutex::default(),
             wake: Box::new(wake),
         })
     }
@@ -84,6 +87,15 @@ impl Screen {
             self.keyed.notify_all();
         }
         takes
+    }
+
+    /// Connects the joystick and the mouse to those of a machine.
+    pub fn set_pad(&self, pad: Pad) {
+        *lock(&self.pad) = pad;
+    }
+
+    pub fn pad(&self) -> Pad {
+        lock(&self.pad).clone()
     }
 
     pub fn set_interrupt(&self, interrupt: impl Fn() -> bool + Send + 'static) {

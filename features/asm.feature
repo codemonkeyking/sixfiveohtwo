@@ -270,6 +270,7 @@ Feature: The 6502 assembler (ADR 0096)
       | examples/lorem.asm | examples/lorem |
       | examples/mandel.asm | examples/mandel |
       | examples/orbits.asm | examples/orbits |
+      | examples/paint.asm | examples/paint |
       | examples/rscroll.asm | examples/rscroll |
       | examples/scroll.asm | examples/scroll |
       | examples/shapes.asm | examples/shapes |

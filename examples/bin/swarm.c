@@ -1,9 +1,11 @@
 /* swarm.c: shoot down a swarm of aliens, a sprite game in C (ADR 0119).
  *
- * Run it from the OS shell as `swarm`. Left and right (or a and d) set the
- * ship going, down (or s) stops it, and space fires. A key press is one event,
- * so the ship keeps its course until the next one. Three hits, or an alien
- * that lands, end the game; Return plays again, and Esc or q quits.
+ * Run it from the OS shell as `swarm`. In a window the arrows and the space bar
+ * are the joystick (ADR 0157): the ship flies while left or right is held, and
+ * space fires. In a terminal a key press is one event: left and right (or a and
+ * d) set the ship going until the next one, and down (or s) stops it. Three
+ * hits, or an alien that lands, end the game; Return plays again, and Esc or q
+ * quits.
  *
  * Eight sprites in bank 1 draw everything. An alien has two pictures, for its
  * step. A palette row colors each rank of the swarm, so ranks share pictures,
@@ -638,9 +640,23 @@ static unsigned char quits(unsigned char key)
     return key == KEY_ESC || key == 'q';
 }
 
-/* Play until the game is lost or left. */
+static void fire(void)
+{
+    if (!shoty && !hurt) {
+        shotx = shipx;
+        shoty = SHIPY - 4;
+        sound(1200, 2);
+    }
+}
+
+/* Play until the game is lost or left. The arrows and the space bar are not
+ * typed meanwhile, or they would wait for the shell. */
 static unsigned char play(void)
 {
+    unsigned char stick, held = 0;
+
+    JOYCTL = JOYONLY;
+    JOYHIT = 0;
     for (;;) {
         unsigned char key = show();
 
@@ -661,12 +677,21 @@ static unsigned char play(void)
             shipv = 0;
             break;
         case ' ':
-            if (!shoty && !hurt) {
-                shotx = shipx;
-                shoty = SHIPY - 4;
-                sound(1200, 2);
-            }
+            fire();
             break;
+        }
+        /* A tap may be over before this frame. */
+        stick = JOYSTK | JOYHIT;
+        JOYHIT = 0;
+        if (stick & (JOYLEFT | JOYRIGHT)) {
+            shipv = (stick & JOYLEFT) ? -SHIPV : SHIPV;
+            held = 1;
+        } else if (held) {
+            shipv = 0;
+            held = 0;
+        }
+        if (stick & JOYFIRE) {
+            fire();
         }
         if (!hurt) {
             shipx += shipv;
@@ -727,7 +752,9 @@ int main(void)
     RNDSEED = frames;
     while (!quits(key)) {
         new_game();
-        if (play() == QUIT) {
+        key = play();
+        JOYCTL = 0;
+        if (key == QUIT) {
             break;
         }
         /* The ship's rows are free now; the swarm may be anywhere above. */

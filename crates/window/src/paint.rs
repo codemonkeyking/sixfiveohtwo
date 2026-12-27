@@ -96,7 +96,8 @@ impl Canvas {
     }
 
     fn text(&mut self, page: &[Vec<Cell>], width: usize, height: usize, out: &mut [u32]) {
-        let cell = (width / TEXT_COLUMNS).min(height / (TEXT_ROWS * 2));
+        let area = text_area(width, height);
+        let cell = area.wide / TEXT_COLUMNS;
         if cell == 0 {
             return;
         }
@@ -108,8 +109,7 @@ impl Canvas {
             self.glyphs = Some(Glyphs::new(&self.font, cell));
         }
         let Some(glyphs) = &self.glyphs else { return };
-        let left = (width - cell * TEXT_COLUMNS) / 2;
-        let top = (height - cell * 2 * TEXT_ROWS) / 2;
+        let Area { left, top, .. } = area;
         for (row, cells) in page.iter().take(TEXT_ROWS).enumerate() {
             for (column, &Cell { ch, fg, bg }) in cells.iter().take(TEXT_COLUMNS).enumerate() {
                 let (ink, paper) = (opaque(fg), opaque(bg));
@@ -125,20 +125,73 @@ impl Canvas {
     }
 }
 
-/// Enlarges the pixels without smoothing them.
-fn bitmap(image: &Image, width: usize, height: usize, out: &mut [u32]) {
-    if image.width == 0 || image.height == 0 {
-        return;
+/// Where a picture is in the window, in pixels.
+#[derive(Default)]
+struct Area {
+    left: usize,
+    top: usize,
+    wide: usize,
+    high: usize,
+}
+
+impl Area {
+    fn centered((wide, high): (usize, usize), width: usize, height: usize) -> Self {
+        Area {
+            left: (width - wide) / 2,
+            top: (height - high) / 2,
+            wide,
+            high,
+        }
     }
-    let (wide, high) = if width * image.height <= height * image.width {
+}
+
+fn text_area(width: usize, height: usize) -> Area {
+    let cell = (width / TEXT_COLUMNS).min(height / (TEXT_ROWS * 2));
+    let size = (cell * TEXT_COLUMNS, cell * 2 * TEXT_ROWS);
+    Area::centered(size, width, height)
+}
+
+fn bitmap_area(image: &Image, width: usize, height: usize) -> Area {
+    if image.width == 0 || image.height == 0 {
+        return Area::default();
+    }
+    let size = if width * image.height <= height * image.width {
         (width, width * image.height / image.width)
     } else {
         (height * image.width / image.height, height)
     };
-    if wide == 0 || high == 0 {
-        return;
-    }
-    let (left, top) = ((width - wide) / 2, (height - high) / 2);
+    Area::centered(size, width, height)
+}
+
+/// Where a point of a window is in its picture, each part from 0 to 1, or none
+/// beside it.
+pub fn place(
+    picture: &Picture,
+    (width, height): (usize, usize),
+    (x, y): (f64, f64),
+) -> Option<(f64, f64)> {
+    let area = match picture {
+        Picture::Text(_) => text_area(width, height),
+        Picture::Bitmap(image) => bitmap_area(image, width, height),
+    };
+    let part = |at: f64, from: usize, size: usize| {
+        let part = (at - from as f64) / size as f64;
+        (0.0..1.0).contains(&part).then_some(part)
+    };
+    Some((
+        part(x, area.left, area.wide)?,
+        part(y, area.top, area.high)?,
+    ))
+}
+
+/// Enlarges the pixels without smoothing them.
+fn bitmap(image: &Image, width: usize, height: usize, out: &mut [u32]) {
+    let Area {
+        left,
+        top,
+        wide,
+        high,
+    } = bitmap_area(image, width, height);
     let columns: Vec<usize> = (0..wide).map(|x| x * image.width / wide).collect();
     for y in 0..high {
         let from = y * image.height / high;

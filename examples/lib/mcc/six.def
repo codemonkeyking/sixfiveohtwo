@@ -30,6 +30,25 @@
 #define TMRVEC (*(volatile unsigned*)0x0898)
 #define TMRRUN 0x01
 #define TMRIRQ 0x02
+#define JOYSTK (*(volatile unsigned char*)0x08E0)
+#define JOYHIT (*(volatile unsigned char*)0x08E1)
+#define JOYCTL (*(volatile unsigned char*)0x08E2)
+#define MOUBTN (*(volatile unsigned char*)0x08E4)
+#define MOUHIT (*(volatile unsigned char*)0x08E5)
+#define MOUX (*(volatile unsigned*)0x08E6)
+#define MOUY (*(volatile unsigned char*)0x08E8)
+#define MOUCOL (*(volatile unsigned char*)0x08E9)
+#define MOUROW (*(volatile unsigned char*)0x08EA)
+#define JOYUP 0x01
+#define JOYDOWN 0x02
+#define JOYLEFT 0x04
+#define JOYRIGHT 0x08
+#define JOYFIRE 0x10
+#define JOYONLY 0x01
+#define MOULEFT 0x01
+#define MOURIGHT 0x02
+#define MOUMID 0x04
+#define MOUON 0x80
 #define SNDCTL (*(volatile unsigned char*)0x0900)
 #define SNDDUTY (*(volatile unsigned char*)0x0901)
 #define SNDPER (*(volatile unsigned*)0x0902)
