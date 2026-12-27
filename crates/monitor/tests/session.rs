@@ -612,13 +612,24 @@ fn request(s: &mut Session, number: u8, mode: u8) -> (u8, String) {
 #[test]
 fn requests_without_a_root() {
     let mut s = monitor();
-    assert_eq!(
-        request(&mut s, 27, 8),
-        (22, "redirection needs a mounted root".into())
-    );
+    assert_eq!(request(&mut s, 27, 8), (22, "".into()));
     for number in [16, 21, 24] {
         assert_eq!(request(&mut monitor(), number, 0).0, 38, "{number}");
     }
+}
+
+#[test]
+fn a_root_without_a_shell() {
+    let root = Root::new(&[("a", "x")]);
+    let options = Options {
+        fs: Some(mount(root.path())),
+        start: Some(SHELL),
+        ..Options::default()
+    };
+    let out = output();
+    let mut h = Host::new(Computer::new().unwrap(), out.clone(), options);
+    h.keys(b"");
+    assert_eq!(text_of(&out), "no /bin/sh\n* ");
 }
 
 #[test]

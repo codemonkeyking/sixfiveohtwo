@@ -55,7 +55,8 @@ pub enum Program {
     Build(Vec<u8>),
 }
 
-/// Why there is no program. The text is empty when no command has the name.
+/// Why there is no program. The text is empty when the number says it all: the
+/// shell has the texts of the numbers (ADR 0154).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
     pub errno: Errno,
@@ -73,7 +74,7 @@ impl From<Errno> for Refusal {
     fn from(errno: Errno) -> Self {
         Refusal {
             errno,
-            text: errno.message().into(),
+            text: String::new(),
         }
     }
 }

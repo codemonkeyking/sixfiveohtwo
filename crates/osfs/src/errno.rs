@@ -1,6 +1,7 @@
 use std::io::{self, ErrorKind};
 
-/// A Linux-style error number reported to 6502 code.
+/// A Linux-style error number reported to 6502 code. Its text is in the shell
+/// (ADR 0154).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Errno {
@@ -17,20 +18,6 @@ pub enum Errno {
     EMFILE = 24,
     ESPIPE = 29,
     ENOSYS = 38,
-}
-
-impl Errno {
-    /// The Linux-style text of a load that failed.
-    pub fn message(self) -> &'static str {
-        match self {
-            Errno::ENOENT => "No such file or directory",
-            Errno::ENOTDIR => "Not a directory",
-            Errno::EISDIR => "Is a directory",
-            Errno::EACCES => "Permission denied",
-            Errno::EMFILE => "Too many open files",
-            _ => "I/O error",
-        }
-    }
 }
 
 impl From<io::Error> for Errno {

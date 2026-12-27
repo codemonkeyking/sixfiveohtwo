@@ -94,14 +94,6 @@ fn title(path: &[u8]) -> String {
     String::from_utf8_lossy(&base[..dot.unwrap_or(base.len())]).into_owned()
 }
 
-/// Why a redirect was refused.
-fn redirect_text(errno: Errno) -> &'static str {
-    match errno {
-        Errno::EEXIST => "File exists",
-        other => other.message(),
-    }
-}
-
 fn number(result: Result<(), Errno>) -> u8 {
     result.map_or_else(u8::from, |()| 0)
 }
@@ -166,18 +158,18 @@ impl Host {
     }
 
     /// Opens the redirects and pipe ends of the stage the shell is about to run
-    /// (the shell parses the line, ADR 0101).
+    /// (the shell parses the line, ADR 0101). The path of one that fails is left
+    /// in IOBUF.
     fn open_stage(&mut self) -> Result<(), Errno> {
         let core = &mut self.computer.cpu.core;
         let Some(fs) = &self.fs else {
-            put_string(core, IO_BUF, b"redirection needs a mounted root");
+            put_string(core, IO_BUF, b"");
             return Err(Errno::EINVAL);
         };
         let result = redirect(core, &mut fs.borrow_mut());
         result.map_err(|(errno, path)| {
             self.close_files();
-            let text = [&path, &b": "[..], redirect_text(errno).as_bytes()].concat();
-            put_string(self.core(), IO_BUF, &text);
+            put_string(self.core(), IO_BUF, &path);
             errno
         })
     }
@@ -201,7 +193,8 @@ impl Host {
     }
 
     /// Asks the root for the program that PATH names, and leaves the path of
-    /// its image or source, or the error's text, in IOBUF.
+    /// its image or source in IOBUF, or the text of an error that its number
+    /// does not explain.
     fn find(
         &mut self,
         path: &[u8],
