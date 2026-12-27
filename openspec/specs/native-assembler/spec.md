@@ -72,7 +72,7 @@ After `asm bin/name.asm` writes `bin/name`, entering `name` at the shell MUST ru
 - **THEN** the second command runs the image from `bin/cpp`
 
 ### Requirement: asm writes to -o when given
-`asm -o out path.asm` MUST write the load image to `out` instead of the path with `.asm` removed, through `out.tmp` and a rename on success as before. Without `-o` the output path MUST be unchanged. A `-o` without a path, or any other extra argument, MUST print `usage: asm [-o out] file.asm` and write nothing.
+`asm -o out path.asm` MUST write the load image to `out` instead of the path with `.asm` removed, through `out.tmp` and a rename on success as before. Without `-o` the output path MUST be unchanged. A `-o` without a path, or any other extra argument, MUST print `usage: asm [-d] [-o out] file.asm` and write nothing.
 
 #### Scenario: Write the image elsewhere
 - **WHEN** the operator enters `asm -o hello.img hello.asm`
@@ -127,3 +127,11 @@ Both assemblers MUST accept `.need` with one or more names. The lines that follo
 - **GIVEN** 400 lines from a fixed seed, with modes that do not exist, values that do not fit and malformed directives
 - **WHEN** both assemblers get each of them
 - **THEN** both refuse it for the same reason, or both write the same bytes
+
+### Requirement: -d lists what asm reads
+`asm -d dir/name.asm` MUST also write `dir/.name.d`: the files that the source includes, at any depth, a name on each line and before the file is opened, and a line with a dot at the end. A name MUST start at `dir`, or with a slash. A run that fails MUST leave the list without the dot. Without `-d` it MUST NOT write a list.
+
+#### Scenario: An include and what it includes
+- **GIVEN** `src/p.asm`, which includes `../lib/one.asm`, which includes `two.asm`
+- **WHEN** the operator enters `asm -d src/p.asm`
+- **THEN** `src/.p.d` has `../lib/one.asm`, `../lib/two.asm` and a dot

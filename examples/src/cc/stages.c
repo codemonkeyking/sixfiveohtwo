@@ -143,10 +143,49 @@ static void hide(char* buf, const char* src, unsigned len, const char* s)
     strcat(buf, s);
 }
 
+/* edited reports whether a file that the source includes is missing or newer than
+ * out, by the list that cpp or asm left (list.c), or whether the list has no end
+ * because the build stopped. */
+static int edited(const char* src, unsigned char ext, const char* out)
+{
+    static char name[PATHLEN + 80];
+    unsigned char to[4];
+    unsigned char ti[4];
+    unsigned dir;
+    unsigned n;
+    FILE* f;
+    char* at;
+
+    n = strlen(src) - ext;
+    hide(name, src, n, ".d");
+    if (six_stat(out, to) != 0) {
+        return 1;
+    }
+    f = fopen(name, "r");
+    if (f == NULL) {
+        return 0; /* built before there were lists */
+    }
+    for (dir = n; dir != 0 && src[dir - 1] != '/'; --dir) {
+    }
+    at = name + dir;            /* the directory is there already */
+    while (fgets(at, 80, f) != NULL) {
+        at[strcspn(at, "\n")] = 0;
+        if (strcmp(at, ".") == 0) {
+            fclose(f);
+            return 0;
+        }
+        if (six_stat(at[0] == '/' ? at : name, ti) != 0 || newer(ti, to)) {
+            break;
+        }
+    }
+    fclose(f);
+    return 1;
+}
+
 /* plan queues the stages from src (a .c or .asm path) to out. stop is 0 for
  * the whole way, 'E' to stop after cpp (the result goes to out, or to the .i
  * file) and 'S' after mcc (to out, or the .asm file). update skips stages
- * whose output is not older than their input. */
+ * whose output is not older than their input and what that includes. */
 static void plan(const char* src, const char* out, char stop, unsigned char update)
 {
     unsigned n;
@@ -169,11 +208,11 @@ static void plan(const char* src, const char* out, char stop, unsigned char upda
             strcat(ipath, ".i");
             strcat(spath, ".asm");
         }
-        if (stale(update, src, ipath) || stop == 'E') {
+        if (stale(update, src, ipath) || stop == 'E' || edited(src, ext, ipath)) {
             if (stop == 'E' && out != NULL) {
-                queue("cpp ", src, " > ", out);
+                queue("cpp -d ", src, " > ", out);
             } else {
-                queue("cpp ", src, " > ", ipath);
+                queue("cpp -d ", src, " > ", ipath);
             }
             dirty = 1;
         }
@@ -192,7 +231,11 @@ static void plan(const char* src, const char* out, char stop, unsigned char upda
         }
         src = spath;
     }
-    if (stale(update, src, out)) {
-        queue("asm -o ", out, " ", src);
+    if (ext == 2) {
+        if (stale(update, src, out)) {
+            queue("asm -o ", out, " ", src);
+        }
+    } else if (stale(update, src, out) || edited(src, ext, out)) {
+        queue("asm -d -o ", out, " ", src);
     }
 }

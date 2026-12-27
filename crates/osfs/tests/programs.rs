@@ -365,6 +365,31 @@ fn native_mode_runs_an_image_that_is_not_older_than_its_source() {
         set("bin/hi.img", time);
         assert_eq!(exec(&mut f, "hi"), want, "{time}");
     }
+    // A list names what the source includes.
+    set("bin/hi.img", 1001);
+    for (name, time) in [("bin/old.asm", 1001), ("new.asm", 1002)] {
+        root.write(name, "");
+        set(name, time);
+    }
+    for (list, fresh) in [
+        (".\n", true),
+        ("old.asm\n/bin/hi.asm\n.\n", true),
+        ("old.asm\n../new.asm\n.\n", false),
+        ("/new.asm\n.\n", false),
+        ("gone.asm\n.\n", false),
+        // The build stopped.
+        ("old.asm\n", false),
+        ("", false),
+    ] {
+        root.write("bin/.hi.d", list);
+        let want = if fresh {
+            "/bin/hi.img: 00 0A 60"
+        } else {
+            "build /bin/hi.asm"
+        };
+        assert_eq!(exec(&mut f, "hi"), want, "{list:?}");
+    }
+    fs::remove_file(root.join("bin/.hi.d")).unwrap();
     // What would not load is built again.
     root.write("bin/hi.img", b"");
     assert_eq!(exec(&mut f, "hi"), "build /bin/hi.asm");

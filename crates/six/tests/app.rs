@@ -229,7 +229,7 @@ fn links_are_not_followed() {
     assert!(!other.join("b.txt").exists());
 }
 
-const PROGRAM: [&str; 4] = ["bin/p.c", "bin/p.img", "bin/.p.i", "bin/.p.asm"];
+const PROGRAM: [&str; 5] = ["bin/p.c", "bin/p.img", "bin/.p.i", "bin/.p.asm", "bin/.p.d"];
 
 #[test]
 fn a_program_is_kept_as_a_whole() {

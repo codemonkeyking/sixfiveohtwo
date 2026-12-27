@@ -74,11 +74,12 @@ impl Program {
         })
     }
 
-    /// The files that `run` looks at before it builds anything (ADR 0100).
+    /// The files that `run` looks at before it builds anything (ADR 0100, ADR
+    /// 0170).
     fn built(&self) -> Vec<String> {
         let at = self.name.rfind('/').map_or(0, |at| at + 1);
         let (dir, base) = self.name.split_at(at);
-        let mut files = vec![format!("{}.img", self.name)];
+        let mut files = vec![format!("{}.img", self.name), format!("{dir}.{base}.d")];
         if self.source.ends_with(".c") {
             files.extend([".i", ".asm"].map(|end| format!("{dir}.{base}{end}")));
         }

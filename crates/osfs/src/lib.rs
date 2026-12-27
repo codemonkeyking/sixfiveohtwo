@@ -423,7 +423,20 @@ impl Fs {
                 ..FileInfo::default()
             });
         }
-        Ok(describe(base(&abs), &self.metadata(&abs)?))
+        self.info(&abs)
+    }
+
+    /// What `stat` says of a file that is not a device. It finds what
+    /// `open_to_read` finds.
+    fn info(&self, abs: &[u8]) -> Result<FileInfo, Errno> {
+        match self.metadata(abs) {
+            Ok(info) => Ok(describe(base(abs), &info)),
+            Err(err) => {
+                let include = (err == Errno::ENOENT).then_some(abs);
+                let found = include.and_then(|abs| self.system_include(abs));
+                found.map(|(_, info)| info).ok_or(err)
+            }
+        }
     }
 
     /// Moves a file or directory inside the root (ADR 0085). When `to` is a

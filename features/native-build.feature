@@ -18,7 +18,7 @@ Feature: Native build (ADR 0100)
     And native build is on with the toolchain installed
     When I enter the shell command "hello"
     Then the shell shows "H"
-    And the shell shows "run -l /bin/hello.asm\nasm -o /bin/hello.img /bin/hello.asm\nhello\n"
+    And the shell shows "run -l /bin/hello.asm\nasm -d -o /bin/hello.img /bin/hello.asm\nhello\n"
     And the file "bin/hello.img" holds the bytes "00 0A A9 48 20 D2 FF 60"
     And there is no file "bin/hello"
 
@@ -58,6 +58,85 @@ Feature: Native build (ADR 0100)
     When the file "hello.img" is 200 seconds old
     And I enter the shell command "./hello.asm"
     Then the shell shows "A"
+
+  Scenario: A C program is built again after an edit of a header
+    Given I write the file "src/p.c":
+      """
+      #include <stdio.h>
+      #include "../lib/one.h"
+      int main(void) { printf("%d.\n", NUMBER); return 0; }
+      """
+    And I write the file "lib/one.h":
+      """
+      #include "two.h"
+      """
+    And I write text "#define NUMBER 41\n" to "lib/two.h"
+    And native build is on with the toolchain installed
+    When I enter the shell command "src/p.c"
+    Then the shell shows "\n41.\n"
+    And the file "src/.p.d" holds text "/lib/mcc/stdio.h\n/lib/mcc/stdio.asm\n/lib/mcc/stdio.def\n../lib/one.h\n../lib/two.h\n.\n"
+    When I enter the shell command "src/p.c"
+    Then the shell shows "src/p.c\n41.\n/$ "
+    When the file "src/.p.i" is 100 seconds old
+    And the file "src/.p.asm" is 100 seconds old
+    And the file "src/p.img" is 100 seconds old
+    And the file "src/p.c" is 200 seconds old
+    And the file "lib/one.h" is 200 seconds old
+    And I write text "#define NUMBER 42\n" to "lib/two.h"
+    And I enter the shell command "src/p.c"
+    Then the shell shows "\n42.\n"
+
+  Scenario: A header with a mistake or missing stops every build until it is right
+    Given I write the file "p.c":
+      """
+      #include "h.h"
+      int main(void) { return 0; }
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "./p.c"
+    Then the shell shows "p.c:1: cannot open h.h"
+    When I enter the shell command "./p.c"
+    Then the shell shows "p.c:1: cannot open h.h"
+    When I write text "#error no\n" to "h.h"
+    And I enter the shell command "./p.c"
+    Then the shell shows "h.h:1: #error no"
+    When I enter the shell command "./p.c"
+    Then the shell shows "h.h:1: #error no"
+    When I write text "\n" to "h.h"
+    And I enter the shell command "./p.c"
+    Then there is a file "p.img"
+
+  Scenario: An assembly program is built again after an edit of an include
+    Given the root has the system includes
+    And I write the file "bin/p.asm":
+      """
+      .include "../../include/kernal.asm"
+      .include "letter.asm"
+      * = $0A00
+        LDA #LETTER
+        JMP KCHROUT
+      """
+    And I write text "LETTER = 'A'\n" to "bin/letter.asm"
+    And native build is on with the toolchain installed
+    When I enter the shell command "p"
+    Then the shell shows "p\nA"
+    And the file "bin/.p.d" holds text "../../include/kernal.asm\nletter.asm\n.\n"
+    When I enter the shell command "p"
+    Then the shell does not show "run"
+    When the file "bin/p.img" is 100 seconds old
+    And the file "bin/p.asm" is 200 seconds old
+    And I write text "LETTER = 'B'\n" to "bin/letter.asm"
+    And I enter the shell command "p"
+    Then the shell shows "p\nB"
+
+  Scenario: The names of the lists are only written on request
+    Given I write text "* = $0A00\nRTS\n" to "p.asm"
+    And I write text "int n;\n" to "q.c"
+    And native build is on with the toolchain installed
+    When I enter the shell command "asm p.asm"
+    And I enter the shell command "cpp q.c"
+    Then there is no file ".p.d"
+    And there is no file ".q.d"
 
   Scenario: A C program is preprocessed, compiled, assembled and run
     Given the root has the file "hello.c" from "examples/mcc/hello.c"

@@ -6,6 +6,7 @@ tools/
 examples/**/*.img
 examples/**/.*.i
 examples/**/.*.asm
+examples/**/.*.d
 target/
 *.o
 .DS_Store
