@@ -589,7 +589,7 @@ static void move_smoke(void)
     }
 }
 
-/* The night sky turns. Each step moves three of the stars by 1/256 of a radian,
+/* The night sky turns. Each step moves the next few stars by 1/256 of a radian,
  * in places of 1/FINE of a pixel. A star shows only where page 2 has open sky,
  * so it goes behind everything else. On page 1 smoke or a shooting star may be
  * in front, and what erases those brings the change from page 2. */
@@ -677,15 +677,14 @@ static void show_star(struct star* p)
     }
 }
 
-static void turn_sky(void)
+static void turn_sky(unsigned char i)
 {
     static struct star* next = stars;
     struct star* p;
     signed char* part;
-    unsigned char i;
 
     p = next;
-    for (i = 3; i; --i) {
+    for (; i; --i) {
         part = (signed char*)p;
         p->x += part[YHIGH];
         p->y -= part[XHIGH];
@@ -768,8 +767,8 @@ static void move_meteor(void)
 /* Santa flies across the greeting, now and then and from either side, both by
  * chance. He stays above the star on the tree, in rows that nothing else moves
  * in. One copy from page 2 erases the whole team, and another draws it from one
- * of BEATS pictures. They are made in the last steps before a flight, one a
- * step, for the side it comes from: to fly to the left the sprites are mirrored
+ * of BEATS pictures. They are made in the last steps before a flight, in
+ * three each, for the side it comes from: to fly to the left the sprites are mirrored
  * and lined up the other way. */
 #define TEAM    6       /* sprites: the sleigh's two, and four reindeer */
 #define TEAMW   (TEAM * 16)
@@ -801,50 +800,65 @@ static unsigned team_at(unsigned char beat)
     return TEAMAT2 + (beat - BEATS / 2) * TEAMSIZE;
 }
 
-/* Draw the team on page 2, where it flies, keep the picture, and put the scene
- * back from page 1, where the team is not. */
-static void picture_team(unsigned char beat)
+/* Make the picture for a beat in SHARE steps, as one would take two ticks: the
+ * sleigh on page 2, where the team flies, then the reindeer, and then keep the
+ * picture and put the scene back from page 1, where the team is not. */
+#define SHARE   3
+#define MAKING  (BEATS * SHARE)
+static void picture_team(unsigned char beat, unsigned char share)
 {
     static const unsigned char sway[BEATS] = { 1, 1, 2, 3, 4, 5, 5, 6, 6, 5, 5, 4, 3, 2, 1, 1 };
-    unsigned char i, y, flip;
-    unsigned to;
-    int x, ahead;
+    static int x, ahead;
+    static unsigned char flip;
+    unsigned char i, y;
 
-    to = team_at(beat);
-    mm_fill(BANKP2, 0, TEAMH * WIDTH, 0);
+    if (share == 0) {
+        mm_rect(BANKP2, 0, WIDTH, BANKTX, team_at(beat), TEAMW, TEAMW, TEAMH);
+        mm_rect(BANKP1, 0, WIDTH, BANKP2, 0, WIDTH, WIDTH, TEAMH);
+        return;
+    }
     BANKSEL = BANKP2;
-    /* From the back of the sleigh to Rudolph. Each reindeer is a little ahead of
-     * the one behind, also up and down. */
-    x = leftward ? TEAMW - 16 : 0;
-    ahead = leftward ? -16 : 16;
-    flip = leftward ? SPRFLIPH : 0;
-    y = sway[beat];
-    k_sprdraw(SLEIGH, x, y, A_SANTA + flip);
-    x += ahead;
-    k_sprdraw(SLEIGH + 1, x, y, A_SANTA + flip);
-    for (i = TEAM - 2; i; --i) {
-        ++beat;
+    if (share == SHARE - 1) {
+        mm_fill(BANKP2, 0, TEAMH * WIDTH, 0);
+        /* From the back of the sleigh to Rudolph. Each reindeer is a little ahead
+         * of the one behind, also up and down. */
+        x = leftward ? TEAMW - 16 : 0;
+        ahead = leftward ? -16 : 16;
+        flip = leftward ? SPRFLIPH : 0;
+        y = sway[beat];
+        k_sprdraw(SLEIGH, x, y, A_SANTA + flip);
         x += ahead;
-        k_sprdraw(beat & 1 ? DEER : DEER + 1, x, sway[beat & (BEATS - 1)], (i == 1 ? A_LEAD : A_DEER) + flip);
+        k_sprdraw(SLEIGH + 1, x, y, A_SANTA + flip);
+    } else {
+        for (i = TEAM - 2; i; --i) {
+            ++beat;
+            x += ahead;
+            k_sprdraw(beat & 1 ? DEER : DEER + 1, x, sway[beat & (BEATS - 1)], (i == 1 ? A_LEAD : A_DEER) + flip);
+        }
     }
     BANKSEL = BANKP1;
-    mm_rect(BANKP2, 0, WIDTH, BANKTX, to, TEAMW, TEAMW, TEAMH);
-    mm_rect(BANKP1, 0, WIDTH, BANKP2, 0, WIDTH, WIDTH, TEAMH);
 }
 
 static void move_santa(void)
 {
     static unsigned char step;
+    static unsigned char beat = BEATS - 1, share = SHARE;       /* of the picture made last */
     static unsigned from, len;          /* the columns of the page he covers */
     unsigned skip;
 
     if (resting != 0) {
-        if (until < LASTCALL) {
+        /* Page 2 must not be left with half a picture. */
+        if (until < LASTCALL && resting > MAKING) {
             return;             /* he takes the train */
         }
         --resting;
-        if (resting < BEATS) {
-            picture_team(resting);
+        if (resting < MAKING) {
+            if (share == 0) {
+                share = SHARE;
+                beat = (beat - 1) & (BEATS - 1);
+            }
+            --share;
+            picture_team(beat, share);
         }
         return;
     }
@@ -1174,8 +1188,9 @@ int main(int argc, char* argv[])
             sparkle(step);
         }
         /* The sky and the train take the odd ticks. Of every six, the smoke has
-         * the second, the garland the fourth and the lights the last, and
-         * the stars go with those two, so that none delays a tick. */
+         * the second, the garland the fourth and the lights the last. Two stars
+         * go with each of those two, and one with every other step of the train,
+         * when the glow does not change, so that few delay a tick. */
         if (++turn & 1) {
             if (falling) {
                 if (!parked) {
@@ -1195,6 +1210,8 @@ int main(int argc, char* argv[])
             }
             if ((turn & 7) == 1) {
                 pulse(turn >> 3);
+            } else if ((turn & 2) && edge == 0) {
+                turn_sky(1);
             }
         } else if (++puffs == 3) {
             puffs = 0;
@@ -1202,7 +1219,7 @@ int main(int argc, char* argv[])
                 move_smoke();
             }
         } else {
-            turn_sky();
+            turn_sky(2);
         }
         k_frame();
         if (KEYLAT & 0x80) {
