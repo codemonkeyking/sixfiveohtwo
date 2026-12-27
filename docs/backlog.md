@@ -8,8 +8,7 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 1, `?:` with two types | Small | A program gets a wrong value |
-| 2 | item 2, random tests of `mcc` | Small | They found item 1, and would guard items 4 and 5 |
+| 2 | item 2, random tests of `mcc` | Small | They found the wrong `?:` of two types, and would guard items 4 and 5 |
 | 3 | item 3, pack the ROM | Medium | Asked for by the owner; the ROM has 829 bytes free, so nothing waits for it |
 | 4 | item 4, declarations that `mcc` refuses | Medium | 18 tests of the skip list, without new code to generate |
 | 5 | item 5, function pointers | Medium | 8 tests of the skip list; after item 4, which changes the same declarators |
@@ -25,8 +24,7 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 Items 1, 2 and 4 to 12 are from the review of 2026-12-26, which came after ADR 0161.
 
-1. **`?:` with two types.** In `a ? b : c` `mcc` gives the result the type of `c` and leaves `b` as it is. With `char v = 1`, `v ? 65536L : v` is 0, and `v ? 2147483647L : v` is 65535. Both arms have to be converted to their common type, as the operators do it in `binop`. The second arm is not known when the first is written, so `cond` in `examples/src/mcc/parse.c` has to add the conversion after a jump, or widen in a tail of its own.
-2. **Random tests of `mcc`.** A generator of expressions with known values found item 1 and a crash (`mcc-nesting`) in its first 24 programs, while the c-testsuite and all examples passed. 1,350 expressions without `?:` were right. Keep one in `crates/examples` with a fixed seed: all integer types, locals, casts, every operator, 16-bit `int`. It could also compare the two assemblers on random lines.
+2. **Random tests of `mcc`.** A generator of expressions with known values found a wrong `?:` and a crash (`mcc-nesting`) in its first 24 programs, while the c-testsuite and all examples passed. 1,350 expressions without `?:` were right. Keep one in `crates/examples` with a fixed seed: all integer types, locals, casts, every operator, 16-bit `int`. It could also compare the two assemblers on random lines.
 3. **Pack the ROM.** "look for packing routines - routines that end the same way can be shared to reduce the usage of ROM". A first count over the four sources: 27 endings (up to `RTS` or `JMP`) repeat another one, which a jump into the other saves about 50 bytes on; 21 sequences inside routines occur 2 to 8 times, and as subroutines would save about 180. Both only count text that is the same, so a look at routines that differ in one operand or in their order should find more. `JSR x`, `RTS` in place of `JMP x` does not occur any more. Leave alone what runs often, such as CHROUT, HPLOT and the sprite entries, as a call costs 12 cycles. Entries keep their addresses, `make tools` builds the image, and the free-ROM test in `crates/rom` records the gain. The same can be done for `/bin/sh`, which has 39 and 13 bytes free.
 4. **Declarations that `mcc` refuses.** From `features/c-testsuite.skip`: string literals side by side (3), a tentative definition repeated (3), a `typedef` of an anonymous struct (4), a struct tag declared again in an inner block (2), `extern` without a definition, a function and a variable in one declaration, a label named like a typedef, a pointer to an array, and names of more than 15 characters (2).
 5. **Function pointers.** 8 tests of the skip list. Calls are `JSR F_name` or, over segments, `JSR MCFAR` with the name behind it; a pointer needs an indirect call, and its segment in an overlay program.

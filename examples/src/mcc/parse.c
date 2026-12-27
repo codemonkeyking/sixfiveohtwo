@@ -895,10 +895,14 @@ static void lor(void)
     etype = TY_INT;
 }
 
+/* The type of the second arm is not known when the first is written, so a
+ * first arm that has to become a long does so behind the second. */
 static void cond(void)
 {
     unsigned f;
     unsigned e;
+    unsigned char t;
+    unsigned char u;
 
     lor();
     if (tok != '?') {
@@ -911,10 +915,25 @@ static void cond(void)
     next();
     expr();
     expect(':', "':'");
+    t = etype;
     g_jump(e);
     g_label(f);
     cond();
     rvalue();
+    u = etype;
+    if (isint(t) && isint(u)) {
+        etype = usual(t, u);
+        convert(u, etype);
+        if (islong(etype) && !islong(t)) {
+            f = newlabel();
+            g_jump(f);
+            g_label(e);
+            convert(t, etype);
+            e = f;
+        }
+    } else if (isptr(t) && (isint(u) || tkind[ttarget[t]] == KIND_VOID)) {
+        etype = t;
+    }
     g_label(e);
 }
 

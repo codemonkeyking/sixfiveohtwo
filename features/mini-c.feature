@@ -610,6 +610,35 @@ Feature: The mini-C compiler (ADR 0086)
       | #include <stdlib.h>\nint main(void) { exit(3); return 4; }\n       | 3      |
       | int g(void) { return 5; }\nint main(void) { if (g()) return 6; }\n | 6      |
 
+  Scenario: The arms of a conditional have one type
+    Given I write the file "arms.c":
+      """
+      #include <stdio.h>
+      int main(void) {
+        char v = 1;
+        char z = 0;
+        int n = -2;
+        unsigned u = 65535;
+        int i = 7;
+        int *p = &i;
+        printf("first %ld %ld\n", v ? 65536L : v, z ? 65536L : v);
+        printf("second %ld %ld\n", v ? v : 65536L, z ? v : 65536L);
+        printf("sign %ld %ld\n", v ? n : 5L, v ? u : 5L);
+        printf("chain %ld\n", z ? v : v ? n : 65536L);
+        printf("size %d %d\n", (int)sizeof(v ? 1L : v), (int)sizeof(v ? v : z));
+        printf("pointer %d %d\n", *(v ? p : 0), *(z ? 0 : p));
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc arms.c"
+    And I enter the shell command "./arms.asm"
+    Then the shell shows "first 65536 1\n"
+    And the shell shows "second 1 65536\n"
+    And the shell shows "sign -2 65535\n"
+    And the shell shows "chain -2\n"
+    And the shell shows "size 4 2\n"
+    And the shell shows "pointer 7 7\n"
+
   Scenario: Deep expressions and statements
     Given I write the file "deep.c":
       """
