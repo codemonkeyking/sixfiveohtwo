@@ -36,22 +36,30 @@ fn the_shell_stays_below_the_monitor() {
     let (c, origin) = assembled(SHELL);
     assert_eq!(origin, 0xd900);
     for (addr, &b) in c.core.memory.iter().enumerate().skip(0xf000) {
-        // The shell's texts in gaps of the monitor and the kernal, ADR 0128.
-        let texts = matches!(
-            addr,
-            0xf7db..0xf7f0 | 0xfc8e..0xfca0 | 0xfdcc..0xfded | 0xfdf0..0xfe00 | 0xfeba..0xff00
-        );
-        assert!(b == 0 || texts, "the shell reaches ${addr:04X}");
+        assert!(b == 0, "the shell reaches ${addr:04X}");
     }
 }
 
-/// The shell's blocks are in one source, so one that grows into the next would
-/// only overwrite it. The system calls and the loader end below the texts.
+/// The kernal's shape routines start at $DFD0 (ADR 0118).
 #[test]
-fn the_loader_ends_below_the_texts() {
-    let (first, _) = SHELL.split_once("* = $D870").unwrap();
-    let last = used(first).iter().rposition(|&used| used).unwrap();
-    assert!(last < 0xdf8e, "the loader ends at ${last:04X}");
+fn the_loader_ends_below_the_shapes() {
+    let last = used(SHELL).iter().rposition(|&used| used).unwrap();
+    assert!(last < 0xdfd0, "the loader ends at ${last:04X}");
+}
+
+/// What only the shell and the commands of /bin use is in them (ADR 0153).
+#[test]
+fn the_rom_holds_nothing_of_the_shell() {
+    for (name, source) in IMAGES {
+        let used = used(source);
+        for addr in [0xd870, 0xea1c, 0xef33, 0xfc20] {
+            assert!(!used[addr], "the {name} writes ${addr:04X}");
+        }
+        let (c, _) = assembled(source);
+        let text = b"misplaced wildcard";
+        let rom = &c.core.memory[0xd000..];
+        assert!(!rom.windows(text.len()).any(|w| w == text), "{name}");
+    }
 }
 
 #[test]
@@ -87,13 +95,13 @@ fn images_do_not_overlap() {
 #[test]
 fn wait_and_its_neighbors_have_gaps() {
     let used = used(KERNAL);
-    assert!(used[0xfca8] && used[0xfc20] && used[0xfcd8]);
+    assert!(used[0xfca8] && used[0xfcd8]);
     let end = (0xfca8..0xfd0c).find(|&addr| !used[addr]).unwrap();
     // Its loops must stay in page $FC.
     assert!(end < 0xfcd8, "WAIT reaches ${end:04X}");
-    // COLUMNS and SLOT (ADR 0127) sit in the gaps around WAIT. Free bytes on
-    // both sides show that nothing has grown into them, or they into WAIT.
-    for gap in [0xfc1a..0xfc20, 0xfca0..0xfca8, end..0xfcd8, 0xfd00..0xfd0c] {
+    // SLOT (ADR 0127) sits in the gap after WAIT. Free bytes on both sides show
+    // that nothing has grown into it, or it into WAIT.
+    for gap in [0xfca0..0xfca8, end..0xfcd8, 0xfd00..0xfd0c] {
         assert!(!used[gap.clone()].contains(&true), "{gap:04X?}");
     }
 }
@@ -138,16 +146,17 @@ fn sections_do_not_overlap() {
 }
 
 /// The bytes of $D000-$FFFF that no image writes. The minimums only go down
-/// with an ADR: 0114, 0116, 0118 to 0120, 0122, 0126 to 0128.
+/// with an ADR: 0114, 0116, 0118 to 0120, 0122, 0126 to 0128. ADR 0153
+/// raised them.
 #[test]
 fn free_rom_does_not_shrink() {
     let all = IMAGES.map(|(_, source)| used(source));
     let free = |addr: &usize| all.iter().all(|used| !used[*addr]);
     for (name, range, least) in [
-        ("ROM", 0xd000..=0xffff, 102),
-        ("monitor extension window", 0xd000..=0xd8ff, 4),
-        ("shell window", 0xd900..=0xe7ff, 14),
-        ("loader window", 0xe9c2..=0xedff, 5),
+        ("ROM", 0xd000..=0xffff, 829),
+        ("monitor extension window", 0xd000..=0xd8ff, 144),
+        ("shell window", 0xd900..=0xe7ff, 77),
+        ("loader window", 0xe9c2..=0xedff, 87),
     ] {
         let got = range.filter(free).count();
         assert!(got >= least, "{name}: {got} free, want at least {least}");

@@ -25,15 +25,12 @@ SYSCLEAR = $D936 ; restore the boot palette, blank the text page, and make the n
 SYSQUEUE = $D933 ; queue the NUL-terminated line at PATHPTR for the shell to run when the program returns (16 lines of up to 79 characters in aux bank 1; EFBIG when full or too long)
 
 SYSSLOT  = $FCD8 ; point the memory manager at IOBUF and slot A (0-254) of the 64-byte slots in bank 1 from $7800; then store 0 (stash) or 1 (fetch) to $0887
-SYSCOLS  = $FC20 ; print the NUL-terminated names of slots 0 on in columns: $50 = how many (1-255), $51 = the longest (1-38 characters) (ADR 0127)
 
 SHGETLN  = $BB0C ; read a typed line with the shell's line editor: SHLINEN characters at SHLINE; carry set for Ctrl+D on an empty line; uses $B0-$B5 (ADR 0151)
+SHERRT   = $BB0F ; A = an error code: returns the address of its text in A (low) and X (high); clobbers Y (ADR 0153)
+SHCOLS   = $BB12 ; print the NUL-terminated names of slots 0 on in columns: $50 = how many (1-255), $51 = the longest (1-38 characters); uses $00-$09, $0E, $0F, $50-$55 and IOBUF (ADR 0153)
 SHLINE   = $0200
 SHLINEN  = $B0
-
-SYSERRT  = $D870 ; A = an error code: returns the address of its text in A (low) and X (high) (ADR 0128)
-SYSNUM8  = $EF33 ; print the 24-bit number at $42-$44 as eight right-aligned columns; uses $42-$49 (ADR 0128)
-SYSMATCH = $EA1C ; carry set when the name in IOBUF matches the pattern (* and ?) from $0200 + X to $0200 + ($B4); X is not 0; uses $B8, $B9 (ADR 0128)
 
 PATHPTR  = $A0 ; path pointer lo (hi at $A1)
 PATHPTRH = $A1
@@ -93,16 +90,6 @@ EMFILE   = 24 ; no free handle
 EBUILD   = 200 ; SYSEXEC: a .asm or .c file; its path is in IOBUF (the shell queues run)
 EFBIG    = 27 ; file too large
 ENOSYS   = 38 ; no mounted root
-; Codes of the shell's own messages, for SYSERRT only.
-EMFA     = 128 ; missing file after
-EMCN     = 129 ; missing command near |
-EMC      = 130 ; missing command
-EMTMR    = 131 ; too many redirects
-EMMIS    = 132 ; misplaced redirect
-EMTWO    = 133 ; too many commands
-EMLNG    = 134 ; redirect paths too long
-EMARGS   = 135 ; too many arguments
-EMWILD   = 136 ; misplaced wildcard
-EMCNF    = 137 ; command not found, with a new line
+; Codes of messages that are no errors of a call, for SHERRT only.
 EMMISS   = 138 ; missing operand
 EMMANY   = 139 ; too many operands

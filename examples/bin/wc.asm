@@ -2,8 +2,8 @@
 ; wc [-lwc] [file...] (ADR 0151). The counts have 24 bits.
 
 .include "../lib/bin/tool.asm"
+.include "../lib/bin/num8.asm"
 
-NUMB     = $42 ; SYSNUM8 prints $42-$44
 COUNTS   = $C0 ; lines, words and bytes, 3 bytes each
 SUMS     = $E0 ; and of all files
 WHICH    = $C9 ; which to print: 1 lines, 2 words, 4 bytes
@@ -176,7 +176,7 @@ column:
   STA NUMB+2
   TXA
   PHA
-  JSR SYSNUM8
+  JSR print8
   PLA
   TAX
 skip:

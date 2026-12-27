@@ -98,7 +98,7 @@ PLSIZ    = $5A
 VFROM    = $47 ; special parameters: the first and the last word to copy,
 VTO      = $48
 VCOUNT   = $49 ;   and how many there are
-COLN     = $50 ; completion: names in the slots, and the longest; SYSCOLS uses $50-$55
+COLN     = $50 ; completion: names in the slots, and the longest; SHCOLS uses $50-$55
 COLW     = $51
 COLMAX   = 38 ; longest name that leaves room for two columns
 QHEAD    = $50 ; queue head slot, then count: the same $50-$55 scratch (ADR 0106)
@@ -140,6 +140,8 @@ PLENT    = $0310 ; 16 entries of cmd, in, out offsets; paths follow from $0340
   JMP prompt
   JMP sys_queue
   JMP getline     ; for cat and others (ADR 0151)
+  JMP errtext     ; SHERRT and SHCOLS (ADR 0153)
+  JMP columns
 
 ; The ROM syscalls under the shell's own names.
 sys_open = SYSOPEN
@@ -336,7 +338,8 @@ d_bin:
   INX             ; it does not exist
   LDA IOBUF     ; a path's error has text; a /bin miss has none
   BNE d_err
-  LDA #EMCNF
+  LDA #<t_cnf
+  LDX #>t_cnf
   JSR plerr
   LDX #127
 d_err:
@@ -409,7 +412,8 @@ db_q:
   STA PATHPTR+1
   JSR sys_queue
   BCC db_done
-  LDA #EMARGS     ; too long for the queue
+  LDA #<t_args    ; too long for the queue
+  LDX #>t_args
   JSR plerr
   JSR perr
 db_done:
@@ -534,7 +538,7 @@ fl_msg:
 
 ; Print the message for error code A.
 errmsg:
-  JSR SYSERRT
+  JSR errtext
   JMP puts
 
 ; cd [dir]: no argument goes to /.
@@ -1135,9 +1139,8 @@ entx:
   TAX
   RTS
 
-; Copy the message for code A to IOBUF and set carry. Y = its end.
+; Copy the message at A (low) and X (high) to IOBUF and set carry. Y = its end.
 plerr:
-  JSR SYSERRT
   STA PRLO
   STX PRHI
   LDY #0
@@ -1208,7 +1211,8 @@ spj1:
 spj1b:
   JMP sp_loop
 sp_mf:
-  LDA #EMFA
+  LDA #<t_mfa
+  LDX #>t_mfa
   JMP plerrop
 sp_pipe:
   LDA PLOPR
@@ -1218,7 +1222,8 @@ spj2:
   LDA PLWDC
   BNE sp_pok
 sp_mcn:
-  LDA #EMCN
+  LDA #<t_mcn
+  LDX #>t_mcn
   JMP plerr
 sp_pok:
   LDY PLWRX
@@ -1230,7 +1235,8 @@ sp_pok:
   LDA PLNUM
   CMP #16
   BCC sp_pnew
-  LDA #EMTWO
+  LDA #<t_two
+  LDX #>t_two
   JMP plerr
 sp_pnew:
   JSR entx
@@ -1276,13 +1282,15 @@ sp_pin:
   LDA PLENT+1,X
 sp_pchk:
   BEQ sp_pset
-  LDA #EMTMR
+  LDA #<t_tmr
+  LDX #>t_tmr
   JMP plerr
 sp_pset:
   LDA PLPTH
   CMP #$FE
   BCC sp_pfit
-  LDA #EMLNG
+  LDA #<t_lng
+  LDX #>t_lng
   JMP plerr
 sp_pfit:
   LDY PLOPR
@@ -1307,7 +1315,8 @@ sp_pc:
   INY
   BNE sp_pc
 sp_pl:
-  LDA #EMLNG
+  LDA #<t_lng
+  LDX #>t_lng
   JMP plerr
 sp_pd:
   LDA #0
@@ -1328,7 +1337,8 @@ spj3:
   BEQ spj4
   JMP sp_mcn
 spj4:
-  LDA #EMC
+  LDA #<t_mc
+  LDX #>t_mc
   JMP plerr
 sp_fin:
   LDY PLWRX
@@ -1367,7 +1377,8 @@ sp_c3:
   STA PLCUR
   JMP plstart
 sp_bad:
-  LDA #EMMIS
+  LDA #<t_mis
+  LDX #>t_mis
   JMP plerr
 
 ; Run the memory manager: A = command, MMMAIN set, X/Y = bank 1 offset lo/hi,
@@ -1925,6 +1936,134 @@ m_long:
   .text "line too long"
   .byte 0
 
+; SHERRT (ADR 0153): A = an error code. Returns the address of its text,
+; NUL-terminated, in A (low) and X (high). An unknown code is "I/O error".
+; Clobbers Y. Programs call it, so its texts stay with it in the first part; the
+; messages that only the shell prints are in the second.
+errtext:
+  LDY #0
+et_find:
+  LDX etcode,Y
+  BEQ et_got
+  CMP etcode,Y
+  BEQ et_got
+  INY
+  BNE et_find
+et_got:
+  LDX ethi,Y
+  LDA etlo,Y
+  RTS
+etcode:
+  .byte ENOENT, EACCES, EBUSY, EEXIST, ENOTDIR, EISDIR, EMFILE, EMMISS, EMMANY, 0
+etlo:
+  .byte <t_noent, <t_acces, <t_busy, <t_exist, <t_notdir
+  .byte <t_isdir, <t_mfile, <t_miss, <t_many, <t_io
+ethi:
+  .byte >t_noent, >t_acces, >t_busy, >t_exist, >t_notdir
+  .byte >t_isdir, >t_mfile, >t_miss, >t_many, >t_io
+t_noent:
+  .text "No such file or directory"
+  .byte 0
+t_acces:
+  .text "Permission denied"
+  .byte 0
+t_busy:
+  .text "File is the output"
+  .byte 0
+t_exist:
+  .text "File exists"
+  .byte 0
+t_notdir:
+  .text "Not a directory"
+  .byte 0
+t_isdir:
+  .text "Is a directory"
+  .byte 0
+t_mfile:
+  .text "Too many open files"
+  .byte 0
+t_miss:
+  .text "missing operand"
+  .byte 0
+t_many:
+  .text "too many operands"
+  .byte 0
+t_io:
+  .text "I/O error"
+  .byte 0
+
+; SHCOLS (ADR 0127, ADR 0153): print the names in the slots of bank 1 (see SYSSLOT) in
+; equal columns, in order down each. In: $50 = how many (1-255), $51 = length
+; of the longest (1-38). As many columns as fit 79 characters, two spaces
+; between them: 81 / ($51 + 2). A row of 80 would leave a blank row after its
+; new line. Each name passes through $0400. PRINT and
+; COUT are called at their entries, where the host copies output. Clobbers A, X, Y, $00-$09,
+; $0E/$0F, $51-$55.
+columns:
+  INC $51
+  INC $51         ; width of a column
+  LDX #0
+  LDA #81
+  SEC
+col_n:
+  INX
+  SBC $51
+  BCS col_n
+  DEX
+  STX $55         ; columns
+  LDX #0
+  LDA $50
+col_r:
+  INX
+  SEC
+  SBC $55
+  BEQ col_rok
+  BCS col_r
+col_rok:
+  STX $52         ; rows
+  LDA #0
+  STA $53
+col_row:
+  LDA #0
+  STA $55         ; where the column starts
+  LDA $53
+col_cell:
+  STA $54         ; the name's number
+  JSR SYSSLOT
+  LDA #1
+  STA MMCMD
+  LDA #0
+  STA $0E
+  LDA #4
+  STA $0F
+  JSR KPRINT
+  CLC
+  LDA $54
+  ADC $52
+  BCS col_eol
+  CMP $50
+  BCS col_eol
+  STA $54
+  LDA $55
+  ADC $51
+  STA $55
+col_pad:
+  LDA #$20
+  JSR COUT
+  LDA CURCOL
+  CMP $55
+  BCC col_pad
+  LDA $54
+  BCS col_cell
+col_eol:
+  LDA #$0D
+  JSR COUT
+  INC $53
+  LDA $53
+  CMP $52
+  BCC col_row
+  RTS
+
 zerob:
   .byte 0
 status:
@@ -2162,7 +2301,7 @@ ls_empty:
 ls_cols:
   LDA COLN
   BEQ ls_end
-  JMP SYSCOLS
+  JMP columns
 
 ; Stash the name in IOBUF, Y characters long. Carry set when it does not fit.
 ls_put:
@@ -2281,7 +2420,8 @@ gl_back:
   CLC
   RTS
 gl_bad:
-  LDA #EMWILD
+  LDA #<t_wild
+  LDX #>t_wild
   JMP plerr
 
 ; Z set when A is * or ?. Keeps A.
@@ -2318,7 +2458,8 @@ gl_put:
   INC GOUT
   RTS
 gl_full:
-  LDA #EMARGS
+  LDA #<t_args
+  LDX #>t_args
   JSR plerr
   JMP pr_bad      ; the prompt resets the stack and closes the directory
 
@@ -2398,14 +2539,51 @@ gm_ops:
   BNE gm_go
   JSR op1
   BEQ gm_no
+; Match it: * is any run of characters, ? is one.
 gm_go:
-  JMP SYSMATCH
+  LDY #0
+  STY GSTAR
+gm_next:
+  CPX GEND
+  BEQ gm_pend
+  LDA LINE,X
+  CMP #$2A
+  BEQ gm_star
+  LDA IOBUF,Y
+  BEQ gm_no       ; the name ended first
+  CMP LINE,X
+  BEQ gm_both
+  LDA LINE,X
+  CMP #$3F
+  BNE gm_back
+gm_both:
+  INX
+  INY
+  BNE gm_next
+gm_star:
+  INX
+  STX GSTAR
+  STY GNAME
+  BNE gm_next
+gm_pend:
+  LDA IOBUF,Y
+  BEQ gm_yes
+gm_back:
+  LDX GSTAR       ; let the last * take one more character
+  BEQ gm_no
+  LDY GNAME
+  INY
+  STY GNAME
+  BNE gm_next
+gm_yes:
+  SEC
+  RTS
 gm_no:
   CLC
   RTS
 
 ; Complete the word left of the cursor (ADR 0145). The names that match are
-; stashed for SYSCOLS as ls does; NEWLINE holds the first of them, of which
+; stashed for SHCOLS as ls does; NEWLINE holds the first of them, of which
 ; CPLEN characters are common to all.
 complete:
   LDY ECUR
@@ -2916,3 +3094,35 @@ sn_c3:
   STY SHLEN
   SEC
   RTS
+
+; Messages that only the shell prints (ADR 0153), all while no program runs.
+t_mfa:
+  .text "missing file after "
+  .byte 0
+t_mcn:
+  .text "missing command near |"
+  .byte 0
+t_mc:
+  .text "missing command"
+  .byte 0
+t_tmr:
+  .text "too many redirects"
+  .byte 0
+t_mis:
+  .text "misplaced redirect"
+  .byte 0
+t_two:
+  .text "too many commands"
+  .byte 0
+t_lng:
+  .text "redirect paths too long"
+  .byte 0
+t_args:
+  .text "too many arguments"
+  .byte 0
+t_wild:
+  .text "misplaced wildcard"
+  .byte 0
+t_cnf:
+  .text "command not found"
+  .byte $0D, 0

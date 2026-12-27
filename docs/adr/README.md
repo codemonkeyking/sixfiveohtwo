@@ -156,3 +156,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0150](0150-an-app-for-macos.md) | An app for macOS, with the examples in Documents | Accepted |
 | [0151](0151-commands-in-bin.md) | Commands of the shell as programs of `/bin` | Accepted |
 | [0152](0152-special-parameters-of-the-shell.md) | The special parameters of the shell: `$?`, `$1`, `$_` and the others | Accepted |
+| [0153](0153-shell-routines-out-of-the-rom.md) | Routines and texts of the shell leave the ROM | Accepted |

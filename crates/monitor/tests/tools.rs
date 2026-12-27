@@ -70,6 +70,91 @@ fn a_program_can_read_an_edited_line() {
     assert!(s.keys("\x04").ends_with("/$ "));
 }
 
+/// Overwrites the second part of the shell, as the stack of a C program may
+/// (ADR 0144), then runs the lines after it.
+const FILL: &str = r#"
+.include "@INC@/os.asm"
+* = $0A00
+  LDX #0
+  LDA #$02
+fill:
+  STA $C800,X
+  STA $C900,X
+  STA $CA00,X
+  STA $CB00,X
+  STA $CC00,X
+  STA $CD00,X
+  STA $CE00,X
+  STA $CF00,X
+  INX
+  BNE fill
+"#;
+
+#[test]
+fn a_program_has_error_texts_from_the_shell() {
+    let show = |code: &str| {
+        format!("{FILL}  LDA #{code}\n  JSR SHERRT\n  STA $0E\n  STX $0F\n  JMP $E400\n")
+    };
+    let mut s = os(&[("known.asm", show("2")), ("unknown.asm", show("99"))]);
+    s.want("./known.asm", "No such file or directory\n");
+    s.want("./unknown.asm", "I/O error\n");
+}
+
+#[test]
+fn a_program_has_columns_from_the_shell() {
+    let source = format!(
+        r#"{FILL}
+  STX $C0
+  STX IOBUF+1
+name:
+  LDA $C0
+  CLC
+  ADC #$61
+  STA IOBUF
+  LDA $C0
+  JSR SYSSLOT
+  LDA #0
+  STA $0887
+  INC $C0
+  LDA $C0
+  CMP #3
+  BNE name
+  STA $50
+  LDA #1
+  STA $51
+  JMP SHCOLS
+"#
+    );
+    let mut s = os(&[("cols.asm", source)]);
+    s.want("./cols.asm", "a  b  c\n");
+}
+
+#[test]
+fn the_messages_of_the_shell_survive_a_program() {
+    let long = "x".repeat(110);
+    let mut s = os(&[("fill.asm", format!("{FILL}  RTS\n"))]);
+    for (line, message) in [
+        ("nosuch", "command not found\n"),
+        ("ls >", "missing file after >\n"),
+        ("ls |", "missing command near |\n"),
+        ("> x", "missing command\n"),
+        ("ls > a > b", "too many redirects\n"),
+        ("ls | cat > a | cat", "misplaced redirect\n"),
+        ("ls > *", "misplaced wildcard\n"),
+        (&["ls"; 17].join(" | "), "too many commands\n"),
+        (
+            &format!("ls < {long} > {long}"),
+            "redirect paths too long\n",
+        ),
+        (&format!("A={long}"), ""),
+        ("echo $A $A $A", "too many arguments\n"),
+    ] {
+        s.want("./fill.asm", "");
+        let got = s.enter(line);
+        assert!(got.contains(message), "{line}: {got:?}");
+    }
+}
+
 #[test]
 fn a_root_can_replace_a_command() {
     let mine = "* = $0A00\n  LDA #$4D\n  JMP $FDED\n";
