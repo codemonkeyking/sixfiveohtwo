@@ -167,3 +167,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0161](0161-prebuilt-rom-image.md) | The ROM is a committed image, built by the machine's own assembler | Accepted |
 | [0162](0162-function-pointers.md) | Function pointers in mini-C are two bytes, with stubs for segments | Accepted |
 | [0163](0163-macos-in-ci.md) | A check on macOS that is not required, and actions named by commit | Accepted |
+| [0164](0164-programs-get-what-they-use.md) | Programs get what they use of a library, by `.need` in both assemblers | Accepted |

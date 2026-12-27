@@ -49,6 +49,7 @@ struct file {
 
 static struct file fs[MAXFILES];
 static unsigned char nfiles;
+static struct file* top;     /* the last of them, which is read */
 static int fpushed = -2;     /* a character given back to the file layer */
 
 /* The input stack of macro texts. */
@@ -161,16 +162,18 @@ static int mfind(const char* name)
 {
     char rec[MAXNAME];
     unsigned char h;
+    unsigned char* p;
     unsigned i;
 
     h = hashname(name);
-    for (i = 0; i < nmac; ++i) {
-        if (mhash[i] == h) {
-            mread(rec, i, 0, MAXNAME);
-            if (strcmp(rec, name) == 0) {
-                return (int)i;
-            }
+    p = mhash;
+    while ((p = memchr(p, h, nmac - (unsigned)(p - mhash))) != 0) {
+        i = (unsigned)(p - mhash);
+        mread(rec, i, 0, MAXNAME);
+        if (strcmp(rec, name) == 0) {
+            return (int)i;
         }
+        ++p;
     }
     return -1;
 }
@@ -205,7 +208,7 @@ static int fch(void)
         fpushed = -2;
         return c;
     }
-    in = &fs[nfiles - 1];
+    in = top;
     for (;;) {
         if (in->pos >= in->len) {
             in->len = (unsigned char)fread(in->buf, 1, 128, in->f);
@@ -238,7 +241,7 @@ static void unfch(int c)
 {
     fpushed = c;
     if (c == '\n') {
-        --fs[nfiles - 1].line;
+        --top->line;
     }
 }
 
@@ -286,6 +289,7 @@ static int rd(void)
         }
         fclose(fs[nfiles - 1].f);
         --nfiles;
+        --top;
         pendmark = 1;
         return '\n';
     }
@@ -1796,6 +1800,7 @@ static void directive_line(void)
         in->len = 0;
         in->line = 1;
         ++nfiles;
+        ++top;
         mark();
         bol = 1;
     } else if (strcmp(dname, "line") == 0) {
@@ -1883,6 +1888,7 @@ int main(int argc, char* argv[])
     in->len = 0;
     in->line = 1;
     nfiles = 1;
+    top = fs;
     mark();
     scan(0);
     if (cn > 0) {

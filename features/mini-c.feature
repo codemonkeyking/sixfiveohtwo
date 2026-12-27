@@ -308,6 +308,80 @@ Feature: The mini-C compiler (ADR 0086)
     And the shell shows "mem xyzx"
     And the shell shows "sprintf id-00FF 7"
 
+  Scenario: The library works across pages
+    Given I write the file "pages.c":
+      """
+      #include <stdio.h>
+      #include <string.h>
+      unsigned char a[700], b[700], c[700];
+      unsigned sizes[] = {0, 1, 2, 255, 256, 257, 511, 512, 513, 600};
+      int bad;
+      void check(int ok, char *what, unsigned n, unsigned at) {
+        if (!ok) { ++bad; printf("%s %u %u\n", what, n, at); }
+      }
+      void copies(unsigned n, unsigned at) {
+        unsigned i;
+        for (i = 0; i < 700; ++i) { a[i] = i % 251 + 1; b[i] = 0; }
+        check(memcpy(b + at, a + 3, n) == b + at, "returns", n, at);
+        for (i = 0; i < 700; ++i)
+          if (b[i] != (i >= at && i < at + n ? a[i - at + 3] : 0)) break;
+        check(i == 700, "memcpy", n, at);
+        check(memcmp(b + at, a + 3, n) == 0, "memcmp", n, at);
+        if (n) {
+          b[at + n - 1] ^= 255;
+          check(memcmp(b + at, a + 3, n) != 0, "memcmp", n, at);
+          b[at + n - 1] = 254;
+          check(memchr(b + at, 254, n) == b + at + n - 1, "memchr", n, at);
+          check(memchr(b + at, 254, n - 1) == 0, "memchr", n, at);
+        }
+        memset(b, 7, 700);
+        memset(b + at, 9, n);
+        for (i = 0; i < 700; ++i)
+          if (b[i] != (i >= at && i < at + n ? 9 : 7)) break;
+        check(i == 700, "memset", n, at);
+        memset(c, 0, 700);
+        b[at + n] = 0;
+        check(strlen((char *)b + at) == n, "strlen", n, at);
+        check(strcpy((char *)c + 5, (char *)b + at) == (char *)c + 5, "strcpy", n, at);
+        check(strcmp((char *)c + 5, (char *)b + at) == 0, "strcmp", n, at);
+        c[5 + n] = 1;
+        check(strcmp((char *)c + 5, (char *)b + at) > 0, "strcmp", n, at);
+        c[5 + n] = 0;
+        strcat((char *)c + 5, "end");
+        check(strcmp((char *)c + 5 + n, "end") == 0, "strcat", n, at);
+      }
+      void files(unsigned n) {
+        FILE *f = fopen("t.bin", "w");
+        unsigned got = 0, want;
+        unsigned i;
+        for (i = 0; i < 700; ++i) a[i] = i % 251 + 1;
+        fwrite(a, 1, 700, f);
+        fclose(f);
+        f = fopen("t.bin", "r");
+        memset(b, 0, 700);
+        while (got < 700) {
+          want = 700 - got < n ? 700 - got : n;
+          if (fread(b + got, 1, n, f) != want) break;
+          got += want;
+        }
+        check(got == 700 && memcmp(a, b, 700) == 0, "fread", n, got);
+        check(fread(c, 1, 1, f) == 0, "end", n, got);
+        fclose(f);
+      }
+      int main(void) {
+        int i;
+        for (i = 0; i < 10; ++i) { copies(sizes[i], 0); copies(sizes[i], 77); }
+        for (i = 1; i < 10; ++i) files(sizes[i]);
+        files(3);
+        check(strcspn("abc;d", "\";'") == 3 && strcspn("", "x") == 0 && strcspn("ab", "") == 2, "strcspn", 0, 0);
+        printf("pages %d\n", bad);
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc pages.c"
+    And I enter the shell command "./pages.asm"
+    Then the shell shows "./pages.asm\npages 0\n"
+
   Scenario: Files can be written, read back, renamed, and removed
     Given the root has the file "library.c" from "examples/mcc/library.c"
     When I enter the shell command "mcc library.c"
@@ -431,7 +505,7 @@ Feature: The mini-C compiler (ADR 0086)
     When I enter the shell command "mcc noio.c"
     And I enter the shell command "./noio.asm"
     Then the shell does not show "stopped"
-    And the file "noio.asm" contains "MCFCLOSEALL:\n  RTS\nMCEND:"
+    And the file "noio.asm" contains "MCFCLOSEALL:\n  RTS\n"
 
   Scenario: The address of a fixed register is a constant
     Given I write the file "regs.c":

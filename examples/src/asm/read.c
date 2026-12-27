@@ -74,6 +74,13 @@ static int startci(const char* s, const char* word)
     return *s == 0 || *s == ' ' || *s == '\t';
 }
 
+/* dot tells whether line starts with the directive word, whose first letter is
+ * c. */
+static int dot(char c, const char* word)
+{
+    return line[0] == '.' && (line[1] | 32) == c && startci(line, word);
+}
+
 /* trim removes leading and trailing blanks from s in place and returns s. */
 static char* trim(char* s)
 {
@@ -163,6 +170,36 @@ static void putc1(char c)
     ++linen;
 }
 
+/* wholeline is rawline for a line that is all in the block and has no
+ * comment, quote or carriage return. It returns 0, and reads nothing, for
+ * others. */
+static unsigned char wholeline(void)
+{
+    static char* from;
+    static char* end;
+    static unsigned n;
+
+    from = (char*)curbuf + curpos;
+    end = memchr(from, '\n', curn - curpos);
+    if (end == NULL) {
+        return 0;
+    }
+    while (*from == ' ' || *from == '\t') {
+        ++from;
+    }
+    n = (unsigned)(end - from);
+    if (n >= MAXLINE) {
+        return 0;
+    }
+    memcpy(line, from, n);
+    line[n] = 0;
+    if (strcspn(line, ";\"'\r") != n) {
+        return 0;
+    }
+    curpos = (unsigned char)(end - (char*)curbuf) + 1;
+    return 1;
+}
+
 /* rawline reads one line of the current source into line, without its
  * comment and the blanks before it. A character literal 'c' outside quotes
  * becomes its $hex code, as in the host. It returns 0 at the end of the
@@ -177,6 +214,12 @@ static int rawline(void)
     npend = 0;
     if (curpos == curn && refill() == 0) {
         return 0;
+    }
+    if (wholeline()) {
+        ++srcln[depth - 1];
+        errline = srcln[depth - 1];
+        errd = (unsigned char)(depth - 1);
+        return 1;
     }
     inq = 0;
     linen = 0;
@@ -246,6 +289,32 @@ static int rawline(void)
     return 1;
 }
 
+static unsigned char skipping; /* the lines are left out (.need, ADR 0164) */
+
+/* skiplines goes on to the next line that starts with a dot, or to the end of the
+ * source. */
+static void skiplines(void)
+{
+    char* p;
+
+    for (;;) {
+        if ((curpos == curn && refill() == 0) || curbuf[curpos] == '.') {
+            return;
+        }
+        ++srcln[depth - 1];
+        for (;;) {
+            p = memchr(curbuf + curpos, '\n', curn - curpos);
+            if (p != NULL) {
+                curpos = (unsigned char)(p - (char*)curbuf) + 1;
+                break;
+            }
+            if (refill() == 0) {
+                return;
+            }
+        }
+    }
+}
+
 static void pushsrc(const char* path, const char* inc)
 {
     unsigned char d;
@@ -312,7 +381,7 @@ static int isinclude(void)
     char* p;
     char* q;
 
-    if (line[0] != '.' || !startci(line, ".include")) {
+    if (!dot('i', ".include")) {
         return 0;
     }
     p = line + 8;
@@ -343,7 +412,11 @@ static int isinclude(void)
 static int nextline(void)
 {
     for (;;) {
+        if (skipping) {
+            skiplines();
+        }
         if (!rawline()) {
+            skipping = 0;
             if (depth == 1) {
                 return 0;
             }
@@ -353,7 +426,7 @@ static int nextline(void)
             continue;
         }
         trim(line);
-        if (line[0] == 0) {
+        if (line[0] == 0 || (skipping && !dot('n', ".need") && !dot('e', ".endneed"))) {
             continue;
         }
         if (isinclude()) {
@@ -594,7 +667,7 @@ static int progline(void)
         if (!nextline()) {
             return 0;
         }
-        if (startci(line, ".macro") && isws(line[6])) {
+        if (dot('m', ".macro") && isws(line[6])) {
             definemacro();
             continue;
         }

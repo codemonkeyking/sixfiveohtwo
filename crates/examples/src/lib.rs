@@ -4,6 +4,7 @@
 
 mod disc;
 mod ear;
+mod library;
 mod rom;
 mod show;
 mod songs;
@@ -18,6 +19,7 @@ pub use six_testroot::{Root, repository};
 
 pub use disc::{Disc, IMAGE_FILE, SCENE_FILE, WHISTLE};
 pub use ear::{Ears, Recording};
+pub use library::library;
 pub use rom::build_rom;
 pub use show::{EVENING, Show, after};
 pub use songs::{CAROLS, Carol};

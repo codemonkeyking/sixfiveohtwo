@@ -1,17 +1,21 @@
-//! `make tools`: builds the tools of examples/bin that are written in C with
+//! `make tools`: packs the library of mini-C (ADR 0164), then builds the tools of examples/bin that are written in C with
 //! themselves, until the images they build are their own (ADR 0159), and then
 //! the ROM with them (ADR 0161).
 
 use std::fs;
 use std::process::ExitCode;
 
-use six_examples::{build_all, build_rom, committed, repository};
+use six_examples::{build_all, build_rom, committed, library, repository};
 
 /// The first round has the new source in the old code's words, the second in
 /// its own. A third only confirms.
 const ROUNDS: usize = 3;
 
 fn main() -> ExitCode {
+    for (name, text) in library() {
+        let path = repository().join("examples/lib/mcc").join(name);
+        fs::write(path, text).unwrap();
+    }
     let mut tools = committed();
     for round in 1..=ROUNDS {
         println!("round {round}: building with the images of the last one");

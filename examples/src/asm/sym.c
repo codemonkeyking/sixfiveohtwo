@@ -3,7 +3,8 @@
  * Labels and constants live in two aux banks, so the table takes no main
  * memory beyond 1024 chain heads. Bank 2 holds up to 8191 entries of 8 bytes:
  * next entry (2), name offset in bank 3 (2), value (2), name length (1) and
- * the high byte of the name's hash (1), which skips most name comparisons.
+ * the high byte of the name's hash (1), which skips most name comparisons. Bit 7
+ * of the length is set while a name is used but not defined (ADR 0164).
  * Bank 3 holds the names. An entry number of 0 means none. */
 
 #define SYMBANK 2
@@ -11,6 +12,7 @@
 #define NBUCKET 1024
 #define MAXSYM 31
 #define MAXENT 8191
+#define WANTED 128
 
 static unsigned heads[NBUCKET];
 static unsigned nent;
@@ -53,7 +55,7 @@ static unsigned symfind(const char* name, unsigned char len, unsigned h)
     idx = heads[h & (NBUCKET - 1)];
     while (idx != 0) {
         fetchent(idx);
-        if (ebuf[6] == len && ebuf[7] == (unsigned char)(h >> 8)) {
+        if ((ebuf[6] & 127) == len && ebuf[7] == (unsigned char)(h >> 8)) {
             if (mm_fetch(nb, NAMEBANK, (unsigned)ebuf[2] | ((unsigned)ebuf[3] << 8), len) != 0) {
                 die("cannot use aux bank 3", "");
             }
@@ -63,12 +65,14 @@ static unsigned symfind(const char* name, unsigned char len, unsigned h)
         }
         idx = (unsigned)ebuf[0] | ((unsigned)ebuf[1] << 8);
     }
+    ebuf[6] = 0;
     return 0;
 }
 
-/* symset defines name, or changes its value when it is defined already (the
- * host assembler lets a later definition win). */
-static void symset(const char* name, unsigned v)
+/* symput defines name, or changes its value when it is defined already (the
+ * host assembler lets a later definition win). With WANTED it only notes that
+ * the name is used. */
+static void symput(const char* name, unsigned v, unsigned char wanted)
 {
     unsigned char len;
     unsigned h;
@@ -82,6 +86,10 @@ static void symset(const char* name, unsigned v)
     h = symhash(name);
     idx = symfind(name, len, h);
     if (idx != 0) {
+        if (wanted) {
+            return;
+        }
+        ebuf[6] = len;
         ebuf[4] = (unsigned char)v;
         ebuf[5] = (unsigned char)(v >> 8);
         putent(idx);
@@ -104,7 +112,7 @@ static void symset(const char* name, unsigned v)
     ebuf[3] = (unsigned char)(namefill >> 8);
     ebuf[4] = (unsigned char)v;
     ebuf[5] = (unsigned char)(v >> 8);
-    ebuf[6] = len;
+    ebuf[6] = len | wanted;
     ebuf[7] = (unsigned char)(h >> 8);
     putent(nent);
     heads[b] = nent;
@@ -112,16 +120,17 @@ static void symset(const char* name, unsigned v)
 }
 
 /* symget sets *v to the value of name and returns 1, or returns 0 when name is
- * not defined. */
+ * not defined, and then ebuf[6] has WANTED if it was used. */
 static int symget(const char* name, unsigned* v)
 {
     unsigned idx;
 
+    ebuf[6] = 0;
     if (strlen(name) > MAXSYM) {
         return 0;
     }
     idx = symfind(name, (unsigned char)strlen(name), symhash(name));
-    if (idx == 0) {
+    if (idx == 0 || (ebuf[6] & WANTED)) {
         return 0;
     }
     *v = (unsigned)ebuf[4] | ((unsigned)ebuf[5] << 8);

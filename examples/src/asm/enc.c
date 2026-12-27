@@ -48,6 +48,11 @@ static char* expr;
 static char opnd[MAXLINE];
 static char vbuf[MAXLINE];
 
+static int isletter(char c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+}
+
 static int hexv(char c)
 {
     if (c >= '0' && c <= '9') {
@@ -134,6 +139,9 @@ static int value(const char* text, unsigned* v)
     }
     if (!number(raw, &base)) {
         if (!symget(raw, &x)) {
+            if (pass == 1 && ebuf[6] == 0 && strlen(raw) <= MAXSYM && (isletter(*raw) || *raw == '_')) {
+                symput(raw, 0, WANTED);
+            }
             return 0;
         }
         base = x;
@@ -146,6 +154,16 @@ static int value(const char* text, unsigned* v)
     }
     *v = x;
     return 1;
+}
+
+/* wants notes the name in a value that pass 1 has no use for yet. */
+static void wants(const char* text)
+{
+    unsigned v;
+
+    if (*text > '9') { /* also < and > */
+        value(text, &v);
+    }
 }
 
 static unsigned mustvalue(const char* text)
@@ -266,11 +284,6 @@ static void put(unsigned char b)
         ++outpc;
     }
     ++pc;
-}
-
-static int isletter(char c)
-{
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
 static unsigned char column(unsigned char row, unsigned char col)
@@ -452,7 +465,12 @@ static void doinst(char* s)
             die("unknown mnemonic: ", s);
         }
         put(op);
-        put(pass == 1 ? 0 : (unsigned char)bytevalue(expr));
+        if (pass == 1) {
+            wants(expr);
+            put(0);
+        } else {
+            put((unsigned char)bytevalue(expr));
+        }
         return;
     }
     if (mode == M_IND) {
@@ -463,7 +481,9 @@ static void doinst(char* s)
             die("unknown mnemonic: ", s);
         }
         v = 0;
-        if (pass == 2) {
+        if (pass == 1) {
+            wants(expr);
+        } else {
             v = mustvalue(expr);
         }
         put(0x6C);
@@ -591,6 +611,7 @@ static void dobytes(char* args)
         *q = 0;
         trim(args);
         if (pass == 1) {
+            wants(args);
             ++pc;
         } else {
             put((unsigned char)bytevalue(args));
@@ -617,6 +638,59 @@ static void dotext(char* s)
     }
 }
 
+/* What pass 1 has decided about each .need, for pass 2. */
+#define MAXNEED 512
+static unsigned char kept[MAXNEED / 8];
+static unsigned nneed;
+
+/* need reads the names after .need. The lines that follow, up to the next one
+ * or .endneed, are left out unless one of the names is used and not defined
+ * (ADR 0164). */
+static void need(char* s)
+{
+    unsigned char bit;
+    unsigned char keep = 0;
+    unsigned v;
+    char more;
+    char* e;
+
+    if (nneed == MAXNEED) {
+        die("too many .need lines", "");
+    }
+    bit = (unsigned char)(1 << (nneed & 7));
+    if (pass == 1) {
+        for (;;) {
+            while (isws(*s)) {
+                ++s;
+            }
+            if (*s == 0) {
+                break;
+            }
+            e = s;
+            while (wtab[*e]) {
+                ++e;
+            }
+            more = *e;
+            *e = 0;
+            if (!symget(s, &v) && (ebuf[6] & WANTED)) {
+                keep = 1;
+                break;
+            }
+            if (more == 0 || e == s) {
+                break;
+            }
+            s = e + 1;
+        }
+        if (keep) {
+            kept[nneed >> 3] |= bit;
+        }
+    } else {
+        keep = kept[nneed >> 3] & bit;
+    }
+    ++nneed;
+    skipping = !keep;
+}
+
 /* doline assembles one line of the program in either pass. */
 static void doline(void)
 {
@@ -626,7 +700,15 @@ static void doline(void)
     unsigned n;
     char* p;
 
-    if (line[0] == '.' && startci(line, ".overlay")) {
+    if (dot('n', ".need")) {
+        need(line + 5);
+        return;
+    }
+    if (dot('e', ".endneed")) {
+        skipping = 0;
+        return;
+    }
+    if (dot('o', ".overlay")) {
         leaveseg();
         p = line + 8;
         while (isws(*p)) {
@@ -662,7 +744,7 @@ static void doline(void)
             if (!value(e, &v)) {
                 die("invalid constant: ", name);
             }
-            symset(name, v);
+            symput(name, v, 0);
         }
         return;
     }
@@ -672,7 +754,7 @@ static void doline(void)
     if (n > 0 && line[n] == ':') {
         line[n] = 0;
         if (pass == 1) {
-            symset(line, pc);
+            symput(line, pc, 0);
         }
         p = line + n + 1;
         while (isws(*p)) {
@@ -688,7 +770,7 @@ static void doline(void)
         doinst(line);
         return;
     }
-    if (startci(line, ".byte") && isws(line[5])) {
+    if (dot('b', ".byte") && isws(line[5])) {
         p = line + 5;
         while (isws(*p)) {
             ++p;
@@ -696,7 +778,7 @@ static void doline(void)
         dobytes(p);
         return;
     }
-    if (startci(line, ".text") && isws(line[5])) {
+    if (dot('t', ".text") && isws(line[5])) {
         dotext(line + 5);
         return;
     }

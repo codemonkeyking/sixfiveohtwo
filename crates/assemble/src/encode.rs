@@ -85,6 +85,29 @@ fn classify(text: &[u8]) -> (Operand, &[u8]) {
     }
 }
 
+/// The name in a value, without `<`, `>` and `+offset`.
+pub fn name_in(text: &[u8]) -> Option<&[u8]> {
+    let text = scan::trim(text);
+    let text = text
+        .strip_prefix(b"<")
+        .or(text.strip_prefix(b">"))
+        .unwrap_or(text);
+    let end = text.iter().position(|&b| b == b'+').unwrap_or(text.len());
+    let name = &text[..end];
+    let first = name.first()?;
+    (first.is_ascii_alphabetic() || *first == b'_').then_some(name)
+}
+
+/// The name in the operand of an instruction, but for a branch.
+pub fn name_used(mnemonic: &[u8], operand: &[u8]) -> Option<Vec<u8>> {
+    if find(opcodes::REL, &mnemonic.to_ascii_uppercase()).is_some() {
+        return None;
+    }
+    let mut squeezed = operand.to_vec();
+    squeezed.retain(|b| !b.is_ascii_whitespace());
+    name_in(classify(&squeezed).1).map(<[u8]>::to_vec)
+}
+
 /// Encodes an instruction. Without `resolve` only the length counts: names
 /// may still be unknown, and the bytes are zero.
 pub fn encode(

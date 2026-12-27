@@ -8,4 +8,6 @@ char* strchr(char* s, int c);
 char* strstr(char* hay, char* needle);
 void* memcpy(void* dst, void* src, unsigned n);
 int memcmp(void* a, void* b, unsigned n);
+unsigned strcspn(char* s, char* set);
+void* memchr(void* p, int c, unsigned n);
 void* memset(void* p, int c, unsigned n);
