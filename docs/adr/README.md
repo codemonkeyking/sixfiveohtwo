@@ -161,3 +161,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0155](0155-vi-operators-and-repeat.md) | Operators with any motion, and repeat, in vi | Accepted |
 | [0156](0156-quotes-and-lists.md) | Quotes and lists in the shell | Accepted |
 | [0157](0157-joystick-and-mouse.md) | A joystick and mouse port, driven by the window | Accepted |
+| [0158](0158-ram-under-the-rom.md) | RAM under the ROM, mapped in by two switches | Accepted |

@@ -15,7 +15,7 @@ A bridge microcontroller behind the I/O page serves what the simulator gets from
 
 ## Address decoding
 
-Main memory is the CPU's own 64K SRAM. Two holes are never selected: the I/O page at `$0800`–`$09FF` (512 bytes) and everything from `$D000` up (12KiB). A 64K chip wastes both; that is acceptable and makes "stores to ROM are ignored" free: ROM has no write line and the RAM select is off.
+Main memory is the CPU's own 64K SRAM. One hole is never selected: the I/O page at `$0800`–`$09FF` (512 bytes). From `$D000` up the ROM answers loads, and stores are ignored for free, as ROM has no write line and the RAM select is off. Two bits change that ([ADR 0158](adr/0158-ram-under-the-rom.md)): `LCRD` selects the RAM instead of the ROM for reads, and `LCWR` for writes, so the 12KiB of the chip that lay idle are of use.
 
 ```mermaid
 flowchart LR
@@ -30,9 +30,10 @@ flowchart LR
 
 | Select | Equation | Range |
 |---|---|---|
-| `ROM_CS` | `A15·A14·(A13 + A12)` | `$D000`–`$FFFF` |
+| `HIGH` | `A15·A14·(A13 + A12)` | `$D000`–`$FFFF` |
+| `ROM_CS` | `HIGH · R/W · !LCRD` | the same, for reads |
 | `IO_CS` | `!A15·!A14·!A13·!A12·A11·!A10` | `$0800`–`$09FF` |
-| `MAIN_CS` | `!ROM_CS · !IO_CS · !WINDOW` | the rest, except while the window is on |
+| `MAIN_CS` | `!HIGH · !IO_CS · !WINDOW + HIGH · (R/W · LCRD + !R/W · LCWR)` | the rest, except while the window is on, and the RAM under the ROM |
 
 A 16KiB part on A13–A0 covers `$C000`–`$FFFF`; its first 4KiB are never selected, so the 12KiB of ROM sits at the top of the part. The I/O page splits into 32 slots of 16 bytes by A8–A4 (one 74HC138 plus A8, or a few GAL terms). A load from an unclaimed I/O address must read `$00` as in the simulator, so the GAL enables a zero driver on the data bus instead of leaving it open.
 
@@ -48,7 +49,7 @@ flowchart LR
 ```
 
 - `WINDOW = RAMRD·R/W + RAMWRT·!R/W`, ANDed with `A in $2000–$9FFF` and `BANKSEL[1:0] ≠ 0`. It turns `MAIN_CS` off and the bank SRAM on.
-- RAMRD, RAMWRT and PAGE2 are set by stores only (page offsets `$03`, `$05`, `$55` set; `$02`, `$04`, `$54` clear; `$0803` and so on): a 74HC259 with A0 as data and A3–A1 as the address, enabled by an I/O store (R/W low). A load never flips a switch, as in the simulator.
+- RAMRD, RAMWRT, the two switches of the RAM under the ROM and PAGE2 are set by stores only (page offsets `$03`, `$05`, `$09`, `$0B`, `$55` set; `$02`, `$04`, `$08`, `$0A`, `$54` clear; `$0803` and so on): a 74HC259 with A0 as data and A3–A1 as the address, enabled by an I/O store (R/W low). PAGE2 has the A3–A1 of RAMWRT, so A6 takes the place of A3 in the address of the latch while A6 is high. A load never flips a switch, as in the simulator.
 - `BANKSEL` (page offset `$70`, `$0870`) is a 74HC273. Reset must give `$02`, and a 273 clears to `$00`, so bit 1 is stored inverted (a spare gate on the way in and out).
 - Banks 1–3 are three quarters of a 256K×8 chip: `A17–A16 = bank − 1`.
 
@@ -60,7 +61,7 @@ The twelve registers at page offsets `$80`–`$8B` (`$0880`–`$088B`, a 16-byte
 - **Speed.** Fill writes one byte per cycle. Stash and fetch use both SRAMs at once, one byte per cycle. Move and bank-to-bank copy read and write the same chip, two cycles per byte: a 64000-byte page copy is 128k cycles, about 0.13 s at 1 MHz and 10 ms at 14 MHz.
 - **Main memory and rectangles** ([ADR 0116](adr/0116-block-copy-and-print.md)). Commands 5 and 6 move and fill main memory, 7 and 8 copy a rectangle, and 8 leaves out one color. Six more registers sit in the slot at page offset `$60` (`$0860`–`$0865`, with command 9's at `$0866`): `MMROWS`, `MMSSTR`, `MMDSTR` and `MMKEY`. The engine gains an 8-bit row counter, two 16-bit stride adders that step the row addresses, and a byte comparator that holds off the write strobe when the byte equals `MMKEY`. A source stride of 0 must read the same row again for every row: the kernal's FRECT fills one row and copies it down that way ([ADR 0118](adr/0118-hires-shapes.md)). A main move takes two cycles a byte, as does a rectangle within the bank SRAM (from main memory, one), and a skipped byte costs as much as a written one. Overlapping rectangles are defined only for equal strides, so the engine can start at the last byte and count down, as `move` does.
 - **Packed pixels** ([ADR 0119](adr/0119-packed-sprites.md)). Command 9 reads 4-bit pixels and writes bytes. The engine latches each source byte, a mux picks a nibble, `MMPAL` (`$0866`) supplies the upper four data bits, and a zero test on the nibble holds off the write strobe. The source counter runs in half bytes, up or down, so a row can start at either nibble and be read right to left. One read serves two pixels, so a 16×16 sprite takes 128 reads and 256 writes, 384 cycles, against 512 for the same picture in whole bytes.
-- **Refusals.** `MMBANK` and `MMDBANK` outside 1–3, and unknown commands, set the result `$FF` and start nothing. For rectangles, `MMBANK` 0 is main memory and is allowed. Fetch, main move and main fill must not write ROM or the I/O page, so the engine gates its write strobe on main addresses at or above `$D000` and in `$0800`–`$09FF`. The revised map puts the I/O page inside RAM, so the gate has two ranges where today's has one (two comparators in the FPGA). It matters: a stray write there would set a soft switch or start another command.
+- **Refusals.** `MMBANK` and `MMDBANK` outside 1–3, and unknown commands, set the result `$FF` and start nothing. For rectangles, `MMBANK` 0 is main memory and is allowed. Fetch, main move and main fill must not write ROM or the I/O page, so the engine gates its write strobe on main addresses at or above `$D000`, unless `LCWR` is on, and in `$0800`–`$09FF`. Its reads there follow `LCRD`. The revised map puts the I/O page inside RAM, so the gate has two ranges where today's has one (two comparators in the FPGA). It matters: a stray write there would set a soft switch or start another command.
 - Offsets wrap at 16 bits within the bank and main addresses at 16 bits: free with 16-bit counters.
 
 ## Video RAM
@@ -79,7 +80,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 
 | Slot | Built | Planned |
 |---|---|---|
-| `$0800` | RAMRD, RAMWRT, status (`$0802`–`$081C`) | |
+| `$0800` | RAMRD, RAMWRT, the RAM under the ROM `$0808`–`$080B`, status (`$0811`–`$081C`) | |
 | `$0820`, `$0830`, `$0840` | free | |
 | `$0850` | PAGE2 `$0854`/`$0855` | |
 | `$0860` | memory manager rectangles `$0860`–`$0866` | |
@@ -129,7 +130,7 @@ The sample channel ([ADR 0122](adr/0122-play-wav-files.md)) is a queue of 8 KB, 
 | Monitor extension ROM | `$D100`–`$D9FF` | `$D000`–`$D8FF`, plus bank lines at `$E800`–`$EDFF` (ADR 0107) |
 | OS shell ROM | `$DA00`–`$EFFF` | syscalls, boot stub and image loader (ADR 0108) at `$D900`–`$DF8D`; the shell itself is `/bin/sh` in RAM at `$BB00`–`$C7FF` (ADR 0110), and between programs also at `$C800`–`$CFFF` (ADR 0144) |
 | ROM | `$D100`–`$FFFF` | `$D000`–`$FFFF` |
-| ROM select | `H·(A13 + A12·(A11+A10+A9+A8))` | `A15·A14·(A13 + A12)` |
+| ROM select | `H·(A13 + A12·(A11+A10+A9+A8))` | `A15·A14·(A13 + A12)`, and since ADR 0158 `R/W · !LCRD` |
 | I/O select | `H·!A13·A12·!(A11+A10+A9+A8)` | `!A15·!A14·!A13·!A12·A11·!A10` |
 | DMA write gate | one range | two ranges |
 
@@ -142,5 +143,6 @@ The sample channel ([ADR 0122](adr/0122-play-wav-files.md)) is a queue of 8 KB, 
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.
 6. **Palette writes need a snoop.** Any future DMA command that writes bank 1 must go through the same write path as the CPU window.
 7. **Host-served devices need a bridge.** The file device, standard-I/O port, keyboard and clock become microcontroller services, so their register protocols are the contract; do not add commands that need host-side state beyond that. Seek (ADR 0130) needs none: the bridge has the position of each handle already. A program that runs its code from the image file reads up to 16 KB at a call between two segments, 64 commands. The simulator does that at no cost but the loop; an SD card takes milliseconds, so such a program is slower on hardware unless its busy functions share a segment or a bank keeps them.
-8. **The design tracks the map.** Revisit this document whenever a range changes.
+8. **The RAM under the ROM costs two latch bits and three product terms.** At a reset the 74HC259 clears, so the ROM is there for the vector. The host puts the ROM back when it stops a program; here an NMI or reset handler could not, as its vector would be in the RAM, so a reset must clear the latch.
+9. **The design tracks the map.** Revisit this document whenever a range changes.
 

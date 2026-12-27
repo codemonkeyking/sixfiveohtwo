@@ -103,7 +103,7 @@ static long cprimary(void)
             t = vtype[e];
             next();
         } else if (tok == T_ID && (g = findglobal(tokname)) >= 0) {
-            t = gtype[g];
+            t = GTYPE(g);
             next();
         } else {
             fail("not a constant");

@@ -15,7 +15,7 @@ $0400 ─┼─ $04FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
 $0500 ─┼─ $05FF   OS current directory text (CWDBUF); the keys of a command while vi runs (ADR 0155)
 $0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here); the keys that `.` repeats while vi runs
 $0700 ─┼─ $07FF   reserved for the OS: the shell's line while wildcards expand, the image loader's buffer, then `argv` of a C program (ADR 0128) or the vi path
-$0800 ─┼─ $09FF   I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, status `$0813`/`$0814`/`$081C`, PAGE2 `$0854`/`$0855`, memory manager rectangles `$0860`–`$0866`, BANKSEL `$0870`, memory manager `$0880`–`$088B`, timer `$0890`–`$089F`, standard I/O `$08A0`–`$08A2`, file device `$08C0`–`$08CF`, joystick and mouse `$08E0`–`$08EA`, sound `$0900`–`$094F`
+$0800 ─┼─ $09FF   I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, the RAM under the ROM `$0808`–`$080B`, status `$0811`–`$0814`/`$081C`, PAGE2 `$0854`/`$0855`, memory manager rectangles `$0860`–`$0866`, BANKSEL `$0870`, memory manager `$0880`–`$088B`, timer `$0890`–`$089F`, standard I/O `$08A0`–`$08A2`, file device `$08C0`–`$08CF`, joystick and mouse `$08E0`–`$08EA`, sound `$0900`–`$094F`
 $0A00 ─┼─ $1FFF   programs (default origin `$0A00`; /bin programs and vi load here)
 $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
 $A000 ─┼─ $BAFF   programs and data (C programs end at `$BB00`)
@@ -29,6 +29,10 @@ $F800 ─┤          ROM: kernal (see [kernal.md](kernal.md): FOVAL `$FF00`, UM
 $FFF2 ─┤
 $FFFA ─┼─ $FFFF   IRQ/RESET/NMI vectors (not kernal code); `$FFFE` points at the IRQ handler `$EFA0`, the others are unused
 ```
+
+## The RAM under the ROM
+
+12 KB of RAM lie at `$D000`–`$FFFF` beside the ROM ([ADR 0158](adr/0158-ram-under-the-rom.md)). A store to `LCWRO` `$080B` lets stores write it, and one to `LCWRF` `$080A` has them ignored again. A store to `LCRDO` `$0809` lets loads read it, and one to `LCRDF` `$0808` brings the ROM back. `$0811` and `$0812` read `$80` while loads read it and while stores write it. The memory manager, the file device and the sample channel follow the switches. While loads read it there is no kernal, no syscall and no IRQ handler but the program's own, so turn that off before a call and before the program returns. Both are off when a program or GO has ended. `mcc` keeps its tables of functions and globals there.
 
 ## Aux banks
 

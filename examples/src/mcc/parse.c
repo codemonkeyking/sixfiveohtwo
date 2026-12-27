@@ -474,7 +474,7 @@ static void call(const char* name)
     if (f < 0) {
         fail2("call to undeclared function ", name);
     }
-    bankget(fpt, NM_PTYS + f * MAXPARAMS, MAXPARAMS);
+    higet(fpt, HI_PTYS + f * MAXPARAMS, MAXPARAMS);
     next();
     if (tok != ')') {
         for (;;) {
@@ -563,7 +563,7 @@ static void primary(void)
         if (g >= 0) {
             g_gaddr(GNAME(g));
             lvk = 2;
-            etype = gtype[g];
+            etype = GTYPE(g);
         } else if (v >= 0) {
             etype = vtype[v];
             if (isarr(etype) || isagg(etype)) {
@@ -1080,7 +1080,7 @@ static void ginit(unsigned char t)
             next();
             amp = 1;
         }
-        if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && (amp || isarr(gtype[g]))) {
+        if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && (amp || isarr(GTYPE(g)))) {
             eaddr(0, 0, GNAME(g));
             next();
         } else {
@@ -1628,7 +1628,7 @@ static void program(void)
         external();
     }
     for (i = 0; i < nglobs; ++i) {
-        if (!(gdef[i >> 3] & (1 << (i & 7)))) {
+        if (!GDEFINED(i)) {
             fail2("undefined: ", GNAME(i));
         }
     }

@@ -455,6 +455,40 @@ fn the_stick_is_typed_again_after_a_program() {
     );
 }
 
+/// The program prints through a file of /dev, whose routine is in the ROM.
+#[test]
+fn the_rom_is_back_after_a_program_and_for_the_host() {
+    let program = "* = $A000\n  STA $080B\n  STA $0809\n\
+        \x20 LDA #<path\n  STA $08C4\n  LDA #>path\n  STA $08C5\n  LDA #1\n  STA $08C3\n  STA $08C0\n\
+        \x20 LDA #<text\n  STA $08C6\n  LDA #>text\n  STA $08C7\n  LDA #2\n  STA $08C8\n  LDA #0\n  STA $08C9\n\
+        \x20 LDA #3\n  STA $08C0\n  LDA $0811\n  STA $0B00\n  STA $0808\n  RTS\n\
+        path:\n  .byte $2F, $64, $65, $76, $2F, $74, $74, $79, 0\ntext:\n  .byte $48, $49\n";
+    let mut s = os(&[("bin/high.asm", program)]);
+    let got = s.enter("high");
+    assert!(got.contains("HI") && got.ends_with("/$ "), "{got:?}");
+    assert_eq!(s.memory(0x0b00), 0x80);
+    let computer = &mut s.h.computer;
+    assert_eq!((computer.load(0x0811), computer.load(0x0812)), (0, 0));
+}
+
+#[test]
+fn the_rom_is_back_after_a_program_that_was_stopped() {
+    let hooks = Counts::default();
+    let on = "* = $A000\n  STA $080B\n  STA $0809\n";
+    let files = [
+        ("bin/loop.asm", format!("{on}lp:\n  JMP lp\n")),
+        ("bin/crash.asm", format!("{on}  .byte $02\n")),
+    ];
+    let mut s = os_with(&files, hooks.options());
+    for (line, breaks) in [("loop", 3), ("crash", 0)] {
+        hooks.break_after(breaks);
+        let got = s.enter(line);
+        assert!(got.ends_with("/$ "), "{line}: {got:?}");
+        let computer = &mut s.h.computer;
+        assert_eq!((computer.load(0x0811), computer.load(0x0812)), (0, 0));
+    }
+}
+
 /// A character must not repeat when an IRQ lands on COUT.
 #[test]
 fn output_under_a_fast_irq() {

@@ -168,7 +168,9 @@ fn protected_addresses() {
 
 #[test]
 fn switches_and_devices() {
-    let switches = [0x0802, 0x0803, 0x0804, 0x0805, 0x0854, 0x0855, 0x0870];
+    let switches = [
+        0x0802, 0x0803, 0x0804, 0x0805, 0x0808, 0x0809, 0x080a, 0x080b, 0x0854, 0x0855, 0x0870,
+    ];
     for addr in 0x0800..0x0a00 {
         assert_eq!(is_switch(addr), switches.contains(&addr), "${addr:04X}");
     }
@@ -185,6 +187,101 @@ fn switches_and_devices() {
         let got = [before, first, last, after].map(is_device);
         assert_eq!(got, [false, true, true, false], "${first:04X}");
     }
+}
+
+#[test]
+fn ram_lies_under_the_rom() {
+    let mut m = machine();
+    let status = |m: &mut Computer| [HIGH_RD_STAT, HIGH_WRT_STAT].map(|a| m.load(a));
+    assert_eq!(status(&mut m), [0, 0]);
+    let ends = [0xd000, 0xf000, 0xffff_u16];
+    let rom = ends.map(|a| m.load(a));
+    m.store(HIGH_WRT_ON, 0);
+    assert_eq!(status(&mut m), [0, 0x80]);
+    let lost = m.cpu.bus.lost_stores();
+    for (i, addr) in ends.into_iter().enumerate() {
+        m.store(addr, i as u8 + 1);
+    }
+    assert_eq!(m.cpu.bus.lost_stores(), lost);
+    assert_eq!(ends.map(|a| m.load(a)), rom);
+    m.store(HIGH_RD_ON, 0);
+    assert_eq!(status(&mut m), [0x80; 2]);
+    assert_eq!(ends.map(|a| m.load(a)), [1, 2, 3]);
+    m.store(HIGH_WRT_OFF, 0);
+    m.store(0xd000, 9);
+    assert_eq!((m.load(0xd000), m.cpu.bus.lost_stores()), (1, lost + 1));
+    m.store(HIGH_RD_OFF, 0);
+    assert_eq!((status(&mut m), ends.map(|a| m.load(a))), ([0; 2], rom));
+}
+
+/// Fills the RAM under the ROM while the kernal prints, runs code and an IRQ
+/// handler there, and comes back.
+#[test]
+fn programs_use_the_ram_under_the_rom() {
+    let m = run_timed(
+        "
+  STA LCWRO
+  LDA #$41
+  JSR KCHROUT
+  LDX #$05
+copy:
+  LDA far,X
+  STA $D000,X
+  DEX
+  BPL copy
+  LDA #<tick
+  STA $FFFE
+  LDA #>tick
+  STA $FFFF
+  LDA #100
+  STA TMRPER
+  LDA #$03
+  STA TMRCTL
+  STA LCRDO
+  JSR $D000
+  CLI
+wait:
+  LDA $41
+  BEQ wait
+  SEI
+  LDA LCRDST
+  STA $42
+  STA LCRDF
+  BRK
+far:
+  LDA #$5A
+  STA $40
+  NOP
+  RTS
+tick:
+  INC $41
+  STA TMRSTAT
+  RTI
+",
+    );
+    assert_eq!(cell_at(&m, 0), b'A');
+    assert_eq!([0x40, 0x41, 0x42].map(|a| peek(&m, a)), [0x5a, 1, 0x80]);
+}
+
+fn cell_at(m: &Computer, at: usize) -> u8 {
+    m.cpu.bus.text()[0x0400 + at]
+}
+
+/// An address of the ROM where the host would pause is a plain one in the RAM.
+#[test]
+fn code_under_the_rom_does_not_pause() {
+    let mut m = machine();
+    m.store(HIGH_WRT_ON, 0);
+    m.store(KEY_WAIT, 0x60);
+    m.store(HIGH_RD_ON, 0);
+    m.cpu.core.pc = 0x0700;
+    let got = m.call(KEY_WAIT, &mut HostedOptions::limit(10));
+    assert_eq!(got.stop, Stop::Rts);
+    m.store(HIGH_RD_OFF, 0);
+    assert_eq!(
+        m.call(KEY_WAIT, &mut HostedOptions::limit(10)).stop,
+        Stop::Pause
+    );
 }
 
 #[test]

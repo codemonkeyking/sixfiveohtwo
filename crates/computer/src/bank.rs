@@ -1,6 +1,7 @@
 //! The I/O page $0800-$09FF holds the soft switches at their IIe low bytes,
 //! BANKSEL, the memory manager, and the devices. $D000-$FFFF is ROM: processor
-//! stores there are ignored (ADR 0105).
+//! stores there are ignored (ADR 0105), or go to the RAM under it, which two
+//! switches map in for loads and for stores (ADR 0158).
 //!
 //! Three aux banks hold video memory (ADR 0067): bank 1 is the text bank
 //! (glyphs, colors, palette), bank 2 hires page 1, bank 3 hires page 2. BANKSEL
@@ -8,6 +9,7 @@
 //! is on, and bit 2 its high 32KiB half. PAGE2 picks the hires page that is
 //! shown.
 
+use six_cpu::Core;
 use six_text::{Bank, PALETTE_BASE, PALETTE_BYTES, TEXT_BASE};
 use six_video::{PAGE_BYTES, WINDOW_BASE, WINDOW_LAST};
 
@@ -27,6 +29,13 @@ pub const RAM_RD_OFF: u16 = 0x0802;
 pub const RAM_RD_ON: u16 = 0x0803;
 pub const RAM_WRT_OFF: u16 = 0x0804;
 pub const RAM_WRT_ON: u16 = 0x0805;
+/// The RAM under the ROM: off and on for loads, then for stores.
+pub const HIGH_RD_OFF: u16 = 0x0808;
+pub const HIGH_RD_ON: u16 = 0x0809;
+pub const HIGH_WRT_OFF: u16 = 0x080a;
+pub const HIGH_WRT_ON: u16 = 0x080b;
+pub const HIGH_RD_STAT: u16 = 0x0811;
+pub const HIGH_WRT_STAT: u16 = 0x0812;
 pub const PAGE_1: u16 = 0x0854;
 pub const PAGE_2: u16 = 0x0855;
 pub const RAM_RD_STAT: u16 = 0x0813;
@@ -44,12 +53,18 @@ pub const BANK_SEL_RESET: u8 = 0x02;
 /// The zero-page address of the display mode.
 const VIDEO_MODE: u16 = 0x28;
 
+/// The RAM under the ROM, from $D000 up.
+pub(crate) type HighRam = [u8; 0x3000];
+
 pub(crate) fn flag(on: bool) -> u8 {
     if on { 0x80 } else { 0 }
 }
 
 /// The switches and the aux banks.
 pub(crate) struct Mapper {
+    /// Loads from $D000 up read the RAM under the ROM, and stores write it.
+    pub high_rd: bool,
+    pub high_wrt: bool,
     pub ram_rd: bool,
     pub ram_wrt: bool,
     pub page_2: bool,
@@ -59,6 +74,8 @@ pub(crate) struct Mapper {
 impl Mapper {
     pub fn new() -> Self {
         Mapper {
+            high_rd: false,
+            high_wrt: false,
             ram_rd: false,
             ram_wrt: false,
             page_2: false,
@@ -124,6 +141,8 @@ impl Devices {
     /// The value of a switch's status or BANKSEL.
     pub(crate) fn switch_load(&self, addr: u16) -> Option<u8> {
         Some(match addr {
+            HIGH_RD_STAT => flag(self.mapper.high_rd),
+            HIGH_WRT_STAT => flag(self.mapper.high_wrt),
             RAM_RD_STAT => flag(self.mapper.ram_rd),
             RAM_WRT_STAT => flag(self.mapper.ram_wrt),
             PAGE_2_STAT => flag(self.mapper.page_2),
@@ -136,12 +155,60 @@ impl Devices {
     pub(crate) fn switch_store(&mut self, addr: u16, value: u8) -> bool {
         match addr {
             RAM_RD_OFF | RAM_RD_ON => self.mapper.ram_rd = addr == RAM_RD_ON,
+            HIGH_RD_OFF | HIGH_RD_ON => self.mapper.high_rd = addr == HIGH_RD_ON,
+            HIGH_WRT_OFF | HIGH_WRT_ON => self.mapper.high_wrt = addr == HIGH_WRT_ON,
             RAM_WRT_OFF | RAM_WRT_ON => self.mapper.ram_wrt = addr == RAM_WRT_ON,
             PAGE_1 | PAGE_2 => self.mapper.page_2 = addr == PAGE_2,
             BANK_SEL => self.mapper.bank_sel = value,
             _ => return false,
         }
         true
+    }
+
+    /// Whether loads from $D000 up read the RAM under the ROM.
+    pub fn high_ram(&self) -> bool {
+        self.mapper.high_rd
+    }
+
+    /// Has loads from $D000 up read the RAM under the ROM, or the ROM, and
+    /// gives how it was. A routine of the ROM needs the ROM.
+    pub fn set_high_ram(&mut self, on: bool) -> bool {
+        std::mem::replace(&mut self.mapper.high_rd, on)
+    }
+
+    /// Puts the ROM back for loads and stores.
+    pub fn reset_high_ram(&mut self) {
+        (self.mapper.high_rd, self.mapper.high_wrt) = (false, false);
+    }
+
+    /// The RAM under the ROM, if loads read it.
+    fn shown_high(&self) -> Option<&HighRam> {
+        self.mapper.high_rd.then_some(&*self.high)
+    }
+
+    /// What a device that moves blocks reads at an address of main memory.
+    pub(crate) fn main_load(&self, core: &Core, addr: u16) -> u8 {
+        main_byte(core, self.shown_high(), addr)
+    }
+
+    /// Stores as such a device does: into main memory, or the RAM under the
+    /// ROM. Bytes for the I/O page and the ROM are dropped.
+    pub(crate) fn main_store(&mut self, core: &mut Core, addr: u16, value: u8) {
+        match addr {
+            ROM_BASE.. => {
+                self.high_store(addr, value);
+            }
+            IO_BASE..=IO_LAST => {}
+            _ => core.memory[usize::from(addr)] = value,
+        }
+    }
+
+    /// Stores into the RAM under the ROM, and reports whether it takes stores.
+    pub(crate) fn high_store(&mut self, addr: u16, value: u8) -> bool {
+        if self.mapper.high_wrt {
+            self.high[usize::from(addr - ROM_BASE)] = value;
+        }
+        self.mapper.high_wrt
     }
 
     pub(crate) fn window_load(&self, addr: u16) -> Option<u8> {
@@ -169,6 +236,15 @@ impl Devices {
     }
 }
 
+/// The byte at an address of main memory, with the RAM under the ROM if that is
+/// shown.
+pub(crate) fn main_byte(core: &Core, high: Option<&HighRam>, addr: u16) -> u8 {
+    match (addr, high) {
+        (ROM_BASE.., Some(high)) => high[usize::from(addr - ROM_BASE)],
+        _ => core.memory[usize::from(addr)],
+    }
+}
+
 /// Reports whether `n` bytes from `at` in a bank change the picture. Either
 /// hires bank counts: the one that is not shown can show through the shown one
 /// by palette alpha.
@@ -182,7 +258,10 @@ pub(crate) fn touches_video(bank: u8, at: usize, n: usize) -> bool {
 
 /// Reports whether `addr` is a soft-switch or BANKSEL store address.
 pub fn is_switch(addr: u16) -> bool {
-    matches!(addr, RAM_RD_OFF..=RAM_WRT_ON | PAGE_1 | PAGE_2 | BANK_SEL)
+    matches!(
+        addr,
+        RAM_RD_OFF..=RAM_WRT_ON | HIGH_RD_OFF..=HIGH_WRT_ON | PAGE_1 | PAGE_2 | BANK_SEL
+    )
 }
 
 /// Reports whether `addr` is a memory-manager, timer, sound, standard-I/O,

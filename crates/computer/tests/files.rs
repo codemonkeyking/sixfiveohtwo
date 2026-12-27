@@ -5,6 +5,7 @@ use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
 use common::*;
+use six_computer::bank::{HIGH_RD_ON, HIGH_WRT_ON};
 use six_computer::filedev::*;
 use six_computer::sound::*;
 use six_computer::{Computer, Devices};
@@ -430,6 +431,23 @@ fn left(m: &mut Computer) -> u16 {
 
 fn busy(m: &mut Computer) -> bool {
     m.load(SMP_CTL) & 0x80 != 0
+}
+
+#[test]
+fn files_and_samples_reach_the_ram_under_the_rom() {
+    let (mut m, fake) = with_files();
+    fake.0.borrow_mut().data = b"abc".to_vec();
+    m.store(HIGH_WRT_ON, 0);
+    assert_eq!(run(&mut m, F_READ, 0x300, 0xf000, 3), 0);
+    assert_eq!(run(&mut m, F_WRITE, 0x300, 0xf000, 1), 0);
+    assert_ne!(fake.0.borrow().wrote, b"a"); // the ROM
+    fake.0.borrow_mut().wrote.clear();
+    m.store(HIGH_RD_ON, 0);
+    assert_eq!(run(&mut m, F_WRITE, 0x300, 0xf000, 3), 0);
+    assert_eq!(fake.0.borrow().wrote, b"abc");
+    let heard = listen(&mut m);
+    assert_eq!(put_block(&mut m, 0xf000, 3), 0);
+    assert_eq!(heard.0.borrow().block, b"abc");
 }
 
 /// Plays 8-bit mono at 100 cycles a sample.

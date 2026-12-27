@@ -436,10 +436,11 @@ impl Host {
 
     /// Stops the timer, so that no interrupt reaches memory that a program or a
     /// GO left (ADR 0113), the sound they left on, and what the joystick and
-    /// the mouse kept for them.
+    /// the mouse kept for them. The ROM is back (ADR 0158).
     fn reset_devices(&mut self) {
         self.computer.cpu.bus.reset_timer();
         self.computer.cpu.bus.reset_pad();
+        self.computer.cpu.bus.reset_high_ram();
         self.computer.reset_sound();
     }
 

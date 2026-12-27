@@ -398,6 +398,23 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell shows "program needs more than 32 overlay segments"
     And there is no file "many.asm"
 
+  Scenario: As many functions and globals as mcc takes
+    Given I write a C file of 254 functions and 254 globals to "full.c"
+    When I enter the shell command "mcc full.c"
+    And I enter the shell command "./full.asm"
+    Then memory $BAF0 is $4D
+
+  Scenario Outline: One <what> too many
+    Given I write a C file of <functions> functions and <globals> globals to "over.c"
+    When I enter the shell command "mcc over.c"
+    Then the shell shows "too many <what>s"
+    And there is no file "over.asm"
+
+    Examples:
+      | what     | functions | globals |
+      | function | 255       | 254     |
+      | global   | 254       | 255     |
+
   Scenario: A function larger than the overlay window
     Given I write a C function of 4000 statements to "big.c"
     When I enter the shell command "mcc -overlay big.c"

@@ -201,3 +201,11 @@ With `MMPAL` bit 0 set, each row MUST start at the low nibble of its first byte.
 - **GIVEN** bank 1 `$2000` holds `$12 $34`
 - **WHEN** a program draws 4 pixels from `$2001` with `MMPAL` `$03`
 - **THEN** the destination bytes are `$04 $03 $02 $01`
+
+### Requirement: The memory manager follows the switches of the RAM under the ROM
+Where a command reads main memory at `$D000`–`$FFFF`, it MUST read what a load there reads. Where it writes there, it MUST write the RAM while its write switch is on and drop the bytes while it is off.
+
+#### Scenario: Copy to the RAM and back
+- **GIVEN** a program with 16 bytes at `$3000` and a store to `$080B` made
+- **WHEN** it copies them to `$D000` with command 5, stores to `$0809`, copies `$D000` to `$3100` and stores to `$0808`
+- **THEN** `$3100` holds the 16 bytes

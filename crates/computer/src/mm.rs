@@ -129,7 +129,7 @@ impl Devices {
         let (target, to) = match cmd {
             // These two do not use the bank registers.
             MM_MAIN_MOVE => {
-                let data = read(&core.memory, main, n);
+                let data = self.read_main(core, main, n);
                 self.store_main(core, dst, &data);
                 return Some(());
             }
@@ -144,7 +144,7 @@ impl Devices {
                 return Some(());
             }
             MM_STASH => {
-                let data = read(&core.memory, main, n);
+                let data = self.read_main(core, main, n);
                 write(self.bank_mut(bank)?, at, &data);
                 (bank, at)
             }
@@ -167,16 +167,18 @@ impl Devices {
         Some(())
     }
 
-    /// Writes main memory for the memory manager. Bytes aimed at the I/O page
-    /// or ROM are dropped.
+    fn read_main(&self, core: &Core, at: usize, n: usize) -> Vec<u8> {
+        let byte = |i| self.main_load(core, wrap(at + i) as u16);
+        (0..n).map(byte).collect()
+    }
+
+    /// Writes main memory for the memory manager.
     fn store_main(&mut self, core: &mut Core, at: usize, data: &[u8]) {
         for (i, &b) in data.iter().enumerate() {
             let addr = wrap(at + i) as u16;
-            if !protected(addr) {
-                core.memory[usize::from(addr)] = b;
-                if self.video_store(addr) {
-                    self.picture_changed();
-                }
+            self.main_store(core, addr, b);
+            if !protected(addr) && self.video_store(addr) {
+                self.picture_changed();
             }
         }
     }
@@ -195,7 +197,13 @@ impl Devices {
             MM_RECT_PACK => Some(0),
             _ => None,
         };
+        let main;
         let from = match source {
+            0 if self.high_ram() => {
+                let all = self.read_main(core, 0, core.memory.len());
+                main = <Box<Bank>>::try_from(all).ok()?;
+                &*main
+            }
             0 => &*core.memory,
             bank => self.bank(bank)?,
         };

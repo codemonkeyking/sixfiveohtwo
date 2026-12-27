@@ -416,7 +416,7 @@ static void g_funcstart(const char* name)
     }
     if (want != 0 || (!resident && (curseg < 0 || segest > segcap))) {
         for (i = 0; i < nfuncs; ++i) {
-            fsig[i] &= 95; /* it is not in the segment to come */
+            SETFSIG(i, FSIG(i) & 95); /* it is not in the segment to come */
         }
         if (want != 0) {
             g_datastart(); /* leave the segment */
@@ -437,11 +437,12 @@ static void g_funcstart(const char* name)
         }
     }
     funcest = segest;
+    i = (unsigned char)findfunc(name);
     if (resident) {
-        fsig[findfunc(name)] |= 64;
+        SETFSIG(i, FSIG(i) | 64);
         return;
     }
-    fsig[findfunc(name)] |= 32;
+    SETFSIG(i, FSIG(i) | 32);
 }
 
 /* g_fits is called for every statement, before segest can wrap round. */

@@ -14,6 +14,8 @@ use crate::timer::{TMR_CTL, TMR_LAST, Timer};
 /// the switches and the devices.
 pub struct Devices {
     pub(crate) banks: [Box<Bank>; 3],
+    /// The RAM under the ROM.
+    pub(crate) high: Box<HighRam>,
     pub(crate) mapper: Mapper,
     pub(crate) mm: MemoryManager,
     pub(crate) files: Files,
@@ -30,6 +32,7 @@ impl Devices {
     pub(crate) fn new() -> Self {
         Devices {
             banks: [(); 3].map(|()| Box::new([0; 0x10000])),
+            high: Box::new([0; 0x3000]),
             mapper: Mapper::new(),
             mm: MemoryManager::default(),
             files: Files::default(),
@@ -151,7 +154,7 @@ impl Bus for Devices {
             return self.io_load(core, addr);
         }
         let window = self.window_load(addr);
-        window.unwrap_or(core.memory[usize::from(addr)])
+        window.unwrap_or_else(|| self.main_load(core, addr))
     }
 
     fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
@@ -159,6 +162,7 @@ impl Bus for Devices {
         match addr {
             FILE_CMD => run_command(cpu, value),
             IO_BASE..=IO_LAST => bus.io_store(core, addr, value),
+            ROM_BASE.. if bus.high_store(addr, value) => {}
             ROM_BASE.. => bus.lost += 1,
             _ if bus.window_store(addr, value) => {}
             _ => core.memory[usize::from(addr)] = value,

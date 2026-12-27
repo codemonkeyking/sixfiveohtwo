@@ -501,3 +501,42 @@ fn the_include_file_names_the_commands() {
         [1, 3, 0x77, 0x77]
     );
 }
+
+#[test]
+fn main_memory_is_the_ram_under_the_rom_when_it_is_mapped_in() {
+    let mut m = machine();
+    let rom = [0xd000_u16, 0xd001].map(|a| m.load(a));
+    poke(&mut m, 0x3000, &[0x12, 0x34]);
+    store_word(&mut m, MM_MAIN, 0x3000);
+    store_word(&mut m, MM_DST, 0xd000);
+    store_word(&mut m, MM_LEN, 2);
+    m.store(MM_CMD, MM_MAIN_MOVE); // dropped
+    m.store(HIGH_WRT_ON, 0);
+    m.store(HIGH_RD_ON, 0);
+    assert_eq!((m.load(0xd000), m.load(0xd001)), (0, 0));
+    m.store(MM_CMD, MM_MAIN_MOVE);
+    assert_eq!((m.load(0xd000), m.load(0xd001)), (0x12, 0x34));
+    // Back into main memory, into a bank, and as a rectangle.
+    store_word(&mut m, MM_MAIN, 0xd000);
+    store_word(&mut m, MM_DST, 0x3100);
+    m.store(MM_CMD, MM_MAIN_MOVE);
+    assert_eq!(m.cpu.core.memory[0x3100..0x3102], [0x12, 0x34]);
+    m.store(MM_BANK, 2);
+    store_word(&mut m, MM_OFF, 0x0010);
+    m.store(MM_CMD, MM_STASH);
+    m.store(MM_BANK, 0);
+    m.store(MM_DBANK, 2);
+    store_word(&mut m, MM_OFF, 0xd000);
+    store_word(&mut m, MM_DST, 0x0020);
+    m.store(MM_ROWS, 1);
+    m.store(MM_CMD, MM_RECT);
+    let bank = m.cpu.bus.bank(2).unwrap();
+    assert_eq!(
+        (&bank[0x10..0x12], &bank[0x20..0x22]),
+        (&[0x12, 0x34][..], &[0x12, 0x34][..])
+    );
+    m.store(HIGH_RD_OFF, 0);
+    assert_eq!([0xd000_u16, 0xd001].map(|a| m.load(a)), rom);
+    m.store(MM_CMD, MM_RECT);
+    assert_eq!(m.cpu.bus.bank(2).unwrap()[0x20..0x22], rom);
+}
