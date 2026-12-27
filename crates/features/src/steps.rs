@@ -304,6 +304,11 @@ const STEPS: &[(&str, Action)] = &[
         let (one, other) = (w.bytes(a.text(0)), w.bytes(a.text(1)));
         assert!(one == other, "{} and {} bytes", one.len(), other.len());
     }),
+    ("the file \"{s}\" is from {d} seconds ahead", |w, a| {
+        let time = SystemTime::now() + Duration::from_secs(a.number(1) as u64);
+        let file = File::options().append(true).open(w.path(a.text(0)));
+        file.unwrap().set_modified(time).unwrap();
+    }),
     ("the file \"{s}\" is {d} seconds old", |w, a| {
         // make sees an order that times in whole seconds would hide (ADR 0095).
         let time = SystemTime::now() - Duration::from_secs(a.number(1) as u64);
