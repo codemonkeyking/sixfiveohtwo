@@ -1656,7 +1656,7 @@ MCLUS2:
 ; The caller's address and segment wait in MCFSTK, 3 bytes a call, so that a far
 ; call takes no more of the hardware stack than a plain one: mcc compiling its
 ; own source would run over it (ADR 0159). There is room for 85 calls
-; that change the segment.
+; that change the segment, and the next one ends the program.
 MCFSP:
   .byte $00
 MCOVCUR:
@@ -1699,6 +1699,8 @@ MCFAR0:
   CMP MCOVCUR
   BEQ MCFAR3
   LDX MCFSP
+  CPX #$FF
+  BEQ MCFARX
   LDA MCZB
   STA MCFSTK,X
   LDA MCZB+1
@@ -1739,6 +1741,36 @@ MCFAR3:           ; the segment does not change, so this is a plain call
   LDA MCFARA
 MCFGO:
   JMP (MCZA)
+MCFARX:
+  LDX #<MCFARTX
+  LDA #>MCFARTX
+
+; MCDIE prints the text at X (low) and A (high) and ends the program with
+; status 1.
+MCDIE:
+  STX MCZA
+  STA MCZA+1
+  LDY #$00
+MCDIE1:
+  LDA (MCZA),Y
+  BEQ MCDIE2
+  STY MCFARA
+  JSR MCPUTC
+  LDY MCFARA
+  INY
+  BNE MCDIE1
+MCDIE2:
+  LDA #$01
+  STA MCEXITS
+  JSR MCFCLOSEALL
+  JSR MCOVCLOSE
+  LDX MCSAVSP
+  TXS
+  RTS
+
+MCFARTX:
+  .text "mcc: too many calls between segments"
+  .byte $0A, $00
 
 ; MCOVLOAD copies segment A into the window.
 MCOVLOAD:
