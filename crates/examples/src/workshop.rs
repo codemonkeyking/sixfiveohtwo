@@ -38,7 +38,9 @@ impl Workshop {
         let examples = repository().join("examples");
         copy_all(&root, source.parent().unwrap(), "bin", ".h");
         copy_all(&root, &examples.join("lib/mcc"), "lib/mcc", "");
-        copy_all(&root, &examples.join("lib/xmas"), "lib/xmas", ".h");
+        for dir in ["lib/xmas", "lib/lunar"] {
+            copy_all(&root, &examples.join(dir), dir, ".h");
+        }
         for dir in ["src/asm", "src/cc", "src/mcc"] {
             copy_all(&root, &examples.join(dir), dir, ".c");
         }

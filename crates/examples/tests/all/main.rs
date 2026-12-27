@@ -6,6 +6,7 @@ mod common;
 mod bindings;
 mod builds;
 mod carols;
+mod lunar;
 mod paged;
 mod random;
 mod scene;

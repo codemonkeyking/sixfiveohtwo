@@ -15,6 +15,7 @@ make run          # mounts examples/ as /
 /$ carols         # twenty Christmas songs for organ in random order; any key quits
 /$ xmas           # hires Christmas tree with sprite ornaments and smoke, mountains and a turning sky; a gift train pulls in to a recorded whistle, then the same songs, and Santa flies past; any key quits
 /$ xmas -n 1      # the same with one song by chance, 1 to 20
+/$ lunar          # a Lunar New Year card: red doors open on a gold goat, lanterns, fireworks and a dragon dance, to five traditional tunes; any key quits
 ```
 
 A path ending in `.c` is built and run. A bare name looks for `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. How it is built depends on `-build`:
