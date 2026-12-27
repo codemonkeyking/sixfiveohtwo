@@ -1,10 +1,11 @@
 //! `make tools`: builds the tools of examples/bin that are written in C with
-//! themselves, until the images they build are their own (ADR 0159).
+//! themselves, until the images they build are their own (ADR 0159), and then
+//! the ROM with them (ADR 0161).
 
 use std::fs;
 use std::process::ExitCode;
 
-use six_examples::{build_all, committed, repository};
+use six_examples::{build_all, build_rom, committed, repository};
 
 /// The first round has the new source in the old code's words, the second in
 /// its own. A third only confirms.
@@ -20,6 +21,9 @@ fn main() -> ExitCode {
                 println!("{name}: {} bytes", image.len());
                 fs::write(repository().join("examples/bin").join(name), image).unwrap();
             }
+            let rom = build_rom();
+            println!("rom.bin: {} bytes", rom.len());
+            fs::write(repository().join("rom/rom.bin"), rom).unwrap();
             return ExitCode::SUCCESS;
         }
         tools = next;

@@ -140,7 +140,7 @@ The sample channel ([ADR 0122](adr/0122-play-wav-files.md)) is a queue of 8 KB, 
 ## Findings
 
 1. **The revised map is cheaper to decode.** ROM select drops its "except the I/O page" term, and the I/O select is six inputs instead of eight. The `$2000`–`$9FFF` window is unchanged and still costs a two-bit decrement, not a chip.
-2. **Freeze the ROM layout now that the map is built.** One 16KiB part holds `$D000`–`$FFFF` as a single image. Prebuilt images can follow, since the revision that moved the monitor extension and the OS shell has landed.
+2. **The ROM is one image.** `rom/rom.bin` ([ADR 0161](adr/0161-prebuilt-rom-image.md)) is what a programmer writes into the 16KiB part from offset `$1000`; the first 4KiB are never selected.
 3. **Planned devices fit the I/O page.** The timer, the joystick and mouse port and the serial port took three of the four free slots in the lower half, and `$08D0` is free again since sound moved to five slots in the upper half, where eleven are spare.
 4. **The memory manager stalls the CPU.** Keep "done before the next instruction"; do not add a busy flag. Cycle counts differ from the simulator by the stall. Its write gate must cover the I/O page as well as ROM.
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.

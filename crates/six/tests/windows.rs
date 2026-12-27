@@ -299,7 +299,7 @@ fn the_startup_screen() {
         // The program that looks is an image, so that a native build needs no
         // tools.
         let root = Root::with_shell(&[(file, counts)]);
-        let mut looks = six_computer::Computer::new().unwrap();
+        let mut looks = six_computer::Computer::new();
         fs::write(root.join("look.src"), look).unwrap();
         six_load::file(&mut looks.cpu, &root.join("look.src")).unwrap();
         let mut body = vec![0x00, 0xa0];
@@ -328,7 +328,7 @@ fn the_monitor_has_no_startup_screen() {
 
 /// Shows a bitmap and ends when fire is held.
 const WAIT_FIRE: &str = "* = $A000\n  LDA #1\n  STA $28\nloop:\n  BRK\n  LDA $08E0\n  BEQ loop\n\
-    STA $0B00\n  RTS\n";
+    STA $0B00\n  LDA #0\n  STA $28\n  RTS\n";
 
 #[test]
 fn the_stick_of_the_window_reaches_the_program() {

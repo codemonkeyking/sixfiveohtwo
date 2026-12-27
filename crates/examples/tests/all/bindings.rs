@@ -17,7 +17,7 @@ use six_sound::*;
 /// the machine.
 fn run(name: &str, check: impl Fn(&mut Computer)) {
     let image = image(&format!("crates/cc/testdata/{name}.c"));
-    let mut m = Computer::new().unwrap();
+    let mut m = Computer::new();
     m.cpu.bus.set_now(|| LocalTime { hour: 9, ..EVENING });
     let core = &mut m.cpu.core;
     core.memory[0x0a00..0x0a00 + image.len() - 2].copy_from_slice(&image[2..]);

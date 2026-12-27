@@ -133,7 +133,7 @@ fn documented() -> Vec<(u8, String, usize)> {
 #[test]
 fn the_tables_hold_every_documented_opcode() {
     const NAMES: usize = 56;
-    let computer = Computer::new().unwrap();
+    let computer = Computer::new();
     let rom = &computer.cpu.core.memory[0xd000..0xe400];
     let at = rom.windows(9).position(|w| w == b"ADCANDASL").unwrap();
     let (names, indexes) = rom[at..].split_at(NAMES * 3);
@@ -246,7 +246,7 @@ fn line_entry_takes_hex() {
 
 #[test]
 fn listing_and_assembly_make_no_request() {
-    let mut computer = Computer::new().unwrap();
+    let mut computer = Computer::new();
     computer.cpu.core.pc = MON;
     let mut keys = b"D A00.A10\rA00: LDA #01\rRTS\r\r".iter().copied();
     let mut next = || keys.next();

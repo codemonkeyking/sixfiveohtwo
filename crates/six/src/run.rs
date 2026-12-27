@@ -129,7 +129,7 @@ impl Launch {
             Some(root) => Some(self.mount(root, &system)?),
             None => None,
         };
-        let mut computer = Computer::new().map_err(|err| err.to_string())?;
+        let mut computer = Computer::new();
         // Before anything runs or is recorded.
         let line = self.serial.as_deref().map(Tcp::open).transpose();
         let line = line.map_err(|err| format!("-serial: {err}"))?;

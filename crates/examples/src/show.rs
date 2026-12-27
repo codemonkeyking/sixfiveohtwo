@@ -95,7 +95,7 @@ impl Show {
         args: &str,
         prepare: impl FnOnce(&mut Ears, u64),
     ) -> Self {
-        let mut m = Computer::new().unwrap();
+        let mut m = Computer::new();
         m.cpu.bus.set_now(move || at);
         let mut ears = Ears::default();
         let core = &mut m.cpu.core;

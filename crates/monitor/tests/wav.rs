@@ -282,7 +282,7 @@ fn refusals() {
         assert_eq!((m.load(SMP_CTL), m.load(SMP_PER + 1)), (5, 0x12), "{name}");
         assert_eq!(free_handles(m), HANDLES, "{name}");
     }
-    let mut bare = Computer::new().unwrap();
+    let mut bare = Computer::new();
     play(&mut bare, "a.wav");
     assert_eq!(refusal(&bare), Some(38));
 }

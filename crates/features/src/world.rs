@@ -77,7 +77,7 @@ pub struct World {
 impl Default for World {
     fn default() -> Self {
         World {
-            computer: Some(Computer::new().unwrap()),
+            computer: Some(Computer::new()),
             session: None,
             mounted: false,
             root: None,

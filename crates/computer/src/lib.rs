@@ -11,11 +11,8 @@ pub mod sound;
 pub mod stdio;
 pub mod timer;
 
-use std::sync::LazyLock;
-
-use six_assemble::{Error, assemble};
 use six_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
-use six_text::{Bank, init_font, init_palette};
+use six_text::{init_font, init_palette};
 use six_video::Video;
 
 pub use devices::Devices;
@@ -35,18 +32,6 @@ pub const KEY_LATCH: usize = 0x27;
 
 /// The ROM routine that sounds the power-on beep (ADR 0114, ADR 0121).
 pub const POWER_BEEP: u16 = 0xefb0;
-
-/// Memory after the ROM sources are assembled, built once because every
-/// computer would otherwise assemble them again.
-static ROM: LazyLock<Result<Box<Bank>, Error>> = LazyLock::new(|| assemble_rom(&six_rom::ALL));
-
-fn assemble_rom(sources: &[&str]) -> Result<Box<Bank>, Error> {
-    let mut c = Cpu::new();
-    for source in sources {
-        assemble(&mut c, source.as_bytes())?;
-    }
-    Ok(c.core.memory)
-}
 
 pub struct Computer {
     /// The processor. Its bus holds the devices.
@@ -84,17 +69,22 @@ impl HostedOptions<'_> {
     }
 }
 
+impl Default for Computer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Computer {
-    pub fn new() -> Result<Self, Error> {
-        let rom = ROM.as_ref().map_err(Clone::clone)?;
+    pub fn new() -> Self {
         let mut cpu = Cpu::with_bus(Devices::new());
-        cpu.core.memory.copy_from_slice(&rom[..]);
+        cpu.core.memory[six_rom::BASE..].copy_from_slice(six_rom::IMAGE);
         init_palette(cpu.bus.text_mut());
         init_font(cpu.bus.text_mut());
-        Ok(Computer {
+        Computer {
             cpu,
             video: Video::new(),
-        })
+        }
     }
 
     /// Runs from the program counter until a return to `resume`, a pause for a
@@ -202,15 +192,4 @@ pub fn fill_key(core: &mut Core, key: Option<u8>) -> bool {
         core.memory[KEY_LATCH] = key | 0x80;
     }
     key.is_some()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_bad_rom_source_is_an_error() {
-        let err = assemble_rom(&["NOP\n", "BAD\n"]).unwrap_err();
-        assert_eq!(err.to_string(), "unknown mnemonic: BAD");
-    }
 }

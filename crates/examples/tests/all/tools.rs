@@ -1,7 +1,7 @@
 //! The images of the tools in examples/bin are what they build from their own
-//! sources (ADR 0159).
+//! sources (ADR 0159), and so is the ROM (ADR 0161).
 
-use six_examples::{build_all, committed};
+use six_examples::{build_all, build_rom, committed, repository};
 
 #[test]
 fn the_tools_build_themselves() {
@@ -12,4 +12,10 @@ fn the_tools_build_themselves() {
             "{name} is not its source: run make tools"
         );
     }
+}
+
+#[test]
+fn asm_builds_the_rom() {
+    let committed = std::fs::read(repository().join("rom/rom.bin")).unwrap();
+    assert!(build_rom() == committed, "run make tools");
 }
