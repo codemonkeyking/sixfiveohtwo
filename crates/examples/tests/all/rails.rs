@@ -156,6 +156,42 @@ fn the_ways_are_the_cheapest() {
     assert_eq!(lines[7], run);
 }
 
+/// From a place that a person has chosen all pieces are new, also to one that the
+/// railroad has. So a loop can be closed.
+#[test]
+fn a_chosen_start_closes_a_loop() {
+    let print = "printf(\"%d %d %d \", price, begins, post[7]);\n\
+                 for (n = 0; n < steps; ++n) printf(\"%d \", way[n]);\nputs(\"\");\n";
+    let out = with_the_game(&format!(
+        "unsigned n; unsigned char price;\ncount = 1;\ndraw_map();\nme = roads; bit = 1;\n\
+         me->funds = me->cash = 200; net[post[0]] = 1;\n\
+         for (n = 0; n < POSTS; ++n) printf(\"%d \", toll[n]);\nputs(\"\");\n\
+         price = search(TO_LAY, 0, post[7]); trace(post[7]);\n{print}lay();\n\
+         printf(\"%d\\n\", search(TO_LAY, 0, post[7]));\n\
+         price = search(TO_JOIN, post[0], post[7]); trace(post[7]);\n{print}\
+         printf(\"%d %d\\n\", lay(), 200 - me->cash);\n"
+    ));
+    let lines: Vec<_> = out.lines().map(numbers).collect();
+    let (toll, first, second) = (&lines[0], &lines[1], &lines[3]);
+    assert_eq!(lines[2], [0], "the way there is not its own");
+    let mut laid = BTreeSet::new();
+    for line in [first, second] {
+        let (start, goal) = (line[1], line[2]);
+        let old = laid.clone();
+        let costs = cheapest(&[start], |n, m| {
+            (toll[m] > 0 && !old.contains(&(n, m))).then_some(toll[m])
+        });
+        let mut n = start;
+        for &d in &line[3..] {
+            let m = neighbors(n)[d];
+            assert!(laid.insert((n, m)) && laid.insert((m, n)), "{n} to {m}");
+            n = m;
+        }
+        assert_eq!((n, line[0]), (goal, costs[goal]));
+    }
+    assert_eq!(lines[4], [1, first[0] + second[0]]);
+}
+
 /// Money and shares: a delivery that is kept or shared out, and the market.
 #[test]
 fn the_money_is_right() {
@@ -248,6 +284,16 @@ fn computers_play_to_the_end() {
     assert_ne!(ends[0], ends[1]);
 }
 
+/// The slot of the keys that can be used.
+const KEYS: u8 = 34;
+
+/// How many pixels of a line of the panel show keys.
+fn keys(s: &Show, line: usize) -> usize {
+    let row = (160 + 8 * line) * 320;
+    let line = &s.page()[row..row + 8 * 320];
+    line.iter().filter(|&&b| b == KEYS).count()
+}
+
 /// Presses a key and lets the game answer it.
 fn enter(s: &mut Show, key: u8) {
     s.press(key);
@@ -286,4 +332,41 @@ fn a_person_lays_track_and_runs() {
     enter(&mut s, b'y');
     assert!(!s.frame(), "the game goes on");
     assert_eq!((s.load(TMR_CTL), s.memory(0x27), s.memory(0x28)), (0, 0, 0));
+}
+
+/// A person chooses where track starts, goes on from its end, and comes back.
+#[test]
+fn a_person_closes_a_loop() {
+    const LEFT: u8 = 0x08;
+    const DOWN: u8 = 0x0e;
+    const RIGHT: u8 = 0x15;
+    let mut s = Show::with_args(&image(&bin("rails.c")), EVENING, Disc::default(), "1 0");
+    s.ready();
+    enter(&mut s, 0);
+    let home = keys(&s, 4);
+    for key in [DOWN, DOWN, RIGHT] {
+        enter(&mut s, key);
+    }
+    // Build can be used here, but not Move or From.
+    assert_ne!(keys(&s, 4), home);
+    enter(&mut s, b'b');
+    assert!(keys(&s, 4) > 0, "nothing shows that y and n are keys");
+    enter(&mut s, b'y');
+    let there = track(&s)[0];
+    assert!(there > 0);
+    // It has this place, so there is nothing to build, until it chooses a start.
+    enter(&mut s, b'b');
+    enter(&mut s, b'y');
+    assert_eq!(track(&s)[0], there);
+    enter(&mut s, b'f');
+    for key in [RIGHT, RIGHT, b'b', b'y'] {
+        enter(&mut s, key);
+    }
+    let beyond = track(&s)[0];
+    assert!(beyond > there);
+    // On from there, and back to where the first track ended.
+    for key in [LEFT, LEFT, b'b', b'y'] {
+        enter(&mut s, key);
+    }
+    assert!(track(&s)[0] > beyond, "the loop is open");
 }
