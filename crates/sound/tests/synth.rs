@@ -657,3 +657,22 @@ fn the_measure_measures() {
     assert!(near(amplitude(&samples, 100.0), 1000.0, 2.0));
     assert!(amplitude(&samples, 150.0) < 2.0);
 }
+
+/// The last step of a second starts up to three cycles before its end. Sound
+/// that is asked for in between must not go on without end.
+#[test]
+fn a_second_may_stop_just_before_its_end() {
+    let playing = || {
+        let mut s = Synth::new();
+        s.play(0, A4, SQUARE);
+        s
+    };
+    let want = playing().run(HZ + 5000);
+    for short in 0..4 {
+        let mut s = playing();
+        let mut got = s.run(HZ - short);
+        got.extend(s.run(1));
+        got.extend(s.run(4999 + short));
+        assert!(got == want, "{short} cycles short");
+    }
+}

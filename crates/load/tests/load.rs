@@ -91,7 +91,9 @@ fn every_example_loads_at_the_program_address() {
     for dir in ["examples", "examples/bin"] {
         for entry in fs::read_dir(repository().join(dir)).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_none_or(|e| e != "asm") {
+            // The shell leaves what it built from C in hidden files.
+            let hidden = path.file_name().unwrap().as_encoded_bytes()[0] == b'.';
+            if hidden || path.extension().is_none_or(|e| e != "asm") {
                 continue;
             }
             count += 1;
