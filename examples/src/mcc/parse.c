@@ -440,6 +440,9 @@ static unsigned char constop(unsigned char lv, int t, unsigned char lt, unsigned
         pendv = (unsigned)cop(t, ccast(ct, left), ccast(lv == 3 ? TY_INT : ct, pendv));
         return lv == 4 || lv == 5 ? TY_INT : ct;
     }
+    if (lv == 3 && islong(rt)) {
+        rt = TY_INT; /* the low word of a count is enough */
+    }
     g_push(rt);
     g_const(left);
     if (lv == 4) {

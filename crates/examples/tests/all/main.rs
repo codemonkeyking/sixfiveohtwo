@@ -7,6 +7,7 @@ mod bindings;
 mod builds;
 mod carols;
 mod paged;
+mod random;
 mod scene;
 mod swarm;
 mod tools;
