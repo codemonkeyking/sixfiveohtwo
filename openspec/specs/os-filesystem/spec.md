@@ -144,7 +144,7 @@ Reading `/dev/stdin` MUST return the redirect file or pipe's bytes, LF as Return
 - **THEN** the bytes of `a` appear on the screen
 
 ### Requirement: A load cannot overwrite OS memory
-Loading an `.asm` file, a compiled C program, or a load image from the root MUST fail with the message `writes OS memory at $xxxx` when it would change any byte below `$0800` (zero page, the stack, and the OS buffers), and MUST leave memory unchanged. The monitor's own `A`, `L` and deposit commands are not limited by this.
+Loading an `.asm` file, a compiled C program, or a load image from the root MUST fail with the message `writes OS memory at $xxxx` when it would change any byte below `$0A00` (zero page, the stack, and the OS buffers), and MUST leave memory unchanged. The monitor's own `A`, `L` and deposit commands are not limited by this.
 
 #### Scenario: Origin in zero page
 - **GIVEN** a file `zp.asm` that starts at `$00A0`
@@ -153,7 +153,7 @@ Loading an `.asm` file, a compiled C program, or a load image from the root MUST
 - **AND** memory is unchanged
 
 #### Scenario: Origin at the program base
-- **GIVEN** a file that starts at `$0800`
+- **GIVEN** a file that starts at `$0A00`
 - **WHEN** the shell loads it
 - **THEN** the load succeeds
 

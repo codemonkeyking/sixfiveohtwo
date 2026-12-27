@@ -73,11 +73,11 @@ The README MUST name `crates/display` as the host display for the text page, MUS
 - **THEN** the README names `crates/display`, the text window, window keys, and `examples/lorem.asm`
 
 ### Requirement: README or docs show the memory map
-The project MUST document the 64KiB main layout and the three aux banks: OS buffers `$0400`–`$07FF`, programs from `$0800`, the I/O page `$D000`–`$D0FF` with `BANKSEL` `$D070`, and the ROM `$D100`–`$FFFF` in main; glyphs `$0400`–`$0B7F`, colors `$0B80`–`$12FF`, and the RGBA table `$1300`–`$16FF` in bank 1; hires page 1 in bank 2 and page 2 in bank 3.
+The project MUST document the 64KiB main layout and the three aux banks: OS buffers `$0400`–`$07FF`, the I/O page `$0800`–`$09FF` with `BANKSEL` `$0870`, programs from `$0A00`, and the ROM `$D000`–`$FFFF` in main; glyphs `$0400`–`$0B7F`, colors `$0B80`–`$12FF`, and the RGBA table `$1300`–`$16FF` in bank 1; hires page 1 in bank 2 and page 2 in bank 3.
 
 #### Scenario: Memory map is documented
 - **WHEN** a reader looks for where RAM regions live
-- **THEN** `docs/memory-map.md` names `$0800` for programs, `$D000` as the I/O page, and `$D100`–`$FFFF` as ROM
+- **THEN** `docs/memory-map.md` names `$0800` as the I/O page, `$0A00` for programs, and `$D000`–`$FFFF` as ROM
 - **AND** it names bank 1 `$0400`–`$0B7F`, `$0B80`–`$12FF`, and `$1300`, and banks 2 and 3 as the hires pages
 
 ### Requirement: README names the assembler and kernal

@@ -10,9 +10,9 @@
 `asm path.asm`, run from the shell, MUST assemble `path.asm` and write the result to the same path with `.asm` removed, replacing any file there. The file MUST begin with the program's origin as two little-endian bytes (ADR 0066), followed by the assembled bytes from the origin to the highest byte written. `asm` MUST print nothing on success. With no argument, or a path that does not end in `.asm`, it MUST print a usage line and write nothing.
 
 #### Scenario: Assemble hello
-- **GIVEN** a root holding `hello.asm` that starts `* = $0800` and ends in `RTS`
+- **GIVEN** a root holding `hello.asm` that starts `* = $0A00` and ends in `RTS`
 - **WHEN** the operator enters `asm hello.asm`
-- **THEN** the file `hello` exists, its first two bytes are `00 08`, and the shell runs it with `./hello`
+- **THEN** the file `hello` exists, its first two bytes are `00 0A`, and the shell runs it with `./hello`
 
 #### Scenario: Wrong extension
 - **WHEN** the operator enters `asm hello.c`

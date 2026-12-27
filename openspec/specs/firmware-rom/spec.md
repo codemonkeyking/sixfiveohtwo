@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The created computer's I/O page at `$D000`–`$D0FF`, read-only ROM from `$D100`, the monitor extension's place in it, and the loaders that refuse to write firmware.
+The created computer's I/O page at `$0800`–`$09FF`, read-only ROM from `$D000`, the monitor extension's place in it, and the loaders that refuse to write firmware.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ On a created computer, a processor store to any address from `$D000` through `$F
 - **WHEN** the operator enters `D000: 00`
 - **THEN** memory `$D000` is unchanged
 
-### Requirement: The monitor extension sits at $D100
+### Requirement: The monitor extension sits at $D000
 Creating a computer MUST place the monitor extension (opcode tables, disassembler, one-line assembler, `CLS`) at `$D000` with its jump table there, below the OS shell at `$D900`. No firmware image MUST occupy the I/O page `$0800`–`$09FF`.
 
 #### Scenario: Extension above the I/O page

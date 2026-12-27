@@ -218,7 +218,7 @@ If a word has no space before the last column, WRAP MUST write up to that column
 - **AND** row 1 columns 0–1 are `cd`
 
 ### Requirement: Kernal lives in high memory below the vectors
-Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries and the routines behind them, which MUST lie within `$E400`–`$E7FF`, the shape entries and the routines behind them, which MUST lie within `$DF8E`–`$E7FF`, and the sprite entries and the routines behind them, which MUST lie within `$E9C2`–`$EDFF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write the palette at text bank `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write text bank `$1700` or above, except that SPRPUT and SPRPLOT write the sprites at `$2000`–`$2FFF` and SPRTURN writes the turned pictures at `$3000`–`$77FF`, and MUST NOT write any address in the ROM `$D000`–`$FFFF` other than the I/O-page switches and `BANKSEL`.
+Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries and the routines behind them, which MUST lie within `$E400`–`$E7FF`, the shape entries and the routines behind them, which MUST lie within `$DF8E`–`$E7FF`, and the sprite entries and the routines behind them, which MUST lie within `$E9C2`–`$EDFF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write the palette at text bank `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write text bank `$1700` or above, except that SPRPUT and SPRPLOT write the sprites at `$2000`–`$2FFF` and SPRTURN writes the turned pictures at `$3000`–`$77FF`, and MUST NOT write the ROM `$D000`–`$FFFF`, or any address of the I/O page `$0800`–`$09FF` other than the switches, `BANKSEL` and the memory manager.
 
 #### Scenario: Vector bytes untouched
 - **GIVEN** a reset processor
@@ -240,11 +240,11 @@ Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries a
 - **THEN** `$EDF1`, `$EDF4`, `$EDF7`, `$EDFA` and `$EDFD` each hold a JMP opcode
 
 ### Requirement: Shared kernal include documents entries and zero page
-The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses, including `KWAIT` for WAIT at `$FCA8`, and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$D002`–`$D005` and `$D054`/`$D055` in the I/O page, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
+The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses, including `KWAIT` for WAIT at `$FCA8`, and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$0802`–`$0805` and `$0854`/`$0855` in the I/O page, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
 
 #### Scenario: Include names CLS
 - **GIVEN** a reset processor
-- **WHEN** a program at `$0800` uses `.include` of `include/kernal.asm` then `JSR KCLS`
+- **WHEN** a program at `$0A00` uses `.include` of `include/kernal.asm` then `JSR KCLS`
 - **THEN** the assembled JSR operand is `$FFE7`
 
 #### Scenario: Include names packed color
@@ -264,7 +264,7 @@ The repository MUST ship `include/kernal.asm`. That file MUST comment each kerna
 
 #### Scenario: Include names WAIT
 - **GIVEN** a reset processor
-- **WHEN** a program at `$0800` uses `.include` of `include/kernal.asm` then `JSR KWAIT`
+- **WHEN** a program at `$0A00` uses `.include` of `include/kernal.asm` then `JSR KWAIT`
 - **THEN** the assembled JSR operand is `$FCA8`
 
 ### Requirement: Include names divide, square-root, and FOVAL

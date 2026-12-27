@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Three 64KiB aux banks beside main memory: bank 1 for text glyphs, colors, the palette, the hires font and the OS shell's stage list, and banks 2 and 3 for two hires pages, reached through the BANKSEL window and kept out of the way of programs that load at $0800.
+Three 64KiB aux banks beside main memory: bank 1 for text glyphs, colors, the palette, the hires font and the OS shell's stage list, and banks 2 and 3 for two hires pages, reached through the BANKSEL window and kept out of the way of programs that load at $0A00.
 
 ## Requirements
 
@@ -60,7 +60,7 @@ Kernal text entry points (CHROUT, COUT, SCROLL, RSCROLL, CLS, PLOT, SETCOL, GETC
 - **AND** `BANKSEL` is still `$03` and RAMWRT is still on
 
 ### Requirement: Programs may run from main $2000–$9FFF
-Main memory `$2000`–`$9FFF` MUST behave as ordinary RAM for code and data while RAMRD and RAMWRT are off. Programs MAY load anywhere from `$0800` to `$CFFF`. A program that turns RAMRD on itself MUST NOT be running from, or reading its own data in, `$2000`–`$9FFF` while it is on.
+Main memory `$2000`–`$9FFF` MUST behave as ordinary RAM for code and data while RAMRD and RAMWRT are off. Programs MAY load anywhere from `$0A00` to `$CFFF`. A program that turns RAMRD on itself MUST NOT be running from, or reading its own data in, `$2000`–`$9FFF` while it is on.
 
 #### Scenario: Code in the window range calls the kernal
 - **GIVEN** a program at `$3000` that JSRs CHROUT with A `$41` and then RTS
@@ -71,7 +71,7 @@ Main memory `$2000`–`$9FFF` MUST behave as ordinary RAM for code and data whil
 ### Requirement: OS buffers and programs move down
 The OS I/O buffer MUST be at `$0400`, the current directory text at `$0500`, and the command line copy at `$0600`; `$0700`–`$07FF` MUST be reserved for the OS and vi's path; `$0800`–`$09FF` MUST be the I/O page. The default program origin MUST be `$0A00`, and every example and `/bin` program MUST load at `$0A00`. Programs MAY load anywhere from `$0A00` to `$CFFF`.
 
-#### Scenario: Examples load at $0800
+#### Scenario: Examples load at $0A00
 - **WHEN** a reader opens any `.asm` file in `examples/` or `examples/bin/`
 - **THEN** its origin is `$0A00`
 

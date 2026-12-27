@@ -15,11 +15,11 @@ JSR `$FFC3` MUST store `$01` at `$28` and RTS. JSR `$FFC0` MUST store `$00` at `
 - **THEN** memory `$28` is `$00`
 
 ### Requirement: Soft switches select aux writes and reads in the bitmap window
-A write to `$D005` MUST send later stores in `$2000`–`$9FFF` to the bank and half `BANKSEL` names. A write to `$D004` MUST send them to main. A write to `$D003` MUST read that window from the selected bank; `$D002` MUST read main. After create, both MUST be off. ZP `$0000`–`$01FF` MUST stay on main.
+A write to `$0805` MUST send later stores in `$2000`–`$9FFF` to the bank and half `BANKSEL` names. A write to `$0804` MUST send them to main. A write to `$0803` MUST read that window from the selected bank; `$0802` MUST read main. After create, both MUST be off. ZP `$0000`–`$01FF` MUST stay on main.
 
 #### Scenario: RAMWRT hits aux not main
 - **GIVEN** a computer with kernal loaded
-- **AND** the program has written `$D005`
+- **AND** the program has written `$0805`
 - **WHEN** it stores `$AA` at `$2000`
 - **THEN** bank 2 offset 0 is `$AA`
 - **AND** main `$2000` is unchanged

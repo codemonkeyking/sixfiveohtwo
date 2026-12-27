@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-mini-c-preprocessor. Update Purpose after archive.
+`cpp`, the preprocessor that runs before `mcc` in the machine: macros, conditions, quoted includes and line markers.
 
 ## Requirements
 

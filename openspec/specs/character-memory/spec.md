@@ -56,11 +56,11 @@ A fill of `count` cells starting at row `r` column `c` MUST write that glyph and
 - **AND** text bank `$0401` is `$20`
 
 ### Requirement: Kernal text occupies $F800–$FFEF
-The map MUST reserve `$F800`–`$FFEF` for kernal text routines. Text-aware user programs MUST load at `$0800`. Cursor column `$24`, row `$25`, and packed color `$26` MUST be the kernal zero-page slots. Palette pointer `$0A`/`$0B` MUST be named. RND seed `$0C`/`$0D` MUST be named. SCROLL MUST be named at `$FFEA`. PLOT MUST be named at `$FFED`. RSCROLL MUST be named at `$FFD5`. SETCOL MUST be named at `$FFD8`. GETCOL MUST be named at `$FFDB`. SETPAL MUST be named at `$FFDE`. GETPAL MUST be named at `$FFE1`. RND MUST be named at `$FFE4`. The map MUST name `$F000`–`$F7FF` as the monitor, `$FD0C` as RDKEY, `$0200`–`$02FF` as the monitor line buffer, and `$27` as the key latch.
+The map MUST reserve `$F800`–`$FFEF` for kernal text routines. Text-aware user programs MUST load at `$0A00`. Cursor column `$24`, row `$25`, and packed color `$26` MUST be the kernal zero-page slots. Palette pointer `$0A`/`$0B` MUST be named. RND seed `$0C`/`$0D` MUST be named. SCROLL MUST be named at `$FFEA`. PLOT MUST be named at `$FFED`. RSCROLL MUST be named at `$FFD5`. SETCOL MUST be named at `$FFD8`. GETCOL MUST be named at `$FFDB`. SETPAL MUST be named at `$FFDE`. GETPAL MUST be named at `$FFE1`. RND MUST be named at `$FFE4`. The map MUST name `$F000`–`$F7FF` as the monitor, `$FD0C` as RDKEY, `$0200`–`$02FF` as the monitor line buffer, and `$27` as the key latch.
 
 #### Scenario: Program origin stays $0C00
 - **WHEN** a reader looks at the memory map
-- **THEN** `$0800` is named for programs and `$F800` is named for kernal text
+- **THEN** `$0A00` is named for programs and `$F800` is named for kernal text
 - **AND** `$FFEA` is named for SCROLL
 - **AND** `$FFED` is named for PLOT
 - **AND** `$FFD5` is named for RSCROLL

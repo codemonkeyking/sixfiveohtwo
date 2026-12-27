@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-kernal-wait. Update Purpose after archive.
+WAIT, the kernal routine that lets a program pause for a number of jiffies.
 
 ## Requirements
 
@@ -11,7 +11,7 @@ JSR `$FCA8` with A = n MUST return after n jiffies of CPU cycles, where one jiff
 
 #### Scenario: Three jiffies
 - **GIVEN** a computer with kernal loaded
-- **WHEN** a program at `$0800` loads A with `$03`, JSRs `$FCA8`, and stops at BRK
+- **WHEN** a program at `$0A00` loads A with `$03`, JSRs `$FCA8`, and stops at BRK
 - **THEN** the cycles spent from the JSR through the RTS are between 51150 and 51214
 
 #### Scenario: Zero returns at once
