@@ -10,6 +10,7 @@ use six_cpu::Core;
 use six_sound::*;
 
 use crate::Devices;
+use crate::bank::{HighRam, main_byte};
 use crate::filedev::FileDev;
 
 /// Voice 1's control register: gate, sync, ring modulation, test and the
@@ -131,7 +132,7 @@ impl SoundDevice {
 
     /// Copies the block at `SMP_PTR` into the device's queue, if there is room
     /// and no file plays.
-    fn queue(&mut self, core: &Core) -> Option<()> {
+    fn queue(&mut self, core: &Core, high: Option<&HighRam>) -> Option<()> {
         let (now, n) = (core.cycles, self.word(REG_SAMPLE_LENGTH));
         let queued = self.samples.left(now) + u64::from(n);
         if self.samples.playing(now) || queued > SAMPLE_QUEUE as u64 {
@@ -140,8 +141,8 @@ impl SoundDevice {
         self.samples.add(now, u64::from(n));
         let from = self.word(REG_SAMPLE_BLOCK);
         if let Some(sink) = &mut self.sink {
-            let at = |i: u16| usize::from(from.wrapping_add(i));
-            let block: Vec<u8> = (0..n).map(|i| core.memory[at(i)]).collect();
+            let byte = |i: u16| main_byte(core, high, from.wrapping_add(i));
+            let block: Vec<u8> = (0..n).map(byte).collect();
             sink.queue(now, &block);
         }
         Some(())
@@ -204,7 +205,10 @@ impl Devices {
         }
         let files = self.files.host.as_mut();
         let done = match value {
-            SAMPLE_PUT => self.sound.queue(core),
+            SAMPLE_PUT => {
+                let high = self.mapper.high_rd.then_some(&*self.high);
+                self.sound.queue(core, high)
+            }
             SAMPLE_CLEAR => {
                 self.sound.clear(core);
                 Some(())

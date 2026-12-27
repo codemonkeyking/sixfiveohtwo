@@ -3,28 +3,33 @@
  * 0088, 0089). A name is visible from its declaration to the end of its
  * block; a local's slot is never reused. */
 
-#define MAXFUNCS  210 /* counts are 8-bit, and 255 marks "none"; mcc must fit below the resident shell (ADR 0110) */
+#define MAXFUNCS  254 /* counts are 8-bit, and 255 marks "none" */
 #define MAXVARS   32
-#define MAXGLOBS  210
+#define MAXGLOBS  254
 #define MAXENUMS  64
 #define MAXTYPEDEFS 32
 #define MAXLABELS 16
-#define MAXPARAMS 9 /* fsig has room for 15 */
+#define MAXPARAMS 9 /* FSIG has room for 15 */
 
-/* A function costs two bytes: fsig holds nparams in bits 0-3, variadic in bit 4
- * in bit 5 whether the function is in the segment being written (ADR 0130), in bit
- * 6 whether it stays in main memory (ADR 0131),
- * and frtype the return type in bits 0-6 with defined in bit 7. mcc must fit below
- * the resident shell (ADR 0110). */
-#define FNPARAMS(i)   (fsig[i] & 15)
-#define FVARIADIC(i)  ((fsig[i] >> 4) & 1)
-#define FDEFINED(i)   (frtype[i] >> 7)
-#define FNEAR(i)      (fsig[i] & 96) /* a plain JSR reaches it */
-#define FRTYPE(i)     (frtype[i] & 127)
+/* A function has two bytes under the ROM (names.c, ADR 0158). FSIG holds nparams
+ * in bits 0-3, variadic in bit 4, in bit 5 whether the function is in the
+ * segment being written (ADR 0130), and in bit 6 whether it stays in main memory
+ * (ADR 0131). FRTYPES holds the return type in bits 0-6, with defined in bit 7. */
+#define FSIG(i)       hibyte(HI_FSIG + (i))
+#define SETFSIG(i, v) SETHIBYTE(HI_FSIG + (i), (v))
+#define FRTYPES(i)    hibyte(HI_FRTYPE + (i))
+#define SETFRTYPES(i, v) SETHIBYTE(HI_FRTYPE + (i), (v))
+#define FNPARAMS(i)   (FSIG(i) & 15)
+#define FVARIADIC(i)  ((FSIG(i) >> 4) & 1)
+#define FDEFINED(i)   (FRTYPES(i) >> 7)
+#define FNEAR(i)      (FSIG(i) & 96) /* a plain JSR reaches it */
+#define FRTYPE(i)     (FRTYPES(i) & 127)
+#define GTYPE(i)      hibyte(HI_GTYPE + (i))
+#define SETGTYPE(i, v) SETHIBYTE(HI_GTYPE + (i), (v))
+#define GDEFINED(i)   hibyte(HI_GDEF + (i))
+#define SETGDEFINED(i, v) SETHIBYTE(HI_GDEF + (i), (v))
 
 static unsigned char pty[MAXPARAMS]; /* the parameter types of the function being declared */
-static unsigned char fsig[MAXFUNCS];
-static unsigned char frtype[MAXFUNCS];
 static unsigned newlabel(void);
 static unsigned char nfuncs;
 
@@ -39,8 +44,6 @@ static unsigned curlocals;            /* bytes of locals */
 static unsigned char scopestart;      /* the first variable of the innermost block */
 static char curfunc[MAXNAME];
 
-static unsigned char gtype[MAXGLOBS];
-static unsigned char gdef[(MAXGLOBS + 7) / 8]; /* a bit for each global that is defined */
 static unsigned char nglobs;
 static unsigned long datasize;        /* bytes of globals, to refuse a program that cannot fit */
 static unsigned long bssoff;          /* bytes of zeroed globals, which follow the program */
@@ -76,13 +79,13 @@ static int declfunc(const char* name, unsigned char variadic, unsigned char defi
             fail("too many functions");
         }
         if (rtype > 127) {
-            fail("too many types"); /* frtype has 7 bits for it */
+            fail("too many types"); /* FRTYPES has 7 bits for it */
         }
         i = nfuncs++;
         SETFNAME(i, name);
-        fsig[i] = (unsigned char)(curparams | (variadic ? 16 : 0) | (depth > 1 ? 64 : 0)); /* the library stays */
-        frtype[i] = rtype;
-        bankput(pty, NM_PTYS + i * MAXPARAMS, MAXPARAMS);
+        SETFSIG(i, (unsigned char)(curparams | (variadic ? 16 : 0) | (depth > 1 ? 64 : 0))); /* the library stays */
+        SETFRTYPES(i, rtype);
+        hiput(pty, HI_PTYS + i * MAXPARAMS, MAXPARAMS);
     } else if (FNPARAMS(i) != curparams || FVARIADIC(i) != variadic) {
         fail2("conflicting declaration of ", name);
     }
@@ -90,7 +93,7 @@ static int declfunc(const char* name, unsigned char variadic, unsigned char defi
         if (FDEFINED(i)) {
             fail2("redefined: ", name);
         }
-        frtype[i] |= 128;
+        SETFRTYPES(i, FRTYPES(i) | 128);
     }
     return i;
 }
@@ -165,7 +168,7 @@ static void addalias(const char* name, unsigned char g)
     }
     SETVNAME(nvars, name);
     vparam[nvars] = 0;
-    vtype[nvars] = gtype[g];
+    vtype[nvars] = GTYPE(g);
     vglob[nvars] = (unsigned char)(g + 1);
     vpos[nvars] = 0;
     ++nvars;
@@ -220,15 +223,15 @@ static unsigned char addglobal(const char* name, unsigned char type, unsigned ch
         }
         i = nglobs++;
         SETGNAME(i, name);
-        gdef[i >> 3] &= (unsigned char)~(1 << (i & 7));
+        SETGDEFINED(i, 0);
         SETGOFF(i, 0);
     }
-    gtype[i] = type;
+    SETGTYPE(i, type);
     if (defining) {
-        if (gdef[i >> 3] & (1 << (i & 7))) {
+        if (GDEFINED(i)) {
             fail2("redefined: ", name);
         }
-        gdef[i >> 3] |= (unsigned char)(1 << (i & 7));
+        SETGDEFINED(i, 1);
     }
     return (unsigned char)i;
 }

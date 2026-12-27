@@ -479,6 +479,10 @@ The interval timer is in the I/O page, not the kernal ([ADR 0113](adr/0113-inter
 
 A handler saves A, X and Y if it changes them, stores to `TMRSTAT` to acknowledge, and ends in `RTI`. It must not call the kernal, use `$00`–`$09`, or use the memory manager: it may have interrupted any of them.
 
+## RAM under the ROM — `$0808`
+
+The kernal shares its addresses with 12 KB of RAM ([ADR 0158](adr/0158-ram-under-the-rom.md)). `STA LCWRO` once lets stores to `$D000`–`$FFFF` write it, and the kernal can still be called. Loads read it between `STA LCRDO` and `STA LCRDF`; there, call nothing in the ROM, and set I if a timer IRQ is on. MCOPY is in the ROM, so to copy from the RAM set the memory manager's registers, turn loads on, store `MMMAINM` to `MMCMD`, and turn them off.
+
 ## Joystick and mouse — `$08E0`
 
 The port is in the I/O page ([ADR 0157](adr/0157-joystick-and-mouse.md)) and needs a window; without one it reads `$00`. The arrow keys are the directions and the space bar is fire.

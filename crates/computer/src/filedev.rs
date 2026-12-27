@@ -5,14 +5,15 @@
 //!
 //! Paths are NUL-terminated strings in main memory at `FILE_PATH`. Data moves
 //! between the file and main memory at `FILE_BUF`, at most `FILE_BLOCK` bytes a
-//! command; bytes aimed at the I/O page and ROM are dropped as a store is.
+//! command; bytes aimed at the I/O page and ROM are dropped as a store is. At
+//! $D000-$FFFF the switches of the RAM under the ROM count (ADR 0158).
 
 use std::io::{Read, Seek};
 
-use six_cpu::{Core, Cpu};
+use six_cpu::Cpu;
 
 use crate::Devices;
-use crate::bank::{flag, protected};
+use crate::bank::flag;
 
 pub const FILE_BASE: u16 = 0x08c0;
 /// Store: run a command; load: $00.
@@ -105,30 +106,28 @@ pub(crate) struct Files {
 
 /// Reads the NUL-terminated string at `addr`, or nothing when no NUL ends it
 /// within `FILE_BLOCK` bytes.
-fn string(core: &Core, addr: u16) -> Result<Vec<u8>, Errno> {
-    let bytes = read(core, addr, FILE_BLOCK);
+fn string(cpu: &Cpu<Devices>, addr: u16) -> Result<Vec<u8>, Errno> {
+    let bytes = read(cpu, addr, FILE_BLOCK);
     let end = bytes.iter().position(|&b| b == 0).ok_or(ENOENT)?;
     Ok(bytes[..end].to_vec())
 }
 
-fn read(core: &Core, addr: u16, n: usize) -> Vec<u8> {
-    let at = |i: usize| usize::from(addr.wrapping_add(i as u16));
-    (0..n).map(|i| core.memory[at(i)]).collect()
+fn read(cpu: &Cpu<Devices>, addr: u16, n: usize) -> Vec<u8> {
+    let byte = |i| cpu.bus.main_load(&cpu.core, addr.wrapping_add(i as u16));
+    (0..n).map(byte).collect()
 }
 
-/// Stores bytes in main memory, dropping those in the I/O page and ROM.
-fn put(core: &mut Core, addr: u16, bytes: &[u8]) {
+/// Stores bytes in main memory.
+fn put(cpu: &mut Cpu<Devices>, addr: u16, bytes: &[u8]) {
+    let Cpu { core, bus } = cpu;
     for (i, &b) in bytes.iter().enumerate() {
-        let at = addr.wrapping_add(i as u16);
-        if !protected(at) {
-            core.memory[usize::from(at)] = b;
-        }
+        bus.main_store(core, addr.wrapping_add(i as u16), b);
     }
 }
 
-fn put_string(core: &mut Core, addr: u16, text: &[u8]) {
+fn put_string(cpu: &mut Cpu<Devices>, addr: u16, text: &[u8]) {
     let text = &text[..text.len().min(FILE_BLOCK - 1)];
-    put(core, addr, &[text, &[0]].concat());
+    put(cpu, addr, &[text, &[0]].concat());
 }
 
 impl Files {
@@ -179,8 +178,7 @@ pub(crate) fn run_command(cpu: &mut Cpu<Devices>, cmd: u8) {
 }
 
 fn run(cpu: &mut Cpu<Devices>, host: &mut dyn FileDev, cmd: u8) -> Result<(), Errno> {
-    let Cpu { core, bus } = &mut *cpu;
-    let regs = &mut bus.files;
+    let regs = &mut cpu.bus.files;
     let handle = *regs.reg(FILE_HAND);
     let mode = *regs.reg(FILE_MODE);
     let (path_at, buf) = (regs.word(FILE_PATH), regs.word(FILE_BUF));
@@ -188,18 +186,19 @@ fn run(cpu: &mut Cpu<Devices>, host: &mut dyn FileDev, cmd: u8) -> Result<(), Er
     let size_at = [FILE_SIZE, FILE_SIZE + 1, FILE_SIZE + 2].map(|addr| *regs.reg(addr));
     match cmd {
         F_OPEN => {
-            let (handle, info) = host.open(&string(core, path_at)?, mode)?;
+            let (handle, info) = host.open(&string(cpu, path_at)?, mode)?;
+            let regs = &mut cpu.bus.files;
             *regs.reg(FILE_HAND) = handle;
             regs.set_info(&info);
         }
         F_READ => {
             let mut data = vec![0; count];
             let n = host.read(cpu, handle, &mut data)?;
-            put(&mut cpu.core, buf, &data[..n]);
+            put(cpu, buf, &data[..n]);
             cpu.bus.files.set_count(n);
         }
         F_WRITE => {
-            let data = read(core, buf, count);
+            let data = read(cpu, buf, count);
             host.write(cpu, handle, &data)?;
         }
         F_SEEK => {
@@ -210,22 +209,22 @@ fn run(cpu: &mut Cpu<Devices>, host: &mut dyn FileDev, cmd: u8) -> Result<(), Er
         F_CLOSE_ALL => host.close_all(),
         F_READ_DIR => {
             let entry = host.read_dir(handle)?;
-            regs.set_count(0);
+            cpu.bus.files.set_count(0);
             if let Some(info) = entry {
-                put_string(core, buf, &info.name);
-                regs.set_count(info.name.len());
-                regs.set_info(&info);
+                put_string(cpu, buf, &info.name);
+                cpu.bus.files.set_count(info.name.len());
+                cpu.bus.files.set_info(&info);
             }
         }
-        F_GETCWD => put_string(core, buf, &host.cwd()),
-        F_CHDIR => host.chdir(&string(core, path_at)?)?,
-        F_MKDIR => host.mkdir(&string(core, path_at)?)?,
-        F_REMOVE => host.remove(&string(core, path_at)?)?,
-        F_RENAME => host.rename(&string(core, path_at)?, &string(core, buf)?)?,
+        F_GETCWD => put_string(cpu, buf, &host.cwd()),
+        F_CHDIR => host.chdir(&string(cpu, path_at)?)?,
+        F_MKDIR => host.mkdir(&string(cpu, path_at)?)?,
+        F_REMOVE => host.remove(&string(cpu, path_at)?)?,
+        F_RENAME => host.rename(&string(cpu, path_at)?, &string(cpu, buf)?)?,
         F_STAT => {
-            let info = host.stat(&string(core, path_at)?)?;
-            regs.set_info(&info);
-            put(core, buf, &info.mtime.to_le_bytes()[..4]);
+            let info = host.stat(&string(cpu, path_at)?)?;
+            cpu.bus.files.set_info(&info);
+            put(cpu, buf, &info.mtime.to_le_bytes()[..4]);
         }
         _ => return Err(EINVAL),
     }

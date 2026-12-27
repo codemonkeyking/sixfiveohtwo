@@ -170,7 +170,7 @@ fn hosted(
         if let Some(trace) = trace {
             trace(cpu);
         }
-        host_pause(&cpu.core)
+        host_pause(&cpu.core) && !cpu.bus.high_ram()
     };
     let limit = match options.limit {
         0 => HOST_LIMIT,

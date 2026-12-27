@@ -28,7 +28,7 @@ answer: -8 x%
 - `#include "name.h"` is replaced by the text of `name.h`, read from the including file's directory, four files deep. `#include <name.h>` passes through for `mcc`. `#error` stops, `#line` sets the line and file, and `#pragma` is dropped, but for `paged` and `resident` ([below](#overlays)).
 - Comments become a space, and every directive line becomes a blank line or a `#line N "file"` marker, so `mcc` reports errors against the original file and line.
 
-At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `six.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 125 of the 512 macros.
+At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `six.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 153 of the 512 macros.
 
 Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
@@ -97,7 +97,7 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Limits
 
-15 characters per name, 32 variables in view, 210 functions and 210 globals per program, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
+15 characters per name, 32 variables in view, 254 functions and 254 globals per program with those of the headers, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
 
 ## Fast code
 

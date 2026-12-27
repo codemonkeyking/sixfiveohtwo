@@ -126,6 +126,16 @@ RAMRDF   = $0802 ; RAMRD off (main)
 RAMRDO   = $0803 ; RAMRD on (window reads the BANKSEL bank)
 RAMWRF   = $0804 ; RAMWRT off
 RAMWRO   = $0805 ; RAMWRT on (window writes the BANKSEL bank)
+; 12 KB of RAM lie under the ROM (ADR 0158), as the language card of an Apple
+; II did. Stores can go there while the kernal stays usable. While loads read
+; the RAM there is no kernal, no syscall and no IRQ handler but your own, so
+; store to LCRDF before you call one or return.
+LCRDF    = $0808 ; loads from $D000-$FFFF read the ROM
+LCRDO    = $0809 ; ... read the RAM
+LCWRF    = $080A ; stores to $D000-$FFFF are ignored
+LCWRO    = $080B ; ... write the RAM
+LCRDST   = $0811 ; load: $80 while loads read the RAM
+LCWRST   = $0812 ; load: $80 while stores write it
 PAGE1SW  = $0854 ; PAGE2 off: show hires page 1 (bank 2)
 PAGE2SW  = $0855 ; PAGE2 on: show hires page 2 (bank 3)
 BANKSEL  = $0870 ; bits 1-0 window bank 1-3, bit 2 high 32KiB half; reset $02

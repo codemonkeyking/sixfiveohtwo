@@ -127,6 +127,7 @@ int main(int argc, char* argv[])
     int i;
     unsigned char slash;
 
+    LCWRO = 0; /* the RAM under the ROM takes stores (names.c) */
     src = 0;
     for (i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "-overlay") == 0) {

@@ -252,6 +252,23 @@ const STEPS: &[(&str, Action)] = &[
             w.root().write(a.text(1), text);
         },
     ),
+    (
+        "I write a C file of {d} functions and {d} globals to \"{s}\"",
+        |w, a| {
+            // main is the last function. It calls the one before it, which
+            // reads the last global, and leaves the result at $BAF0.
+            let (last, globals) = (a.number(0) - 2, a.number(1));
+            let vars: String = (0..globals).map(|i| format!("int g{i};\n")).collect();
+            let f = |i| format!("int f{i}(void) {{ return g{}; }}\n", i % (globals - 1));
+            let functions: String = (0..last).map(f).collect();
+            let end = globals - 1;
+            let text = format!(
+                "{vars}{functions}int f{last}(void) {{ return g{end}; }}\n\
+                 int main(void) {{ g{end} = 77; *(char*)0xBAF0 = f{last}(); return 0; }}\n"
+            );
+            w.root().write(a.text(2), text);
+        },
+    ),
     ("I write text \"{s}\" to \"{s}\"", |w, a| {
         w.root().write(a.text(1), a.keys(0));
     }),

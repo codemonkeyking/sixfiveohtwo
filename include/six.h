@@ -212,6 +212,16 @@ void k_wavstop(void);
 #define RAMRDO   (*(volatile unsigned char*)0x0803)
 #define RAMWRF   (*(volatile unsigned char*)0x0804)
 #define RAMWRO   (*(volatile unsigned char*)0x0805)
+/* 12 KB of RAM under the ROM (ADR 0158): after a store to LCWRO stores to
+ * 0xD000-0xFFFF write it, and between LCRDO and LCRDF loads read it. Between
+ * those two call no function of the kernal, the OS or stdio, and do not return
+ * from main. */
+#define LCRDF    (*(volatile unsigned char*)0x0808)
+#define LCRDO    (*(volatile unsigned char*)0x0809)
+#define LCWRF    (*(volatile unsigned char*)0x080A)
+#define LCWRO    (*(volatile unsigned char*)0x080B)
+#define LCRDST   (*(volatile unsigned char*)0x0811)
+#define LCWRST   (*(volatile unsigned char*)0x0812)
 #define PAGE1SW  (*(volatile unsigned char*)0x0854)
 #define PAGE2SW  (*(volatile unsigned char*)0x0855)
 #define BANKSEL  (*(volatile unsigned char*)0x0870)

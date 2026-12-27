@@ -121,7 +121,9 @@ impl Rom<'_> {
             trace: Some(&mut trace),
             ..HostedOptions::default()
         };
+        let high = self.cpu.bus.set_high_ram(false);
         call_routine(self.cpu, addr, &mut options);
+        self.cpu.bus.set_high_ram(high);
         let core = &mut self.cpu.core;
         let (a, cycles) = (core.a, core.cycles);
         Registers { cycles, ..before }.restore(core);
