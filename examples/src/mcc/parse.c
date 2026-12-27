@@ -16,8 +16,8 @@ static unsigned char lvv;
 static unsigned char sclass;   /* the storage class a declaration gave: 0, 1 static, 2 extern, 3 typedef */
 static unsigned char dunsized; /* the declarator had an empty first [] */
 static unsigned char currtype; /* the return type of the function being compiled */
-static unsigned char havepend; /* a statement already read a name: primary starts from it */
-static char pendname[MAXNAME];
+static unsigned char fundecl;  /* the declarator to come may declare a function */
+static unsigned char dfunc;    /* it did, and its parameters are variables now */
 static char opbuf[12];
 
 #define MAXLOOP 8
@@ -51,10 +51,12 @@ static unsigned char declarator(unsigned char base, char* name);
 
 /* The bytes of the 6502's stack that the expressions and statements being read
  * take. Past MAXNEST the functions they call could run over its 256. */
-#define MAXNEST 210
+#define MAXNEST 208 /* function and block come before */
 #define NLEVEL  4  /* level, unary */
 #define NEXPR   14 /* primary or another, expr, commaexpr, assign, cond, lor, land */
-#define NSTMT   4  /* statement, block */
+#define NARGS   2  /* args */
+#define NSTMT   6  /* statement and block, which may be in two segments: MCFAR has room for 85 calls */
+#define NDECL   6  /* direct and declarator, or direct, params, typespec */
 static unsigned char nested;
 
 static void deeper(unsigned char bytes)
@@ -119,11 +121,11 @@ static unsigned char aggspec(unsigned char isunion)
         if (tag[0] == 0) {
             fail("expected a tag or '{'");
         }
-        f = findtag(tag, isunion);
+        f = findtag(tag, isunion, (unsigned char)(tok == ';' ? typescope : 0));
         return f >= 0 ? (unsigned char)f : newagg(tag, isunion);
     }
     next();
-    f = tag[0] != 0 ? findtag(tag, isunion) : -1;
+    f = findtag(tag, isunion, typescope);
     if (f >= 0) {
         if (tflag[f] & T_ISDONE) {
             fail2("redefined: ", tag);
@@ -169,9 +171,9 @@ static unsigned char typespec(void)
     unsigned char sig = 0;
     unsigned char base = 0;
     unsigned char named = 0xFF;
+    unsigned char sc = 0; /* a struct's members set sclass too */
     int i;
 
-    sclass = 0;
     for (;;) {
         unsupported();
         if (tok == T_INT) {
@@ -189,11 +191,11 @@ static unsigned char typespec(void)
         } else if (tok == T_LONG) {
             ++nlong;
         } else if (tok == T_STATIC) {
-            sclass = 1;
+            sc = 1;
         } else if (tok == T_EXTERN) {
-            sclass = 2;
+            sc = 2;
         } else if (tok == T_TYPEDEF) {
-            sclass = 3;
+            sc = 3;
         } else if (tok == T_STRUCT || tok == T_UNION) {
             named = aggspec((unsigned char)(tok == T_UNION));
             continue;
@@ -209,6 +211,7 @@ static unsigned char typespec(void)
         }
         next();
     }
+    sclass = sc;
     if (named != 0xFF) {
         return named;
     }
@@ -230,54 +233,182 @@ static unsigned char typespec(void)
     return uns ? TY_UINT : TY_INT;
 }
 
-/* declarator reads stars, an optional name into name (if not null) and array
- * lengths. An empty first length leaves dunsized set and returns the element
- * type. */
-static unsigned char declarator(unsigned char base, char* name)
+/* What a declarator says, from its name outward: an array of dnum, a pointer to,
+ * or a function returning, whose parameters are at dsig + dnum. declarator then
+ * goes back from the last to the first. A parameter's declarator uses the rest
+ * of the tables. */
+#define MAXDOPS 12
+#define MAXDSIG 4
+static unsigned char dop[MAXDOPS];
+static unsigned dnum[MAXDOPS];
+static unsigned char ndop;
+static unsigned char dsig[MAXDSIG * SIGSIZE];
+static unsigned char ndsig;
+
+static void addop(unsigned char kind, unsigned n)
 {
-    unsigned dims[4];
-    unsigned char nd = 0;
-    unsigned char i;
+    if (ndop == MAXDOPS) {
+        fail("declarator too long");
+    }
+    dop[ndop] = kind;
+    dnum[ndop++] = n;
+}
+
+/* params reads parameters up to the ')'. sig gets how the function is called.
+ * With define they become variables. */
+static void params(unsigned char* sig, unsigned char define)
+{
+    char name[MAXNAME];
+    unsigned char t;
+    unsigned char n = 0;
+    unsigned char more = 0;
+
+    deeper(NDECL);
+    if (tok == ')') {
+        more = SIG_NONE;
+    }
+    while (tok != ')') {
+        if (tok == T_ELL) {
+            more = SIG_MORE;
+            next();
+            break;
+        }
+        unsupported();
+        if (!istype()) {
+            fail("expected a parameter type");
+        }
+        t = declarator(typespec(), name);
+        if (dunsized) {
+            t = mkptr(t);
+        } else if (isarr(t)) {
+            t = mkptr(ttarget[t]);
+        } else if (isfunc(t)) {
+            t = mkptr(t);
+        }
+        if (t == TY_VOID && n == 0 && tok == ')') {
+            break; /* (void) */
+        }
+        if (tkind[t] == KIND_VOID) {
+            fail("a parameter cannot be void");
+        }
+        if (n == MAXPARAMS) {
+            fail("too many parameters");
+        }
+        sig[++n] = t;
+        if (define) {
+            addvar(name, 1, t);
+        }
+        if (tok != ',') {
+            break;
+        }
+        next();
+    }
+    sig[0] = n | more;
+    expect(')', "')'");
+    nested -= NDECL;
+}
+
+/* direct reads a declarator into the tables. */
+static void direct(char* name)
+{
+    unsigned char stars = 0;
+    unsigned char sig[SIGSIZE];
     long c;
 
-    dunsized = 0;
-    while (tok == '*') {
-        base = mkptr(base);
+    deeper(NDECL);
+    while (tok == '*' || tok == T_QUAL) {
+        if (tok == '*') {
+            ++stars;
+        }
         next();
-        while (tok == T_QUAL) {
+    }
+    if (tok == T_ID && name != 0) {
+        strcpy(name, tokname);
+        next();
+    } else if (tok == '(') {
+        next();
+        if (tok == ')' || istype()) {
+            goto isfunction;
+        }
+        direct(name);
+        expect(')', "')'");
+    }
+    for (;;) {
+        if (tok == '[') {
             next();
+            c = 0;
+            if (tok != ']') {
+                c = cexpr();
+                if (c <= 0 || c > 0xFFFFL) {
+                    fail("bad array length");
+                }
+            }
+            addop(KIND_ARR, (unsigned)c);
+            expect(']', "']'");
+        } else if (tok == '(') {
+            next();
+            if (fundecl && ndop == 0 && name != 0 && name[0] != 0) {
+                fundecl = 0;
+                resetvars();
+                params(sig, 1);
+                memcpy(pty, sig, SIGSIZE);
+                dfunc = 1;
+                continue;
+            }
+isfunction:
+            params(sig, 0);
+            if (ndsig == MAXDSIG) {
+                fail("declarator too long");
+            }
+            memcpy(dsig + ndsig * SIGSIZE, sig, SIGSIZE);
+            addop(KIND_FUNC, ndsig++);
+        } else {
+            break;
         }
     }
+    while (stars > 0) {
+        addop(KIND_PTR, 0);
+        --stars;
+    }
+    nested -= NDECL;
+}
+
+/* declarator reads a declarator, puts its name into name (if not null) and
+ * returns the type. An array without a first length leaves dunsized set and
+ * returns the element type. */
+static unsigned char declarator(unsigned char base, char* name)
+{
+    unsigned char first = ndop;
+    unsigned char firstsig = ndsig;
+    unsigned char i;
+    unsigned char k;
+
     if (name != 0) {
         name[0] = 0;
-        if (tok == T_ID) {
-            strcpy(name, tokname);
-            next();
-        }
     }
-    while (tok == '[') {
-        next();
-        if (nd == 4) {
-            fail("too many dimensions");
-        }
-        if (tok == ']') {
-            if (nd != 0) {
-                fail("only the first length may be omitted");
+    direct(name);
+    for (i = ndop; i > first; ) {
+        --i;
+        k = dop[i];
+        if (k == KIND_PTR) {
+            base = mkptr(base);
+        } else if (k == KIND_FUNC) {
+            if (isarr(base) || isfunc(base)) {
+                fail("a function cannot return that type");
             }
-            dunsized = 1;
-            dims[nd++] = 0;
-        } else {
-            c = cexpr();
-            if (c <= 0 || c > 0xFFFFL) {
-                fail("bad array length");
+            if (isagg(base)) {
+                fail("unsupported: struct by value");
             }
-            dims[nd++] = (unsigned)c;
+            base = mkfunc(base, dsig + dnum[i] * SIGSIZE);
+        } else if (dnum[i] != 0) {
+            base = mkarr(base, dnum[i]);
+        } else if (i != first) {
+            fail("only the first length may be omitted");
         }
-        expect(']', "']'");
     }
-    for (i = nd; i > (dunsized ? 1 : 0); --i) {
-        base = mkarr(base, dims[i - 1]);
-    }
+    dunsized = (unsigned char)(ndop > first && dop[first] == KIND_ARR && dnum[first] == 0);
+    ndop = first;
+    ndsig = firstsig;
     return base;
 }
 
@@ -299,6 +430,8 @@ static void rvalue(void)
     } else if (lvk == 2) {
         if (isarr(t)) {
             etype = mkptr(ttarget[t]);
+        } else if (isfunc(t)) {
+            etype = mkptr(t);
         } else if (!isagg(t)) {
             if (tbytes[t] == 1) {
                 g_helper("MCLDB");
@@ -482,18 +615,16 @@ static void store(unsigned char k, unsigned char v, unsigned char t, struct hold
 
 /* ---- expressions ---- */
 
-static void call(const char* name)
+/* args reads the arguments of a call to a function that is called as sig says,
+ * after the '(', and returns how many bytes it pushed. */
+static unsigned args(const unsigned char* sig, const char* name)
 {
-    int f = findfunc(name);
-    unsigned char fpt[MAXPARAMS]; /* the parameter types of the callee; local, because an argument may call too */
     unsigned char n = 0;
+    unsigned char np = (unsigned char)(sig[0] & 15);
     unsigned char pt;
     unsigned bytes = 0;
 
-    if (f < 0) {
-        fail2("call to undeclared function ", name);
-    }
-    higet(fpt, HI_PTYS + f * MAXPARAMS, MAXPARAMS);
+    deeper(NARGS);
     next();
     if (tok != ')') {
         for (;;) {
@@ -501,7 +632,7 @@ static void call(const char* name)
             if (isagg(etype)) {
                 fail("unsupported: struct by value");
             }
-            pt = n < FNPARAMS(f) ? fpt[n] : promote(etype);
+            pt = n < np ? sig[n + 1] : promote(etype);
             convert(etype, pt);
             g_push(pt);
             bytes += pushsize(pt);
@@ -515,18 +646,57 @@ static void call(const char* name)
         }
     }
     expect(')', "')'");
-    if (FVARIADIC(f) ? n < FNPARAMS(f) : n != FNPARAMS(f)) {
+    if (n < np || (n > np && !(sig[0] & (SIG_MORE | SIG_NONE)))) {
         fail2("wrong number of arguments to ", name);
     }
-    g_call(name, bytes);
-    etype = FRTYPE(f);
+    nested -= NARGS;
     lvk = 0;
+    return bytes;
+}
+
+/* getsig reads how function f is called; its own (), unlike that of a type,
+ * means that it takes nothing. */
+static void getsig(unsigned char* sig, unsigned char f)
+{
+    sig[0] = FSIG(f) & 31;
+    higet(sig + 1, HI_PTYS + f * MAXPARAMS, MAXPARAMS);
+}
+
+static void call(const char* name)
+{
+    int f = findfunc(name);
+    unsigned char sig[SIGSIZE]; /* local, because an argument may call too */
+
+    if (f < 0) {
+        fail2("call to undeclared function ", name);
+    }
+    getsig(sig, (unsigned char)f);
+    g_call(name, args(sig, name));
+    etype = FRTYPE(f);
+}
+
+/* callptr calls through the pointer at hand. */
+static void callptr(void)
+{
+    unsigned char sig[SIGSIZE];
+    unsigned char t;
+
+    rvalue();
+    t = ttarget[etype];
+    if (!isptr(etype) || !isfunc(t)) {
+        fail("not a function");
+    }
+    bankget(sig, NM_FTYS + t * SIGSIZE, SIGSIZE);
+    g_push(etype);
+    g_callptr(args(sig, "a pointer"));
+    etype = ttarget[t];
 }
 
 static void primary(void)
 {
     char name[MAXNAME];
     unsigned char t;
+    unsigned char sig[SIGSIZE];
     int v;
     int g;
 
@@ -542,16 +712,21 @@ static void primary(void)
         next();
     } else if (tok == T_STR) {
         g_str(tokval);
-        etype = mkptr(TY_CHAR);
+        if (dry) { /* for sizeof it is an array; elsewhere that would fill the type table */
+            etype = mkarr(TY_CHAR, toklen);
+            lvk = 2;
+        } else {
+            etype = mkptr(TY_CHAR);
+        }
         next();
-    } else if (tok == '(' && !havepend) {
+    } else if (tok == '(') {
         next();
         if (istype()) {
             t = typename();
             expect(')', "')'");
             unary();
             rvalue();
-            if (isagg(t) || isarr(t) || isagg(etype)) {
+            if (isagg(t) || isarr(t) || isfunc(t) || isagg(etype)) {
                 fail("bad cast");
             }
             convert(etype, t);
@@ -560,18 +735,9 @@ static void primary(void)
             commaexpr();
             expect(')', "')'");
         }
-    } else if (tok == T_ID || havepend) {
-        if (havepend) {
-            strcpy(name, pendname);
-            havepend = 0;
-        } else {
-            strcpy(name, tokname);
-            next();
-        }
-        if (tok == '(') {
-            call(name);
-            return;
-        }
+    } else if (tok == T_ID) {
+        strcpy(name, tokname);
+        next();
         v = findvar(name);
         g = -1;
         if (v >= 0 && vglob[v]) {
@@ -580,6 +746,7 @@ static void primary(void)
             g = findglobal(name);
         }
         if (g >= 0) {
+            SETGDEFINED(g, GDEFINED(g) | G_USED);
             g_gaddr(GNAME(g));
             lvk = 2;
             etype = GTYPE(g);
@@ -595,6 +762,13 @@ static void primary(void)
         } else if ((g = findenum(name)) >= 0) {
             g_const((unsigned)EVALUE(g));
             etype = TY_INT;
+        } else if (tok == '(') {
+            call(name);
+        } else if ((g = findfunc(name)) >= 0) {
+            g_func((unsigned char)g);
+            getsig(sig, (unsigned char)g);
+            etype = mkfunc(FRTYPE(g), sig);
+            lvk = 2;
         } else {
             fail2("undeclared: ", name);
         }
@@ -613,7 +787,7 @@ static void incdec(int op, unsigned char post)
     unsigned char t = etype;
     unsigned char r;
 
-    if (lvk == 0 || isarr(t) || isagg(t)) {
+    if (lvk == 0 || isarr(t) || isagg(t) || isfunc(t)) {
         fail("invalid assignment");
     }
     k = target(&h);
@@ -714,6 +888,8 @@ static void postfix(void)
             g_addoff(MOFF(m));
             lvk = 2;
             etype = mtype[m];
+        } else if (tok == '(') {
+            callptr();
         } else if (tok == T_INC || tok == T_DEC) {
             op = tok;
             next();
@@ -728,10 +904,7 @@ static void unary(void)
 {
     int op = tok;
 
-    if (havepend) {
-        primary();
-        postfix();
-    } else if (op == '-' || op == '!' || op == '~' || op == '+') {
+    if (op == '-' || op == '!' || op == '~' || op == '+') {
         next();
         unary();
         if (op == '!') {
@@ -754,7 +927,9 @@ static void unary(void)
         next();
         unary();
         rvalue();
-        pointee(etype);
+        if (!isptr(etype) || !isfunc(ttarget[etype])) {
+            pointee(etype);
+        }
         etype = ttarget[etype];
         lvk = 2;
     } else if (op == '&') {
@@ -961,7 +1136,7 @@ static void assign(void)
     if (tok != '=' && (tok < T_PLUSEQ || tok > T_SHREQ)) {
         return;
     }
-    if (lvk == 0 || isarr(etype)) {
+    if (lvk == 0 || isarr(etype) || isfunc(etype)) {
         fail("invalid assignment");
     }
     op = tok;
@@ -1056,22 +1231,34 @@ static void eaddr(const char* prefix, unsigned n, const char* name)
         fail("not a constant");
     }
     if (name != 0) {
-        fprintf(outf, "  .byte <GV_%s, >GV_%s\n", name, name);
+        fprintf(outf, "  .byte <%s%s, >%s%s\n", prefix, name, prefix, name);
     } else {
         fprintf(outf, "  .byte <%s%u, >%s%u\n", prefix, n, prefix, n);
     }
 }
 
-static void ginit(unsigned char t);
+static void ginit(unsigned char t, unsigned char inner);
 
-/* initarray reads the initializer of an array of elem, a { list } or a string
+/* comma steps to the next value of a list, if there is one. */
+static unsigned char comma(void)
+{
+    if (tok == ',') {
+        next();
+        return (unsigned char)(tok != '}');
+    }
+    return 0;
+}
+
+/* initarray reads the initializer of an array of elem, a list or a string
  * for a char array, and returns the number of elements written. A limit of 0
- * means the length is not fixed. */
-static unsigned initarray(unsigned char elem, unsigned limit)
+ * means the length is not fixed. A list inside another one may have no braces;
+ * it takes the values that it needs. */
+static unsigned initarray(unsigned char elem, unsigned limit, unsigned char inner)
 {
     unsigned n = 0;
     unsigned i;
     unsigned char buf[1];
+    unsigned char braces = 1;
 
     if (tok == T_STR && tbytes[elem] == 1) {
         n = toklen;
@@ -1088,24 +1275,29 @@ static unsigned initarray(unsigned char elem, unsigned limit)
         next();
         return n;
     }
-    expect('{', "'{'");
-    while (tok != '}') {
-        if (limit != 0 && n >= limit) {
-            fail("too many initializers");
-        }
-        ginit(elem);
-        ++n;
-        if (tok != ',') {
-            break;
-        }
-        next();
+    if (inner && tok != '{') {
+        braces = 0;
+    } else {
+        expect('{', "'{'");
     }
-    expect('}', "'}'");
+    if (tok != '}') {
+        do {
+            if (limit != 0 && n == limit) {
+                fail("too many initializers");
+            }
+            ginit(elem, 1);
+            ++n;
+        } while ((braces || n != limit) && comma());
+    }
+    if (braces) {
+        expect('}', "'}'");
+    }
     return n;
 }
 
-/* ginit writes the initial bytes of one object of type t. */
-static void ginit(unsigned char t)
+/* ginit writes the initial bytes of one object of type t, which is inner when it
+ * is part of a list. */
+static void ginit(unsigned char t, unsigned char inner)
 {
     unsigned char braces = 0;
     unsigned char amp = 0;       /* 1 after an & */
@@ -1116,31 +1308,34 @@ static void ginit(unsigned char t)
     long v;
 
     if (isarr(t)) {
-        n = initarray(ttarget[t], TCOUNT(t));
+        n = initarray(ttarget[t], TCOUNT(t), inner);
         epad((unsigned long)(TCOUNT(t) - n) * tbytes[ttarget[t]]);
         return;
     }
     if (isagg(t)) {
-        expect('{', "'{'");
-        for (m = 0; m < nmem; ++m) {
+        if (!inner || tok == '{') {
+            braces = 1;
+            expect('{', "'{'");
+        }
+        n = 0; /* 1 after a value */
+        for (m = 0; m < nmem && tok != '}'; ++m) {
             if (mowner[m] != t) {
                 continue;
             }
-            if (tok == '}') {
+            if (n && !comma()) {
                 break;
             }
-            ginit(mtype[m]);
+            ginit(mtype[m], 1);
             wrote += tbytes[mtype[m]];
-            if (tok == ',') {
-                next();
-            } else {
-                break;
-            }
+            n = 1;
             if (tflag[t] & T_ISUNION) {
                 break;
             }
         }
-        expect('}', "'}'");
+        if (braces) {
+            comma();
+            expect('}', "'}'");
+        }
         epad(tbytes[t] - wrote);
         return;
     }
@@ -1157,7 +1352,12 @@ static void ginit(unsigned char t)
             amp = 1;
         }
         if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && (amp || isarr(GTYPE(g)))) {
-            eaddr(0, 0, GNAME(g));
+            SETGDEFINED(g, GDEFINED(g) | G_USED);
+            eaddr("GV_", 0, GNAME(g));
+            next();
+        } else if (tok == T_ID && isptr(t) && (g = findfunc(tokname)) >= 0) {
+            SETFSIG(g, FSIG(g) | 128);
+            eaddr("P_", 0, tokname);
             next();
         } else {
             v = amp ? caddr() : cexpr();
@@ -1177,36 +1377,46 @@ static void ginit(unsigned char t)
 
 /* ---- declarations ---- */
 
+/* declproto declares a function that got its type without parameters of its own. */
+static void declproto(const char* name, unsigned char t)
+{
+    unsigned char sig[SIGSIZE];
+
+    bankget(sig, NM_FTYS + t * SIGSIZE, SIGSIZE);
+    declfunc(name, sig, 0, ttarget[t]);
+}
+
 /* globaldef defines the global name of type t, with an initializer if tok is
  * '='. A zeroed global gets an address after the program (MCEND). */
 static void globaldef(const char* name, unsigned char t, unsigned char extrn)
 {
     unsigned n;
 
+    if (isfunc(t)) {
+        declproto(name, t);
+        return;
+    }
+    if (!isdata(t) && !extrn) {
+        fail("a variable cannot have that type");
+    }
     if (tok == '=') {
         next();
         g_datastart();
         fprintf(outf, "GV_%s:\n", name);
         if (dunsized) {
-            n = initarray(t, 0);
+            n = initarray(t, 0, 0);
             t = mkarr(t, n);
         } else {
-            ginit(t);
+            ginit(t, 0);
         }
         g_dataend();
-        addglobal(name, t, 1);
+        addglobal(name, t, G_INIT);
         datasize += tbytes[t];
     } else {
         if (dunsized) {
             fail("array length required");
         }
-        if (extrn) {
-            addglobal(name, t, 0);
-            return;
-        }
-        SETGOFF(addglobal(name, t, 1), (unsigned)bssoff + 1);
-        bssoff += tbytes[t];
-        datasize += tbytes[t];
+        addglobal(name, t, (unsigned char)(extrn ? 0 : G_ZERO));
     }
     if (datasize > 40000UL) {
         fail("program too large");
@@ -1225,10 +1435,10 @@ static unsigned char localinit(const char* name, unsigned char t)
             ibufmode = 1;
             ilen = 0;
             if (dunsized) {
-                n = initarray(t, 0);
+                n = initarray(t, 0, 0);
                 t = mkarr(t, n);
             } else {
-                ginit(t);
+                ginit(t, 0);
             }
             ibufmode = 0;
             v = addvar(name, 0, t);
@@ -1280,6 +1490,8 @@ static void declaration(void)
         }
         if (sc == 3) {
             addtypedef(name, t);
+        } else if (isfunc(t)) {
+            declproto(name, t);
         } else if (sc == 2) {
             fail("unsupported: extern in a function");
         } else if (sc == 1) {
@@ -1325,22 +1537,39 @@ static void pushloop(unsigned brk, unsigned cont, unsigned char isloop)
     ++nloop;
 }
 
-/* block reads statements to the closing brace; its names end with it. */
-static void block(void)
+/* block reads statements up to the closing brace; its names end there. first is
+ * the first variable that no other in the block may be named like. */
+static void block(unsigned char first)
 {
     unsigned char saved = nvars;
     unsigned char sscope = scopestart;
+    unsigned char stypes = ntypes;
+    unsigned char stscope = typescope;
+    unsigned char smem = nmem;
+    unsigned char stds = ntypedefs;
+    unsigned char stdscope = tdscope;
+    unsigned char senums = nenums;
+    unsigned char senscope = enumscope;
 
-    scopestart = nvars;
+    scopestart = first;
+    typescope = ntypes;
+    tdscope = ntypedefs;
+    enumscope = nenums;
     while (tok != '}') {
         if (tok == T_EOF) {
             fail("expected '}'");
         }
         statement();
     }
-    next();
     nvars = saved;
     scopestart = sscope;
+    ntypes = stypes;
+    typescope = stscope;
+    nmem = smem;
+    ntypedefs = stds;
+    tdscope = stdscope;
+    nenums = senums;
+    enumscope = senscope;
 }
 
 static void statement(void)
@@ -1354,11 +1583,21 @@ static void statement(void)
     deeper(NSTMT);
     g_fits();
     unsupported();
-    if (istype()) {
+    if (tok == T_ID && peek() == ':') {
+        i = findlabel(tokname);
+        if (ldef[i]) {
+            fail2("duplicate label: ", tokname);
+        }
+        ldef[i] = 1;
+        g_label(llab[i]);
+        next();
+        next();
+    } else if (istype()) {
         declaration();
     } else if (tok == '{') {
         next();
-        block();
+        block(nvars);
+        next();
     } else if (tok == T_RETURN) {
         next();
         if (tok != ';') {
@@ -1546,22 +1785,6 @@ static void statement(void)
     } else if (tok == ';') {
         next();
     } else {
-        if (tok == T_ID) {
-            strcpy(pendname, tokname);
-            next();
-            if (tok == ':') {
-                next();
-                i = findlabel(pendname);
-                if (ldef[i]) {
-                    fail2("duplicate label: ", pendname);
-                }
-                ldef[i] = 1;
-                g_label(llab[i]);
-                nested -= NSTMT;
-                return;
-            }
-            havepend = 1;
-        }
         expr();
         pend = PEND_NONE; /* the value is not used */
         expect(';', "';'");
@@ -1569,82 +1792,32 @@ static void statement(void)
     nested -= NSTMT;
 }
 
-/* params reads the parameter list after '(' and leaves tok on ')'. */
-static void params(unsigned char* variadic)
-{
-    char name[MAXNAME];
-    unsigned char t;
-
-    *variadic = 0;
-    if (tok == ')') {
-        return;
-    }
-    for (;;) {
-        if (tok == T_ELL) {
-            *variadic = 1;
-            next();
-            return;
-        }
-        unsupported();
-        if (!istype()) {
-            fail("expected a parameter type");
-        }
-        t = typespec();
-        t = declarator(t, name);
-        if (dunsized) {
-            t = mkptr(t);
-        } else if (isarr(t)) {
-            t = mkptr(ttarget[t]);
-        }
-        if (t == TY_VOID && curparams == 0 && tok == ')') {
-            return; /* (void) */
-        }
-        if (tkind[t] == KIND_VOID) {
-            fail("a parameter cannot be void");
-        }
-        addvar(name, 1, t);
-        if (tok != ',') {
-            return;
-        }
-        next();
-    }
-}
-
+/* function reads what follows the parameters of a function that returns rtype:
+ * its body, or nothing when it is only declared. */
 static void function(unsigned char rtype, const char* name)
 {
-    unsigned char variadic;
     unsigned char i;
 
     if (isagg(rtype)) {
         fail("unsupported: struct by value");
     }
-    next();
-    resetvars();
-    params(&variadic);
-    expect(')', "')'");
-    if (tok == ';') {
-        declfunc(name, variadic, 0, rtype);
-        next();
-        return;
+    if (isarr(rtype) || isfunc(rtype)) {
+        fail("a function cannot return that type");
     }
     if (tok != '{') {
-        fail("expected ';' or '{'");
+        declfunc(name, pty, 0, rtype);
+        return;
     }
-    if (variadic) {
+    if (pty[0] & SIG_MORE) {
         fail("unsupported: variadic definition");
     }
-    declfunc(name, variadic, 1, rtype);
+    declfunc(name, pty, 1, rtype);
     next();
     strcpy(curfunc, name);
     currtype = rtype;
     g_funcstart(name);
     g_prologue(name);
-    while (tok != '}') {
-        if (tok == T_EOF) {
-            fail("expected '}'");
-        }
-        statement();
-    }
+    block(0);
     for (i = 0; i < nlabs; ++i) {
         if (!ldef[i]) {
             fail2("undefined label: ", LNAME(i));
@@ -1660,6 +1833,7 @@ static void external(void)
     unsigned char base;
     unsigned char sc;
     unsigned char t;
+    unsigned char i;
     char name[MAXNAME];
 
     unsupported();
@@ -1673,18 +1847,20 @@ static void external(void)
         return;
     }
     for (;;) {
+        dfunc = 0;
+        fundecl = (unsigned char)(sc != 3);
         t = declarator(base, name);
+        fundecl = 0;
         if (name[0] == 0) {
             fail("expected a name");
         }
-        if (tok == '(' && !dunsized) {
-            if (sc == 3) {
-                fail("unsupported: function typedef");
-            }
+        if (dfunc) {
+            i = tok == '{';
             function(t, name);
-            return;
-        }
-        if (sc == 3) {
+            if (i) {
+                return;
+            }
+        } else if (sc == 3) {
             addtypedef(name, t);
         } else {
             globaldef(name, t, (unsigned char)(sc == 2));
@@ -1707,7 +1883,7 @@ static void program(void)
         external();
     }
     for (i = 0; i < nglobs; ++i) {
-        if (!GDEFINED(i)) {
+        if (GDEFINED(i) == G_USED) {
             fail2("undefined: ", GNAME(i));
         }
     }

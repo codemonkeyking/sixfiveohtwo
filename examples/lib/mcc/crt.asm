@@ -1903,7 +1903,8 @@ MCLUS2:
 ; Segments 0 to 5 are in aux memory, 6 to 31 in the image file (ADR 0130).
 ; The caller's address and segment wait in MCFSTK, 3 bytes a call, so that a far
 ; call takes no more of the hardware stack than a plain one: mcc compiling its
-; own source would run over it (ADR 0159).
+; own source would run over it (ADR 0159). There is room for 85 calls
+; that change the segment.
 MCFSTK  = $0300 ; free while a program runs
 MCFSP:
   .byte $00
@@ -1934,13 +1935,22 @@ MCFAR:
   INY
   LDA (MCZB),Y
   STA MCFSEG
-  LDX MCFSP
-  CLC
+  CLC             ; go on after the name
   LDA MCZB
   ADC #$03
+  STA MCZB
+  BCC MCFAR0
+  INC MCZB+1
+MCFAR0:
+  LDA MCFSEG
+  CMP #$FF
+  BEQ MCFAR3
+  CMP MCOVCUR
+  BEQ MCFAR3
+  LDX MCFSP
+  LDA MCZB
   STA MCFSTK,X
   LDA MCZB+1
-  ADC #$00
   STA MCFSTK+1,X
   LDA MCOVCUR
   STA MCFSTK+2,X
@@ -1949,12 +1959,7 @@ MCFAR:
   INX
   STX MCFSP
   LDA MCFSEG
-  CMP #$FF
-  BEQ MCFAR1
-  CMP MCOVCUR
-  BEQ MCFAR1
   JSR MCOVLOAD
-MCFAR1:
   LDA MCFARA
   JSR MCFGO
   LDX MCFSP
@@ -1975,6 +1980,12 @@ MCFAR2:
   LDA MCFSTK,X
   PHA
   RTS
+MCFAR3:           ; the segment does not change, so this is a plain call
+  LDA MCZB+1
+  PHA
+  LDA MCZB
+  PHA
+  LDA MCFARA
 MCFGO:
   JMP (MCZA)
 

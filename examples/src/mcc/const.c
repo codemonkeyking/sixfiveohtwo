@@ -27,7 +27,7 @@ static unsigned char istype(void)
     if ((tok >= T_INT && tok <= T_VOID) || (tok >= T_UNSIGNED && tok <= T_QUAL)) {
         return 1;
     }
-    return (unsigned char)(tok == T_ID && findtypedef(tokname) >= 0);
+    return (unsigned char)(tok == T_ID && findtypedef(tokname) >= 0 && findvar(tokname) < 0);
 }
 
 /* opname is the crt.asm name (without MC, L or U) of the binary operator t at

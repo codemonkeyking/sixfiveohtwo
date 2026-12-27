@@ -348,6 +348,30 @@ static void g_neg(void)
     }
 }
 
+/* g_func puts the address of a function in MCAC. finish defines P_name. */
+static void g_func(unsigned char f)
+{
+    if (!dry) {
+        SETFSIG(f, FSIG(f) | 128);
+        g_flush();
+        segest += 8;
+        fprintf(outf, "  LDA #<P_%s\n  STA MCAC\n  LDA #>P_%s\n  STA MCACH\n", FNAME(f), FNAME(f));
+    }
+}
+
+static unsigned char usedptr; /* the program calls through a pointer */
+
+/* g_callptr calls the function whose address was pushed before the arguments. */
+static void g_callptr(unsigned bytes)
+{
+    if (!dry) {
+        g_flush();
+        segest += 10;
+        usedptr = 1;
+        fprintf(outf, "  LDA #$%02X\n  JSR MCCALP\n  LDA #$%02X\n  JSR MCDROP\n", bytes, bytes + 2);
+    }
+}
+
 /* g_call calls F_name; A holds the bytes of arguments pushed, which the
  * caller then drops. */
 static void g_call(const char* name, unsigned bytes)
@@ -416,7 +440,7 @@ static void g_funcstart(const char* name)
     }
     if (want != 0 || (!resident && (curseg < 0 || segest > segcap))) {
         for (i = 0; i < nfuncs; ++i) {
-            SETFSIG(i, FSIG(i) & 95); /* it is not in the segment to come */
+            SETFSIG(i, FSIG(i) & 223); /* it is not in the segment to come */
         }
         if (want != 0) {
             g_datastart(); /* leave the segment */
