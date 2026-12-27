@@ -7,25 +7,6 @@ use six_testroot::install_shell;
 
 use crate::{Root, repository};
 
-/// Sorts the sections of a source by their origins, because `asm` writes an
-/// image from its start to its end. What comes before the first one stays there.
-fn sorted(source: &str) -> String {
-    let origin = |line: &str| {
-        let hex = line.strip_prefix("* = $")?.get(..4)?;
-        u16::from_str_radix(hex, 16).ok()
-    };
-    let mut sections = vec![(0, String::new())];
-    for line in source.lines() {
-        if let Some(at) = origin(line) {
-            sections.push((at, String::new()));
-        }
-        let (_, text) = sections.last_mut().expect("one is there");
-        *text += &format!("{line}\n");
-    }
-    sections.sort_by_key(|&(at, _)| at);
-    sections.into_iter().map(|(_, text)| text).collect()
-}
-
 /// Builds the image from the sources in rom/, with the tools of examples/bin.
 pub fn build_rom() -> Vec<u8> {
     let root = Root::empty();
@@ -36,7 +17,7 @@ pub fn build_rom() -> Vec<u8> {
     for name in ["kernal", "monitor", "shell", "monext"] {
         let source = repository().join(format!("rom/{name}.asm"));
         let source = fs::read_to_string(source).unwrap();
-        root.write(&format!("{name}.asm"), sorted(&source));
+        root.write(&format!("{name}.asm"), six_rom::sorted(&source));
         let said = session.enter(format!("asm {name}.asm").as_bytes());
         assert_eq!(said, "", "{name}");
         let image = fs::read(root.join(name)).unwrap();

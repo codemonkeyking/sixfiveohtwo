@@ -15,3 +15,22 @@ pub const MON_EXT: &str = include_str!("../../../rom/monext.asm");
 
 /// The sources. No two of them write the same address.
 pub const ALL: [&str; 4] = [KERNAL, MONITOR, SHELL, MON_EXT];
+
+/// Sorts the sections of a source by their origins, because an
+/// assembler writes from the origin upward (ADR 0169). What comes before the first one stays there.
+pub fn sorted(source: &str) -> String {
+    let origin = |line: &str| {
+        let hex = line.strip_prefix("* = $")?.get(..4)?;
+        u16::from_str_radix(hex, 16).ok()
+    };
+    let mut sections = vec![(0, String::new())];
+    for line in source.lines() {
+        if let Some(at) = origin(line) {
+            sections.push((at, String::new()));
+        }
+        let (_, text) = sections.last_mut().expect("one is there");
+        *text += &format!("{line}\n");
+    }
+    sections.sort_by_key(|&(at, _)| at);
+    sections.into_iter().map(|(_, text)| text).collect()
+}

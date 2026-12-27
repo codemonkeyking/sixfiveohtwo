@@ -19,7 +19,7 @@ fn used(source: &str) -> Vec<bool> {
     let [a, b] = [0xaa, 0x55].map(|fill| {
         let mut c = Cpu::new();
         c.core.memory.fill(fill);
-        assemble(&mut c, source.as_bytes()).unwrap();
+        assemble(&mut c, sorted(source).as_bytes()).unwrap();
         c.core.memory
     });
     a.iter().zip(&b[..]).map(|(a, b)| a == b).collect()
@@ -27,7 +27,7 @@ fn used(source: &str) -> Vec<bool> {
 
 fn assembled(source: &str) -> (Cpu, u16) {
     let mut c = Cpu::new();
-    let origin = assemble(&mut c, source.as_bytes()).unwrap();
+    let origin = assemble(&mut c, sorted(source).as_bytes()).unwrap();
     (c, origin)
 }
 
@@ -35,7 +35,7 @@ fn assembled(source: &str) -> (Cpu, u16) {
 fn the_image_is_its_sources() {
     let mut c = Cpu::new();
     for source in ALL {
-        assemble(&mut c, source.as_bytes()).unwrap();
+        assemble(&mut c, sorted(source).as_bytes()).unwrap();
     }
     let (below, rom) = c.core.memory.split_at(BASE);
     assert!(

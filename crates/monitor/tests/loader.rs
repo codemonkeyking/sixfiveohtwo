@@ -150,10 +150,7 @@ fn a_source_with_overlays() {
             "ov.asm",
             "* = $0A00\n  LDA #$2A\n  RTS\n.overlay 0\n  LDA #$11\n.overlay 3\n  LDA #$44\n",
         ),
-        (
-            "fw.asm",
-            "* = $0A00\n  RTS\n* = $F000\n  RTS\n.overlay 0\n  NOP\n",
-        ),
+        ("fw.asm", "* = $0A00\n  RTS\n* = $F000\n  RTS\n"),
     ]);
     loads(&mut s, "ov.asm", "0A00");
     assert_eq!(s.bytes(0x0a00, 3), [0xa9, 0x2a, 0x60]);

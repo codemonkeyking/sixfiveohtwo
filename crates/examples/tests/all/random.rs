@@ -512,7 +512,8 @@ fn random_lines(seed: u64) -> String {
         };
         let any = w.random.below(LINES as u64);
         let name = w.random.below(16);
-        let near = (i.saturating_sub(REACH) as u64 + w.random.below(2 * REACH as u64))
+        let near = (i as u64 + w.random.below(2 * REACH as u64))
+            .saturating_sub(REACH as u64)
             .min(LINES as u64 - 1);
         let byte = w.random.below(256);
         let word = w.random.below(0x1_0000);
@@ -575,4 +576,159 @@ fn random_lines_assemble_as_on_the_host() {
         None,
         "an address differs in\n{source}"
     );
+}
+
+/// Odd lines, each in a source of its own.
+const ODD: usize = 400;
+
+/// A line that is often wrong: a mode that the instruction may not have, a
+/// value that may not fit, a directive with something else behind it.
+fn odd_line(random: &mut Random, modes: &[(String, String)]) -> String {
+    let mut pick = |of: &[&str]| of[random.below(of.len() as u64) as usize].to_owned();
+    let value = pick(&[
+        "0",
+        "$10",
+        "255",
+        "256",
+        "300",
+        "$100",
+        "$FFFF",
+        "65535",
+        "65536",
+        "70000",
+        "$12345",
+        "$80000000",
+        "99999999999",
+        "zp",
+        "far",
+        "late",
+        "nowhere",
+        "<far",
+        ">far",
+        "<late",
+        "$",
+        "zp+1",
+        "zp+256",
+        "far+65535",
+        "far+65536",
+        "zp+zp",
+        "zp+",
+        "$FF+1",
+        "<$1FF+1",
+        "12x",
+        "$1G",
+        "-1",
+        "",
+        "A",
+    ]);
+    let shape = pick(&[
+        "#V", "V", "V,X", "V,Y", "(V,X)", "(V),Y", "(V)", "(V", "V,", "V,Z", "(V),X", "(V,Y)", "",
+        "A", "a", "# V", "V , x", "#V,X", "V V",
+    ]);
+    let directive = pick(&[
+        ".byte V",
+        ".byte V,1",
+        ".byte",
+        ".byte 1,",
+        ".byte ,",
+        "* = V",
+        "* V",
+        ".org V",
+        ".org",
+        "n = V",
+        "zp = V",
+        "lda = V",
+        "n =",
+        "= V",
+        "far:",
+        "n: n:",
+        "n: .byte 1",
+        "1x: NOP",
+        ".text \"a\"",
+        ".text \"a",
+        ".text a",
+        ".text",
+        ".text \"",
+        ".need",
+        ".need zp",
+        ".need late",
+        ".need a,b",
+        ".need a b",
+        ".needs",
+        ".endneed",
+        ".endneed x",
+        ".overlay x",
+        ".overlay 99",
+        ".overlay -1",
+        ".overlays",
+        "two 1",
+        "two 1,2,3",
+        "two",
+        "two V,1",
+        ".macro",
+        ".macro 1",
+        ".endmacro",
+        ".include",
+        ".include x",
+        ".include \"gone.asm\"",
+        ".what",
+        "LDAX",
+        "LD",
+        "LDA#1",
+        "nop:",
+        "n : NOP",
+    ]);
+    let n = random.below(modes.len() as u64) as usize;
+    if random.below(3) == 0 {
+        directive.replace('V', &value)
+    } else {
+        format!("{} {}", modes[n].0, shape.replace('V', &value))
+    }
+}
+
+/// What one assembler refuses, the other does too, and for the same reason (ADR
+/// 0169).
+#[test]
+fn odd_lines_are_refused_as_on_the_host() {
+    let modes = modes();
+    let mut random = Random(seed());
+    let mut workshop = Workshop::with_source("");
+    let mut wrong = Vec::new();
+    let mut refused = 0;
+    for _ in 0..ODD {
+        let line = odd_line(&mut random, &modes);
+        let source = format!(
+            "* = $1000\nzp = $20\nfar = $1234\n.macro two a, b\n  LDA #a\n  LDX #b\n.endmacro\n  \
+             NOP\n{line}\nlate:\n  RTS\n"
+        );
+        workshop.root.write("odd.asm", &source);
+        let _ = std::fs::remove_file(workshop.root.join("odd"));
+        let printed = workshop.enter("asm odd.asm");
+        let image = std::fs::read(workshop.root.join("odd")).ok();
+        let mut c = Cpu::new();
+        let options = six_assemble::Options {
+            dir: Some(workshop.root.path()),
+            ..Default::default()
+        };
+        match six_assemble::assemble_with(&mut c, source.as_bytes(), &options) {
+            Ok(origin) => {
+                let same = image.as_ref().is_some_and(|image| {
+                    let start = usize::from(origin);
+                    let host = &c.core.memory[start..start + image.len() - 2];
+                    image[..2] == origin.to_le_bytes() && &image[2..] == host
+                });
+                if !same {
+                    wrong.push(format!("{line}: the host takes it\n    {printed}"));
+                }
+            }
+            Err(err) => {
+                refused += 1;
+                if image.is_some() || !printed.contains(&format!(": {err}\n")) {
+                    wrong.push(format!("{line}: the host says {err}\n    {printed}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
+    assert!((ODD / 4..ODD).contains(&refused), "{refused} refused");
 }

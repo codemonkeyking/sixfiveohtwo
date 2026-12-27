@@ -268,7 +268,12 @@ Feature: The 6502 assembler (ADR 0096)
       | NOP\n.overlay 32\n                  | 2    | an overlay is 0 to 31: .overlay 32  |
       | GO\n                                | 1    | unsupported: GO                     |
       | NOP\nLda = 5\n                      | 2    | a name cannot be an instruction: Lda |
-      | X = later\nlater:\n                 | 1    | invalid constant: X                 |
+      | X = later\nlater:\n                 | 1    | invalid constant: X = later         |
+      | NOP\nLDA 70000\n                    | 2    | value does not fit 16 bits: 70000   |
+      | STX $1234,X\n                       | 1    | unknown mnemonic: STX               |
+      | .need\n                             | 1    | invalid .need: .need                |
+      | .macro m a\nNOP\n.endmacro\nm\n     | 4    | macro m needs 1 arguments, got 0    |
+      | * = $FFFF\nNOP\nNOP\n               | 3    | the program passes $FFFF            |
       | .macro m\nNOP\n                     | 2    | missing .endmacro                   |
       | RTS\n.org $0A00\nNOP\n              | 3    | origin moves backwards              |
       | LDA #'HI'\n                        | 1    | undefined label: 'HI'               |

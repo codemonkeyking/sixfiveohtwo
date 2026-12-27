@@ -162,10 +162,7 @@ fn sources_may_not_write_everywhere() {
         ("last.asm", "* = $C7FF\n  RTS\n"),
         ("past.asm", "* = $C800\n  RTS\n"),
         ("bin/sh.asm", "* = $BB00\n  RTS\n"),
-        (
-            "fw.asm",
-            "* = $0A00\n  RTS\n* = $F000\n  RTS\n.overlay 0\n  NOP\n",
-        ),
+        ("fw.asm", "* = $0A00\n  RTS\n* = $F000\n  RTS\n"),
     ]);
     assert_all(
         &mut f,
