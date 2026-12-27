@@ -139,9 +139,9 @@ On the screen `ls` prints as many equal columns as fit, in order down each. Into
 
 ```
 /$ ls bin
-asm.c        cecho.c      date.asm     play.asm     snake.c      xmas.c
-carols.c     clock.c      echo.asm     run.c        swarm.c
-carols.h     cplot.c      make.c       sh.asm       vi.asm
+asm.c        cecho.c      date.asm     make.c       sh.asm       vi.asm
+carols.c     clock.c      echo.asm     play.asm     snake.c      xmas.c
+carols.h     cplot.c      lunar.c      run.c        swarm.c
 cc.c         cpp.c        mcc.c        sleep.asm    whistle.mp3
 ```
 

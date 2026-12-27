@@ -44,6 +44,14 @@ Steam train and whistle (examples/bin/whistle.mp3)
       -ac 1 -ar 22050 -c:a pcm_s16le -bitexact whistle.wav
   and then made an MP3 of 80 kbit/s.
 
+Tunes of the Lunar New Year card (examples/lib/lunar/tunes.h, ADR 0167)
+  Traditional Chinese melodies, without their words. Fengyang Flower Drum (HAN1
+  508), Bai Xinnian (Shanxi 668), Da Qi Luozi Ying Xinnian (HAN2 94) and Zizhu
+  Diao (HAN1 513) follow the Essen folk song collection, in the abc notation of
+  Seymour Shlien, https://ifdo.ca/~seymour/runabc/esac/; Mo Li Hua follows John
+  Chambers, http://trillian.mit.edu/~jc/music/abc/China/. The plucked part and
+  the drums were written for this demo.
+
 nanomp3 (the package nanomp3-core, used by crates/sound)
   https://github.com/robbie01/nanomp3, under the MIT license or the Apache
   License 2.0. A port of minimp3, https://github.com/lieff/minimp3, which is
