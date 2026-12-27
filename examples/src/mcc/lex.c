@@ -166,6 +166,22 @@ static int skipblank(int c)
     return c;
 }
 
+/* peek returns the next character that is no space or line end, and leaves it
+ * there. */
+static int peek(void)
+{
+    int c;
+
+    do {
+        c = getch();
+        if (c == '\n') {
+            bol = 1;
+        }
+    } while (c == ' ' || c == '\t' || c == '\r' || c == '\n');
+    ungetch(c);
+    return c;
+}
+
 static void add_lib(const char* base)
 {
     unsigned char i;
@@ -450,6 +466,7 @@ static void number(int c)
     }
 }
 
+/* string reads a literal, and those that follow it, as one. */
 static void string(void)
 {
     int c;
@@ -460,7 +477,11 @@ static void string(void)
     for (;;) {
         c = getch();
         if (c == '"') {
-            break;
+            if (peek() != '"') {
+                break;
+            }
+            getch();
+            continue;
         }
         if (c < 0 || c == '\n') {
             fail("unterminated string");

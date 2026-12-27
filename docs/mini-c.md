@@ -36,11 +36,11 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 ## The subset
 
-- Functions with parameters, and prototypes. `main` is required and returns when the program ends.
-- Types `int`, `char` (unsigned), `signed char`, `short`, `unsigned`, `long`, `unsigned long`, `void`, pointers, arrays, `struct`, `union` and `enum`; `typedef` names and casts `(type)e`. An `int` is 16 bits and a `long` 32.
-- Locals, declared in any block (`int a = 1, *b = &a;`) or in a `for` header, visible to the end of the block. Globals, `static` and `extern`, initializers (`{1, 2}`, `"text"`, `&g`), and arrays up to two dimensions and more.
+- Functions with parameters, and prototypes, also inside a function. `main` is required and returns when the program ends.
+- Types `int`, `char` (unsigned), `signed char`, `short`, `unsigned`, `long`, `unsigned long`, `void`, pointers, arrays, pointers to functions and arrays (`int (*f[4])(char*)`), `struct`, `union` and `enum`; `typedef` names and casts `(type)e`. An `int` is 16 bits and a `long` 32.
+- Locals, declared in any block (`int a = 1, *b = &a;`) or in a `for` header, visible to the end of the block, as are the tags, `typedef` names and `enum` constants of a block. Globals, `static` and `extern`, initializers (`{1, 2}`, `"text"`, `&g`, `f`), and arrays up to two dimensions and more.
 - Statements: expression, declaration, `if`/`else` (`else if` chains; an `else` goes with the nearest `if`), `while`, `do`/`while`, `for` (any clause may be empty), `switch` with `case` constants and `default` (fall-through as in C), `break`, `continue`, `return`, `goto` with labels, block, and the empty statement.
-- Expressions, loosest first: comma, assignment (`=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`), `a ? b : c`, `||`, `&&`, `|`, `^`, `&`, `==` `!=`, `<` `<=` `>` `>=`, `<<` `>>`, `+` `-`, `*` `/` `%`, unary `-` `+` `!` `~` `*` `&` `++` `--` `sizeof`, postfix `[i]` `++` `--`, calls, names, and number, character and string literals. Values are 16-bit signed unless the type is `unsigned` or `long`.
+- Expressions, loosest first: comma, assignment (`=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`), `a ? b : c`, `||`, `&&`, `|`, `^`, `&`, `==` `!=`, `<` `<=` `>` `>=`, `<<` `>>`, `+` `-`, `*` `/` `%`, unary `-` `+` `!` `~` `*` `&` `++` `--` `sizeof`, postfix `[i]` `++` `--`, calls, names, and number, character and string literals, of which those side by side are one. Values are 16-bit signed unless the type is `unsigned` or `long`.
 - Macros and conditional directives are `cpp`'s ([below](#the-preprocessor)); `mcc` itself stops with `run cpp first` at a `#define`, an `#if`, an `#include "name"` or any other directive but `#include <name.h>`, `#line` and `#pragma`. `NULL` is 0. `#line N "file"` sets the file and line that errors report.
 - `#include <name.h>` reads `/lib/mcc/name.h` and makes the output include `/lib/mcc/name.asm` once. The source and one header are open at once. `/* */` comments work; `//` does not.
 - Anything else (`float`, `double`, `long long`, a struct passed by value) stops with `unsupported: name`.
@@ -57,6 +57,7 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 - `*p` and `p[i]` load and store one byte through a `char*` and two through any other pointer. `&x` takes the address of a local, a parameter, `*p` or `p[i]`. A pointer to a local dangles once its function returns.
 - `p + n`, `n + p` and `p - n` scale by the size of what `p` points to (1 for `char`, 2 otherwise); `p - q` gives the distance in those units. Pointer comparisons are unsigned. `void*` can be passed and compared but not dereferenced or scaled.
+- The name of a function is a pointer to it, with or without `&`, and `p(1)` or `(*p)(1)` calls through one ([ADR 0162](adr/0162-function-pointers.md)). Arguments convert to the parameters in the type of `p`; behind `()` they are only promoted. In a program with [overlays](#overlays) the pointer leads to a stub in main memory, so it works from every segment.
 - `sizeof` gives a constant (`char` 1, `int` and pointers 2, `long` 4, arrays and structs their full size); its operand is not evaluated. `++` and `--` step a pointer by the size of its target; a postfix form yields the old value.
 - `break` leaves the nearest loop or `switch`; `continue` goes to the next test (the step of a `for`) of the nearest loop, even from inside a `switch`. A repeated `case`, a second `default`, and a `case` outside a `switch` are errors.
 - `examples/mcc/loops.c`, `pointers.c` and `switch.c` print one line for each rule.
@@ -64,7 +65,7 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 ## Types and data
 
 - Arithmetic converts to the common type: `char` to `int`, then `int` < `unsigned` < `long` < `unsigned long`. Unsigned `/`, `%`, `>>` and the compares are unsigned; a decimal literal from 32768 to 65535 is `unsigned`, and one that does not fit 16 bits is `long`. A cast to `char` keeps the low byte, and to `signed char` sign-extends it.
-- An array decays to a pointer to its first element, so `a[i]`, `*(a + i)` and passing `a` to a function agree. `int a[] = {1, 2, 3}` and `char s[] = "hi"` take their length from the initializer.
+- An array decays to a pointer to its first element, so `a[i]`, `*(a + i)` and passing `a` to a function agree. `int a[] = {1, 2, 3}` and `char s[] = "hi"` take their length from the initializer. The braces of an inner array or struct may be left out.
 - A `struct` or `union` has members at cumulative offsets (a union overlays them); `.` and `->` reach them, and `s = t` copies the bytes. A struct cannot be passed or returned by value; pass a pointer.
 - A global without an initializer is zero at every start. Initialized globals sit in the program. Globals together are limited to about 40,000 bytes; a local frame is limited to 250 bytes, so put a big array at file scope.
 - `case` labels, array lengths, enum values and global initializers may be constant expressions, with `sizeof`, enum names, casts, and the address of a fixed place such as a hardware register, `&*(unsigned char*)0x0900`.

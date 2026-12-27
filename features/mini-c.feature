@@ -586,7 +586,14 @@ Feature: The mini-C compiler (ADR 0086)
       | int main(void) {\n  double d;\n}\n                    | bad.c:2: unsupported: double                 |
       | struct s { int a; };\nint f(struct s v) { return 1; }\n  | bad.c:2: unsupported: struct by value        |
       | int main(void) {\n  goto nowhere;\n}\n                  | bad.c:3: undefined label: nowhere            |
-      | extern int ghost;\nint main(void) {\n  return 0;\n}\n   | bad.c:5: undefined: ghost                    |
+      | int f(int a) { return a; }\nint main(void) {\n  int (*p)(int) = f;\n  return p();\n}\n | bad.c:4: wrong number of arguments to a pointer |
+      | int f(int a) { int a; return a; }\nint main(void) { return 0; }\n | bad.c:1: duplicate name: a |
+      | int main(void) {\n  int x = 1;\n  return x();\n}\n | bad.c:3: not a function |
+      | int x = 1;\nint x = 2;\nint main(void) { return 0; }\n | bad.c:2: redefined: x |
+      | int x;\nlong x;\nint main(void) { return 0; }\n | bad.c:2: conflicting declaration of x |
+      | int f(void)(int);\nint main(void) { return 0; }\n | bad.c:1: a function cannot return that type |
+      | int f(int a) { return a; }\nint main(void) {\n  f = 0;\n  return 0;\n}\n | bad.c:3: invalid assignment |
+      | extern int ghost;\nint main(void) {\n  return ghost;\n}\n   | bad.c:5: undefined: ghost                    |
       | int main(void) {\n  int n;\n  switch (1) { case n: ; }\n}\n | bad.c:3: not a constant                 |
       | int f(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j);\n | bad.c:1: too many parameters |
       | int n;\nint* p = &(n + 1);\nint main(void) { return 0; }\n | bad.c:2: not a constant                 |
@@ -657,6 +664,126 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell shows "constant -12288 2\n"
     And the shell shows "variable -12288 2\n"
     And the shell shows "unsigned 40000\n"
+
+  Scenario Outline: Function pointers
+    Given I write the file "fptr.c":
+      """
+      #include <stdio.h>
+      typedef long op(long, int);
+      long add(long a, int b) { return a + b; }
+      long sub(long a, int b) { return a - b; }
+      op *choose(int n), *last;
+      long (*ops[2])(long, int) = {add, &sub};
+      struct key { char c; void (*run)(char *s, unsigned char n); } keys[2];
+      void show(char *s, unsigned char n) { printf("%s %d\n", s, n); }
+      op *choose(int n) { return n ? sub : add; }
+      int twice(int f(int), int x) { return (*f)(f(x)); }
+      int inc(int x) { return x + 1; }
+      int none() { return 7; }
+      int (*say)(const char *, ...) = printf;
+      int main(void) {
+        int (*any)() = none;
+        printf("table %ld %ld\n", ops[0](70000, 5), (*ops[1])(70000, 5));
+        printf("chosen %ld %ld\n", choose(0)(1, 2), choose(1)(1, 2));
+        printf("twice %d\n", twice(inc, 5));
+        printf("none %d\n", any());
+        any = inc;
+        printf("any %d\n", any(8));
+        keys[1].run = show;
+        keys[1].run("member", 257);
+        last = add;
+        printf("same %d %d %d\n", last == ops[0], last == ops[1], last != 0);
+        say("said %d %s\n", 3, "times");
+        return 0;
+      }
+      """
+    When I enter the shell command "<mcc> fptr.c"
+    And I enter the shell command "./fptr.asm"
+    Then the shell shows "table 70005 69995\n"
+    And the shell shows "chosen 3 -1\n"
+    And the shell shows "twice 7\n"
+    And the shell shows "none 7\n"
+    And the shell shows "any 9\n"
+    And the shell shows "member 1\n"
+    And the shell shows "same 1 0 1\n"
+    And the shell shows "said 3 times\n"
+
+    Examples:
+      | mcc                     |
+      | mcc                     |
+      | mcc -overlay -segsize 1 |
+      | mcc -paged -segsize 1   |
+
+  Scenario: Names end with their block
+    Given I write the file "scope.c":
+      """
+      #include <stdio.h>
+      struct T { int x; };
+      typedef int num;
+      enum { A = 1 };
+      static struct { int n; } hidden = {3};
+      int size(void) {
+        struct T { char y; };
+        typedef char num;
+        enum { A = 5 };
+        return 100 * sizeof(struct T) + 10 * sizeof(num) + A;
+      }
+      int twice(int);
+      int main(void) {
+        int k = 0;
+        printf("inner %d\n", size());
+        printf("outer %d\n", 100 * (int)sizeof(struct T) + 10 * (int)sizeof(num) + A);
+        {
+          int num = 4;
+          int twice(int);
+          num = twice(num);
+          printf("hides %d\n", num);
+        }
+        goto num;
+        k = 9;
+      num:
+        printf("label %d %d\n", k, hidden.n);
+        return 0;
+      }
+      int twice(int n) { return n + n; }
+      """
+    When I enter the shell command "mcc scope.c"
+    And I enter the shell command "./scope.asm"
+    Then the shell shows "inner 115\n"
+    And the shell shows "outer 221\n"
+    And the shell shows "hides 8\n"
+    And the shell shows "label 0 3\n"
+
+  Scenario: Lists without inner braces, and strings side by side
+    Given I write the file "lists.c":
+      """
+      #include <stdio.h>
+      struct { char c[2]; int n; } a[] = {1, 2, 300, {{4}, 500}, {5, 6, 600},};
+      char *s = "abc"
+                "def" "g";
+      int x;
+      int x = 3;
+      int x;
+      extern int nobody;
+      int f(), g(int), v = 5;
+      int f(int n) { return g(n) + v; }
+      int g(int n) { return n * 2; }
+      int main(void) {
+        int m[2][2] = {1, 2, 3, 4};
+        int (*row)[2] = m;
+        printf("lists %d %d %d %d\n", (int)(sizeof a / sizeof a[0]), a[0].n, a[1].c[1] + a[1].n, a[2].c[1]);
+        printf("row %d %d\n", row[1][0], (*row)[1]);
+        printf("string %s %d\n", s, (int)sizeof("ab" "c"));
+        printf("again %d %d\n", x, f(1));
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc lists.c"
+    And I enter the shell command "./lists.asm"
+    Then the shell shows "lists 3 300 500 6\n"
+    And the shell shows "row 3 2\n"
+    And the shell shows "string abcdefg 4\n"
+    And the shell shows "again 3 7\n"
 
   Scenario: Deep expressions and statements
     Given I write the file "deep.c":

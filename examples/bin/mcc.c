@@ -73,6 +73,20 @@ static void finish(void)
     } else {
         fputs("MCCALLMAIN:\n  JMP F_main\n", outf);
     }
+    /* a pointer to a function is P_name (ADR 0162) */
+    for (i = 0; i < nfuncs; ++i) {
+        if (FSIG(i) & 128) {
+            if (overlay) {
+                fprintf(outf, "P_%s:\n  JSR MCFAR\n  .byte <F_%s, >F_%s, FSEG_%s\n  RTS\n", FNAME(i), FNAME(i), FNAME(i), FNAME(i));
+            } else {
+                fprintf(outf, "P_%s = F_%s\n", FNAME(i), FNAME(i));
+            }
+        }
+    }
+    if (usedptr) {
+        /* the pointer is below the A bytes of arguments */
+        fputs("MCCALP:\n  TAY\n  LDA (MCSP),Y\n  STA MCCALJ+1\n  INY\n  LDA (MCSP),Y\n  STA MCCALJ+2\n  DEY\n  TYA\nMCCALJ:\n  JMP $0000\n", outf);
+    }
     off = 0;
     for (s = 0; s < nstr; ++s) {
         fprintf(outf, "S_%u:\n", s);

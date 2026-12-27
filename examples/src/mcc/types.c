@@ -11,6 +11,7 @@
 #define KIND_PTR  2
 #define KIND_ARR  3
 #define KIND_AGG  4 /* struct or union */
+#define KIND_FUNC 5
 
 #define TY_INT   0
 #define TY_CHAR  1
@@ -26,12 +27,20 @@ static unsigned char tflag[MAXTYPES];   /* 1 for a signed integer; for an aggreg
 #define T_ISUNION 2
 #define T_ISDONE  4                     /* it has been defined */
 static unsigned tbytes[MAXTYPES];
-static unsigned char ttarget[MAXTYPES]; /* a pointer's or array's element */
+static unsigned char ttarget[MAXTYPES]; /* a pointer's or array's element, or what a function returns */
 static unsigned char ntypes;
 
 static unsigned char mtype[MAXMEM];
 static unsigned char mowner[MAXMEM]; /* the aggregate a member belongs to */
 static unsigned char nmem;
+static unsigned char typescope; /* the first type of the innermost block */
+
+/* How a function is called: the number of parameters in bits 0-3, and whether
+ * more may follow (...) or nothing is said about them (). Then their types. */
+#define SIG_MORE 16
+#define SIG_NONE 32
+#define MAXPARAMS 9 /* there is room for 15 in the number */
+#define SIGSIZE  (1 + MAXPARAMS)
 
 static void defint(unsigned char t, unsigned char kind, unsigned bytes, unsigned char sgn)
 {
@@ -50,6 +59,7 @@ static void inittypes(void)
     defint(TY_LONG, KIND_INT, 4, 1);
     defint(TY_ULONG, KIND_INT, 4, 0);
     ntypes = TY_FIXED;
+    typescope = TY_FIXED;
 }
 
 static unsigned char newtype(unsigned char kind, unsigned bytes)
@@ -79,12 +89,42 @@ static unsigned char mkptr(unsigned char t)
     return i;
 }
 
+/* isdata is false for void, a function, and a struct that is not defined yet. */
+static unsigned char isdata(unsigned char t)
+{
+    return (unsigned char)(tkind[t] != KIND_VOID && tkind[t] != KIND_FUNC
+                           && (tkind[t] != KIND_AGG || (tflag[t] & T_ISDONE) != 0));
+}
+
+/* mkfunc is the type of the functions that return t and are called as sig says. */
+static unsigned char mkfunc(unsigned char t, const unsigned char* sig)
+{
+    unsigned char i;
+    unsigned char j;
+    unsigned char old[SIGSIZE];
+
+    for (i = TY_FIXED; i < ntypes; ++i) {
+        if (tkind[i] == KIND_FUNC && ttarget[i] == t) {
+            bankget(old, NM_FTYS + i * SIGSIZE, SIGSIZE);
+            for (j = 0; j <= (sig[0] & 15) && old[j] == sig[j]; ++j) {
+            }
+            if (j > (sig[0] & 15)) {
+                return i;
+            }
+        }
+    }
+    i = newtype(KIND_FUNC, 0);
+    ttarget[i] = t;
+    bankput(sig, NM_FTYS + i * SIGSIZE, SIGSIZE);
+    return i;
+}
+
 static unsigned char mkarr(unsigned char t, unsigned n)
 {
     unsigned char i;
     unsigned long total;
 
-    if (tkind[t] == KIND_VOID || (tkind[t] == KIND_AGG && !(tflag[t] & T_ISDONE))) {
+    if (!isdata(t)) {
         fail("array of an incomplete type");
     }
     total = (unsigned long)n * tbytes[t];
@@ -106,6 +146,7 @@ static unsigned char isint(unsigned char t) { return tkind[t] == KIND_INT; }
 static unsigned char isptr(unsigned char t) { return tkind[t] == KIND_PTR; }
 static unsigned char isarr(unsigned char t) { return tkind[t] == KIND_ARR; }
 static unsigned char isagg(unsigned char t) { return tkind[t] == KIND_AGG; }
+static unsigned char isfunc(unsigned char t) { return tkind[t] == KIND_FUNC; }
 static unsigned char islong(unsigned char t) { return tkind[t] == KIND_INT && tbytes[t] == 4; }
 /* A value of an unsigned integer type, or of a pointer, compares unsigned. */
 static unsigned char isuns(unsigned char t) { return tkind[t] != KIND_INT || !tflag[t]; }
@@ -151,17 +192,19 @@ static unsigned pointee(unsigned char t)
         fail("not a pointer");
     }
     e = ttarget[t];
-    if (tkind[e] == KIND_VOID || (isagg(e) && !(tflag[e] & T_ISDONE))) {
+    if (!isdata(e)) {
         fail("not a pointer to a complete type");
     }
     return tbytes[e];
 }
 
-static int findtag(const char* name, unsigned char isunion)
+/* findtag looks for a tag from the newest type down to the type first. */
+static int findtag(const char* name, unsigned char isunion, unsigned char first)
 {
     unsigned char i;
 
-    for (i = TY_FIXED; i < ntypes; ++i) {
+    for (i = ntypes; i > first; ) {
+        --i;
         if (tkind[i] == KIND_AGG && (tflag[i] & T_ISUNION) == (isunion ? T_ISUNION : 0) && name[0] != 0 && strcmp(TTAG(i), name) == 0) {
             return i;
         }
@@ -183,7 +226,7 @@ static void addmember(unsigned char t, const char* name, unsigned char mt)
 {
     unsigned char i;
 
-    if (tkind[mt] == KIND_VOID || (isagg(mt) && !(tflag[mt] & T_ISDONE))) {
+    if (!isdata(mt)) {
         fail("member of an incomplete type");
     }
     for (i = 0; i < nmem; ++i) {

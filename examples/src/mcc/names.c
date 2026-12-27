@@ -14,6 +14,7 @@
 #define NM_LABS  0x4200 /* 16 goto labels */
 
 #define NM_TCNT  0x7220 /* 160 types, 2 bytes each, to 0x7360: the length of an array */
+#define NM_FTYS  0x7360 /* 160 types, 10 bytes each, to 0x79A0: how a function type is called */
 #define NM_EVAL  0x7C40 /* 64 enum constants, 4 bytes each, to 0x7D40 */
 #define NM_MOFF  0x7D40 /* 96 members, 2 bytes each, to 0x7E00: the offset of a member */
 

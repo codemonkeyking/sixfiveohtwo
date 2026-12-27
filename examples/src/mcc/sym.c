@@ -9,12 +9,11 @@
 #define MAXENUMS  64
 #define MAXTYPEDEFS 32
 #define MAXLABELS 16
-#define MAXPARAMS 9 /* FSIG has room for 15 */
 
 /* A function has two bytes under the ROM (names.c, ADR 0158). FSIG holds nparams
  * in bits 0-3, variadic in bit 4, in bit 5 whether the function is in the
- * segment being written (ADR 0130), and in bit 6 whether it stays in main memory
- * (ADR 0131). FRTYPES holds the return type in bits 0-6, with defined in bit 7. */
+ * segment being written (ADR 0130), in bit 6 whether it stays in main memory
+ * (ADR 0131), and in bit 7 whether its address is taken (ADR 0162). FRTYPES holds the return type in bits 0-6, with defined in bit 7. */
 #define FSIG(i)       hibyte(HI_FSIG + (i))
 #define SETFSIG(i, v) SETHIBYTE(HI_FSIG + (i), (v))
 #define FRTYPES(i)    hibyte(HI_FRTYPE + (i))
@@ -27,9 +26,12 @@
 #define GTYPE(i)      hibyte(HI_GTYPE + (i))
 #define SETGTYPE(i, v) SETHIBYTE(HI_GTYPE + (i), (v))
 #define GDEFINED(i)   hibyte(HI_GDEF + (i))
+#define G_ZERO 1 /* defined without an initializer */
+#define G_INIT 2 /* defined with one */
+#define G_USED 4
 #define SETGDEFINED(i, v) SETHIBYTE(HI_GDEF + (i), (v))
 
-static unsigned char pty[MAXPARAMS]; /* the parameter types of the function being declared */
+static unsigned char pty[SIGSIZE]; /* how the function being declared is called; [0] is set last */
 static unsigned newlabel(void);
 static unsigned char nfuncs;
 
@@ -49,9 +51,11 @@ static unsigned long datasize;        /* bytes of globals, to refuse a program t
 static unsigned long bssoff;          /* bytes of zeroed globals, which follow the program */
 
 static unsigned char nenums;
+static unsigned char enumscope;       /* the first one of the innermost block */
 
 static unsigned char tdtype[MAXTYPEDEFS];
 static unsigned char ntypedefs;
+static unsigned char tdscope;
 
 static unsigned llab[MAXLABELS];
 static unsigned char ldef[MAXLABELS];
@@ -68,32 +72,40 @@ static int findfunc(const char* name)
     return -1;
 }
 
-/* declfunc records a prototype or a definition and returns its index. The
- * parameter types are those of the current function's parameters. */
-static int declfunc(const char* name, unsigned char variadic, unsigned char defining, unsigned char rtype)
+/* declfunc records a prototype or a definition and returns its index. A () says
+ * nothing about a function that is known, and may be told more later. */
+static int declfunc(const char* name, const unsigned char* sig, unsigned char defining, unsigned char rtype)
 {
     int i = findfunc(name);
+    unsigned char old = 0;
+    unsigned char how = (unsigned char)(sig[0] & 31);
 
     if (i < 0) {
         if (nfuncs == MAXFUNCS) {
             fail("too many functions");
         }
-        if (rtype > 127) {
-            fail("too many types"); /* FRTYPES has 7 bits for it */
-        }
         i = nfuncs++;
         SETFNAME(i, name);
-        SETFSIG(i, (unsigned char)(curparams | (variadic ? 16 : 0) | (depth > 1 ? 64 : 0))); /* the library stays */
-        SETFRTYPES(i, rtype);
-        hiput(pty, HI_PTYS + i * MAXPARAMS, MAXPARAMS);
-    } else if (FNPARAMS(i) != curparams || FVARIADIC(i) != variadic) {
-        fail2("conflicting declaration of ", name);
-    }
-    if (defining) {
-        if (FDEFINED(i)) {
-            fail2("redefined: ", name);
+        SETFRTYPES(i, 0);
+        old = (unsigned char)(depth > 1 ? 64 : 0); /* the library stays */
+    } else {
+        old = FSIG(i);
+        if (!defining && (sig[0] & SIG_NONE)) {
+            return i;
         }
-        SETFRTYPES(i, FRTYPES(i) | 128);
+        if ((old & 31) != how && ((old & 31) != 0 || FDEFINED(i))) {
+            fail2("conflicting declaration of ", name);
+        }
+    }
+    if (rtype > 127) {
+        fail("too many types"); /* FRTYPES has 7 bits for it */
+    }
+    if (!FDEFINED(i)) {
+        SETFSIG(i, (unsigned char)((old & 224) | how));
+        SETFRTYPES(i, (unsigned char)(rtype | (defining ? 128 : 0)));
+        hiput(sig + 1, HI_PTYS + i * MAXPARAMS, MAXPARAMS);
+    } else if (defining) {
+        fail2("redefined: ", name);
     }
     return i;
 }
@@ -125,7 +137,7 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
     if (nvars == MAXVARS) {
         fail("too many variables");
     }
-    if (tkind[type] == KIND_VOID || (isagg(type) && !(tflag[type] & T_ISDONE))) {
+    if (!isdata(type)) {
         fail("a variable cannot have that type");
     }
     SETVNAME(nvars, name);
@@ -139,7 +151,7 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
         if (curparams == MAXPARAMS) {
             fail("too many parameters");
         }
-        pty[curparams++] = type;
+        pty[++curparams] = type;
         curpbytes += pushsize(type);
         vpos[nvars] = curpbytes;
     } else {
@@ -212,8 +224,9 @@ static int findglobal(const char* name)
     return -1;
 }
 
-/* addglobal records a global, or finds the one an extern declared. */
-static unsigned char addglobal(const char* name, unsigned char type, unsigned char defining)
+/* addglobal records a global, or finds the one that is declared. how is 0 for
+ * extern, else G_ZERO or G_INIT. It may be defined again, once with a value. */
+static unsigned char addglobal(const char* name, unsigned char type, unsigned char how)
 {
     int i = findglobal(name);
 
@@ -225,14 +238,21 @@ static unsigned char addglobal(const char* name, unsigned char type, unsigned ch
         SETGNAME(i, name);
         SETGDEFINED(i, 0);
         SETGOFF(i, 0);
+        SETGTYPE(i, type);
+    } else if (GTYPE(i) != type) {
+        fail2("conflicting declaration of ", name);
     }
-    SETGTYPE(i, type);
-    if (defining) {
-        if (GDEFINED(i)) {
-            fail2("redefined: ", name);
-        }
-        SETGDEFINED(i, 1);
+    if (GDEFINED(i) & how & G_INIT) {
+        fail2("redefined: ", name);
     }
+    if (how == G_INIT) {
+        SETGOFF(i, 0); /* its place among the zeroed ones stays empty */
+    } else if (how == G_ZERO && !(GDEFINED(i) & (G_ZERO | G_INIT))) {
+        SETGOFF(i, (unsigned)bssoff + 1);
+        bssoff += tbytes[type];
+        datasize += tbytes[type];
+    }
+    SETGDEFINED(i, GDEFINED(i) | how);
     return (unsigned char)i;
 }
 
@@ -240,7 +260,7 @@ static void addenum(const char* name, long value)
 {
     unsigned char i;
 
-    for (i = 0; i < nenums; ++i) {
+    for (i = enumscope; i < nenums; ++i) {
         if (strcmp(ENAME(i), name) == 0) {
             fail2("redefined: ", name);
         }
@@ -255,7 +275,8 @@ static void addenum(const char* name, long value)
 static int findenum(const char* name)
 {
     unsigned char i;
-    for (i = 0; i < nenums; ++i) {
+    for (i = nenums; i > 0; ) {
+        --i;
         if (strcmp(ENAME(i), name) == 0) {
             return i;
         }
@@ -267,7 +288,7 @@ static void addtypedef(const char* name, unsigned char type)
 {
     unsigned char i;
 
-    for (i = 0; i < ntypedefs; ++i) {
+    for (i = tdscope; i < ntypedefs; ++i) {
         if (strcmp(TDNAME(i), name) == 0) {
             fail2("redefined: ", name);
         }
@@ -282,7 +303,8 @@ static void addtypedef(const char* name, unsigned char type)
 static int findtypedef(const char* name)
 {
     unsigned char i;
-    for (i = 0; i < ntypedefs; ++i) {
+    for (i = ntypedefs; i > 0; ) {
+        --i;
         if (strcmp(TDNAME(i), name) == 0) {
             return i;
         }
