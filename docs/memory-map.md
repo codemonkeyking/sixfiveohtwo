@@ -7,10 +7,10 @@ How the map could be built from real chips: [hardware.md](hardware.md) ([ADR 010
 ## Main memory
 
 ```
-$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`, cc65 C runtime `$C0`–`$FF` ([ADR 0071](adr/0071-cc65-c-programs.md)))
+$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`, C runtime `$C0`–`$FF` ([ADR 0071](adr/0071-cc65-c-programs.md)))
 $0100 ─┼─ $01FF   hardware stack (S)
 $0200 ─┼─ $02FF   monitor line buffer (from `$0280` vi's search text while vi runs)
-$0300 ─┼─ $03FF   shell pipeline table, then the offsets of the words of a line (ADR 0128), while the shell runs; free RAM otherwise (vi yank buffer while vi runs)
+$0300 ─┼─ $03FF   shell pipeline table, then the offsets of the words of a line (ADR 0128), while the shell runs; free RAM otherwise (vi yank buffer while vi runs, return addresses of overlays in C, ADR 0159)
 $0400 ─┼─ $04FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
 $0500 ─┼─ $05FF   OS current directory text (CWDBUF); the keys of a command while vi runs (ADR 0155)
 $0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here); the keys that `.` repeats while vi runs
@@ -20,7 +20,7 @@ $0A00 ─┼─ $1FFF   programs (default origin `$0A00`; /bin programs and vi l
 $2000 ─┼─ $9FFF   main RAM for code and data; while RAMRD/RAMWRT is on, the window onto the `BANKSEL` bank
 $A000 ─┼─ $BAFF   programs and data (C programs end at `$BB00`)
 $BB00 ─┼─ $C7FF   the resident shell, /bin/sh (3,328 bytes; programs may not write it, ADR 0110)
-$C800 ─┼─ $CFFF   C stack (2 KiB, cc65 and mcc programs); while no program runs, the second part of the shell, fetched from bank 1 before every line (ADR 0144)
+$C800 ─┼─ $CFFF   C stack (2 KiB); while no program runs, the second part of the shell, fetched from bank 1 before every line (ADR 0144)
 $D000 ─┼─ $D8FF   ROM: monitor extension (opcode tables, D listing, one-line assembler, CLS, cursor wait; ADR 0063); free from `$D870` (ADR 0153)
 $D900 ─┼─ $EEFF   ROM: OS syscalls (syscall and entry jump table `$D900`–`$D938`, cold entry `$D91E` loads /bin/sh; ADR 0065, ADR 0085, ADR 0110); `$DFD0`–`$E3FF` is the kernal's shape routines and their entries, OVAL `$E3F1`, RECT `$E3F4`, FRECT `$E3F7`, POLY `$E3FA` and FPOLY `$E3FD` (ADR 0118); `$E400`–`$E7FF` is its block entries, PRINT `$E400`, PRINTN `$E403`, MCOPY `$E406` and MFILL `$E409`, and their routines (ADR 0116), then the rest of FPOLY from `$E624`; `$E800`–`$EDFF` holds the monitor extension's `n/` bank-line routine (ADR 0107); `$E9C2`–`$EA78` holds helpers of the kernal's WAVPLAY and its entries, WAVPLAY `$EA73` and WAVSTOP `$EA76` (ADR 0122); `$EA79`–`$EDFF` is the kernal's sprite routines and their entries, TRNDRAW `$EDF1` and SPRTURN `$EDF4` (ADR 0120), SPRPUT `$EDF7`, SPRPLOT `$EDFA` and SPRDRAW `$EDFD` (ADR 0119); the image loader (ADR 0108) follows the syscalls, below `$DFD0`; its block buffer is `$0700`, and the hidden `/dev/image` serves a host-built image to it
 $EF00 ─┼─ $EF9A   ROM: kernal HCHAR body (ADR 0073); `$EFA0`–`$EFAE` the IRQ handler (ADR 0113), `$EFB0`–`$EFC7` the power-on beep (ADR 0114, ADR 0121); free: `$EF33`–`$EF9F` and from `$EFC8` (ADR 0153) (the line stepping that LINE and POLY share is at `$EE00`, ADR 0076)

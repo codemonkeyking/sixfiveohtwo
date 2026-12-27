@@ -332,6 +332,47 @@ fn native_mode_needs_tools_that_load() {
     assert_eq!(exec(&mut f, "hi"), "build /bin/hi.asm");
 }
 
+/// A tool with segments, as mcc is.
+#[test]
+fn native_mode_takes_tools_with_segments() {
+    let (mut f, root) = native(&["cc", "asm"], &[("bin/hi.asm", HI)]);
+    let tool = |load: u8, n: u8| {
+        let head = [0xff, 0xff, 0x00, load, n, 0, 0x00, load];
+        [&head[..], b"\x60", b"\x01\x00\x01\x00\x60"].concat()
+    };
+    for (body, want) in [
+        (tool(0x0a, 1), "build /bin/hi.asm"),
+        (tool(0xbb, 1), "/dev/image: 00 0B 60"),
+        (tool(0x0a, 9), "/dev/image: 00 0B 60"),
+    ] {
+        root.write("bin/run", body);
+        assert_eq!(exec(&mut f, "hi"), want);
+    }
+}
+
+#[test]
+fn native_mode_runs_an_image_that_is_not_older_than_its_source() {
+    let files: [(&str, &[u8]); 2] = [("bin/hi.asm", HI), ("bin/hi.img", TOOL)];
+    let (mut f, root) = native(&["run", "cc", "asm"], &files);
+    let set = |name: &str, seconds: u64| {
+        let file = fs::File::options().write(true).open(root.join(name));
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+        file.unwrap().set_modified(time).unwrap();
+    };
+    set("bin/hi.asm", 1000);
+    for (time, want) in [
+        (999, "build /bin/hi.asm"),
+        (1000, "/bin/hi.img: 00 0A 60"),
+        (1001, "/bin/hi.img: 00 0A 60"),
+    ] {
+        set("bin/hi.img", time);
+        assert_eq!(exec(&mut f, "hi"), want, "{time}");
+    }
+    // What would not load is built again.
+    root.write("bin/hi.img", b"");
+    assert_eq!(exec(&mut f, "hi"), "build /bin/hi.asm");
+}
+
 #[test]
 fn the_host_builds_the_startup_screen() {
     let files = [("bin/splash.asm", HI), ("splash.asm", HI)];

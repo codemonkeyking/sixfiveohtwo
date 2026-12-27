@@ -41,7 +41,7 @@ ICON_HELP := 📖
 
 EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin paint ttt
 
-.PHONY: help cc65 clib test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
+.PHONY: help tools test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -51,45 +51,8 @@ help: ## Show available targets
 		}' $(MAKEFILE_LIST)
 	@printf '\n'
 
-CC65_VERSION := V2.19
-CC65_REPO    := https://github.com/cc65/cc65.git
-CC65_DIR     := $(CURDIR)/tools/cc65
-CC65_STAMP   := $(CC65_DIR)/.version
-export SIX_CC65 ?= $(CC65_DIR)
-
-cc65: ## Build the pinned cc65 C toolchain into tools/cc65 (ADR 0071)
-	@if [ -f "$(CC65_STAMP)" ] && [ "$$(cat "$(CC65_STAMP)")" = "$(CC65_VERSION)" ]; then \
-		printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  cc65 $(CC65_VERSION) already built\n'; \
-		exit 0; \
-	fi; \
-	command -v cc >/dev/null 2>&1 || { printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  cc65 needs a host C compiler (cc)\n'; exit 1; }; \
-	printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)building cc65 $(CC65_VERSION)$(C_RESET)\n'; \
-	src="$(CURDIR)/tools/cc65-src"; \
-	rm -rf "$$src" "$(CC65_DIR)"; \
-	git -c advice.detachedHead=false clone --quiet --depth 1 --branch $(CC65_VERSION) $(CC65_REPO) "$$src" && \
-	$(MAKE) -s -C "$$src" -j4 PREFIX="$(CC65_DIR)" >/dev/null && \
-	$(MAKE) -s -C "$$src" install PREFIX="$(CC65_DIR)" >/dev/null && \
-	rm -rf "$$src" && \
-	printf '%s' "$(CC65_VERSION)" > "$(CC65_STAMP)" && \
-	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  cc65 $(CC65_VERSION) in tools/cc65\n'
-
-CLIB_SRC := $(wildcard lib/six/*.s lib/six/*.c)
-CLIB_OUT := $(CC65_DIR)/six
-
-clib: cc65 ## Build the C runtime of six into tools/cc65/six (six.lib, six.cfg, six.h, sixsys.h)
-	@set -e; \
-	bin="$(CC65_DIR)/bin"; out="$(CLIB_OUT)"; obj="$$out/obj"; \
-	mkdir -p "$$obj" "$$out/include"; \
-	for src in $(CLIB_SRC); do \
-		base=$$(basename "$$src"); \
-		"$$bin/cl65" -t none -O -I include -c -o "$$obj/$${base%.*}.o" "$$src"; \
-	done; \
-	cp "$(CC65_DIR)/share/cc65/lib/none.lib" "$$out/six.lib.tmp"; \
-	"$$bin/ar65" a "$$out/six.lib.tmp" "$$obj"/*.o; \
-	mv "$$out/six.lib.tmp" "$$out/six.lib"; \
-	cp lib/six/six.cfg "$$out/six.cfg"; \
-	cp include/six.h include/sixsys.h "$$out/include/"; \
-	printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  C runtime of six in tools/cc65/six\n'
+tools: ## Build the tools of examples/bin that are written in C with themselves (ADR 0159)
+	@$(CARGO) run --quiet --locked --release --package six-examples --bin six-tools
 
 # The parts of a gate run at once; cargo makes those that share a build wait.
 # Their output stays in target/gate until the next run.
@@ -126,16 +89,16 @@ done; \
 exit "$$fail"
 endef
 
-test: clib ## Run the tests with 90% line coverage, and those of the C examples
+test: ## Run the tests with 90% line coverage, and those of the C examples
 	$(call AT_ONCE,$(TEST_PARTS))
 
 lint: ## Check the format, and run clippy
 	$(call AT_ONCE,$(LINT_PARTS))
 
-bdd: clib ## Run the Gherkin features, and the c-testsuite if it has been fetched
+bdd: ## Run the Gherkin features, and the c-testsuite if it has been fetched
 	$(call AT_ONCE,$(BDD_PARTS))
 
-check: clib ## Run test, lint and bdd at once
+check: ## Run test, lint and bdd at once
 	$(call AT_ONCE,$(LINT_PARTS) $(TEST_PARTS) $(BDD_PARTS))
 
 fmt: ## Format the code
@@ -179,15 +142,15 @@ c-testsuite-fetch: ## Fetch the c-testsuite C tests at a pinned commit (ISC and 
 	@curl -fsSL $(C_TESTSUITE_URL) | tar xz -C $(C_TESTSUITE_DIR) --strip-components=1
 	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched c-testsuite $(C_TESTSUITE_SHA) into $(C_TESTSUITE_DIR)\n'
 
-c-testsuite: clib c-testsuite-fetch ## Compile the c-testsuite C89 tests with mcc and compare their output (ADR 0092)
+c-testsuite: c-testsuite-fetch ## Compile the c-testsuite C89 tests with mcc and compare their output (ADR 0092)
 	@C_TESTSUITE_REQUIRED=1 $(CARGO) test --quiet --locked --release --package six-features --test c_testsuite -- --nocapture
 
 SIX := $(CARGO) run --quiet --locked --release --package six --
 
-run: clib ## Boot the OS shell with examples/ mounted as / (six -root examples)
+run: ## Boot the OS shell with examples/ mounted as / (six -root examples)
 	@$(SIX) -root examples < /dev/tty
 
-dmg: clib ## Build the macOS app and its disk image into target/dmg (ADR 0150)
+dmg: ## Build the macOS app and its disk image into target/dmg (ADR 0150)
 	@CARGO="$(CARGO)" scripts/dmg.sh
 
 lorem: ## Run examples/lorem.asm

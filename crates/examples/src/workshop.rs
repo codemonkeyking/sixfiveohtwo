@@ -7,7 +7,7 @@ use six_computer::Computer;
 use six_monitor::{Host, Options, SHELL};
 use six_osfs::Fs;
 
-use crate::{Compiler, Root, bin, repository};
+use crate::{Root, repository};
 
 /// A machine at the shell's prompt with the tools of cc in /bin and a source in
 /// /bin/prog.c.
@@ -33,8 +33,7 @@ impl Workshop {
     pub fn new(source: &Path) -> Self {
         let root = Root::with_shell(&[("bin/prog.c", fs::read(source).unwrap())]);
         for tool in ["cpp", "mcc", "asm"] {
-            let image = Compiler::Cc65.build(&bin(&format!("{tool}.c")));
-            root.write(&format!("bin/{tool}"), &image[..]);
+            root.copy(&format!("examples/bin/{tool}"), &format!("bin/{tool}"));
         }
         let examples = repository().join("examples");
         copy_all(&root, source.parent().unwrap(), "bin", ".h");

@@ -80,14 +80,6 @@ jobs:
       - name: Install cargo-llvm-cov
         if: steps.llvm-cov-cache.outputs.cache-hit != 'true'
         run: cargo install cargo-llvm-cov --version "$CARGO_LLVM_COV_VERSION" --locked
-      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
-      # build is cached by that tag.
-      - id: cc65-version
-        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        with:
-          path: tools/cc65
-          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
       # Klaus Dormann's functional test (GPLv3, fetched, not committed). The
       # target fails, rather than skips, when the binary is missing.
       - run: make functional
@@ -131,14 +123,6 @@ jobs:
           path: target
           key: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: six-${{ github.job }}-${{ runner.os }}-${{ env.RUST_VERSION }}-
-      # cc65 builds from source at the tag in the Makefile (ADR 0071); the
-      # build is cached by that tag.
-      - id: cc65-version
-        run: echo "version=$(sed -n 's/^CC65_VERSION *:= *//p' Makefile)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        with:
-          path: tools/cc65
-          key: cc65-${{ runner.os }}-${{ steps.cc65-version.outputs.version }}
       # c-testsuite (ISC and LGPL tests, fetched at a pinned commit, not
       # committed). `make bdd` then runs it with the features.
       - run: make c-testsuite-fetch

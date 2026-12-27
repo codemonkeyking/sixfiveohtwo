@@ -247,7 +247,7 @@ fn the_shell_of_bin_fits() {
 
 /// The shell's region is named in places that must agree (ADR 0110): SHBASE and
 /// SHEND in the ROM, `SHELL_BASE` and `SHELL_END`, the origin of
-/// examples/bin/sh.asm, and the end of MAIN in six.cfg.
+/// examples/bin/sh.asm, and the end of programs in crt.asm.
 #[test]
 fn the_region_of_the_shell_is_pinned() {
     let words = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -258,12 +258,12 @@ fn the_region_of_the_shell_is_pinned() {
             "{name}"
         );
     }
-    let config = repository().join("lib/six/six.cfg");
+    let startup = repository().join("examples/lib/mcc/crt.asm");
     for (text, want) in [
         (shell(), format!("* = ${SHELL_BASE:04X}")),
         (
-            std::fs::read_to_string(config).unwrap(),
-            format!("__MAINTOP__: type = weak, value = ${SHELL_BASE:04X}"),
+            std::fs::read_to_string(startup).unwrap(),
+            format!("MCSHELL = ${SHELL_BASE:04X}"),
         ),
     ] {
         assert!(

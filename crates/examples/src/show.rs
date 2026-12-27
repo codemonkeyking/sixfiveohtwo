@@ -9,7 +9,7 @@ use six_cpu::{Core, Cpu, Outcome, Stop};
 
 use crate::disc::Port;
 use crate::ear::Listener;
-use crate::{Compiler, Disc, Ears, IMAGE_FILE, JIFFY, Recording, bin};
+use crate::{Disc, Ears, IMAGE_FILE, JIFFY, Recording, bin, image};
 
 /// Where a program returns to.
 const CALLER: u16 = 0x0700;
@@ -63,18 +63,14 @@ fn store_at(core: &Core) -> Option<(u16, u8)> {
 }
 
 impl Show {
-    /// A program of examples/bin from cc65, on its evening.
+    /// A program of examples/bin, on its evening.
     pub fn new(name: &str) -> Self {
-        Show::built(Compiler::Cc65, name)
-    }
-
-    pub fn built(compiler: Compiler, name: &str) -> Self {
-        Show::image(&compiler.build(&bin(name)), EVENING, Disc::default())
+        Show::image(&image(&bin(name)), EVENING, Disc::default())
     }
 
     /// A program of examples/bin that is recorded.
     pub fn recorded(name: &str) -> Self {
-        let image = Compiler::Cc65.build(&bin(name));
+        let image = image(&bin(name));
         Show::prepared(&image, EVENING, Disc::default(), "", |ears, start| {
             ears.all = Some(Recording::new(start));
             ears.melody = Some(Recording::new(start));

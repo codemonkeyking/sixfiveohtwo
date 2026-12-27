@@ -18,10 +18,10 @@ Lets someone use `six` on a Mac by downloading a disk image and double-clicking 
 - **THEN** `make dmg` fails naming it, and there is no disk image of that version
 
 ### Requirement: The app needs nothing else
-The app MUST run on an Apple silicon Mac with macOS 11 or later without Rust, `mise`, cc65 or a checkout, and whatever its working directory is.
+The app MUST run on an Apple silicon Mac with macOS 11 or later without Rust, `mise` or a checkout, and whatever its working directory is.
 
 #### Scenario: Build a C program
-- **GIVEN** a Mac without cc65 and without the repository
+- **GIVEN** a Mac without the repository
 - **WHEN** the user enters `cc -o hi hello.c` and then `./hi` in the app
 - **THEN** the program is built in the machine and prints `HELLO`
 
@@ -109,7 +109,7 @@ The app MUST carry a valid signature: ad hoc by default, or of the Developer ID 
 - **THEN** `make dmg` fails before building and says that a Developer ID is needed
 
 ### Requirement: The licenses come along
-The app MUST hold the license of `six`, `NOTICE`, and the license texts of everything outside that is part of it: the crates, Rust's library, the font and the cc65 runtime. `make dmg` MUST fail if a crate's text is missing.
+The app MUST hold the license of `six`, `NOTICE`, and the license texts of everything outside that is part of it: the crates, Rust's library and the font. `make dmg` MUST fail if a crate's text is missing.
 
 #### Scenario: Crate without a text
 - **WHEN** a crate in the program has no license text and none is recorded for it

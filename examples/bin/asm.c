@@ -171,6 +171,10 @@ int main(int argc, char* argv[])
     strcpy(tmppath, outpath);
     strcat(tmppath, ".tmp");
 
+    initmnem();
+    for (n = 0; n < 256; ++n) {
+        wtab[n] = (unsigned char)isw((char)n);
+    }
     pass = 1;
     runpass(src);
 

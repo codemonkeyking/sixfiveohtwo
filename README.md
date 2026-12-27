@@ -87,12 +87,12 @@ GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unkno
 | Tab; Up, Down; Left, Right, Home, End | Complete a name or show the choices; bring back earlier lines; move in the line |
 | `mon [path]` | Enter the hex monitor; its `X` or `Q` comes back to the shell. With a path, first load that `.asm` or binary and print its load address (then `G` it in the monitor) |
 | `exit` | End the session |
-| a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is compiled with cc65 ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
+| a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is built by `cpp`, `mcc` and `asm` ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
 `/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `play`, `splash`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
-C programs build with a pinned cc65 that `make cc65` puts in `tools/cc65` (`make run` builds it). `#include <six.h>` reaches the kernal, the memory manager, and the syscalls, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md).
+C programs are built inside the machine, by programs in `/bin` that are written in C themselves ([ADR 0159](docs/adr/0159-no-more-cc65.md)). `#include <six.h>` reaches the kernal and the memory manager, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md) and [docs/six-h.md](docs/six-h.md).
 
 `mcc file.c` is a small C compiler that runs inside the machine and writes `file.asm`; run it with `./file.asm`. A source with macros, `#if` or quoted includes goes through `cpp file.c > file.i` first, then `mcc file.i`. It handles most of C's operators and statements, `int`, `unsigned` and `long`, pointers, arrays, `struct`, `union`, `enum`, `typedef`, globals and `<stdio.h>`. `asm file.asm` is an assembler written in mini-C: it writes the load image `file` (the origin, then the bytes), so `asm bin/cpp.asm` makes `cpp` run without the host assembler. See [docs/mini-c.md](docs/mini-c.md#the-assembler).
 
@@ -179,14 +179,14 @@ flowchart LR
 | `examples/bin/splash.asm` | The startup screen: a neon grid and a glowing title that fade in, after the first page of the status deck |
 | `examples/beep.asm` | Plays three notes on the sound device |
 | `examples/bin/carols.c`, `xmas.c`, `carols.h`, `whistle.mp3`, `examples/lib/carols/`, `examples/lib/xmas/` | Twenty Christmas songs for organ, in three parts and random order (`carols`), and a decorated hires tree between Mt. St. Helens and Mt. Hood, under a slowly turning sky, with a train of presents that slowly pulls in to a minute of a recorded steam train and blows steam with its whistle, then drives round to the songs while Santa flies past now and then and takes the train himself for the last song, between a curtain that opens and one that closes (`xmas`; `xmas -n 3` plays three of the songs); `carols.h` is the player, and the songs are in `lib/carols/songs`, made from `songs.asm`; `xmas` loads its scene from `lib/xmas/scene`, which `scene.c` draws |
-| `lib/six/` | cc65 `six` target: linker config, startup, file I/O over the syscalls, conio, kernal wrappers (`make clib`) |
-| `include/six.h` | C bindings for the kernal, soft switches, memory manager, and syscalls |
-| `crates/cc` | Host side of C: runs cc65/ca65/ld65 into a load image |
+| `examples/bin/mcc`, `cpp`, `asm`, `cc`, `run`, `make` | The tools that build C and assembly in the machine, as images that `make tools` builds from their own sources |
+| `examples/lib/mcc/` | The C library: startup, `stdio.h`, `string.h`, `stdlib.h`, and `six.h` for the kernal and the hardware |
+| `crates/cc` | Builds a C source out of sight, with the root's tools in a second machine |
 | `crates/bundle`, `scripts/dmg.sh` | Prepare the macOS app and make its disk image (`make dmg`) |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (hold an arrow to fly, or in a terminal A/D steer and S stops; space fires, Esc quits) |
-| `docs/c.md` | C toolchain, memory layout, runtime, and `six.h` |
+| `docs/c.md`, `docs/six-h.md`, `docs/mini-c.md` | C: building and running, the kernal from C, and the language |
 | `rom/monext.asm` | Monitor extension at `$D000`: opcode tables, D listing, one-line assembler, CLS |
 | `examples/lorem.asm` | Lorem Ipsum at `$0A00`; JSRs CHROUT, then RDKEY (`make lorem`) |
 | `examples/scroll.asm` | Numbered rows, SCROLL, then RDKEY (`make scroll`) |

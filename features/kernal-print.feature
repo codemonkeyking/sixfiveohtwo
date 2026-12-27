@@ -3,6 +3,7 @@ Feature: Block printing (ADR 0116)
   Background:
     Given a reset processor
     And a file workspace
+    And the root has the C tools
 
   Scenario: A program prints a string and a buffer
     Given I write the file "say.asm":

@@ -159,7 +159,7 @@ The extension decides the format, for paths and for `/bin` files alike:
 
 - **Binary:** any other file. The first two bytes are the little-endian load address and the rest is the image. The monitor's former `S` command wrote this format ([ADR 0066](adr/0066-load-images.md)).
 - **Source:** a file ending in `.asm` is assembled at its origin (`$0A00` by default). A relative `.include` path resolves from the file's own host directory, so `examples/bin/vi.asm` includes `../../include/kernal.asm` and `./hello-world.asm` in `examples/` includes `../include/kernal.asm`. A path that starts with `/` resolves from the mounted root, so `.include "/lib/mcc/crt.asm"` works from any directory ([ADR 0086](adr/0086-mini-c-compiler.md)); `/..` stays at `/`. A read of `/include/<name>` that the root does not have falls back to the system include directory, so `../include/kernal.asm` from the root and `../../include/os.asm` from `/bin` also work for `asm` with `examples/` as the root ([ADR 0097](adr/0097-system-includes-under-slash-include.md)).
-- **C:** a file ending in `.c` is compiled on the host with cc65 for the `six` target and loaded at `$0A00` ([C programs](c.md), ADR 0071). A compile error prints as `name: <error>`.
+- **C:** a file ending in `.c` is built by `cpp`, `mcc` and `asm` and loaded at `$0A00` ([C programs](c.md), [ADR 0159](adr/0159-no-more-cc65.md)). A compile error prints as `name: <error>`.
 
 A program that would write the I/O page `$0800`–`$09FF` or `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
 
@@ -172,7 +172,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 - The first start copies the examples into that folder, and never replaces a file that is there. A new version replaces the files you have not changed. If you delete the whole folder, the next start makes it again.
 - `~/Library/Application Support/six/installed` records what was installed. Without it, the app takes every file that differs from its own for yours.
 - The programs are built already. Edit a source, and the next run builds it, which can take minutes at the machine's speed.
-- An image in `/bin` comes before its source. So after an edit to `sh.asm`, `splash.asm` or a command such as `ls.asm`, build its image: `asm -o /bin/ls /bin/ls.asm`. `run`, `cc`, `asm`, `cpp`, `mcc` and `make` are images from cc65; `cc` builds them too, `mcc` with `-overlay`.
+- An image in `/bin` comes before its source. So after an edit to `sh.asm`, `splash.asm` or a command such as `ls.asm`, build its image: `asm -o /bin/ls /bin/ls.asm`. `cc` builds `run`, `cc`, `asm`, `cpp`, `mcc` and `make` too, `mcc` with `-overlay`.
 - `/include` is inside the app, so the include files change with it.
 
 ## Syscalls

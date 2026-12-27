@@ -1,4 +1,4 @@
-/* six.def: the macros of include/six.h (ADR 0123), where each is described.
+/* six.def: the macros of six.h (ADR 0123), which docs/six-h.md describes.
  * cpp reads them at #include <six.h>, because mcc has no #define. */
 #define k_circle(x, y, r, color) k_oval((x), (y), (r), (r), (color))
 #define k_disc(x, y, r, color) k_foval((x), (y), (r), (r), (color))

@@ -40,6 +40,8 @@ static unsigned char xm;      /* macro being expanded, or 255 */
 static unsigned xpos;         /* next body line of it in mtext */
 static char xarg[MAXPAR * ARGLEN];
 
+static unsigned char wtab[256]; /* isw of each character, in a table for the loops */
+
 static int isw(char c)
 {
     return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
@@ -75,23 +77,26 @@ static int startci(const char* s, const char* word)
 /* trim removes leading and trailing blanks from s in place and returns s. */
 static char* trim(char* s)
 {
-    unsigned n;
-    unsigned i;
+    char* from;
+    char* to;
 
-    n = 0;
-    while (isws(s[n])) {
-        ++n;
+    from = s;
+    while (*from == ' ' || *from == '\t' || *from == '\r') {
+        ++from;
     }
-    i = 0;
-    while (s[n] != 0) {
-        s[i] = s[n];
-        ++i;
-        ++n;
+    if (from != s) {
+        to = s;
+        while (*from != 0) {
+            *to++ = *from++;
+        }
+        *to = 0;
+        from = to;
+    } else {
+        from = s + strlen(s);
     }
-    s[i] = 0;
-    while (i > 0 && isws(s[i - 1])) {
-        --i;
-        s[i] = 0;
+    while (from != s && isws(from[-1])) {
+        --from;
+        *from = 0;
     }
     return s;
 }
@@ -101,22 +106,31 @@ static char* pathof(unsigned char d)
     return srcpath + d * MAXPATH;
 }
 
-static int getch(void)
-{
-    unsigned char d;
-    unsigned char p;
+/* The block of the source being read, so that a character costs no index into
+ * the arrays. savesrc and loadsrc keep them in step with depth. */
+static unsigned char* curbuf;
+static unsigned char curpos;
+static unsigned char curn;
 
-    d = (unsigned char)(depth - 1);
-    if (srcpos[d] == srcn[d]) {
-        srcn[d] = (unsigned char)fread(srcbuf + d * BUFN, 1, BUFN, srcf[d]);
-        srcpos[d] = 0;
-        if (srcn[d] == 0) {
-            return -1;
-        }
-    }
-    p = srcpos[d];
-    srcpos[d] = (unsigned char)(p + 1);
-    return srcbuf[d * BUFN + p];
+static void savesrc(void)
+{
+    srcpos[depth - 1] = curpos;
+    srcn[depth - 1] = curn;
+}
+
+static void loadsrc(void)
+{
+    curbuf = srcbuf + (depth - 1) * BUFN;
+    curpos = srcpos[depth - 1];
+    curn = srcn[depth - 1];
+}
+
+/* refill reads the next block and returns 0 at the end of the source. */
+static unsigned char refill(void)
+{
+    curn = (unsigned char)fread(curbuf, 1, BUFN, srcf[depth - 1]);
+    curpos = 0;
+    return curn;
 }
 
 static int pend[2];
@@ -129,68 +143,103 @@ static int nextc(void)
         --npend;
         return pend[npend];
     }
-    return getch();
+    if (curpos == curn && refill() == 0) {
+        return -1;
+    }
+    return curbuf[curpos++];
 }
 
-/* putc1 appends c to line at n, dying when the line is too long. */
-static unsigned putc1(unsigned n, int c)
+static unsigned char linen; /* the characters in line */
+
+/* putc1 appends c to line, dying when the line is too long. */
+static void putc1(char c)
 {
-    if (n >= MAXLINE - 1) {
+    if (linen >= MAXLINE - 1) {
         errline = (unsigned)(srcln[depth - 1] + 1);
         errd = (unsigned char)(depth - 1);
         die("line too long", "");
     }
-    line[n] = (char)c;
-    return n + 1;
+    line[linen] = c;
+    ++linen;
 }
 
 /* rawline reads one line of the current source into line, without its
- * comment. A character literal 'c' outside quotes becomes its $hex code, as
- * in the host. It returns 0 at the end of the source. */
+ * comment and the blanks before it. A character literal 'c' outside quotes
+ * becomes its $hex code, as in the host. It returns 0 at the end of the
+ * source. */
 static int rawline(void)
 {
-    int c;
+    static unsigned char c;
     int c1;
     int c2;
     unsigned char inq;
-    unsigned char skip;
-    unsigned n;
 
     npend = 0;
-    c = nextc();
-    if (c < 0) {
+    if (curpos == curn && refill() == 0) {
         return 0;
     }
     inq = 0;
-    skip = 0;
-    n = 0;
-    while (c >= 0 && c != '\n') {
-        if (c != '\r' && !skip) {
+    linen = 0;
+    for (;;) {
+        if (npend != 0) {
+            c1 = nextc();
+            if (c1 < 0) {
+                break;
+            }
+            c = (unsigned char)c1;
+        } else {
+            if (curpos == curn && refill() == 0) {
+                break;
+            }
+            c = curbuf[curpos];
+            ++curpos;
+        }
+        if (c == '\n') {
+            break;
+        }
+        if (c <= ' ') {
+            if (c == '\r' || (linen == 0 && (c == ' ' || c == '\t'))) {
+                continue;
+            }
+        } else if (c < 'A') {
             if (c == '"') {
                 inq = (unsigned char)(inq ^ 1);
-            }
-            if (c == ';' && !inq) {
-                skip = 1;
+            } else if (c == ';' && !inq) {
+                if (npend != 0) {
+                    c1 = nextc();
+                    if (c1 < 0 || c1 == '\n') {
+                        break;
+                    }
+                }
+                do {
+                    if (curpos == curn && refill() == 0) {
+                        break;
+                    }
+                    c = curbuf[curpos];
+                    ++curpos;
+                } while (c != '\n');
+                break;
             } else if (c == 39 && !inq) {
                 c1 = nextc();
                 c2 = nextc();
                 if (c2 == 39 && c1 >= 32 && c1 <= 126) {
-                    n = putc1(n, '$');
-                    n = putc1(n, "0123456789ABCDEF"[c1 >> 4]);
-                    n = putc1(n, "0123456789ABCDEF"[c1 & 15]);
-                } else {
-                    n = putc1(n, c);
-                    pend[0] = c2;
-                    pend[1] = c1;
-                    npend = 2;
+                    putc1('$');
+                    putc1("0123456789ABCDEF"[c1 >> 4]);
+                    putc1("0123456789ABCDEF"[c1 & 15]);
+                    continue;
                 }
-            } else {
-                n = putc1(n, c);
+                pend[0] = c2;
+                pend[1] = c1;
+                npend = 2;
             }
         }
-        c = nextc();
+        if (linen >= MAXLINE - 1) {
+            putc1(c); /* it reports the line */
+        }
+        line[linen] = c;
+        ++linen;
     }
-    line[n] = 0;
+    line[linen] = 0;
     srcln[depth - 1] = (unsigned)(srcln[depth - 1] + 1);
     errline = srcln[depth - 1];
     errd = (unsigned char)(depth - 1);
@@ -210,7 +259,11 @@ static void pushsrc(const char* path, const char* inc)
     srcln[d] = 0;
     srcpos[d] = 0;
     srcn[d] = 0;
+    if (d != 0) {
+        savesrc();
+    }
     depth = (unsigned char)(d + 1);
+    loadsrc();
 }
 
 /* doinclude opens the file named inc: from the root when it starts with a
@@ -259,7 +312,7 @@ static int isinclude(void)
     char* p;
     char* q;
 
-    if (!startci(line, ".include")) {
+    if (line[0] != '.' || !startci(line, ".include")) {
         return 0;
     }
     p = line + 8;
@@ -296,6 +349,7 @@ static int nextline(void)
             }
             fclose(srcf[depth - 1]);
             --depth;
+            loadsrc();
             continue;
         }
         trim(line);
@@ -432,7 +486,7 @@ static unsigned char findmacro(void)
     unsigned char m;
     unsigned char n;
 
-    for (n = 0; isw(line[n]); ++n) {
+    for (n = 0; wtab[line[n]]; ++n) {
     }
     if (n == 0 || (line[n] != 0 && !isws(line[n]))) {
         return 255;

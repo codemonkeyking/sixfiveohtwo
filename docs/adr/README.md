@@ -74,14 +74,14 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0068](0068-standard-io-redirection-and-pipes.md) | A standard-I/O port, shell redirection, and pipes through temp files | Accepted |
 | [0069](0069-bitmap-copy.md) | A bank-to-bank copy and BCOPY | Accepted |
 | [0070](0070-bitmap-alpha-blend.md) | The shown hires page is blended over the other page by palette alpha | Accepted |
-| [0071](0071-cc65-c-programs.md) | Compile C with a pinned cc65 build and a go65 target | Accepted |
+| [0071](0071-cc65-c-programs.md) | Compile C with a pinned cc65 build and a go65 target | Superseded by [0159](0159-no-more-cc65.md) |
 | [0072](0072-kernal-wait.md) | Kernal WAIT counts cycles in jiffies | Accepted |
 | [0073](0073-hires-font.md) | An 8×8 hires font in text bank 1 and a kernal HCHAR | Accepted |
 | [0074](0074-kernal-names-four-characters.md) | Kernal and zero-page names have four or more characters | Superseded by ADR 0124 |
 | [0075](0075-real-time-clock.md) | A real-time clock in the I/O page | Accepted |
 | [0076](0076-kernal-line.md) | A kernal LINE for hires lines | Accepted |
 | [0077](0077-dev-standard-streams.md) | A virtual /dev with the standard streams | Accepted |
-| [0078](0078-cache-compiled-c.md) | A host cache for compiled C programs | Accepted |
+| [0078](0078-cache-compiled-c.md) | A host cache for compiled C programs | Superseded by [0159](0159-no-more-cc65.md) |
 | [0079](0079-opt-in-hardware-brk.md) | An opt-in hardware BRK | Accepted |
 | [0080](0080-path-aware-local-gates.md) | Local commit gates follow the staged files | Accepted; its table superseded by ADR 0142 |
 | [0081](0081-path-aware-ci.md) | Pull request checks follow the changed files | Accepted; its table superseded by ADR 0142 |
@@ -162,3 +162,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0156](0156-quotes-and-lists.md) | Quotes and lists in the shell | Accepted |
 | [0157](0157-joystick-and-mouse.md) | A joystick and mouse port, driven by the window | Accepted |
 | [0158](0158-ram-under-the-rom.md) | RAM under the ROM, mapped in by two switches | Accepted |
+| [0159](0159-no-more-cc65.md) | C is built inside the machine only, by tools whose images are committed | Accepted |

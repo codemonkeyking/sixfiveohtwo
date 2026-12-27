@@ -1718,6 +1718,9 @@ version = "0.1.0"
 dependencies = [
  "sha2",
  "six-assemble",
+ "six-computer",
+ "six-monitor",
+ "six-osfs",
  "six-testroot",
 ]
 

@@ -1,0 +1,14 @@
+//! The tests of the C examples. They are one program, so that they run at once
+//! and build each example once.
+
+mod common;
+
+mod bindings;
+mod builds;
+mod carols;
+mod paged;
+mod scene;
+mod swarm;
+mod tools;
+mod train;
+mod tree;

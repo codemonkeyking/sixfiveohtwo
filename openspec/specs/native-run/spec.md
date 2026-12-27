@@ -32,14 +32,6 @@ In native build mode, a command that resolves to a `.asm` or `.c` file MUST run 
 - **WHEN** the operator enters `splash`
 - **THEN** it runs at once, and no `run` line is shown
 
-### Requirement: Native mode falls back until the tools exist
-While `/bin/run`, `/bin/cc`, `/bin/asm` (and for C `/bin/cpp` and `/bin/mcc`) are not load images that fit in memory, native mode MUST build with the host path.
-
-#### Scenario: Bootstrap
-- **GIVEN** native mode and a root holding only `bin/asm.c`
-- **WHEN** the operator enters `asm`
-- **THEN** it builds with the host compiler and runs
-
 ### Requirement: The mode is chosen by flag
 `six -build host` MUST use the host assembler and compiler; `-build native` MUST use `run`. Without the flag, `-headless` MUST use host and an interactive `-root` MUST use native.
 
@@ -59,3 +51,19 @@ In native mode the host MUST assemble `ls`, `cat`, `more`, `rm`, `mv`, `mkdir`, 
 - **GIVEN** native mode with all the tools in `/bin`, and a file `a` that holds `xyz`
 - **WHEN** the operator enters `cat a > b`
 - **THEN** the host file `b` holds `xyz`
+
+### Requirement: A fresh image runs directly
+In native build mode a command that resolves to `name.asm` or `name.c` MUST run `name.img` beside it, as any image and without `run`, when that is an image that loads and is not older than the source.
+
+#### Scenario: A redirect after the first run
+- **GIVEN** native mode, all the tools in `/bin`, and a program that was built by an earlier run
+- **WHEN** the operator enters it with `> out.txt`
+- **THEN** the host file `out.txt` holds its output, and no `run` line is shown
+
+### Requirement: Native mode needs the tools
+While `/bin/run`, `/bin/cc` and `/bin/asm` (and for C `/bin/cpp` and `/bin/mcc`) are not images that fit in memory, plain or with segments, native mode MUST build as `-build host` does.
+
+#### Scenario: Only an assembler
+- **GIVEN** native mode and a root without `/bin/run`
+- **WHEN** the operator enters `hello` for `bin/hello.asm`
+- **THEN** the host assembles it and it runs

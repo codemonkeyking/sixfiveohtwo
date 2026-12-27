@@ -3,6 +3,7 @@ Feature: Christmas demos in C (examples/bin/carols.c and xmas.c, ADR 0115)
   Background:
     Given a reset processor
     And a file workspace
+    And the root has the C tools
     And the root has the file "bin/carols.h" from "examples/bin/carols.h"
     And the root has the file "lib/carols/songs" from "examples/lib/carols/songs"
     And the root has the file "lib/xmas/scene.h" from "examples/lib/xmas/scene.h"

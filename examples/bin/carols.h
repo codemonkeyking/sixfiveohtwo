@@ -78,12 +78,12 @@ static struct part parts[PARTS] = {
     { 0, 0, 0, 4, BASS,    0xF0, (volatile struct pipe*)&SNDCTL3, 0 }
 };
 static unsigned char song_tempo;
+static unsigned char quiet;                     /* ticks until a part has something to do */
+static unsigned char waited;                    /* ticks since one had */
 static unsigned file_at;                        /* the next byte to read */
 static unsigned char order[SONGS];              /* song numbers, shuffled */
 
-/* The locals here are ordinary ones, which are the fast kind for mcc, and cc65
- * makes them static, its fast kind. cpp drops the pragma. */
-#pragma static-locals (push, on)
+/* The locals here are ordinary ones, which are the fast kind for mcc. */
 
 /* Let every part fade slowly. */
 static void carol_release(void)
@@ -238,6 +238,8 @@ static unsigned char carol_start(unsigned char n)
         p->left = 1;
         p->note = 0;
     }
+    waited = 0;
+    quiet = 1;
     return good;
 }
 
@@ -245,16 +247,27 @@ static unsigned char carol_start(unsigned char n)
 static unsigned char carol_tick(void)
 {
     static unsigned char width = THIN, narrow, turn;
-    unsigned char note, left, length, begun;
+    unsigned char note, left, soon, passed, length, begun;
     unsigned period;
     const unsigned char* at;
     struct part* p;
     volatile struct pipe* pipe;
 
+    if (++waited != quiet) {
+        goto sway;      /* no part has anything to do, as on most ticks */
+    }
+    passed = waited;
+    waited = 0;
+    quiet = 255;
     begun = 0;
     for (p = parts; p; p = p->next) {
-        left = --p->left;
+        left = p->left - passed;
+        p->left = left;
         if (left) {
+            soon = left > BREATH ? left - BREATH : left;
+            if (soon < quiet) {
+                quiet = soon;
+            }
             if (left == BREATH) {
                 /* A pipe has one level, so a repeated note needs a breath. */
                 at = p->at;
@@ -275,7 +288,12 @@ static unsigned char carol_tick(void)
             return 1;
         }
         p->at = at + 2;
-        p->left = length * song_tempo;
+        left = length * song_tempo;
+        p->left = left;
+        soon = left > BREATH ? left - BREATH : left;
+        if (soon < quiet) {
+            quiet = soon;
+        }
         p->note = note;
         pipe = p->pipe;
         if (note) {
@@ -308,6 +326,7 @@ static unsigned char carol_tick(void)
             SNDCTL3 = BASS | SNDGATE;
         }
     }
+sway:
     if (++turn & 1) {
         if (narrow) {
             narrow = --width != THIN;
@@ -318,7 +337,5 @@ static unsigned char carol_tick(void)
     }
     return 0;
 }
-
-#pragma static-locals (pop)
 
 #endif

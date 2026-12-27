@@ -8,19 +8,10 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 5, no more cc65 | Large | Ready, as `macos-installer` is done; several decisions are open |
-| 2 | item 2, serial or network port | Large | Ready: the ROM has 829 bytes free (ADR 0153); low priority, may be deferred |
-| 3 | item 3, prebuilt ROM images | Medium | Last: it freezes the ROM layout, so everything that changes the ROM comes before it |
+| 1 | item 2, serial or network port | Large | Ready: the ROM has 829 bytes free (ADR 0153); low priority, may be deferred |
+| 2 | item 3, prebuilt ROM images | Medium | Last: it freezes the ROM layout, so everything that changes the ROM comes before it |
 
 ## Items
 
 2. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
 3. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
-5. **No more cc65.** "remove all of the cc65 dependencies as we are compiling with `mcc` now". Every C example, `mcc` included, already builds inside the machine (ADR 0125), and the macOS app runs without cc65 (ADR 0150). What goes: `make cc65` and `make clib`, `lib/six/`, `crates/cc` with its cache, `-cc65` and `$SIX_CC65`, the steps in CI, `#pragma static-locals` and the like in the examples, and cc65's entries in `NOTICE` and `crates/bundle/licenses/`. What still needs it, and so comes first:
-    - The start: `mcc`, `cpp`, `asm`, `cc` and `run` are C programs, and without their images nothing can compile them. To decide: commit their images, built by the last version of themselves, with a test that the sources still build the same bytes; or fetch them from a release.
-    - `-build host` compiles C with cc65, and is the default with `-headless`. To decide: whether it then builds C inside the machine, or refuses it. `.asm` files keep the host assembler, which builds the ROM.
-    - The tests that compare both builds of a program (`crates/examples`), or run only the one from cc65 (`xmas`, `carols`). cc65 is the check on `mcc` today; the c-testsuite and recorded results would have to replace it.
-    - Speed and size: `mcc` does not optimize (`xmas` sets its scene in 18 seconds, where the build from cc65 takes 5), and the self-compiled `mcc` needs `-overlay`. Measure how long the tools take to build a program, at the machine's speed and in the tests, before and after.
-    - What cc65 can do and `mcc` cannot, such as function pointers, if a program of the user's needs it.
-
-    Needs ADRs that supersede 0071 and 0078, and changes `docs/c.md`, `docs/mini-c.md`, the README and the slides. Do it after the change `macos-installer`, whose `crates/bundle` compiles the tools with cc65.

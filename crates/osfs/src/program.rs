@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use cap_std::fs::MetadataExt;
 use six_assemble::{Options, Segment, assemble_overlays, hostfile};
 use six_computer::bank::{first_firmware, first_firmware_change};
 use six_cpu::Cpu;
@@ -125,7 +126,10 @@ impl Fs {
         if self.native_build
             && let Some(source) = self.native_source(name)
         {
-            return Ok(Program::Build(source));
+            return Ok(match self.fresh_image(&source) {
+                Some(image) => Program::Image(image),
+                None => Program::Build(source),
+            });
         }
         if name.contains(&b'/') {
             return self.load(memory, name);
@@ -151,6 +155,17 @@ impl Fs {
         self.stage(memory, abs)
     }
 
+    /// The bytes of a program's image, which a source is built into first.
+    pub fn image(&mut self, memory: &Bank, path: &[u8]) -> Result<Vec<u8>, Refusal> {
+        match self.load(memory, path)? {
+            Program::Image(abs) if abs != IMAGE_STAGE.as_bytes() => {
+                let body = self.root.read(rel(&abs));
+                Ok(body.map_err(Errno::from)?)
+            }
+            _ => Ok(std::mem::take(&mut self.staged)),
+        }
+    }
+
     fn find_command(&self, name: &[u8]) -> Option<Vec<u8>> {
         let paths = ["", ".asm", ".c"].map(|end| [b"/bin/", name, end.as_bytes()].concat());
         paths.into_iter().find(|path| self.is_file(path))
@@ -173,15 +188,35 @@ impl Fs {
         native.then_some(abs)
     }
 
+    /// The image that `run` built from a source, unless the source is newer. It
+    /// runs as any image does, and so keeps the pipes and redirects that a
+    /// build would lose.
+    fn fresh_image(&self, source: &[u8]) -> Option<Vec<u8>> {
+        let name = &source[..source.len() - extension(source).len()];
+        let image = [name, b".img"].concat();
+        let time = |abs: &[u8]| Some(self.metadata(abs).ok()?.mtime());
+        let fresh = time(&image)? >= time(source)? && self.loadable(&image);
+        fresh.then_some(image)
+    }
+
     /// Reports whether a file is an image that the loader would accept: an
     /// address and at least one byte, none below `PROGRAM_BASE` or in firmware.
-    /// A tool built too large for memory does not count as installed.
+    /// A tool built too large for memory does not count as installed. The
+    /// segments of an extended image are for the loader to check.
     fn loadable(&self, abs: &[u8]) -> bool {
         let body = self.root.read(rel(abs)).unwrap_or_default();
-        let [low, high, main @ ..] = &body[..] else {
-            return false;
+        let (load, main) = match &body[..] {
+            [0xff, 0xff, low, high, len_low, len_high, _, _, rest @ ..] => {
+                let len = u16::from_le_bytes([*len_low, *len_high]);
+                let Some(main) = rest.get(..len.into()) else {
+                    return false;
+                };
+                ([*low, *high], main)
+            }
+            [low, high, main @ ..] => ([*low, *high], main),
+            _ => return false,
         };
-        let load = u16::from_le_bytes([*low, *high]);
+        let load = u16::from_le_bytes(load);
         let end = usize::from(load) + main.len();
         let in_shell = load < SHELL_END && end > usize::from(SHELL_BASE);
         !main.is_empty()

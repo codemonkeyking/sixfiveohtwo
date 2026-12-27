@@ -474,6 +474,10 @@ static void g_epilogue(const char* name, unsigned locals)
 {
     g_flush();
     segest += 5;
+    if (strcmp(name, "main") == 0) {
+        fputs("  LDA #$00\n  STA MCAC\n", outf); /* the status when main has no return */
+        segest += 4;
+    }
     fprintf(outf, "E_%s:\n  LDA #FS_%s\n  JMP MCLEAVE\nFS_%s = $%02X\n", name, name, name, locals);
     if (overlay) {
         fprintf(outf, "FSEG_%s = %d\n", name, curseg & 255); /* 255: resident */

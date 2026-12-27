@@ -22,7 +22,7 @@ classify() {
       # Only the runner of the features reads these.
       features/*) bdd=1 ;;
       # 6502 and C sources: the linter does not read them.
-      rom/*|include/*|examples/*|lib/*|tools/*) test=1 bdd=1 ;;
+      rom/*|include/*|examples/*) test=1 bdd=1 ;;
       # The code, what pins and builds it, the gates, the hooks, the workflow,
       # and anything unrecognized.
       *) test=1 lint=1 bdd=1 ;;

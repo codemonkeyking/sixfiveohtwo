@@ -2,6 +2,10 @@ node_modules/
 crates/cpu/testdata/6502_functional_test.bin
 features/testdata/
 tools/
+# What run keeps beside a source that it builds
+examples/**/*.img
+examples/**/.*.i
+examples/**/.*.asm
 target/
 *.o
 .DS_Store

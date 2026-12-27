@@ -9,8 +9,7 @@
 ; The caller then drops them. The callee leaves its result in MCAC (and MCHI
 ; for a long). A user function runs MCENTER with its locals size and
 ; leaves with MCLEAVE, so its frame from MCFP upward is: locals, saved MCFP,
-; arguments. Zero page $C0-$CF belongs to this runtime, as for cc65 programs
-; (ADR 0071).
+; arguments. Zero page $C0-$CF belongs to this runtime (ADR 0071).
 
 MCSP    = $C0 ; soft stack pointer (hi at $C1)
 MCFP    = $C2 ; frame pointer (hi at $C3)
@@ -27,7 +26,7 @@ MCOUT   = $FDED ; kernal COUT
 MCPRINT = $E400 ; kernal PRINT: the string at MCTXT
 MCTXT   = $0E
 ; The library routines (string.asm, stdio.asm, ...) keep their own pointers in
-; $D0-$D7, which cc65 programs also own but the OS never uses (ADR 0090).
+; $D0-$D7, which the OS never uses (ADR 0090).
 MCZA    = $D0
 MCZB    = $D2
 MCZC    = $D4
@@ -37,6 +36,7 @@ MCFDNO  = $A2
 MCOMODE = $A3
 MCCOUNT = $A4
 MCCOUNH = $A5
+MCEXITS = $AD ; OS: the exit status, main's result or that of exit
 MCARGP  = $AE ; OS: the command line after the command word
 MCLINE  = $0600 ; OS: the typed line
 MCARGS1 = $01 ; a space inside an argument (ADR 0156)
@@ -141,6 +141,8 @@ MCZDONE:
   JSR MCARGS
   LDA #$04
   JSR MCCALLMAIN
+  LDA MCAC
+  STA MCEXITS
   LDA #$04
   JSR MCDROP
   JSR MCFCLOSEALL
@@ -151,7 +153,7 @@ MCZDONE:
 MCSAVSP:
   .byte $00
 
-; MCARGS builds argc and argv from the typed line, as cc65 programs get them,
+; MCARGS builds argc and argv from the typed line,
 ; and pushes argc, then argv, on the soft stack. argv[0] is a copy of the
 ; command word, then the words of the rest of the line, at most 126, split in
 ; place on spaces; the array ends with a null pointer.
@@ -1899,6 +1901,12 @@ MCLUS2:
 ; it, and loads the caller's segment back before returning. FSEG_name is $FF
 ; for a function that is not in a segment (the library). A is passed through.
 ; Segments 0 to 5 are in aux memory, 6 to 31 in the image file (ADR 0130).
+; The caller's address and segment wait in MCFSTK, 3 bytes a call, so that a far
+; call takes no more of the hardware stack than a plain one: mcc compiling its
+; own source would run over it (ADR 0159).
+MCFSTK  = $0300 ; free while a program runs
+MCFSP:
+  .byte $00
 MCOVCUR:
   .byte $FF
 MCFARA:
@@ -1926,17 +1934,20 @@ MCFAR:
   INY
   LDA (MCZB),Y
   STA MCFSEG
+  LDX MCFSP
   CLC
   LDA MCZB
   ADC #$03
-  TAX
+  STA MCFSTK,X
   LDA MCZB+1
   ADC #$00
-  PHA
-  TXA
-  PHA
+  STA MCFSTK+1,X
   LDA MCOVCUR
-  PHA
+  STA MCFSTK+2,X
+  INX
+  INX
+  INX
+  STX MCFSP
   LDA MCFSEG
   CMP #$FF
   BEQ MCFAR1
@@ -1946,13 +1957,23 @@ MCFAR:
 MCFAR1:
   LDA MCFARA
   JSR MCFGO
-  PLA
+  LDX MCFSP
+  DEX
+  DEX
+  DEX
+  STX MCFSP
+  LDA MCFSTK+2,X
   CMP #$FF
   BEQ MCFAR2
   CMP MCOVCUR
   BEQ MCFAR2
   JSR MCOVLOAD
+  LDX MCFSP
 MCFAR2:
+  LDA MCFSTK+1,X
+  PHA
+  LDA MCFSTK,X
+  PHA
   RTS
 MCFGO:
   JMP (MCZA)

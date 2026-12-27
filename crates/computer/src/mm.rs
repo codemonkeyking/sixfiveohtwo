@@ -7,7 +7,7 @@ use six_cpu::Core;
 use six_text::Bank;
 
 use crate::Devices;
-use crate::bank::{protected, touches_video};
+use crate::bank::{IO_LAST, ROM_BASE, protected, touches_video};
 
 pub const MM_BASE: u16 = 0x0880;
 /// Main address, low then high, as the other words.
@@ -98,10 +98,17 @@ fn wrap(at: usize) -> usize {
 }
 
 fn read(from: &Bank, at: usize, n: usize) -> Vec<u8> {
+    if let Some(plain) = from.get(at..at + n) {
+        return plain.to_vec();
+    }
     (0..n).map(|i| from[wrap(at + i)]).collect()
 }
 
 fn write(to: &mut Bank, at: usize, data: &[u8]) {
+    if let Some(plain) = to.get_mut(at..at + data.len()) {
+        plain.copy_from_slice(data);
+        return;
+    }
     for (i, &b) in data.iter().enumerate() {
         to[wrap(at + i)] = b;
     }
@@ -168,12 +175,21 @@ impl Devices {
     }
 
     fn read_main(&self, core: &Core, at: usize, n: usize) -> Vec<u8> {
+        if !self.high_ram() || at + n <= ROM_BASE.into() {
+            return read(&core.memory, at, n);
+        }
         let byte = |i| self.main_load(core, wrap(at + i) as u16);
         (0..n).map(byte).collect()
     }
 
     /// Writes main memory for the memory manager.
     fn store_main(&mut self, core: &mut Core, at: usize, data: &[u8]) {
+        // Overlays are copied thousands of times (ADR 0091), and nothing between
+        // the I/O page and the ROM needs a look at each byte.
+        if at > IO_LAST.into() && at + data.len() <= ROM_BASE.into() && !self.mapper.ram_wrt {
+            core.memory[at..at + data.len()].copy_from_slice(data);
+            return;
+        }
         for (i, &b) in data.iter().enumerate() {
             let addr = wrap(at + i) as u16;
             self.main_store(core, addr, b);

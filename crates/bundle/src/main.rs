@@ -31,7 +31,6 @@ fn licenses(top: &Path, out: &Path) -> Result<(), String> {
     for (from, to) in [
         (top.join("LICENSE"), "LICENSE.txt"),
         (top.join("NOTICE"), "NOTICE.txt"),
-        (recorded.join("cc65.txt"), "cc65.txt"),
         (top.join("crates/window/fonts/OFL.txt"), "JetBrainsMono.txt"),
         (rust_notices()?, "rust-library.html"),
     ] {
@@ -51,11 +50,9 @@ fn bundle(dir: &Path) -> Result<(), String> {
         &contents.join("Info.plist"),
         plist(env!("CARGO_PKG_VERSION")),
     )?;
-    let cc65 = env::var_os("SIX_CC65").map(PathBuf::from);
     let parts = Contents {
         examples: (&top.join("examples"), &tracked(&top, "examples")?),
         include: (&top.join("include"), &tracked(&top, "include")?),
-        cc65: &cc65.unwrap_or_else(|| top.join("tools/cc65")),
         out: &resources,
     };
     parts.prepare()

@@ -3,6 +3,7 @@ Feature: Playing .wav and MP3 files (ADR 0122, 0126)
   Background:
     Given a reset processor
     And a file workspace
+    And the root has the C tools
     And the root has the sample program "play"
 
   Scenario: play plays a file to its end

@@ -34,8 +34,7 @@
  * What runs only at the start or at the end is paged: built by mcc, it stays in
  * the program's file until it is called (ADR 0131). The opening sets
  * the scene, and the curtain is for the start and the finale. What runs in
- * between stays in memory, so the show never waits for the file. cc65 knows no
- * paging and leaves all of it in memory. */
+ * between stays in memory, so the show never waits for the file. */
 
 #pragma resident
 
@@ -44,11 +43,7 @@
 #include "carols.h"
 #include "../lib/xmas/scene.h"
 
-/* Ordinary locals are the fast kind for mcc, and cc65 makes them static, its
- * fast kind (see carols.h). Those that keep a value from call to call say
- * static. */
-#pragma static-locals (push, on)
-
+/* Ordinary locals are the fast kind for mcc. */
 #define MMSTASH 0       /* MMCMD: main memory to a bank */
 #define MMCOPY  4       /* MMCMD: bank to bank */
 #define STEP    18      /* ticks between changes of the lights, a multiple of 6 */
@@ -1096,6 +1091,24 @@ static unsigned char read_songs(int argc, char* argv[])
 #define OUTSIDE 0       /* SNDROOM: no room */
 #define FULL    15      /* SNDVOL and SMPVOL: as loud as it was recorded */
 
+static unsigned char tick, last;        /* the ticks of this pass and the last one with music */
+static signed char owed;        /* ticks that the music is behind */
+
+/* A pass with much to draw takes more than a tick. Play the ticks that it
+ * missed, so that the music keeps its time. Returns 1 when the song is over. */
+static unsigned char catch_up(void)
+{
+    owed += (signed char)(tick - last);
+    last = tick;
+    while (owed > 0) {
+        --owed;
+        if (carol_tick()) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char* argv[])
 {
     unsigned char at = 0, pause = 0, ticks = 0, step = 0, turn = 0, puffs = 2, closed = CLOSED;
@@ -1131,6 +1144,7 @@ int main(int argc, char* argv[])
                 SNDROOM = VENUE;
                 SNDVOL = LOUD;
                 start_song(0);
+                last = TMRCNT;
             }
         } else if (pause) {
             if (--pause == 0) {
@@ -1138,8 +1152,9 @@ int main(int argc, char* argv[])
                     break;              /* the curtain is down and the room silent */
                 }
                 start_song(at);
+                last = TMRCNT;
             }
-        } else if (over || carol_tick()) {
+        } else if (over || carol_tick() || ((tick = TMRCNT) != ++last && catch_up())) {
             pause = FADED;
             if (!over && ++at == songs) {
                 over = 1;
@@ -1201,4 +1216,3 @@ int main(int argc, char* argv[])
     return 0;
 }
 
-#pragma static-locals (pop)

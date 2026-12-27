@@ -3,6 +3,7 @@ Feature: C programs in the OS shell (ADR 0071)
   Background:
     Given a reset processor
     And a file workspace
+    And the root has the C tools
 
   Scenario: A C file runs by path
     Given the root has the file "hello.c" from "examples/hello.c"
@@ -48,7 +49,7 @@ Feature: C programs in the OS shell (ADR 0071)
     Given the root has the file "stdio.c" from "crates/cc/testdata/stdio.c"
     When I enter the shell command "./stdio.c"
     Then the shell shows "got abc"
-    And the shell shows "1 1 2 1"
+    And the shell shows "1 1"
     And the file "t.txt" holds text "abc\n"
     And the shell shows "ren 0 -1"
     And the file "w.txt" holds text "r\n"
@@ -57,14 +58,14 @@ Feature: C programs in the OS shell (ADR 0071)
   Scenario: A compile error is reported
     Given I write text "int main( {\n" to "bad.c"
     When I enter the shell command "./bad.c"
-    Then the shell shows "./bad.c: bad.c(1): Error:"
+    Then the shell shows "./bad.c: bad.c:1: "
     And the shell prompt is "/$ "
 
-  Scenario: A missing toolchain is reported
-    Given the C toolchain is "/nowhere"
-    And the root has the file "hello.c" from "examples/hello.c"
-    When I enter the shell command "./hello.c"
-    Then the shell shows "./hello.c: cc65 not found: /nowhere"
+  Scenario: A root without a compiler
+    Given the root has the file "hello.c" from "examples/hello.c"
+    When I enter the shell command "rm bin/mcc"
+    And I enter the shell command "./hello.c"
+    Then the shell shows "./hello.c: no C compiler: /bin/mcc is missing"
 
   Scenario: cplot draws frames until a key
     Given the root has the file "bin/cplot.c" from "examples/bin/cplot.c"

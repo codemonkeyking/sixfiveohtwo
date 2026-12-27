@@ -303,33 +303,6 @@ Feature: The 6502 assembler (ADR 0096)
       | switch  |
       | types   |
 
-  Scenario: asm built by mcc assembles like the cc65 build
-    Given the root has the mini-C compiler
-    And the root has the file "hello.c" from "examples/mcc/hello.c"
-    When I enter the shell command "cpp bin/asm.c > bin/asm.i"
-    And I enter the shell command "mcc bin/asm.i"
-    And I enter the shell command "asm bin/asm.asm"
-    Then the shell prompt is "/$ "
-    And there is a file "bin/asm"
-    When I enter the shell command "mcc hello.c"
-    And I enter the shell command "asm hello.asm"
-    Then the shell prompt is "/$ "
-    And the image "hello" matches the host assembler on "hello.asm"
-    When I enter the shell command "./hello"
-    Then the shell shows "Hello, World!"
-
-  Scenario: cpp assembled by asm runs in place of the cc65 build
-    Given the root has the mini-C compiler
-    And the root has the file "macros.c" from "examples/mcc/macros.c"
-    When I enter the shell command "cpp macros.c > cc65.i"
-    And I enter the shell command "cpp bin/cpp.c > bin/cpp.i"
-    And I enter the shell command "mcc bin/cpp.i"
-    And I enter the shell command "asm bin/cpp.asm"
-    Then the shell prompt is "/$ "
-    And there is a file "bin/cpp"
-    When I enter the shell command "cpp macros.c > native.i"
-    Then the file "native.i" is the same as "cc65.i"
-
   Scenario: The system includes are found when the root is examples
     Given the root has the file "life.asm" from "examples/life.asm"
     And the root has the file "bin/date.asm" from "examples/bin/date.asm"

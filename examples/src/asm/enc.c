@@ -278,18 +278,45 @@ static unsigned char column(unsigned char row, unsigned char col)
     return optab[row * NCOLS + col];
 }
 
-/* findmnem returns the row of the three letters at s, or 255. */
-static unsigned char findmnem(const char* s)
+/* findmnem returns the row of the three letters at s, or 255. The names are in
+ * order, so each letter has its first row in mfirst. */
+static unsigned char mfirst[27];
+
+static void initmnem(void)
 {
     unsigned char r;
-    const char* t;
+    unsigned char c;
 
-    t = mnames;
-    for (r = 0; r < NMNEM; ++r) {
-        if (t[0] == up(s[0]) && t[1] == up(s[1]) && t[2] == up(s[2])) {
-            return r;
+    r = 0;
+    for (c = 0; c < 27; ++c) {
+        while (r < NMNEM && mnames[r * 3] < 'A' + c) {
+            ++r;
+        }
+        mfirst[c] = r;
+    }
+}
+
+static unsigned char findmnem(const char* s)
+{
+    static unsigned char a, b, c, end;
+    static const char* t;
+
+    a = s[0] & 0xDF; /* as a capital, when it is a letter */
+    if (a < 'A' || a > 'Z') {
+        return 255;
+    }
+    b = s[1] & 0xDF;
+    c = s[2] & 0xDF;
+    a -= 'A';
+    end = mfirst[a + 1];
+    a = mfirst[a];
+    t = mnames + a * 3 + 1;
+    while (a != end) {
+        if (*t == b && t[1] == c) {
+            return a;
         }
         t += 3;
+        ++a;
     }
     return 255;
 }
@@ -370,28 +397,27 @@ static void doinst(char* s)
     unsigned char zop;
     unsigned v;
     long off;
-    unsigned o;
-    unsigned char i;
+    static char* from;
+    static char* to;
+    static char c;
 
-    if (!isletter(s[0]) || !isletter(s[1]) || !isletter(s[2]) || (s[3] != 0 && !isws(s[3]))) {
-        die("unknown mnemonic: ", s);
-    }
     row = findmnem(s);
-    if (row == 255) {
-        s[3] = 0;
+    if (row == 255 || (s[3] != 0 && !isws(s[3]))) {
+        if (isletter(s[0]) && isletter(s[1]) && isletter(s[2]) && (s[3] == 0 || isws(s[3]))) {
+            s[3] = 0;
+        }
         die("unknown mnemonic: ", s);
     }
-    o = 0;
-    for (i = 3; s[i] != 0; ++i) {
-        if (!isws(s[i])) {
-            if (o >= MAXLINE - 1) {
-                die("line too long", "");
-            }
-            opnd[o] = s[i];
-            ++o;
+    /* No operand is longer than its line. */
+    from = s + 3;
+    to = opnd;
+    while (*from != 0) {
+        c = *from++;
+        if (c != ' ' && c != '\t') {
+            *to++ = c;
         }
     }
-    opnd[o] = 0;
+    *to = 0;
     s[3] = 0;
     mode = classify(opnd);
     if (column(row, M_REL) != ABSENT) {
@@ -502,7 +528,7 @@ static char* orgexpr(char* s)
         }
         return *p != 0 ? p : NULL;
     }
-    if (startci(s, ".org") && s[4] != 0) {
+    if (s[0] == '.' && startci(s, ".org") && s[4] != 0) {
         p = s + 4;
         while (isws(*p)) {
             ++p;
@@ -514,20 +540,23 @@ static char* orgexpr(char* s)
 
 /* equsplit finds `name = value` in s. It cuts the name off, returns the value
  * text, and sets *name. It returns NULL for any other line. */
+static unsigned wordn; /* the length of the word at the start of s */
+
 static char* equsplit(char* s, char** name)
 {
     char* p;
     unsigned n;
 
     p = s;
-    while (isw(*p)) {
+    while (wtab[*p]) {
         ++p;
     }
     n = (unsigned)(p - s);
+    wordn = n;
     if (n == 0) {
         return NULL;
     }
-    while (isws(*p)) {
+    while (*p == ' ' || *p == '\t') {
         ++p;
     }
     if (*p != '=') {
@@ -597,7 +626,7 @@ static void doline(void)
     unsigned n;
     char* p;
 
-    if (startci(line, ".overlay")) {
+    if (line[0] == '.' && startci(line, ".overlay")) {
         leaveseg();
         p = line + 8;
         while (isws(*p)) {
@@ -611,7 +640,7 @@ static void doline(void)
         }
         return;
     }
-    if (startci(line, "GO")) {
+    if ((line[0] & 0xDF) == 'G' && startci(line, "GO")) {
         die("unsupported: ", "GO");
     }
     e = orgexpr(line);
@@ -638,10 +667,7 @@ static void doline(void)
         return;
     }
     /* a label: the name before a colon */
-    n = 0;
-    while (isw(line[n])) {
-        ++n;
-    }
+    n = wordn;
     p = line;
     if (n > 0 && line[n] == ':') {
         line[n] = 0;
@@ -656,6 +682,10 @@ static void doline(void)
             return;
         }
         doinst(p);
+        return;
+    }
+    if (line[0] != '.') {
+        doinst(line);
         return;
     }
     if (startci(line, ".byte") && isws(line[5])) {

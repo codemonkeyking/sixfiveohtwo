@@ -9,6 +9,7 @@ Feature: Snake in C (examples/bin/snake.c)
   Background:
     Given a reset processor
     And a file workspace
+    And the root has the C tools
     And the root has the file "bin/snake.c" from "examples/bin/snake.c"
 
   Scenario: The opening screen

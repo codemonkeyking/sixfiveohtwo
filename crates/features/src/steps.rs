@@ -366,9 +366,7 @@ const STEPS: &[(&str, Action)] = &[
     ("the root has the compiler source under \"{s}\"", |w, a| {
         w.mini_c_source(&format!("{}/", a.text(0)));
     }),
-    ("the C toolchain is \"{s}\"", |w, a| {
-        w.cc65 = a.text(0).into();
-    }),
+    ("the root has the C tools", |w, _| w.c_programs()),
     ("native build is on with the toolchain installed", |w, _| {
         w.native_build();
     }),

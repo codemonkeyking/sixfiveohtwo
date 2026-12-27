@@ -7,7 +7,7 @@ Gives 6502 code a Linux-style view of one mounted host directory: absolute and r
 ## Requirements
 
 ### Requirement: The mounted directory is the root
-With `six -root dir`, `/` MUST be the host directory `dir`. Absolute paths MUST start at `/`. Relative paths MUST start at the current directory. `.` and `..` MUST work, and `..` at `/` MUST stay at `/`. No path, `..` or symlink included, MUST reach a host file outside `dir`, except that an `.asm` file in `dir` MAY `.include` files in the system include directory (`include/`, or `$SIX_INCLUDE`), and a `.c` file in `dir` MAY `#include` the cc65 and `six` headers. An include of any other file outside `dir` MUST fail. cc65 itself opens a `#include` before the host can check it, so for a `.c` file the host MUST discard everything the build produced, its error text included, and report only that the include is outside the mounted root (ADR 0083).
+With `six -root dir`, `/` MUST be the host directory `dir`. Absolute paths MUST start at `/`. Relative paths MUST start at the current directory. `.` and `..` MUST work, and `..` at `/` MUST stay at `/`. No path, `..` or symlink included, MUST reach a host file outside `dir`, except that an `.asm` file in `dir` MAY `.include` files in the system include directory (`include/`, or `$SIX_INCLUDE`). An include of any other file outside `dir` MUST fail. For a `.c` file `..` in an include MUST stop at the root, and an include that is a symlink out of it MUST be reported as outside the mounted root before anything of it is read.
 
 #### Scenario: Parent of the root stays at the root
 - **GIVEN** a shell on a mounted root
@@ -21,10 +21,10 @@ With `six -root dir`, `/` MUST be the host directory `dir`. Absolute paths MUST 
 - **AND** nothing outside the root is read
 
 #### Scenario: A C include cannot escape the root
-- **GIVEN** a mounted root holding `main.c` that includes `"../secret.h"`
+- **GIVEN** a mounted root holding `main.c` that includes `"link.h"`, a symlink to a file outside
 - **WHEN** the operator enters `./main.c`
-- **THEN** the shell prints that the `#include` is outside the mounted root
-- **AND** nothing from `secret.h` is printed or loaded
+- **THEN** the shell prints that `link.h` is outside the mounted root
+- **AND** nothing from that file is printed or loaded
 
 ### Requirement: The shell ROM exports a syscall jump table
 The shell ROM MUST begin with a jump table of syscalls that `/bin` programs can call with JSR: `open`, `read`, `write`, `close`, `readdir`, `chdir`, `mkdir`, `getcwd`, `exec`, `screen`, `load`, `remove`, and `rename`. Each call MUST take its path from a NUL-terminated string at a zero-page pointer and MUST return with carry clear on success, or with carry set and an error code in A. `include/os.asm` MUST name every entry and its zero-page arguments. The file calls (`open`, `read`, `write`, `close`, `readdir`, `chdir`, `mkdir`, `getcwd`, `remove`, `rename`, `stat`) MUST run through the file device and keep their zero-page arguments, buffers and error codes; `exec`, `load`, `screen` and `queue` MUST still be served by the host through a request code.

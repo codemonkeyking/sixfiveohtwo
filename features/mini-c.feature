@@ -426,16 +426,6 @@ Feature: The mini-C compiler (ADR 0086)
     When I enter the shell command "./fw.asm"
     Then the shell shows "writes firmware"
 
-  Scenario: The self-compiled compiler compiles hello
-    Given the root has the file "hello.c" from "examples/mcc/hello.c"
-    And the root has the compiler source under "stage"
-    When I enter the shell command "mcc hello.c"
-    And I enter the shell command "mv hello.asm hello.cc65.asm"
-    And I enter the shell command "cpp stage/bin/mcc.c > stage/mcc.i"
-    And I enter the shell command "mcc -overlay stage/mcc.i"
-    And I enter the shell command "./stage/mcc.asm hello.c"
-    Then the file "hello.asm" is the same as "hello.cc65.asm"
-
   Scenario: A program without stdio may write the first global
     Given I write text "int g;\nint main(void) {\n  g = 1;\n  return g - 1;\n}\n" to "noio.c"
     When I enter the shell command "mcc noio.c"
@@ -604,3 +594,18 @@ Feature: The mini-C compiler (ADR 0086)
       | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |
       | struct s { int a; };\nint main(void) {\n  struct s v;\n  return v.zz;\n}\n | bad.c:4: no such member: zz |
       | int main(void) {\n  x: ;\n  x: ;\n}\n                    | bad.c:3: duplicate label: x                  |
+
+  Scenario Outline: The exit status of a program is what main returns
+    Given the root has the sample program "echo"
+    And I write text "<source>" to "s.c"
+    When I enter the shell command "mcc s.c"
+    And I enter the shell command "./s.asm"
+    And I enter the shell command "echo status $?"
+    Then the shell shows "status <status>\n"
+
+    Examples:
+      | source                                                             | status |
+      | int main(void) { return 7; }\n                                     | 7      |
+      | int f(void) { return 9; }\nint main(void) { f(); }\n               | 0      |
+      | #include <stdlib.h>\nint main(void) { exit(3); return 4; }\n       | 3      |
+      | int g(void) { return 5; }\nint main(void) { if (g()) return 6; }\n | 6      |

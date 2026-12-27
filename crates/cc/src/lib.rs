@@ -1,226 +1,151 @@
-//! Compiles C source into `six` load images with a cc65 toolchain on the host
-//! (ADR 0071). The toolchain directory holds cc65's bin/ and share/cc65/, plus
-//! six/ with the `six` target's six.lib, six.cfg, and include/six.h and
-//! sixsys.h that `make clib` installs.
+//! Compiles C sources of a mounted root into load images with the tools in its
+//! /bin, which run in a machine of their own (ADR 0159). The shell gets an
+//! image, so a C program keeps its pipes and redirects, and nothing is written
+//! beside the source.
 
-mod cache;
-mod confine;
+mod gather;
+mod session;
 
 use std::ffi::OsStr;
+use std::fs;
+use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
-use std::{fmt, fs, io};
 
-use six_assemble::hostfile::{TempDir, describe};
+use sha2::{Digest, Sha256};
+use six_assemble::hostfile::{TempDir, create_temp};
 
-/// Why a program could not be compiled.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Error {
-    /// The directory has no cc65 or no `six` target.
-    NotFound(PathBuf),
-    /// The source or an include, as the text calls it, is not in the root.
-    OutsideRoot(String),
-    /// What a tool or the system said.
-    Failed(String),
+use gather::{Files, gather};
+pub use session::Session;
+
+/// What a C program is built with, in order.
+pub const TOOLS: [&str; 3] = ["cpp", "mcc", "asm"];
+
+/// A mounted root, whose tools compile.
+#[derive(Clone, Debug, Default)]
+pub struct Compiler {
+    pub root: PathBuf,
+    /// The system's include files, which the shell's source may need.
+    pub include: Option<PathBuf>,
+    /// Where images are kept.
+    pub cache: Option<PathBuf>,
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::NotFound(dir) => write!(f, "cc65 not found: {}", dir.display()),
-            Error::OutsideRoot(what) => write!(f, "{what} is outside the mounted root"),
-            Error::Failed(text) => f.write_str(text),
+impl Compiler {
+    /// The load image of the C source at a host path in the root. The error is
+    /// the first line that the tools print.
+    pub fn compile(&self, source: &Path) -> Result<Vec<u8>, String> {
+        let files = gather(&self.root, source)?;
+        let sum = sum(&files);
+        let entry = self.cache.as_ref().map(|dir| (dir, entry(dir, source)));
+        if let Some((_, path)) = &entry
+            && let Ok(kept) = fs::read(path)
+            && let Some(image) = kept.strip_prefix(&sum[..])
+        {
+            return Ok(image.to_vec());
+        }
+        let image = self.build(&files)?;
+        if let Some((dir, path)) = &entry {
+            // Without a cache the next run compiles again.
+            let _ = keep(dir, path, &[&sum[..], &image].concat());
+        }
+        Ok(image)
+    }
+
+    fn build(&self, files: &Files) -> Result<Vec<u8>, String> {
+        let temp = TempDir::new("six-cc-").map_err(|err| format!("six-cc: {err}"))?;
+        for (name, body) in &files.bodies {
+            let path = temp.path().join(name);
+            let made = path.parent().map_or(Ok(()), fs::create_dir_all);
+            let written = made.and_then(|()| fs::write(&path, body));
+            written.map_err(|err| format!("{}: {err}", path.display()))?;
+        }
+        let shell = session::shell(&self.root, self.include.as_deref())?;
+        let shell_at = temp.path().join("bin/sh");
+        fs::write(&shell_at, shell).map_err(|err| format!("/bin/sh: {err}"))?;
+        let mut session = Session::open(temp.path(), None)?;
+        let dir = quoted(files.source.parent().unwrap_or(Path::new("")));
+        let name = quoted(Path::new(files.source.file_name().unwrap_or_default()));
+        // In the source's directory, so that errors name it as its user does.
+        session.enter(&[b"cd /", &dir[..]].concat());
+        let lines = [
+            [b"cpp ", &name[..], b" > /.six.i"].concat(),
+            b"mcc /.six.i".to_vec(),
+            b"asm -o /.six /.six.asm".to_vec(),
+        ];
+        for line in lines {
+            // The tools say nothing unless they fail.
+            let said = session.enter(&line);
+            if let Some(error) = said.lines().map(str::trim).find(|line| !line.is_empty()) {
+                return Err(error.to_owned());
+            }
+        }
+        fs::read(temp.path().join(".six")).map_err(|err| format!("no program: {err}"))
+    }
+}
+
+/// A path as a word of the shell.
+fn quoted(path: &Path) -> Vec<u8> {
+    let bytes = path.as_os_str().as_bytes();
+    let plain = |b: &u8| b.is_ascii_alphanumeric() || b"/._-+".contains(b);
+    if bytes.iter().all(plain) {
+        return bytes.to_vec();
+    }
+    let parts: Vec<_> = bytes.split(|&b| b == b'\'').collect();
+    [b"'", &parts.join(&b"'\"'\"'"[..])[..], b"'"].concat()
+}
+
+/// The sum of all that a build reads, so an image is used only for exactly
+/// these files.
+fn sum(files: &Files) -> [u8; 32] {
+    let mut sum = Sha256::new();
+    sum.update(files.source.as_os_str().as_bytes());
+    for (name, body) in &files.bodies {
+        let name = name.as_os_str().as_bytes();
+        for part in [name, body] {
+            sum.update((part.len() as u64).to_le_bytes());
+            sum.update(part);
         }
     }
+    sum.finalize().into()
 }
 
-impl std::error::Error for Error {}
-
-/// An error of the system.
-fn failed(operation: &str, path: &Path) -> impl FnOnce(io::Error) -> Error {
-    move |err| Error::Failed(describe(operation, path, &err))
+/// The file that keeps a source's image, after the sum of what made it.
+fn entry(dir: &Path, source: &Path) -> PathBuf {
+    let sum = Sha256::digest(source.as_os_str().as_bytes());
+    let name: String = sum.iter().map(|b| format!("{b:02x}")).collect();
+    dir.join(name + ".img")
 }
 
-/// A cc65 install with the `six` target.
-#[derive(Clone, Debug)]
-pub struct Toolchain {
-    pub dir: PathBuf,
-    /// When set, the only directory besides the toolchain's headers that the
-    /// source and its include files may come from.
-    pub root: Option<PathBuf>,
+/// Writes through a rename, so no partial entry is ever read.
+fn keep(dir: &Path, path: &Path, body: &[u8]) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let (mut file, temp) = create_temp(dir, "tmp-")?;
+    let written = file.write_all(body).and_then(|()| fs::rename(&temp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    written
 }
 
-/// What a tool printed, and how it ended.
-struct Run {
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
-    status: ExitStatus,
-}
-
-impl Toolchain {
-    fn bin(&self, name: &str) -> PathBuf {
-        self.dir.join("bin").join(name)
-    }
-
-    fn target(&self, name: &str) -> PathBuf {
-        self.dir.join("six").join(name)
-    }
-
-    /// Reports whether cc65 and the `six` target are there.
-    pub fn check(&self) -> Result<(), Error> {
-        let tools = ["cc65", "ca65", "ld65"].map(|name| self.bin(name));
-        let target = ["six.lib", "six.cfg"].map(|name| self.target(name));
-        if tools.iter().chain(&target).all(|path| path.exists()) {
-            return Ok(());
-        }
-        Err(Error::NotFound(self.dir.clone()))
-    }
-
-    /// Compiles a C file for the `six` target and returns the load image: two
-    /// bytes of load address, then the program. Build files go to a temporary
-    /// directory, never beside the source. `#include "..."` resolves from the
-    /// source's directory. A compile or link error is the first error line the
-    /// tools printed. For a source or an include outside the root nothing else
-    /// of the build is told.
-    pub fn compile(&self, source: &Path) -> Result<Vec<u8>, Error> {
-        Ok(self.build(source)?.0)
-    }
-
-    /// `compile`, which also gives the files the build read: the source and
-    /// every include file.
-    fn build(&self, source: &Path) -> Result<(Vec<u8>, Vec<PathBuf>), Error> {
-        self.check()?;
-        if !self.allowed(source) {
-            return Err(Error::OutsideRoot("source".into()));
-        }
-        let temp = TempDir::new("six-cc-").map_err(failed("mkdir", Path::new("six-cc-")))?;
-        let [asm, object, out] =
-            ["prog.s", "prog.o", "prog.bin"].map(|name| temp.path().join(name));
-        // What comes before the name, with its slash: not a parent, which would
-        // drop "." and "..".
-        let bytes = source.as_os_str().as_bytes();
-        let slash = bytes
-            .iter()
-            .rposition(|&b| b == b'/')
-            .map_or(0, |at| at + 1);
-        let (dir, name) = bytes.split_at(slash);
-        let dir = Path::new(OsStr::from_bytes(dir));
-
-        // cc65 reads include files itself; -v makes it name each one, also when
-        // the compile then fails.
-        let mut cc65 = self.command("cc65", dir);
-        cc65.args(["-v", "-t", "none", "-O", "-I"]);
-        cc65.arg(self.target("include")).arg("-o").arg(&asm);
-        let run = run(cc65.arg(OsStr::from_bytes(name)), "cc65")?;
-        let (opened, complete) = confine::report(&run.stdout, &asm);
-        let includes = self.includes(&opened, dir)?;
-        if !complete && self.root.is_some() {
-            return Err(Error::OutsideRoot("an #include".into()));
-        }
-        check(&run, "cc65", &run.stderr)?;
-
-        let mut ca65 = self.command("ca65", dir);
-        ca65.args(["-t", "none", "-o"]).arg(&object).arg(&asm);
-        let mut ld65 = self.command("ld65", dir);
-        ld65.arg("-C").arg(self.target("six.cfg")).arg("-o");
-        ld65.arg(&out).arg(&object).arg(self.target("six.lib"));
-        for (tool, command) in [("ca65", &mut ca65), ("ld65", &mut ld65)] {
-            let run = self::run(command, tool)?;
-            check(&run, tool, &[&run.stderr[..], &run.stdout].concat())?;
-        }
-        let image = fs::read(&out).map_err(failed("open", &out))?;
-        let read = [source.to_owned()].into_iter().chain(includes);
-        Ok((image, read.collect()))
-    }
-
-    fn command(&self, tool: &str, dir: &Path) -> Command {
-        let mut command = Command::new(self.bin(tool));
-        if !dir.as_os_str().is_empty() {
-            command.current_dir(dir);
-        }
-        // CC65_INC would add header directories of the caller's choosing.
-        command.env_remove("CC65_INC");
-        command.env("CC65_HOME", self.dir.join("share/cc65"));
-        command
-    }
-}
-
-fn run(command: &mut Command, tool: &str) -> Result<Run, Error> {
-    let output = command.output();
-    let output = output.map_err(|err| {
-        let path = Path::new(command.get_program());
-        Error::Failed(format!("{tool}: {}", describe("fork/exec", path, &err)))
-    })?;
-    Ok(Run {
-        stdout: output.stdout,
-        stderr: output.stderr,
-        status: output.status,
-    })
-}
-
-/// A tool that failed gives its first error line, or how it ended.
-fn check(run: &Run, tool: &str, text: &[u8]) -> Result<(), Error> {
-    if run.status.success() {
-        return Ok(());
-    }
-    let line = first_error(&String::from_utf8_lossy(text));
-    Err(Error::Failed(line.unwrap_or_else(
-        || match run.status.code() {
-            Some(code) => format!("{tool}: exit status {code}"),
-            None => format!("{tool}: signal {}", run.status.signal().unwrap_or(0)),
-        },
-    )))
-}
-
-/// The line that says which memory area overflowed, else the first line that
-/// names an error, else the first line that is not empty.
-fn first_error(text: &str) -> Option<String> {
-    let lines = || text.lines().map(str::trim).filter(|line| !line.is_empty());
-    let with = |what: &str| lines().find(|line| line.contains(what));
-    let line = with("overflows memory area")
-        .or_else(|| with("Error"))
-        .or_else(|| lines().next())?;
-    Some(line.to_owned())
+/// The name of a file as the shell has it.
+fn shown(path: &Path) -> String {
+    OsStr::to_string_lossy(path.as_os_str()).into_owned()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::quoted;
+    use std::path::Path;
 
     #[test]
-    fn the_line_that_says_most_is_the_error() {
-        for (text, want) in [
-            ("", None),
-            ("\n  \n", None),
-            ("one\ntwo\n", Some("one")),
-            (
-                "one\n a.c(1): Error: x \nError: y",
-                Some("a.c(1): Error: x"),
-            ),
-            (
-                "Error: x\nMAIN overflows memory area by 1\n",
-                Some("MAIN overflows memory area by 1"),
-            ),
+    fn names_are_words_of_the_shell() {
+        for (name, want) in [
+            ("a/b_1-2.c", "a/b_1-2.c"),
+            ("a b.c", "'a b.c'"),
+            ("$x's.c", "'$x'\"'\"'s.c'"),
         ] {
-            assert_eq!(first_error(text).as_deref(), want, "{text:?}");
+            assert_eq!(quoted(Path::new(name)), want.as_bytes());
         }
-    }
-
-    #[test]
-    fn a_silent_failure_tells_the_status() {
-        for (script, want) in [
-            ("exit 3", "sh: exit status 3"),
-            ("kill -9 $$", "sh: signal 9"),
-        ] {
-            let run = run(Command::new("sh").args(["-c", script]), "sh").unwrap();
-            assert_eq!(check(&run, "sh", b"").unwrap_err().to_string(), want);
-        }
-        let err = run(&mut Command::new("/no/such"), "such").err().unwrap();
-        assert_eq!(
-            err.to_string(),
-            "such: fork/exec /no/such: no such file or directory"
-        );
     }
 }

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use six_assemble::hostfile::absolute;
-use six_cc::Toolchain;
+use six_cc::Compiler;
 use six_clock::Clock;
 use six_computer::Computer;
 use six_keyboard::{Source, Try};
@@ -17,8 +17,6 @@ use crate::live::Live;
 use crate::options::Launch;
 use crate::run::{System, sink};
 
-/// The toolchain that `make cc65` builds, relative to the working directory.
-const CC65: &str = "tools/cc65";
 /// The system's include files for .asm programs in a mounted root.
 const INCLUDE: &str = "include";
 
@@ -67,7 +65,7 @@ impl RunHooks for Hooks {
     }
 }
 
-/// Where compiled C images are kept (ADR 0078): $SIX_CACHE, else `six` in the
+/// Where images of C programs are kept (ADR 0159): $SIX_CACHE, else `six` in the
 /// user's cache directory. Without either there is no cache.
 fn cache_dir(var: impl Fn(&str) -> Option<OsString>, mac: bool) -> Option<PathBuf> {
     if let Some(dir) = var("SIX_CACHE") {
@@ -85,35 +83,20 @@ fn cache_dir(var: impl Fn(&str) -> Option<OsString>, mac: bool) -> Option<PathBu
 }
 
 impl Launch {
-    /// The cc65 toolchain: -cc65, then $SIX_CC65, then tools/cc65 (ADR 0071).
-    /// It is absolute, because the compiler runs from the source's directory.
-    fn toolchain(&self, var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
-        let dir = self.cc65.clone();
-        let dir = dir.or_else(|| var("SIX_CC65").map(PathBuf::from));
-        let dir = dir.unwrap_or_else(|| CC65.into());
-        absolute(&dir).unwrap_or(dir)
-    }
-
     /// Opens the root that becomes the shell's /.
     pub(crate) fn mount(&self, root: &Path, system: &System) -> Result<Fs, String> {
         let var = |name: &str| system.var(name);
         let mut fs = Fs::open(root).map_err(|err| format!("-root: {err}"))?;
-        let toolchain = Toolchain {
-            dir: self.toolchain(var),
-            root: Some(absolute(root).map_err(|err| format!("-root: {err}"))?),
-        };
-        let cache = cache_dir(var, cfg!(target_os = "macos"));
-        fs.compile = Some(Box::new(move |source| {
-            let image = match &cache {
-                Some(dir) => toolchain.compile_cached(source, dir),
-                None => toolchain.compile(source),
-            };
-            image.map_err(|err| err.to_string())
-        }));
         let include = self.include.clone();
         let include = include.or_else(|| var("SIX_INCLUDE").map(PathBuf::from));
         let include = include.unwrap_or_else(|| INCLUDE.into());
         fs.include_dir = absolute(&include).ok();
+        let compiler = Compiler {
+            root: absolute(root).map_err(|err| format!("-root: {err}"))?,
+            include: fs.include_dir.clone(),
+            cache: cache_dir(var, cfg!(target_os = "macos")),
+        };
+        fs.compile = Some(Box::new(move |source| compiler.compile(source)));
         fs.native_build = self.native_build(system);
         Ok(fs)
     }
@@ -224,16 +207,5 @@ mod tests {
             let got = cache_dir(env(vars), mac);
             assert_eq!(got.as_deref(), want.map(Path::new), "{vars:?}");
         }
-    }
-
-    #[test]
-    fn the_toolchain_is_found() {
-        let vars = env(&[("SIX_CC65", "/env/cc65")]);
-        let mut launch = Launch::default();
-        let here = std::env::current_dir().unwrap();
-        assert_eq!(launch.toolchain(env(&[])), here.join("tools/cc65"));
-        assert_eq!(launch.toolchain(&vars), Path::new("/env/cc65"));
-        launch.cc65 = Some("x/../cc65".into());
-        assert_eq!(launch.toolchain(&vars), here.join("cc65"));
     }
 }

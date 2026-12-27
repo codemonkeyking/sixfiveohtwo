@@ -1,26 +1,26 @@
 /* stdio.c: files through stdio over the OS syscalls, for the c-programs
  * feature. */
 
-#include <errno.h>
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
 
 int main(void)
 {
     char line[16];
-    char* heap;
     int moved;
-    FILE* f = fopen("t.txt", "w");
+    int n;
+    FILE* f;
+
+    f = fopen("t.txt", "w");
     fputs("abc\n", f);
     fclose(f);
     f = fopen("t.txt", "r");
-    fgets(line, sizeof line, f);
+    n = fread(line, 1, sizeof line - 1, f);
     fclose(f);
+    line[n] = 0;
     printf("got %s", line);
-    heap = malloc(1000);
     f = fopen("nope", "r");
-    printf("%d %d %d %d\n", f == NULL, errno == ENOENT, _oserror, heap != NULL);
-    free(heap);
+    printf("%d %d\n", f == NULL, strcmp(line, "abc\n") == 0);
     f = fopen("v.txt", "w");
     fputs("r\n", f);
     fclose(f);
