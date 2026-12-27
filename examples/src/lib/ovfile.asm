@@ -166,21 +166,9 @@ MCOVSEEK:
 ; MCOVFAIL ends the program with status 1. It cannot return: the code that
 ; called is not in the window any more.
 MCOVFAIL:
-  LDX #$00
-MCOVFA1:
-  LDA MCOVFTX,X
-  BEQ MCOVFA2
-  JSR MCPUTC
-  INX
-  BNE MCOVFA1
-MCOVFA2:
-  LDA #$01
-  STA $AD
-  JSR MCFCLOSEALL
-  JSR MCOVCLOSE
-  LDX MCSAVSP
-  TXS
-  RTS
+  LDX #<MCOVFTX
+  LDA #>MCOVFTX
+  JMP MCDIE
 
 ; MCOVREAD reads segment A, 6 or more, into the window. MCFAR has a call in
 ; hand, so this leaves zero page alone.

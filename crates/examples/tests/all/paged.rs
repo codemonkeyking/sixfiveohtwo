@@ -170,6 +170,27 @@ fn a_paged_program_from_the_monitor() {
     }
 }
 
+/// Main and 84 more calls between segments fit in the page where they wait.
+#[test]
+fn too_many_calls_between_segments() {
+    let source = "#include <stdio.h>
+#include <stdlib.h>
+int odd(int n);
+int even(int n) { if (n == 0) { return 1; } return odd(n - 1) + 1; }
+int odd(int n) { if (n == 0) { return 1; } return even(n - 1) + 1; }
+int main(int argc, char** argv) { printf(\"%d\\n\", even(atoi(argv[1]))); return 0; }
+";
+    for option in [ALONE, "-overlay -segsize 1"] {
+        let mut w = paged(option, source);
+        w.wants("./prog 83", "84\n");
+        let deep = "mcc: too many calls between segments\n";
+        w.wants("./prog 84", deep);
+        w.wants("./prog 300 && echo no", deep);
+        // The next run starts with an empty page.
+        w.wants("./prog 83", "84\n");
+    }
+}
+
 /// What a call to another segment costs: 100 calls between two functions of
 /// about 16 KB are 200 loads.
 #[test]
