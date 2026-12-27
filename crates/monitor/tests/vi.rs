@@ -614,7 +614,7 @@ fn undo() {
     s.gives("Gyy0r\x1b:w\r", "one\none\ntwo\nthree");
     s.gives("u", "one\ntwo\nthree");
     s.says("", "[+]");
-    s.gives("ggdG", "one\ntwo\nthree");
+    s.gives("ggd:", "one\ntwo\nthree");
     let mut s = open("a\n\n");
     s.gives("x", "\n");
     s.gives("jx", "\n");
@@ -760,6 +760,184 @@ fn joins_lines() {
     s.gives("J", "if x y\nz q )");
     s.gives("u", "if x y\nz \nq\n)");
     s.gives("ggO\x1bJ", "if x y\nz \nq\n)");
+}
+
+#[test]
+fn motions_within_text() {
+    let mut s = open("ab, cde  f\n\n  gh\nx");
+    s.at("e", 0, 1);
+    s.at("e", 0, 2);
+    s.at("2e", 0, 9);
+    s.at("e", 2, 3);
+    s.at("e", 3, 0);
+    s.at("e", 3, 0);
+    let mut s = open("a.b.c.d\n\n.");
+    s.at("f.", 0, 1);
+    s.at("2f.", 0, 5);
+    s.says("f.", "not found");
+    s.at("", 0, 5);
+    s.at("0tb", 0, 1);
+    s.at("tb", 0, 1);
+    s.at("03t.", 0, 4);
+    s.says("j0f.", "not found");
+    s.at("", 1, 0);
+    s.at("Gf.", 2, 0);
+}
+
+#[test]
+fn matching_brackets() {
+    let mut s = open("f((a)+[b])\n{ x\n  { y }\n}\n) (\nq\n");
+    s.at("%", 0, 9);
+    s.at("%", 0, 1);
+    s.at("l%", 0, 4);
+    s.at("%", 0, 2);
+    s.at("lll%", 0, 8);
+    s.at("%", 0, 6);
+    s.at("j0%", 3, 0);
+    s.at("%", 1, 0);
+    s.at("G", 5, 0);
+    s.says("%", "not found");
+    s.says("k%", "not found");
+    s.at("", 4, 0);
+    s.says("l%", "not found");
+    s.at("", 4, 1);
+}
+
+#[test]
+fn operators_take_motions() {
+    // Characters.
+    let mut s = open("one two(a b) end\nnext\n");
+    s.gives("de", " two(a b) end\nnext");
+    s.register(2, "one");
+    s.gives("d2e", "a b) end\nnext");
+    s.gives("u", " two(a b) end\nnext");
+    s.gives("f(d%", " two end\nnext");
+    s.register(2, "(a b)");
+    s.gives("P", " two(a b) end\nnext");
+    s.at("", 0, 8);
+    s.gives("d%", " two end\nnext");
+    s.gives("0dfw", "o end\nnext");
+    s.gives("ld0", " end\nnext");
+    s.gives("dte", "end\nnext");
+    s.gives("ldh", "nd\nnext");
+    s.gives("2dl", "\nnext");
+    s.gives("uldl", "n\nnext");
+    s.gives("jdb", "next");
+    s.register(2, "n\n");
+    s.gives("P", "n\nnext");
+    s.at("", 0, 0);
+    s.gives("ggd/x\r", "xt");
+    s.at("", 0, 0);
+    s.gives("$db", "t");
+    let mut s = open("LDA (PTR),Y\nab ab\n");
+    s.gives("fPct)SRC\x1b", "LDA (SRC),Y\nab ab");
+    s.gives("0ceSTA\x1b", "STA (SRC),Y\nab ab");
+    s.gives("j0/ab\rdN", "STA (SRC),Y\nab");
+    // Copies leave the cursor at the start of the text.
+    s.at("ggwyf)", 0, 4);
+    s.register(2, "(SRC)");
+    s.at("$yb", 0, 8);
+    s.register(2, "),");
+}
+
+#[test]
+fn operators_take_lines() {
+    let text = "a\nbb\nccc\ndd\ne";
+    let mut s = open(text);
+    s.gives("jdj", "a\ndd\ne");
+    s.register(1, "bb\nccc");
+    s.gives("P", text);
+    s.at("", 1, 0);
+    s.gives("jdk", "a\ndd\ne");
+    s.gives("udG", "a");
+    s.at("", 0, 0);
+    s.gives("u", text);
+    s.gives("2jdgg", "e");
+    s.gives("u", text);
+    s.gives("ggjd3G", "a\ndd\ne");
+    s.gives("ud2d", "a\ndd\ne");
+    s.gives("u2d2d", "a");
+    s.gives("ucjx\x1b", "a\nx\ndd\ne");
+    s.register(1, "bb\nccc");
+    s.gives("uGdj", text);
+    s.gives("ggdk", text);
+    // The column stays after a copy.
+    s.at("jj$yk", 1, 1);
+    s.register(1, "bb\nccc");
+    s.at("yG", 1, 1);
+    s.register(1, "bb\nccc\ndd\ne");
+    s.at("2yj", 1, 1);
+    s.at("yL", 1, 1);
+    s.gives("dH", "ccc\ndd\ne");
+    s.gives("dGp", "\nccc\ndd\ne");
+}
+
+#[test]
+fn operators_that_cancel() {
+    let mut s = open("abc\nd\n");
+    for keys in [
+        "cfx", "ctx", "c%", "c/zz\r", "ch", "c/\x1b", "cx", "c\x1b", "ck", "c:", "dn",
+    ] {
+        s.gives(keys, "abc\nd");
+        assert_eq!(s.mode(), 0, "{keys:?}");
+    }
+    s.says("cfx", "not found");
+    s.says("u", "nothing to undo");
+}
+
+#[test]
+fn an_operator_takes_the_whole_buffer() {
+    let text = lines(3000);
+    let mut s = open(&text);
+    s.gives("jdG", text.lines().next().unwrap());
+    s.gives("u", text.trim_end());
+    s.keys("Gdgg");
+    assert_eq!(s.text(), "");
+    s.gives("ix\x1b", "x");
+}
+
+#[test]
+fn the_dot_repeats() {
+    let mut s = open("one one one\n2\n3\n4\n5\n6\n7\n8\n");
+    s.says(".", "nothing to repeat");
+    s.gives("cwtwo\x1bw.", "two two one\n2\n3\n4\n5\n6\n7\n8");
+    s.at("", 0, 6);
+    assert_eq!(s.mode(), 0);
+    s.gives("u", "two one one\n2\n3\n4\n5\n6\n7\n8");
+    // Moving, searching and undo are not changes.
+    s.gives("0/on\r.", "two two one\n2\n3\n4\n5\n6\n7\n8");
+    s.gives("jdd", "two two one\n3\n4\n5\n6\n7\n8");
+    s.gives("3.", "two two one\n6\n7\n8");
+    s.gives("ggx.", "o two one\n6\n7\n8");
+    s.gives("2x.", "o one\n6\n7\n8");
+    s.gives("j2dd", "o one\n8");
+    s.gives("u.", "o one\n8");
+    let mut s = open("a\nb\nc\nd");
+    s.gives("A;\x1bj.", "a;\nb;\nc\nd");
+    s.gives("oq\rx\x7fr\x1b.", "a;\nb;\nq\nr\nq\nr\nc\nd");
+    s.gives("ggd/b\r", "b;\nq\nr\nq\nr\nc\nd");
+    s.gives("rXjj.", "X;\nq\nX\nq\nr\nc\nd");
+    s.gives("RYZ\x1bk0.", "X;\nYZ\nYZ\nq\nr\nc\nd");
+    // The command line is not repeated.
+    s.gives(":s/Y/W/\rj0.", "X;\nWZ\nYZ\nq\nr\nc\nd");
+    s.gives("yyp.", "X;\nWZ\nYZ\nYZ\nYZ\nq\nr\nc\nd");
+    // One that fails in the middle ends there.
+    let mut s = open("a.b\nab\n");
+    s.gives("ct.x\x1bj0.", "x.b\nab");
+    assert_eq!(s.mode(), 0);
+    s.gives("l", "x.b\nab");
+    s.at("", 1, 1);
+}
+
+#[test]
+fn a_change_too_long_to_repeat() {
+    let typed = "z".repeat(252);
+    let mut s = open("");
+    s.keys(&format!("i{typed}\x1b."));
+    assert_eq!(s.text().len(), 504);
+    s.keys("dd");
+    s.says(&format!("iz{typed}\x1b."), "nothing to repeat");
+    assert_eq!(s.text().len(), 253);
 }
 
 /// The row buffers are at $1F00.

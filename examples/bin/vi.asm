@@ -16,6 +16,8 @@
 ; terminal in full screen while vi runs.
 ; Zero page $60-$8F belongs to vi while it runs. The upper half of aux bank 3
 ; keeps the text from before the last change, for u (ADR 0146).
+; d, c and y take any motion, and . feeds the noted keys of the last change
+; back (ADR 0155).
 
 .include "../../include/kernal.asm"
 .include "../../include/os.asm"
@@ -36,6 +38,10 @@ BUFLO    = $20 ; buffer start page
 BUFHI    = $A0 ; buffer end page (exclusive)
 MAXHI    = $80 ; largest file: $8000 bytes
 PATHMAX  = 127
+REC      = $0500 ; keys of this command and of the one that . repeats, 254 at
+DOT      = $0600 ;   most each, in the shell's buffers for paths and arguments
+RECM1    = $04FF ; REC - 1 and DOT - 1
+DOTM1    = $05FF
 PAT      = $0280 ; text of the last search, 78 characters at most
 MMDST    = $0889
 MMFETCH  = 1
@@ -56,7 +62,7 @@ COLN     = $6D
 MODE     = $6E
 DIRTY    = $6F
 NEWF     = $70
-PEND     = $71
+OPC      = $71 ; d, c or y while its motion runs
 YLEN     = $72
 YSET     = $73
 MSGP     = $74
@@ -78,7 +84,10 @@ WCLS     = $89
 VCOUNT   = $8A
 REPT     = $8C
 LCOUNT   = $8D
-NREP     = 15
+HI       = $81 ; end of an operator's text (NUMV is free then)
+NONCE    = 11 ; keys: the motions that take their count themselves,
+NMOT     = 24 ;   the other motions, which repeat,
+NREP     = 27 ;   and more that repeat
 
 * = $0A00
 vi:
@@ -246,8 +255,15 @@ vi_full:
   LDA #1
   JSR SYSSCREEN
 ed_loop:
+  LDA PLAYN
+  BNE ed_key      ; a repeat shows only how it ends
   JSR redraw
-  JSR KRDKEY
+ed_key:
+  LDA MODE
+  BNE ed_get
+  STA RLEN        ; a new command
+ed_get:
+  JSR getk
   STA EDKEY
   LDA #0
   STA MSGP
@@ -262,6 +278,7 @@ ed_after:
   LDA MODE
   BNE ed_chkq
   JSR clamp
+  JSR noted
 ed_chkq:
   LDA QUITF
   BEQ ed_loop
@@ -762,130 +779,179 @@ kb_run:
 norm_key:
   LDA #0
   STA USAVED      ; the next change is a new one for u
-  LDA PEND
-  BEQ nk_one
-  LDX #0
-  STX PEND
-  JSR nk_pair
-  JMP nk_clr
 nk_one:
-  LDA EDKEY
-  CMP #$3A
-  BCS nk_find0
-  CMP #$31
-  BCS nk_dig
-  CMP #$30
-  BNE nk_find0
-  LDX VCOUNT
-  BNE nk_dig
-  LDX VCOUNT+1
-  BEQ nk_find0
-nk_dig:
-  AND #$0F
-  LDX #VCOUNT
-  JMP mul10
-nk_find0:
-  LDX #0
-nk_find:
-  LDA nkeys,X
-  BEQ nk_clr
-  CMP EDKEY
-  BEQ nk_hit
-  INX
-  BNE nk_find
-nk_hit:
-  LDA nlo,X
-  STA JMPV
-  LDA nhi,X
-  STA JMPV+1
-  LDA #1
-  CPX #NREP
-  BCS nk_once
-  JSR cnt8
-nk_once:
-  STA REPT
-nk_rep:
-  JSR nk_call
-  DEC REPT
-  BNE nk_rep
-  LDA PEND
-  BNE nk_out
+  JSR digit
+  BCC nk_out
+  LDA VCOUNT
+  STA RCNT
+  LDA VCOUNT+1
+  STA RCNT+1
+  JSR find_key
+  BCS nk_clr
+  JSR do_key
 nk_clr:
   LDA #0
   STA VCOUNT
   STA VCOUNT+1
 nk_out:
   RTS
-nk_call:
+
+; Carry clear when EDKEY was a digit of the count. 0 is one only after another.
+digit:
+  LDA EDKEY
+  CMP #$3A
+  BCS nk_out
+  CMP #$30
+  BCC dg_no
+  BNE dg_yes
+  LDX VCOUNT
+  BNE dg_yes
+  LDX VCOUNT+1
+  BNE dg_yes
+dg_no:
+  SEC
+  RTS
+dg_yes:
+  AND #$0F
+  LDX #VCOUNT
+  JSR mul10
+  CLC
+  RTS
+
+; X = the place of EDKEY in the table of keys, or carry set.
+find_key:
+  LDX #0
+fk_lp:
+  LDA nkeys,X
+  BEQ dg_no
+  CMP EDKEY
+  BEQ fk_hit
+  INX
+  BNE fk_lp
+fk_hit:
+  CLC
+  RTS
+
+; Run key X of the table, as often as the count says if it repeats. A command
+; may run another one, which leaves REPT 0.
+do_key:
+  LDA nlo,X
+  STA JMPV
+  LDA nhi,X
+  STA JMPV+1
+  LDA #1
+  CPX #NONCE
+  BCC dk_set
+  CPX #NREP
+  BCS dk_set
+  JSR cnt8
+dk_set:
+  STA REPT
+dk_rep:
+  JSR dk_call
+  LDA REPT
+  BEQ nk_out
+  DEC REPT
+  BNE dk_rep
+  RTS
+dk_call:
   JMP (JMPV)
 
-; Second key of a pair: A = the first key.
-nk_pair:
-  LDX EDKEY
-  CMP #$63
-  BNE np_del
-  CPX #$77
-  BNE np_c2
-  JMP do_cw
-np_c2:
-  CPX #$24
-  BNE np_c3
-  JMP k_bigc
-np_c3:
-  CPX #$63
-  BNE nk_out
-  JMP do_cc
-np_del:
-  CMP #$64
-  BNE np_old
-  CPX #$77
-  BNE np_d2
-  JMP do_dw
-np_d2:
-  CPX #$24
-  BNE np_old
-  JMP k_bigd
-np_old:
-  CMP #$72
-  BEQ k_rch
-  CMP #$79
-  BNE np_same
-  LDX EDKEY
-  CPX #$77
-  BNE np_dol
-  JMP do_yw
-np_dol:
-  CPX #$24
-  BNE np_same
-  JMP do_ydol
-np_same:
-  CMP EDKEY
-  BNE nk_out
-  CMP #$67
-  BNE np_d
-  JMP k_gg
-np_d:
-  CMP #$64
-  BNE np_y
-  JMP do_dd
-np_y:
-  JMP do_yy
+; ---- repeat (ADR 0155) ----
+
+; A = the next key: of the command that . repeats, or typed, and then noted.
+; Clobbers X.
+getk:
+  LDX PLAYN
+  BEQ gk_typed
+  LDA DOTM1,X
+  INC PLAYN
+  RTS
+gk_typed:
+  JSR KRDKEY
+  LDX RLEN
+  INX
+  BEQ gk_out      ; too many: RLEN stays 255
+  STX RLEN
+  STA RECM1,X
+gk_out:
+  RTS
+
+; After a command: keep its keys and its count if it changed the text, unless
+; it is a repeat or began with a colon.
+noted:
+  LDA USAVED
+  BEQ nt_off
+  LDX PLAYN
+  BNE nt_off
+  LDA REC
+  CMP #$3A
+  BEQ nt_off
+  LDA RCNT
+  STA DCNT
+  LDA RCNT+1
+  STA DCNT+1
+  LDX RLEN
+  CPX #$FF
+  BNE nt_set
+  LDX #0
+nt_set:
+  STX DLEN
+  TXA
+  BEQ nt_off
+nt_cp:
+  LDA RECM1,X
+  STA DOTM1,X
+  DEX
+  BNE nt_cp
+nt_off:
+  LDA #0
+  STA PLAYN
+  RTS
+
+k_dot:
+  LDA DLEN
+  BNE kd_go
+  LDA #<s_norep
+  LDX #>s_norep
+  JMP set_msg
+kd_go:
+  LDX DCNT
+  LDY DCNT+1
+  LDA VCOUNT
+  ORA VCOUNT+1
+  BEQ kd_old
+  LDX VCOUNT      ; a new count stays for the next one
+  LDY VCOUNT+1
+kd_old:
+  STX VCOUNT
+  STX DCNT
+  STY VCOUNT+1
+  STY DCNT+1
+  LDA #2
+  STA PLAYN
+  LDA DOT
+  STA EDKEY
+  JMP nk_one
 
 ; r then a printable key: replace the character under the cursor.
 k_rch:
-  LDA EDKEY
+  JSR getk
+  STA EDKEY
   CMP #$20
-  BCC nk_out
+  BCC rc_out
   CMP #$7F
-  BCS nk_out
+  BCS rc_out
   JSR peekn
-  BCS nk_out
+  BCS rc_out
   CMP #$0A
-  BEQ nk_out
+  BEQ rc_out
   JSR deln
   LDA EDKEY
   JSR insa
   JMP left1
+rc_out:
+  RTS
 
 ; A = the count, 1 when none was typed, 255 at most.
 cnt8:
@@ -963,10 +1029,11 @@ k_right:
 kr_out:
   RTS
 
-k_pend:
-  LDA EDKEY
-  STA PEND
-  RTS
+k_g:
+  JSR getk
+  CMP #$67
+  BEQ k_gg
+  JMP cm_bad
 
 k_bigg:
   JSR cnt_goto
@@ -1029,165 +1096,392 @@ k_x:
 kx_out:
   RTS
 
-do_dd:
-  JSR line_start
-  JSR cnt8
-  STA LCOUNT
+; ---- operators (ADR 0155) ----
+
+k_bigy:
+  LDA #$79
+  TAX
+  BNE op_pair
+k_bigd:
+  LDA #$64
+  LDX #$24
+  BNE op_pair
+k_bigc:
+  LDA #$63
+  LDX #$24
+op_pair:
+  STA OPC
+  STX EDKEY
+  BNE op_go
+
+; d, c or y, then a motion or the same key again. A count before each: their
+; product.
+k_op:
+  LDA EDKEY
+  STA OPC
+  LDA VCOUNT
+  STA OPCNT
+  LDA VCOUNT+1
+  STA OPCNT+1
   LDA #0
-  STA YLEN
-  LDA #1
-  STA YSET
-dd_lp:
-  JSR deln
-  BCS dd_eof
-  CMP #$0A
-  BNE dd_st
-  DEC LCOUNT
-  BEQ dd_out
-dd_st:
-  LDX YLEN
-  CPX #$FF
-  BEQ dd_lp
-  STA YANK,X
-  INC YLEN
-  JMP dd_lp
-dd_eof:
-  LDX YLEN
-  BEQ dd_eof2
-  LDA YANKEND,X
-  CMP #$0A
-  BNE dd_eof2
-  DEC YLEN
-dd_eof2:
-  JSR delp
-  BCS dd_out
-  JSR decline
-  JMP line_start
-dd_out:
-  RTS
+  STA VCOUNT
+  STA VCOUNT+1
+op_key:
+  JSR getk
+  STA EDKEY
+  JSR digit
+  BCC op_key
+  LDX OPCNT
+  LDA VCOUNT
+  STA TMPA
+  ORA VCOUNT+1
+  BNE op_both
+  STX VCOUNT
+  LDA OPCNT+1
+  STA VCOUNT+1
+  JMP op_go
+op_both:
+  TXA
+  BEQ op_go
+op_mul:
+  DEX
+  BEQ op_go
+  LDA VCOUNT
+  CLC
+  ADC TMPA
+  STA VCOUNT
+  BCC op_mul
+  INC VCOUNT+1
+  BNE op_mul
 
-; yy, Y: copy VCOUNT lines (at least 1) into the register as lines.
-do_yy:
-  JSR colcalc
-  LDA COLN
-  STA SCOL
-  JSR line_start
-  LDA #1
-  STA YSET
-  JSR cnt8
-  JSR yank_scan
-  JMP adv_col
-
-; y$: copy to the end of the line as characters.
-do_ydol:
-  LDA #1
-  JSR yank_scan
-  JMP char_kind
-
-; Copy bytes after the cursor into the register until the A-th LF (not
-; copied), the buffer end, or 255 bytes.
-yank_scan:
-  STA LCOUNT
-  LDA #0
-  STA YLEN
-  LDA GAPE
-  STA PTRA
-  LDA GAPE+1
-  STA PTRA+1
-ys_lp:
-  LDA PTRA
-  BNE ys_c
-  LDA PTRA+1
-  CMP #$A0
-  BEQ ys_out
-ys_c:
-  LDY #0
-  LDA (PTRA),Y
-  CMP #$0A
-  BNE ys_st
-  DEC LCOUNT
-  BEQ ys_out
-ys_st:
-  LDX YLEN
-  CPX #$FF
-  BEQ ys_out
-  STA YANK,X
-  INC YLEN
-  JSR ladv
-  JMP ys_lp
-ys_out:
-  RTS
-
-; yw: copy up to where w (VCOUNT times) lands, not past the line end.
-do_yw:
+; Run the motion EDKEY for OPC.
+op_go:
   LDA GAPS
   STA SAVEI
   LDA GAPS+1
   STA SAVEI+1
-  LDA LINE
-  PHA
+  LDY OPC
+  JSR op_first
+  STX TRIM0
+  STX TRIM
+  LDA EDKEY
+  CMP OPC
+  BNE op_find
+  JSR cnt8        ; the same key: that many lines
+  TAX
+  DEX
+  TXA
+  CLC
+  ADC LINE
+  STA NUMV
   LDA LINE+1
-  PHA
-  JSR cnt8
-  STA LCOUNT
-yw_w:
-  JSR k_w
-  DEC LCOUNT
-  BNE yw_w
-  LDA #0
-  STA YLEN
-  LDA SAVEI
-  STA PTRA
-  LDA SAVEI+1
-  STA PTRA+1
-yw_cp:
-  LDA PTRA
-  CMP GAPS
-  BNE yw_c
-  LDA PTRA+1
-  CMP GAPS+1
-  BEQ yw_back
-yw_c:
-  LDY #0
-  LDA (PTRA),Y
-  CMP #$0A
-  BEQ yw_back
-  LDX YLEN
-  CPX #$FF
-  BEQ yw_back
-  STA YANK,X
-  INC YLEN
-  JSR ladv
-  JMP yw_cp
-yw_back:
-  JSR back_save
-  PLA
-  STA LINE+1
-  PLA
-  STA LINE
-; A character yank that copied nothing empties the register.
-char_kind:
-  LDX #2
-  LDA YLEN
-  BNE ck_set
-  LDX #0
-ck_set:
-  STX YSET
-  RTS
-
-; Move left until the gap start is SAVEI again.
-back_save:
-  LDA GAPS
+  ADC #0
+  STA NUMV+1
+  JSR goto_line
+  JSR line_end    ; so that y comes back to where it began
+  LDA #$81
+  STA KIND
+  BNE op_range
+op_find:
+  JSR find_key
+  BCS op_rts
+  CPX #NMOT
+  BCS op_rts
+  LDA nkind,X
+  STA KIND
+  JSR do_key
+  LDA MSGP+1
+  BNE op_rts      ; it found nothing
+  BIT KIND
+  BMI op_range
+  LDA GAPS        ; it did not move
   CMP SAVEI
-  BNE bs_l
+  BNE op_range
   LDA GAPS+1
   CMP SAVEI+1
-  BEQ bs_out
-bs_l:
-  JSR left1
-  JMP back_save
-bs_out:
+  BNE op_range
+op_rts:
   RTS
+
+; X = 1 for c when the cursor is not on a blank: cw leaves the blanks after a
+; word.
+op_first:
+  LDX #0
+  CPY #$63
+  BNE op_rts
+  JSR peekn
+  BCS op_rts
+  CMP #$21
+  BCC op_rts
+  INX
+  RTS
+
+; Move the cursor to the end of the text, HI, and then to its start, SAVEI.
+op_range:
+  LDA GAPS
+  CMP SAVEI
+  LDA GAPS+1
+  SBC SAVEI+1
+  BCS op_end
+  LDX #1
+op_swap:
+  LDA SAVEI,X
+  STA HI,X
+  LDA GAPS,X
+  STA SAVEI,X
+  DEX
+  BPL op_swap
+  JSR to_hi
+op_end:
+  LDA KIND
+  LSR A
+  BCC op_incl
+  JSR line_end
+  LDA #0
+op_incl:
+  LSR A
+  BCC op_hi
+  JSR right1
+op_hi:
+  JSR set_hi
+  JSR back
+  JSR is_lines
+  BCC op_len
+  JSR line_start
+op_len:
+  SEC
+  LDA HI
+  SBC GAPS
+  STA CNTR
+  TAY
+  LDA HI+1
+  SBC GAPS+1
+  STA CNTR+1
+  BEQ op_reg
+  LDY #$FF        ; the register keeps 255 bytes
+op_reg:
+  STY YLEN
+  TYA
+  BEQ op_kind
+op_cp:
+  DEY
+  LDA (GAPE),Y
+  STA YANK,Y
+  TYA
+  BNE op_cp
+op_kind:
+  LDX #1
+  JSR is_lines
+  BCS op_set
+  INX             ; a part of a line, or nothing
+  LDA YLEN
+  BNE op_set
+  TAX
+op_set:
+  STX YSET
+  LDA OPC
+  CMP #$79
+  BNE op_del
+  LDA SAVEI       ; y: back to the column
+  STA HI
+  LDA SAVEI+1
+  STA HI+1
+
+; Move right until the cursor is at HI.
+to_hi:
+  LDA GAPS
+  CMP HI
+  BNE th_st
+  LDA GAPS+1
+  CMP HI+1
+  BEQ th_out
+th_st:
+  JSR wstep
+  JMP to_hi
+th_out:
+  RTS
+
+op_del:
+  LDA CNTR
+  ORA CNTR+1
+  BEQ op_done
+  JSR usave
+  CLC
+  LDA GAPE
+  ADC CNTR
+  STA GAPE
+  LDA GAPE+1
+  ADC CNTR+1
+  STA GAPE+1
+  LDA #1
+  STA DIRTY
+op_done:
+  LDA OPC
+  CMP #$63
+  BNE op_line
+  JMP k_ins
+op_line:
+  JSR is_lines
+  BCC bk_out
+  JSR deln        ; the line end too, or the one before the last line
+  BCC bk_out
+  JSR delp
+  BCS bk_out
+  JSR decline
+  JMP line_start
+
+; Carry set when the motion takes whole lines.
+is_lines:
+  LDA KIND
+  LSR A
+bk_out:
+  RTS
+
+; Move left until the cursor is at SAVEI. For w, HI comes back to the first line
+; end, and for cw to the end of the word.
+back:
+  LDA GAPS
+  CMP SAVEI
+  BNE bk_st
+  LDA GAPS+1
+  CMP SAVEI+1
+  BEQ bk_out
+bk_st:
+  JSR bstep
+  BIT KIND
+  BVC back
+  CMP #$0A
+  BNE bk_ch
+  LDX TRIM0
+  STX TRIM
+  JMP bk_hi
+bk_ch:
+  CMP #$21
+  BCC bk_bl
+  LDX #0
+  STX TRIM
+bk_bl:
+  LDX TRIM
+  BEQ back
+bk_hi:
+  JSR set_hi
+  JMP back
+set_hi:
+  LDA GAPS
+  STA HI
+  LDA GAPS+1
+  STA HI+1
+  RTS
+
+; ---- motions within text (ADR 0155) ----
+
+; e: on to the last character of a word.
+k_e:
+  JSR wstep
+ke_sp:
+  JSR peekn
+  BCS bk_out
+  JSR wclass
+  STA WCLS
+  BNE ke_run
+  JSR wstep
+  BCC ke_sp
+ke_run:
+  JSR wstep
+  JSR peekn
+  BCS ke_end
+  JSR wclass
+  CMP WCLS
+  BEQ ke_run
+ke_end:
+  JMP left1
+
+; f and t, then a character of the line.
+k_f:
+  JSR getk
+  STA TMPA
+  JSR cnt8
+  STA LCOUNT
+  JSR at_gap
+  JSR lget
+  BCS kf_no
+  CMP #$0A
+  BEQ kf_no
+kf_lp:
+  JSR ladv
+  JSR lget
+  BCS kf_no
+  CMP #$0A
+  BEQ kf_no
+  CMP TMPA
+  BNE kf_lp
+  DEC LCOUNT
+  BNE kf_lp
+  JSR goto_ptr
+  LDA EDKEY
+  CMP #$74
+  BNE kf_rts
+  JMP left1
+kf_rts:
+  RTS
+kf_no:
+  JMP not_found
+
+; PTRA = the byte under the cursor.
+at_gap:
+  LDA GAPE
+  STA PTRA
+  LDA GAPE+1
+  STA PTRA+1
+  RTS
+
+; %: from the first bracket of the line, here or after, to its partner.
+k_pct:
+  JSR at_gap
+kc_find:
+  JSR lget
+  BCS kf_no
+  CMP #$0A
+  BEQ kf_no
+  LDX #5
+kc_which:
+  CMP brackets,X
+  BEQ kc_hit
+  DEX
+  BPL kc_which
+  JSR ladv
+  JMP kc_find
+kc_hit:
+  STA TMPA
+  TXA
+  EOR #1
+  TAY
+  LDA brackets,Y
+  STA TMPB
+  TXA
+  AND #1
+  STA DIGF        ; 1: a closing one, so go back
+  LDX #1
+  STX LCOUNT
+kc_lp:
+  LDA DIGF
+  BNE kc_back
+  JSR ladv
+  JSR lget
+  JMP kc_chk
+kc_back:
+  JSR pback
+kc_chk:
+  BCS kf_no
+  CMP TMPA
+  BNE kc_other
+  INC LCOUNT
+kc_other:
+  CMP TMPB
+  BNE kc_lp
+  DEC LCOUNT
+  BNE kc_lp
+  JMP goto_ptr
 
 ; C=1 (and buffer full message) unless YLEN+1 bytes are free.
 room:
@@ -1219,6 +1513,10 @@ iy_lp:
   BEQ iy_out
   TAX
   LDA YANK,X
+  CMP #$0A
+  BNE iy_put
+  JSR incline
+iy_put:
   JSR insa
   INC TMPA
   JMP iy_lp
@@ -1247,7 +1545,7 @@ kp_char:
   JSR right1
 kp_ins:
   JSR ins_yank
-  JMP left1
+  JMP bstep
 kp_out:
   RTS
 
@@ -1268,78 +1566,11 @@ k_bigp:
 back_yank:
   LDA TMPA
   BEQ by_out
-  JSR left1
+  JSR bstep
   DEC TMPA
   JMP back_yank
 by_out:
   RTS
-
-; ---- deletes and changes by part (ADR 0146) ----
-
-; dw: what yw copies.
-do_dw:
-  JSR do_yw
-; Delete as many bytes as the register has.
-del_y:
-  LDA YLEN
-  BEQ dy_out
-  STA CNTR
-dy_lp:
-  JSR deln
-  DEC CNTR
-  BNE dy_lp
-dy_out:
-  RTS
-
-; D, d$: to the end of the line, also what the register cannot hold.
-k_bigd:
-  JSR do_ydol
-kd_lp:
-  JSR peekn
-  BCS dy_out
-  CMP #$0A
-  BEQ dy_out
-  JSR deln
-  JMP kd_lp
-
-k_bigc:
-  JSR k_bigd
-  JMP k_ins
-
-; cw: as dw, but the blanks after the word stay, unless it began on one.
-do_cw:
-  JSR do_yw
-  LDX YLEN
-  BEQ cw_ins
-cw_trim:
-  LDA YANKEND,X
-  CMP #$21
-  BCS cw_del
-  DEX
-  BNE cw_trim
-  LDX YLEN
-cw_del:
-  STX YLEN
-  JSR del_y
-cw_ins:
-  JMP k_ins
-
-; cc: empty the lines and leave one.
-do_cc:
-  JSR do_yy
-  JSR line_start
-  JSR cnt8
-  STA LCOUNT
-cc_dl:
-  JSR peekn
-  BCS cw_ins
-  CMP #$0A
-  BNE cc_d1
-  DEC LCOUNT
-  BEQ cw_ins
-cc_d1:
-  JSR deln
-  JMP cc_dl
 
 ; J: join lines, two or as many as the count.
 k_bigj:
@@ -1496,13 +1727,11 @@ k_bign:
 find:
   LDX PLEN
   BEQ not_found
-  LDX GAPE
-  STX PTRA
-  LDX GAPE+1
-  STX PTRA+1
+  PHA
+  JSR at_gap
   LDX #0
   STX WRAP
-  CMP #0
+  PLA
   BNE fb_lp
   JSR lget
   BCS ff_wrap
@@ -1535,23 +1764,8 @@ kf_out:
   RTS
 
 fb_lp:
-  JSR at_cursor   ; a step back, over the gap
-  BNE fb_st
-  LDA GAPS
-  STA PTRA
-  LDA GAPS+1
-  STA PTRA+1
-fb_st:
-  LDA PTRA
-  BNE fb_dec
-  LDA PTRA+1
-  CMP #BUFLO
-  BEQ fb_wrap
-  DEC PTRA+1
-fb_dec:
-  DEC PTRA
-  LDY #0
-  LDA (PTRA),Y
+  JSR pback
+  BCS fb_wrap
   JSR match_at
   BCS goto_ptr
   LDA WRAP
@@ -1568,6 +1782,29 @@ fb_wrap:
   LDA #BUFHI
   STA PTRA+1
   BNE fb_lp
+
+; Step PTRA back, over the gap: A = the byte, or carry set at the start.
+pback:
+  JSR at_cursor
+  BNE pb_st
+  LDA GAPS
+  STA PTRA
+  LDA GAPS+1
+  STA PTRA+1
+pb_st:
+  LDA PTRA
+  BNE pb_dec
+  LDA PTRA+1
+  CMP #BUFLO
+  BEQ pb_out      ; carry is set
+  DEC PTRA+1
+pb_dec:
+  DEC PTRA
+  LDY #0
+  LDA (PTRA),Y
+  CLC
+pb_out:
+  RTS
 
 ; Move the cursor to PTRA. Bytes keep their place until the gap reaches them.
 goto_ptr:
@@ -1874,7 +2111,7 @@ cm_read:
   STA LINELEN
 cm_lp:
   JSR draw_cmd
-  JSR KRDKEY
+  JSR getk
   CMP #$1B
   BEQ cm_left
   CMP #$0D
@@ -2016,12 +2253,14 @@ cm_bad:
 
 ; Write the buffer to PATH. C=0 on success.
 do_write:
+  LDA #0
+  STA KIND        ; for back
   LDA GAPS
   STA SAVEI
   LDA GAPS+1
   STA SAVEI+1
 wr_mv:
-  JSR right1
+  JSR wstep
   BCC wr_mv
   JSR setpath
   LDA #OMWRITE
@@ -2073,7 +2312,7 @@ wr_lf:
   BCS wr_close
 wr_ok:
   JSR SYSCLOSE
-  JSR back_save
+  JSR back
   LDA #0
   STA DIRTY
   STA NEWF
@@ -2089,7 +2328,7 @@ wr_close:
 wr_fail:
   JSR SHERRT
   JSR set_msg
-  JSR back_save
+  JSR back
   SEC
   RTS
 
@@ -2636,26 +2875,33 @@ pd_nx:
 
 ; ---- tables ----
 
+; The keys of normal mode: first the motions, NONCE of which take their count
+; themselves, up to NREP the keys that repeat.
 nkeys:
-  .byte $68, $08, $6C, $15, $6A, $0E, $6B, $10, $77, $62, $78, $70, $50
-  .byte $6E, $4E
-  .byte $30, $24, $67, $47, $69, $61, $49, $41, $6F, $4F, $64, $79, $3A
-  .byte $06, $02, $48, $4C, $52, $72, $0F, $59
-  .byte $2F, $3F, $75, $63, $43, $44, $4A, 0
+  .byte $30, $24, $47, $67, $48, $4C, $2F, $3F, $66, $74, $25
+  .byte $68, $08, $6C, $15, $6A, $0E, $6B, $10, $77, $62, $6E, $4E, $65
+  .byte $78, $70, $50
+  .byte $69, $61, $49, $41, $6F, $4F, $64, $79, $63, $3A
+  .byte $06, $02, $52, $72, $0F, $59, $75, $43, $44, $4A, $2E, 0
 nlo:
-  .byte <k_left, <k_left, <k_right, <k_right, <down, <down, <up, <up
-  .byte <k_w, <k_b, <k_x, <k_p, <k_bigp, <k_n, <k_bign
-  .byte <line_start, <line_end, <k_pend, <k_bigg, <k_ins, <k_app, <k_bigi, <k_biga
-  .byte <k_o, <k_bigo, <k_pend, <k_pend, <k_colon
-  .byte <k_pgdn, <k_pgup, <k_bigh, <k_bigl, <k_bigr, <k_pend, <k_ins, <do_yy
-  .byte <k_find, <k_find, <k_undo, <k_pend, <k_bigc, <k_bigd, <k_bigj
+  .byte <line_start, <line_end, <k_bigg, <k_g, <k_bigh, <k_bigl, <k_find, <k_find, <k_f, <k_f, <k_pct
+  .byte <k_left, <k_left, <k_right, <k_right, <down, <down, <up, <up, <k_w, <k_b, <k_n, <k_bign, <k_e
+  .byte <k_x, <k_p, <k_bigp
+  .byte <k_ins, <k_app, <k_bigi, <k_biga, <k_o, <k_bigo, <k_op, <k_op, <k_op, <k_colon
+  .byte <k_pgdn, <k_pgup, <k_bigr, <k_rch, <k_ins, <k_bigy, <k_undo, <k_bigc, <k_bigd, <k_bigj, <k_dot
 nhi:
-  .byte >k_left, >k_left, >k_right, >k_right, >down, >down, >up, >up
-  .byte >k_w, >k_b, >k_x, >k_p, >k_bigp, >k_n, >k_bign
-  .byte >line_start, >line_end, >k_pend, >k_bigg, >k_ins, >k_app, >k_bigi, >k_biga
-  .byte >k_o, >k_bigo, >k_pend, >k_pend, >k_colon
-  .byte >k_pgdn, >k_pgup, >k_bigh, >k_bigl, >k_bigr, >k_pend, >k_ins, >do_yy
-  .byte >k_find, >k_find, >k_undo, >k_pend, >k_bigc, >k_bigd, >k_bigj
+  .byte >line_start, >line_end, >k_bigg, >k_g, >k_bigh, >k_bigl, >k_find, >k_find, >k_f, >k_f, >k_pct
+  .byte >k_left, >k_left, >k_right, >k_right, >down, >down, >up, >up, >k_w, >k_b, >k_n, >k_bign, >k_e
+  .byte >k_x, >k_p, >k_bigp
+  .byte >k_ins, >k_app, >k_bigi, >k_biga, >k_o, >k_bigo, >k_op, >k_op, >k_op, >k_colon
+  .byte >k_pgdn, >k_pgup, >k_bigr, >k_rch, >k_ins, >k_bigy, >k_undo, >k_bigc, >k_bigd, >k_bigj, >k_dot
+; What an operator takes with each motion: 1 whole lines, 2 also the character
+; it leads to, $40 no more than this line (w), $80 also when it does not move.
+nkind:
+  .byte 0, $80, $81, $81, $81, $81, 0, 0, 2, $82, 2
+  .byte 0, 0, 0, 0, 1, 1, 1, 1, $C0, 0, 0, 0, 2
+brackets:
+  .byte $28, $29, $5B, $5D, $7B, $7D
 
 rowlo:
   .byte $00, $50, $A0, $F0, $40, $90, $E0, $30, $80, $D0, $20, $70
@@ -2698,6 +2944,9 @@ s_nofind:
   .byte 0
 s_noundo:
   .text "nothing to undo"
+  .byte 0
+s_norep:
+  .text "nothing to repeat"
   .byte 0
 s_written:
   .text "written"
@@ -2756,3 +3005,21 @@ SUBL:
   .byte 0, 0 ; the last such line
 SUBC:
   .byte 0 ; the column before the command
+KIND:
+  .byte 0 ; of the motion, from nkind
+OPCNT:
+  .byte 0, 0 ; the count before the operator
+TRIM0:
+  .byte 0 ; 1 for cw on a word
+TRIM:
+  .byte 0 ; 1 while only blanks came after the word
+RLEN:
+  .byte 0 ; keys in REC, 255 for too many
+RCNT:
+  .byte 0, 0 ; the count of this command
+DLEN:
+  .byte 0 ; keys in DOT, 0 for none
+DCNT:
+  .byte 0, 0
+PLAYN:
+  .byte 0 ; the next key of DOT, from 1, and 0 when keys are typed

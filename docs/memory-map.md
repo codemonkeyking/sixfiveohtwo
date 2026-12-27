@@ -12,8 +12,8 @@ $0100 ─┼─ $01FF   hardware stack (S)
 $0200 ─┼─ $02FF   monitor line buffer (from `$0280` vi's search text while vi runs)
 $0300 ─┼─ $03FF   shell pipeline table, then the offsets of the words of a line (ADR 0128), while the shell runs; free RAM otherwise (vi yank buffer while vi runs)
 $0400 ─┼─ $04FF   OS I/O buffer (IOBUF, 256-byte read/write blocks)
-$0500 ─┼─ $05FF   OS current directory text (CWDBUF)
-$0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here)
+$0500 ─┼─ $05FF   OS current directory text (CWDBUF); the keys of a command while vi runs (ADR 0155)
+$0600 ─┼─ $06FF   OS copy of the command line (ARGBUF; ARGPTR points here); the keys that `.` repeats while vi runs
 $0700 ─┼─ $07FF   reserved for the OS: the shell's line while wildcards expand, the image loader's buffer, then `argv` of a C program (ADR 0128) or the vi path
 $0800 ─┼─ $09FF   I/O page: RAMRD `$0802`/`$0803`, RAMWRT `$0804`/`$0805`, status `$0813`/`$0814`/`$081C`, PAGE2 `$0854`/`$0855`, memory manager rectangles `$0860`–`$0866`, BANKSEL `$0870`, memory manager `$0880`–`$088B`, timer `$0890`–`$089F`, standard I/O `$08A0`–`$08A2`, file device `$08C0`–`$08CF`, sound `$0900`–`$094F`
 $0A00 ─┼─ $1FFF   programs (default origin `$0A00`; /bin programs and vi load here)
