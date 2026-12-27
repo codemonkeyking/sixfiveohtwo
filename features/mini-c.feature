@@ -294,6 +294,9 @@ Feature: The mini-C compiler (ADR 0086)
     And the shell shows "./args.asm"
     And the shell shows "one"
     And the shell shows "two"
+    When I enter the shell command "./args.asm 'one  two' three"
+    Then the shell shows "argc 3"
+    And the shell shows "one  two"
 
   Scenario: string.h functions and field widths
     Given the root has the file "library.c" from "examples/mcc/library.c"

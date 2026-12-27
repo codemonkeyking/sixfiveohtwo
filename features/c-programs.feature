@@ -26,6 +26,8 @@ Feature: C programs in the OS shell (ADR 0071)
     Given the root has the file "bin/cecho.c" from "examples/bin/cecho.c"
     When I enter the shell command "cecho one two"
     Then the shell shows "3 one two"
+    When I enter the shell command "cecho 'one  two' 'three'"
+    Then the shell shows "3 one  two three"
     And the shell prompt is "/$ "
 
   Scenario: Assembly in /bin takes precedence over C

@@ -620,7 +620,7 @@ fn with_echo(names: &[&str]) -> Session {
 /// The same, with a text in each file.
 fn with_files(files: &[(&str, &str)]) -> Session {
     let echo = format!(
-        "{NAMES}* = $0A00\n  LDY #0\nnext:\n  LDA (ARGPTR),Y\n  BEQ done\n  JSR $FDED\n  INY\n  BNE next\ndone:\n  LDA #$0D\n  JMP $FDED\n"
+        "{NAMES}* = $0A00\n  LDY #0\nnext:\n  LDA (ARGPTR),Y\n  BEQ done\n  CMP #ARGSP\n  BNE show\n  LDA #$20\nshow:\n  JSR $FDED\n  INY\n  BNE next\ndone:\n  LDA #$0D\n  JMP $FDED\n"
     );
     let mut all = vec![("bin/echo.asm", echo.as_str())];
     all.extend(files);
@@ -670,7 +670,7 @@ fn wildcards_match() {
         ("a b", "x*", ""),
         (".hidden a", "*", "a"),
         (".hidden .x a", ".*", ".hidden .x"),
-        ("< > | <a", "*", "<a"),
+        ("< > | <a", "*", "< <a > |"),
     ] {
         let paths: Vec<_> = names.split(' ').map(|name| format!("d/{name}")).collect();
         let want = match want {
@@ -706,10 +706,13 @@ fn wildcards_in_paths() {
 }
 
 #[test]
-fn wildcards_skip_names_with_a_space() {
-    let mut s = with_echo(&["d/a b", "d/a", "d/c"]);
+fn wildcards_take_names_with_a_space() {
+    let mut s = with_echo(&["d/a b", "d/a", "d/c", "e e/x y", "e e/z"]);
+    s.want("echo d/*", "d/a d/a b d/c\n");
+    s.want("echo 'e e'/x* \"e e/\"*", "e e/x y e e/x y e e/z\n");
+    s.want("echo 'd/*' d/'a '?", "d/* d/a b\n");
     s.want("rm d/*", "");
-    assert!(s.root.exists("d/a b") && count(&s, "d") == 1);
+    assert_eq!(count(&s, "d"), 0);
     s.want("rm d/*.o", "rm: d/*.o: No such file or directory\n");
 }
 
@@ -759,11 +762,37 @@ fn wildcards_that_do_not_fit_drop_the_queue() {
 #[test]
 fn a_line_too_long_for_the_queue_says_so() {
     let root = root_with(&[("p.asm", "  RTS\n")]);
-    for tool in ["run", "cc", "asm"] {
-        root.write(&format!("bin/{tool}"), "\x00\x0a\x60");
-    }
     for name in numbers("d/file", 12) {
         root.write(&name, "");
+    }
+    let mut s = building(root, b"\x00\x0a\x60");
+    s.want("./p.asm one", "run /p.asm one\n");
+    s.want("./p.asm d/*", "too many arguments\n");
+}
+
+/// Its arguments are not expanded or split again (ADR 0156).
+#[test]
+fn a_line_that_builds_keeps_its_arguments() {
+    let root = root_with(&[("p.asm", "  RTS\n"), ("q r.asm", "  RTS\n"), ("a", "")]);
+    let mut s = building(root, &binary_of("examples/bin/echo.asm"));
+    for (line, want) in [
+        ("./p.asm '*' \"it's\" '$X' ? c", "/p.asm * it's $X a c"),
+        ("X='$Y  *'", ""),
+        ("./p.asm $X '|' ';'", "/p.asm $Y  * | ;"),
+        ("'./q r.asm' 1", "/q r.asm 1"),
+    ] {
+        let want = match want {
+            "" => String::new(),
+            want => format!("run {want}\n{want}\n"),
+        };
+        s.want(line, &want);
+    }
+}
+
+/// A shell that builds sources in the machine, with this program as the tools.
+fn building(root: six_testroot::Root, tool: &[u8]) -> Session {
+    for name in ["run", "cc", "asm"] {
+        root.write(&format!("bin/{name}"), tool);
     }
     let mut fs = mount(root.path());
     fs.native_build = true;
@@ -776,8 +805,7 @@ fn a_line_too_long_for_the_queue_says_so() {
     let h = Host::new(Computer::new().unwrap(), out.clone(), options);
     let mut s = Session { h, out, root };
     s.keys("");
-    s.want("./p.asm one", "run /p.asm one\n");
-    s.want("./p.asm d/*", "too many arguments\n");
+    s
 }
 
 #[test]
@@ -1332,4 +1360,231 @@ fn typed_text_has_no_history() {
     assert_eq!(s.root.read("n"), "axb\n    y\n");
     s.keys(UP);
     assert_eq!(typed(&s), "/$ cat > n");
+}
+
+#[test]
+fn quotes() {
+    let mut s = with_files(&[
+        ("a b", "1\n"),
+        ("c", "2\n"),
+        ("d d/x y", "3\n"),
+        ("r s.asm", "* = $A000\n  LDA #$52\n  JMP $FDED\n"),
+    ]);
+    for (line, want) in [
+        ("cat 'a b'", "1\n"),
+        ("cat \"a b\" c", "1\n2\n"),
+        ("c'a't a' 'b", "1\n"),
+        (
+            "echo '$X *' \"<\" 'say \"hi\"' \"it's\"",
+            "$X * < say \"hi\" it's\n",
+        ),
+        ("echo 'a  b'  c", "a  b  c\n"),
+        ("echo '|' \"&&\" ';' '||' '>' '>>' x", "| && ; || > >> x\n"),
+        ("echo ''", "\n"),
+        ("echo a'' ''b", "a b\n"),
+        ("cat < 'a b' > 'o t'", ""),
+        ("cat 'o t' | cat", "1\n"),
+        ("./'r s.asm'", "R\n"),
+        ("nosuch' 'x", "nosuch x: command not found\n"),
+        ("cat 'n n'", "cat: n n: No such file or directory\n"),
+        ("echo it's", "missing '\n"),
+        ("echo $?", "1\n"),
+        ("echo \"it's", "missing \"\n"),
+        ("ls > '*'", ""),
+        ("rm '*' 'o t'", ""),
+    ] {
+        s.want(line, want);
+    }
+    assert!(s.root.exists("a b") && !s.root.exists("o t") && !s.root.exists("*"));
+    s.want_at("/d d", "cd 'd d'", "");
+    s.want_at("/d d", "echo \"$?\" *", "0 x y\n");
+    s.want("cd ..", "");
+    s.want("cat 'a b'", "1\n");
+    s.want("cat \"$_\" $_", "1\n1\n");
+    // 254 characters, with and without quotes.
+    let x = "x".repeat(247);
+    s.want(&format!("echo '{x}'"), &format!("{x}\n"));
+}
+
+#[test]
+fn quotes_and_variables() {
+    let mut s = with_echo(&["a", "a b"]);
+    for (line, want) in [
+        ("X='p  q'", ""),
+        ("echo $X \"$X.\" '$X'", "p  q p  q. $X\n"),
+        ("X=*", ""),
+        ("echo \"$X\"", "*\n"),
+        ("echo $X", "a a b bin\n"),
+        ("X='*'", ""),
+        ("echo $X", "*\n"),
+        ("F='a b'", ""),
+        ("cat $F", ""),
+        ("echo 5\"$\" \"$ $$ $%\" \"$NONE\".", "5$ $ $$ $% .\n"),
+        ("Y=\"$F c\"", ""),
+        ("echo $Y", "a b c\n"),
+        ("Z=a 'b'", "Z=a: command not found\n"),
+    ] {
+        s.want(line, want);
+    }
+}
+
+#[test]
+fn quotes_in_scripts() {
+    let mut s = with_files(&[
+        ("go", "echo $# $1 \"$2\" # it's\necho 'a # b' \"#\" c#d\n"),
+        (
+            "on",
+            "sh n \"$@\"\nsh n \"$*\"\nsh n $*\nsh n $@\nsh n '$@'\n",
+        ),
+        ("n", "echo $#:$1\n"),
+        ("s s", "echo $0\n"),
+        ("bad", "echo it's\necho on\n"),
+        ("a b", "1\n"),
+        ("show", "cat \"$1\"\ncat $1\n"),
+    ]);
+    s.want("sh go 'x y' z", "2 x y z\na # b # c#d\n");
+    s.want("sh on 'a b' c", "2:a b\n1:a b c\n2:a b\n2:a b\n1:$@\n");
+    s.want("sh on '*' '$X'", "2:*\n1:* $X\n2:*\n2:*\n1:$@\n");
+    s.want("sh 's s'", "s s\n");
+    s.want("sh bad", "missing '\non\n");
+    s.want("sh show 'a b'", "1\n1\n");
+    s.want("echo # it", "# it\n");
+}
+
+#[test]
+fn quotes_in_queued_lines() {
+    let mut s = queued(&queue(&["echo 'a  *'", "echo it's", "echo no"], ""));
+    s.want("./q.asm", "echo 'a  *'\na  *\necho it's\nmissing '\n");
+}
+
+const MISSING: &str = "nosuch: command not found\n";
+
+#[test]
+fn lists() {
+    let mut s = with_files(&[("a", "1\n"), ("d/x", ""), ("bin/fails.asm", FAILS)]);
+    for (line, want) in [
+        ("cat a && echo y", "1\ny\n"),
+        ("nosuch && echo y", MISSING),
+        ("nosuch || echo y", &format!("{MISSING}y\n")),
+        ("nosuch && echo a || echo b", &format!("{MISSING}b\n")),
+        ("cat a || echo a && echo b", "1\nb\n"),
+        ("cat a || echo a || echo b", "1\n"),
+        ("fails && echo a && echo b ; echo $?", "3\n"),
+        ("fails || fails || echo $?", "3\n"),
+        ("echo a ; echo b;c ;", "a\nb;c\n"),
+        ("echo a & b &&& c", "a & b &&& c\n"),
+        ("echo a ; echo $_", "a\na\n"),
+        ("A=1 ; echo $A && A=2 && echo $A", "1\n2\n"),
+        ("cat a | cat > o && cat < o | cat", "1\n"),
+        ("cat a | fails || echo c", "c\n"),
+        (
+            "cd nope || echo d",
+            "cd: nope: No such file or directory\nd\n",
+        ),
+        ("echo '&&' \";\" && echo '||'", "&& ;\n||\n"),
+        ("X='a && b' ; echo $X", "a && b\n"),
+        ("&& a", "missing command near &&\n"),
+        ("echo a &&", "missing command near &&\n"),
+        ("echo a ||  ", "missing command near ||\n"),
+        ("; echo a", "missing command near ;\n"),
+        ("echo a ; ; echo b", "a\nmissing command near ;\n"),
+        ("echo a && || b", "a\nmissing command near ||\n"),
+        ("echo $?", "1\n"),
+        ("ls | && a", "missing command near |\n"),
+        ("ls > ; echo b", "missing file after >\nb\n"),
+        ("echo a | ; echo b", "missing command near |\nb\n"),
+    ] {
+        s.want(line, want);
+    }
+    s.want_at("/d", "cd d ; echo *", "x\n");
+    let long = "y".repeat(240);
+    s.want(&format!("echo {long} ; cd .."), &format!("{long}\n"));
+}
+
+#[test]
+fn lists_and_scripts() {
+    let mut s = with_files(&[
+        (
+            "in",
+            "echo in ; nosuch || echo or\nexit ; echo no\necho no\n",
+        ),
+        (
+            "out",
+            "sh in && echo a\nsh in ; echo b ; sh last || echo $?\n",
+        ),
+        ("last", "fails\n"),
+        ("bin/fails.asm", FAILS),
+        ("bin/frames.asm", FRAMES),
+        ("stop", "frames ; echo no\necho no\n"),
+        ("bad", "echo it's ; echo no\necho on\n"),
+        ("empty", ""),
+    ]);
+    let inner = format!("in\n{MISSING}or\n");
+    s.want("sh in ; echo after", &format!("{inner}after\n"));
+    s.want("sh out && echo c", &format!("{inner}a\n{inner}b\n3\nc\n"));
+    s.want("sh bad && echo z", "missing '\non\nz\n");
+    s.want("sh empty ; echo z", "z\n");
+    s.want(
+        "sh nope || echo z",
+        "sh: nope: No such file or directory\nz\n",
+    );
+    s.enter("sh stop ; echo no");
+    assert_eq!(s.keys("\x03"), "frames: interrupted\n/$ ");
+    s.want("echo ok", "ok\n");
+    s.enter("frames ; echo no");
+    assert_eq!(s.keys("\x03"), "frames: interrupted\n/$ ");
+    s.want("", "");
+}
+
+#[test]
+fn lists_and_the_queue() {
+    let run = |lines: &[&str], line: &str| queued(&queue(lines, "")).enter(line);
+    let after = |got: String, line: &str| got.strip_prefix(line).unwrap().to_owned();
+    for (lines, line, want) in [
+        (&["echo a"][..], "./q.asm && echo z", "echo a\na\nz\n"),
+        (
+            &["nosuch"],
+            "./q.asm && echo z || echo y",
+            "nosuch\nnosuch: command not found\ny\n",
+        ),
+        (
+            &["nosuch || echo b && echo c", "echo d"],
+            "./q.asm ; echo z",
+            "nosuch || echo b && echo c\nnosuch: command not found\nb\nc\necho d\nd\nz\n",
+        ),
+        (
+            &["nosuch && echo b", "echo d"],
+            "./q.asm ; echo z",
+            "nosuch && echo b\nnosuch: command not found\nz\n",
+        ),
+        (
+            &["echo a || echo b", "echo d"],
+            "./q.asm",
+            "echo a || echo b\na\necho d\nd\n",
+        ),
+    ] {
+        assert_eq!(after(run(lines, line), line), format!("\n{want}/$ "));
+    }
+}
+
+/// A program may use $C800 to $CFFF, where the shell's second part is.
+#[test]
+fn a_list_survives_its_programs() {
+    let fill = "* = $0A00\n  LDX #0\n  LDA #$02\nl:\n  STA $0300,X\n  STA $0700,X\n  STA $C800,X\n  STA $C900,X\n  STA $CA00,X\n  STA $CB00,X\n  STA $CC00,X\n  STA $CD00,X\n  STA $CE00,X\n  STA $CF00,X\n  INX\n  BNE l\n  RTS\n";
+    let mut s = with_files(&[
+        ("bin/fill.asm", fill),
+        ("go", "fill && echo a ; fill ; echo 'b  c'\n"),
+    ]);
+    s.want("fill ; echo a && fill && echo b", "a\nb\n");
+    s.want("sh go || echo no ; echo d", "a\nb  c\nd\n");
+}
+
+#[test]
+fn tab_keeps_the_memory_of_programs() {
+    let mut s = os(&[("notes.txt", "n\n")]);
+    let left: Vec<u8> = (0..0x300).map(|n| (n * 7) as u8).collect();
+    s.poke(0xb800, &left);
+    s.keys("cat no\t");
+    assert_eq!(typed(&s), "/$ cat notes.txt");
+    assert_eq!(s.bytes(0xb800, 0x300), left);
 }

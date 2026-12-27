@@ -107,6 +107,10 @@ vi_copy:
   BEQ vi_pathz
   CMP #CHSP
   BEQ vi_pathz
+  CMP #ARGSP      ; a space in quotes
+  BNE vi_char
+  LDA #CHSP
+vi_char:
   STA PATH,X
   INY
   INX

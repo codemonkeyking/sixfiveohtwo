@@ -3,10 +3,12 @@
  * The shell keeps the typed command (one pipeline stage, without < and >)
  * at ARGBUF $0600 and points ARGPTR ($AE/$AF) at the text after the
  * command word. argv[0] is the command word; argv[1..] are the words at
- * ARGPTR, split on spaces in place. */
+ * ARGPTR, split on spaces in place. A space inside a word is byte 1 there
+ * (ADR 0156). */
 
 #define ARGBUF ((char*)0x0600)
 #define ARGPTR (*(char**)0xAE)
+#define ARGSP 1
 
 /* The table has a page of OS memory, $0700, that nothing else uses while a C
  * program runs (ADR 0128): 127 words, the most a line holds, and the null. */
@@ -27,6 +29,9 @@ static char* word(char* p, unsigned char n)
     }
     start = p;
     while (*p != '\0' && *p != ' ') {
+        if (*p == ARGSP) {
+            *p = ' ';
+        }
         ++p;
     }
     if (*p == ' ') {
@@ -51,7 +56,8 @@ void six_initargs(void)
         ++p;
     }
     while (*p != '\0' && *p != ' ' && i < sizeof name - 1) {
-        name[i++] = *p++;
+        name[i++] = *p == ARGSP ? ' ' : *p;
+        ++p;
     }
     name[i] = '\0';
     args[n++] = name;

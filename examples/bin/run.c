@@ -46,17 +46,17 @@ int main(int argc, char* argv[])
     img[n - ext] = 0;
     strcat(img, ".img");
     plan(src, img, 0, 1);
-    line[0] = 0;
+    used = 0;
     if (strchr(img, '/') == NULL) {
-        strcpy(line, "./");
+        add("./");
     }
-    strcat(line, img);
+    addword(img);
     for (i = 2; i < argc; ++i) {
-        if (strlen(line) + strlen(argv[i]) + 1 > 79) {
+        add(" ");
+        addword(argv[i]);
+        if (used == QLEN) {
             die("command line too long: ", argv[i]);
         }
-        strcat(line, " ");
-        strcat(line, argv[i]);
     }
     if (six_queue(line) != 0) {
         die("shell queue full", "");

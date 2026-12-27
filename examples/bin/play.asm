@@ -9,6 +9,7 @@
 .include "../../include/os.asm"
 
 CHARCR   = $0D ; new line for KCOUT
+CHARSP   = $20
 JIFLO    = $9A ; 17050 cycles, 1/60 s at 1,023,000 Hz
 JIFHI    = $42
 ERRCODE  = $40
@@ -18,6 +19,15 @@ play:
   LDY #0
   LDA (ARGPTR),Y
   BEQ pl_usage
+pl_char:
+  CMP #ARGSP     ; a space in quotes
+  BNE pl_next
+  LDA #CHARSP
+  STA (ARGPTR),Y
+pl_next:
+  INY
+  LDA (ARGPTR),Y
+  BNE pl_char
   JSR name
   JSR KWAVPLAY
   BCS pl_error
