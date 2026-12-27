@@ -130,11 +130,23 @@ fn xmas_draws_what_it_did() {
     let known = 25_578_399; // of the build from cc65
     assert!(took <= known + known / 50, "it takes {took} cycles");
     assert_eq!(
-        seen.0, 0x700f_75d3_fef6_9ba9,
+        seen.0, 0xe145_dd7a_ddeb_4c2a,
         "xmas draws something else: {:#018x}",
         seen.0
     );
     show.quits();
+}
+
+/// While it plays, few passes take so long that a tick is lost.
+#[test]
+fn xmas_keeps_up_with_its_music() {
+    let mut show = Show::new("xmas.c");
+    show.ready();
+    show.frames(4200);
+    let start = show.cycles();
+    show.frames(3600);
+    let ticks = (show.cycles() - start) / JIFFY;
+    assert!(ticks <= 3640, "3600 frames take {ticks} ticks");
 }
 
 /// What the three voices are told to play: control and period.
