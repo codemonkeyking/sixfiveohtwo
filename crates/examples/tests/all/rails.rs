@@ -11,8 +11,13 @@ const POSTS: usize = 32 * 19;
 
 /// What a program prints that has the game's own code, with this for its main.
 fn with_the_game(body: &str) -> String {
+    with_the_game_and("", body)
+}
+
+/// The same with functions of its own.
+fn with_the_game_and(functions: &str, body: &str) -> String {
     let source = format!(
-        "#define main game\n#include \"rails.c\"\n#undef main\nint main(void) {{\n{body}\nreturn 0;\n}}\n"
+        "#define main game\n#include \"rails.c\"\n#undef main\n{functions}\nint main(void) {{\n{body}\nreturn 0;\n}}\n"
     );
     let w = Workshop::with_source(&source);
     w.root.copy("examples/bin/rails.c", "bin/rails.c");
@@ -250,6 +255,48 @@ fn contracts_can_be_met() {
         goods.len() == 10 && cities.len() > 18,
         "{goods:?} {cities:?}"
     );
+}
+
+/// The longest texts have room: what is written on the right of a line leaves what
+/// is on its left, and no message is longer than 40 characters.
+#[test]
+fn long_texts_have_room() {
+    // Counts the characters of lines that changed since they were kept, without
+    // those that were blank.
+    // They are kept where the track is, because the game leaves little memory.
+    let program = r#"
+        static void keep(unsigned char n) { mm_fetch(track, BANKP1, (PANEL + 8 * n) * WIDTH, 2560); }
+        static unsigned char lost(unsigned char n) {
+            unsigned char x, y, i, sum = 0;
+            unsigned at;
+            memset(cost, 0, 80);
+            for (y = 0; y < 8; ++y) {
+                mm_fetch(open, BANKP1, (PANEL + 8 * n + y) * WIDTH, WIDTH);
+                for (x = 0; x < 40; ++x) for (i = 0; i < 8; ++i) {
+                    at = 8 * x + i;
+                    if (track[y * WIDTH + at] != PAPER) cost[x] = 1;
+                    if (track[y * WIDTH + at] != open[at]) cost[x + 40] = 1;
+                }
+            }
+            for (x = 0; x < 40; ++x) sum += cost[x] && cost[x + 40];
+            return sum;
+        }"#;
+    let out = with_the_game_and(
+        program,
+        "unsigned char i, n;\ncount = 1; me = roads; bit = 1;\ndraw_map();\nset_up(1);\nBANKSEL = BANKP1;\n\
+         for (i = 0; i < HANDS; ++i) { me->good[i] = TOBACCO; me->to[i] = 2; me->pays[i] = 50; }\n\
+         for (n = 0; n < HANDS; ++n) {\nme->load[0] = me->load[1] = NONE; show_hands(); keep(n);\n\
+         me->load[0] = me->load[1] = TOBACCO; show_hands(); printf(\"%d \", lost(n));\n}\n\
+         me->cash = 199; turn = 60; me->engine = 2; newest = 4;\n\
+         printf(\"%d \", strlen(names[0]) + 5 + (head(), strlen(text)));\n\
+         engine_text(); printf(\"%d \", strlen(text));\n\
+         load_text(TIMBER, 2); printf(\"%d\\n\", strlen(text));\n",
+    );
+    let got = numbers(out.trim());
+    assert_eq!(got[..3], [0; 3], "loads cover a contract");
+    // The title has a blank between its two parts.
+    assert!(got[3] < 40, "{got:?}");
+    assert!(got[4..].iter().all(|&n| n <= 40), "{got:?}");
 }
 
 /// The track of each railroad on the clean page.
