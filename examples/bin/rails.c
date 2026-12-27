@@ -299,6 +299,12 @@ static void line(unsigned char n, const char* s, unsigned char color)
     say(0, y, s, color);
 }
 
+/* Write at the right end of a line, over what is there. */
+static void say_right(unsigned char n, const char* s, unsigned char color)
+{
+    say(320 - 8 * strlen(s), PANEL + 8 * n, s, color);
+}
+
 static void clear_panel(void)
 {
     mm_fill(BANKP1, PANEL * WIDTH, 40 * WIDTH, PAPER);
@@ -334,7 +340,7 @@ static void head(void)
     mm_fill(BANKP1, 0, 10 * WIDTH, ROAD + who);
     sprintf(text, "%s $%d", names[who], me->cash);
     say(2, 1, text, TOWN);
-    sprintf(text, "Turn %d Worth %d Big %d/%d", turn, worth(me), joined(bit), JOINED);
+    sprintf(text, "Turn %d Worth %d Big %d", turn, worth(me), joined(bit));
     say(320 - 8 * strlen(text), 1, text, TOWN);
 }
 
@@ -866,17 +872,16 @@ static void show_hands(void)
         sprintf(text, "%d %s to %s $%d", i + 1, goods[me->good[i]], cities[me->to[i]].name, me->pays[i]);
         line(i, text, INK);
     }
+    /* What is loaded, one below the other: a contract can take 29 characters. */
     n = 0;
-    text[0] = 0;
     for (i = 0; i < HOLDS; ++i) {
         if (me->load[i] != NONE) {
-            strcat(text, n ? ", " : "Loaded: ");
-            strcat(text, goods[me->load[i]]);
+            if (n == 0) {
+                say_right(0, "Loaded:", CITY);
+            }
             ++n;
+            say_right(n, goods[me->load[i]], CITY);
         }
-    }
-    if (n) {
-        say(320 - 8 * strlen(text), PANEL + 16, text, CITY);
     }
 }
 
@@ -928,7 +933,7 @@ static void show_place(void)
     }
     line(3, text, ROAD + 1);
     sprintf(text, "%d miles $%d", me->moves * 25, me->funds);
-    say(320 - 8 * strlen(text), PANEL + 24, text, INK);
+    say_right(3, text, INK);
 }
 
 /* A message for everybody. A person reads it until a key, or for a while. */
@@ -987,6 +992,11 @@ static unsigned char wanted(unsigned char good)
     return n;
 }
 
+static void load_text(unsigned char good, unsigned char city)
+{
+    sprintf(text, "%s loads %s in %s", names[who], goods[good], cities[city].name);
+}
+
 /* The engine is in a city: unload what a contract asks for, and load what one
  * needs. */
 static void call(unsigned char city)
@@ -1009,7 +1019,7 @@ static void call(unsigned char city)
             if (me->load[i] == NONE && wanted(good)) {
                 me->load[i] = good;
                 bell(900);
-                sprintf(text, "%s loads %s in %s.", names[who], goods[good], cities[city].name);
+                load_text(good, city);
                 tell(text);
             }
         }
@@ -1290,12 +1300,20 @@ static void shares(void)
     }
 }
 
+static void engine_text(void)
+{
+    const struct engine* e = &engines[me->engine];
+
+    sprintf(text, "Your %s goes %d miles%s.", e->name, (old(me) ? e->speed >> 1 : e->speed) * 25,
+            old(me) ? ", old" : "");
+}
+
 static void shop(void)
 {
     const struct engine* e = &engines[me->engine];
 
     clear_panel();
-    sprintf(text, "You have a %s: %d miles a turn%s.", e->name, e->speed * 25, old(me) ? ", halved" : "");
+    engine_text();
     line(0, text, INK);
     if (me->engine + 1 == KINDS) {
         tell("There is no better one.");
