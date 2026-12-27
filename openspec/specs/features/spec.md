@@ -29,7 +29,7 @@ Hex-monitor and GO scenarios MUST create a computer, type the command line throu
 #### Scenario: Deposit does not run
 - **GIVEN** a computer at the `*` prompt
 - **WHEN** the operator types `800: A9 42` and return
-- **THEN** memory `$0800` is `$A9`
+- **THEN** memory `$0A00` is `$A9`
 - **AND** A is still `$00`
 
 ### Requirement: Every scenario passes

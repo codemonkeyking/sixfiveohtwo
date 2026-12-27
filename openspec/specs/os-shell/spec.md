@@ -396,7 +396,7 @@ The shell MUST split a typed line at `|` words and take `<` and `>` with their p
 - **THEN** the host file `b` holds `xyz`
 
 #### Scenario: A program cannot break the stage list
-- **GIVEN** a first-stage program that writes over `$0200`–`$09FF` and main RAM from `$0800`
+- **GIVEN** a first-stage program that writes over `$0200`–`$09FF` and main RAM from `$0A00`
 - **WHEN** the operator enters `thrash | more`
 - **THEN** `more` still runs as the second stage
 

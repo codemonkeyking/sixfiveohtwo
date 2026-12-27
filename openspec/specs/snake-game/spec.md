@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-c-snake. Update Purpose after archive.
+Snake on the text page, an example of a game in C.
 
 ## Requirements
 

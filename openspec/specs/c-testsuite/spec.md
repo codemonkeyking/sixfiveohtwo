@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-c-testsuite. Update Purpose after archive.
+How `mcc` is checked against the C89 programs of the c-testsuite, and which it may fail.
 
 ## Requirements
 

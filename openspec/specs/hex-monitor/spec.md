@@ -55,9 +55,9 @@ A line that is a 16-bit hex address MUST print that address and the single byte 
 A line of the form `start.end` MUST print every byte from `start` through `end` inclusive, wrapping at 16 bits. Each printed row MUST begin with the address of its first byte.
 
 #### Scenario: Dump eight bytes
-- **GIVEN** memory $0800 through $0807 holds $A9 $42 $85 $10 $A9 $00 $A5 $10
-- **WHEN** the operator enters `800.807`
-- **THEN** the monitor prints those eight bytes starting at address $0800
+- **GIVEN** memory $0A00 through $0A07 holds $A9 $42 $85 $10 $A9 $00 $A5 $10
+- **WHEN** the operator enters `A00.A07`
+- **THEN** the monitor prints those eight bytes starting at address $0A00
 
 #### Scenario: A dump wraps the address space
 - **GIVEN** memory $FFFF holds $AA and memory $0000 holds $BB
@@ -65,13 +65,13 @@ A line of the form `start.end` MUST print every byte from `start` through `end` 
 - **THEN** the monitor prints $AA at $FFFF and $BB at $0000
 
 ### Requirement: A colon deposits hex bytes
-A line of the form `address: bytes` MUST write each parsed byte into memory in order, starting at `address`, wrapping at 16 bits. Bytes aimed at the ROM `$D100`–`$FFFF` MUST leave memory unchanged, as any processor store there does. The deposit MUST NOT change the accumulator, flags, program counter, or cycle total.
+A line of the form `address: bytes` MUST write each parsed byte into memory in order, starting at `address`, wrapping at 16 bits. Bytes aimed at the ROM `$D000`–`$FFFF` MUST leave memory unchanged, as any processor store there does. The deposit MUST NOT change the accumulator, flags, program counter, or cycle total.
 
 #### Scenario: Poke a short program
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800: A9 42`
-- **THEN** memory $0800 is $A9
-- **AND** memory $0801 is $42
+- **WHEN** the operator enters `A00: A9 42`
+- **THEN** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
 - **AND** the accumulator remains $00
 - **AND** the cycle total remains 0
 
@@ -86,23 +86,23 @@ A line of the form `address: instruction` whose payload is one documented NMOS i
 
 #### Scenario: Immediate LDA without dollar
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800: LDA #01`
-- **THEN** memory $0800 is $A9
-- **AND** memory $0801 is $01
+- **WHEN** the operator enters `A00: LDA #01`
+- **THEN** memory $0A00 is $A9
+- **AND** memory $0A01 is $01
 - **AND** the accumulator remains $00
 - **AND** the cycle total remains 0
 
 #### Scenario: Immediate LDA with dollar
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800: LDA #$00`
-- **THEN** memory $0800 is $A9
-- **AND** memory $0801 is $00
+- **WHEN** the operator enters `A00: LDA #$00`
+- **THEN** memory $0A00 is $A9
+- **AND** memory $0A01 is $00
 
 #### Scenario: Hex deposit is unchanged
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800: A9 42`
-- **THEN** memory $0800 is $A9
-- **AND** memory $0801 is $42
+- **WHEN** the operator enters `A00: A9 42`
+- **THEN** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
 - **AND** the accumulator remains $00
 - **AND** the cycle total remains 0
 
@@ -111,28 +111,28 @@ After a successful assemble, the monitor MUST print `$addr: ` and the instructio
 
 #### Scenario: LDA #$42 opens the next address
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800: LDA #$42`
-- **THEN** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **AND** the monitor prints `$0800: A9 42`
-- **AND** the monitor prints `$0802: `
+- **WHEN** the operator enters `A00: LDA #$42`
+- **THEN** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
+- **AND** the monitor prints `$0A00: A9 42`
+- **AND** the monitor prints `$0A02: `
 
 #### Scenario: The next line assembles at the continued address
 - **GIVEN** a reset processor
-- **AND** the operator entered `800: LDA #$42`
+- **AND** the operator entered `A00: LDA #$42`
 - **WHEN** the operator enters `RTS`
-- **THEN** memory $0802 is $60
-- **AND** the monitor prints `$0802: 60`
-- **AND** the monitor prints `$0803: `
+- **THEN** memory $0A02 is $60
+- **AND** the monitor prints `$0A02: 60`
+- **AND** the monitor prints `$0A03: `
 
 ### Requirement: Empty line leaves assemble line-entry
 An empty line while line-entry is open MUST close line-entry, MUST NOT write memory, and MUST return to the `*` prompt.
 
 #### Scenario: Return with no payload
 - **GIVEN** a reset processor
-- **AND** the operator entered `800: LDA #$42`
+- **AND** the operator entered `A00: LDA #$42`
 - **WHEN** the operator enters an empty line
-- **THEN** memory $0802 remains $00
+- **THEN** memory $0A02 remains $00
 - **AND** the monitor is at the `*` prompt
 
 ### Requirement: A bad assemble deposit is rejected
@@ -142,21 +142,21 @@ A mnemonic with no address while line-entry is closed, a payload that is not one
 - **GIVEN** a reset processor
 - **WHEN** the operator enters `LDA #01`
 - **THEN** the monitor reports an error
-- **AND** memory $0800 remains $00
+- **AND** memory $0A00 remains $00
 - **AND** the accumulator remains $00
 
 #### Scenario: Unknown mnemonic
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800: ZZZ`
+- **WHEN** the operator enters `A00: ZZZ`
 - **THEN** the monitor reports an error
-- **AND** memory $0800 remains $00
+- **AND** memory $0A00 remains $00
 
 #### Scenario: Bad continue closes line-entry
 - **GIVEN** a reset processor
-- **AND** the operator entered `800: LDA #$42`
+- **AND** the operator entered `A00: LDA #$42`
 - **WHEN** the operator enters `ZZZ`
 - **THEN** the monitor reports an error
-- **AND** memory $0802 remains $00
+- **AND** memory $0A02 remains $00
 
 ### Requirement: R prints processor state
 The command `R` MUST print the current accumulator, negative flag, zero flag, program counter, and cycle total in the same form as the processor state line.
@@ -171,19 +171,19 @@ The commands `G addr` and `addrG` MUST start execution at `addr` in existing mem
 
 #### Scenario: C64-style GO runs a deposited load
 - **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **AND** memory $0802 is $60
-- **WHEN** the operator enters `G 800`
+- **AND** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
+- **AND** memory $0A02 is $60
+- **WHEN** the operator enters `G A00`
 - **THEN** the accumulator is $42
 - **AND** the program counter is $0000
 - **AND** the monitor prints `A=$42 N=0 Z=0 PC=$0000 CYC=8`
 
 #### Scenario: Apple-style GO uses addrG
 - **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $00
-- **AND** memory $0802 is $60
+- **AND** memory $0A00 is $A9
+- **AND** memory $0A01 is $00
+- **AND** memory $0A02 is $60
 - **WHEN** the operator enters `800G`
 - **THEN** the accumulator is $00
 - **AND** the zero flag is set
@@ -192,11 +192,11 @@ The commands `G addr` and `addrG` MUST start execution at `addr` in existing mem
 #### Scenario: GO runs a deposited absolute load
 - **GIVEN** a reset processor
 - **AND** memory $2000 is $42
-- **AND** memory $0800 is $AD
-- **AND** memory $0801 is $00
-- **AND** memory $0802 is $20
-- **AND** memory $0803 is $60
-- **WHEN** the operator enters `G 800`
+- **AND** memory $0A00 is $AD
+- **AND** memory $0A01 is $00
+- **AND** memory $0A02 is $20
+- **AND** memory $0A03 is $60
+- **WHEN** the operator enters `G A00`
 - **THEN** the accumulator is $42
 - **AND** the program counter is $0000
 - **AND** the cycle total is 10
@@ -206,12 +206,12 @@ When GO fetches BRK (`$00`), it MUST execute BRK, then return to the monitor wit
 
 #### Scenario: GO hits BRK after a load
 - **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **AND** memory $0802 is $00
-- **WHEN** the operator enters `G 800`
+- **AND** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
+- **AND** memory $0A02 is $00
+- **WHEN** the operator enters `G A00`
 - **THEN** the accumulator is $42
-- **AND** the program counter is $0803
+- **AND** the program counter is $0A03
 - **AND** the cycle total is 9
 - **AND** the monitor reports that BRK stopped execution
 
@@ -220,12 +220,12 @@ When GO fetches an opcode that has no instruction, it MUST NOT execute that byte
 
 #### Scenario: GO hits unimplemented opcode $02
 - **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **AND** memory $0802 is $02
-- **WHEN** the operator enters `G 800`
+- **AND** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
+- **AND** memory $0A02 is $02
+- **WHEN** the operator enters `G A00`
 - **THEN** the accumulator is $42
-- **AND** the program counter is $0802
+- **AND** the program counter is $0A02
 - **AND** the cycle total is 2
 - **AND** the monitor reports unimplemented opcode $02
 
@@ -244,10 +244,10 @@ The command `D addr` MUST print one instruction starting at `addr`. The line MUS
 
 #### Scenario: List immediate LDA
 - **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **WHEN** the operator enters `D 800`
-- **THEN** the monitor prints `$0800: A9 42     LDA #$42`
+- **AND** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
+- **WHEN** the operator enters `D A00`
+- **THEN** the monitor prints `$0A00: A9 42     LDA #$42`
 - **AND** the accumulator remains $00
 - **AND** the cycle total remains 0
 
@@ -256,12 +256,12 @@ A line of the form `D start.end` MUST list every instruction whose start address
 
 #### Scenario: List three deposited bytes as two instructions
 - **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **AND** memory $0802 is $60
-- **WHEN** the operator enters `D 800.802`
-- **THEN** the monitor prints `$0800: A9 42     LDA #$42`
-- **AND** the monitor prints `$0802: 60        RTS`
+- **AND** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
+- **AND** memory $0A02 is $60
+- **WHEN** the operator enters `D A00.A02`
+- **THEN** the monitor prints `$0A00: A9 42     LDA #$42`
+- **AND** the monitor prints `$0A02: 60        RTS`
 
 #### Scenario: A listing wraps the address space
 - **GIVEN** a reset processor
@@ -276,14 +276,14 @@ When the byte at an instruction start has no implemented instruction, that row M
 
 #### Scenario: Unknown $02 in a listing
 - **GIVEN** a reset processor
-- **AND** memory $0800 is $A9
-- **AND** memory $0801 is $42
-- **AND** memory $0802 is $02
-- **AND** memory $0803 is $60
-- **WHEN** the operator enters `D 800.803`
-- **THEN** the monitor prints `$0800: A9 42     LDA #$42`
-- **AND** the monitor prints `$0802: 02        .BYTE $02`
-- **AND** the monitor prints `$0803: 60        RTS`
+- **AND** memory $0A00 is $A9
+- **AND** memory $0A01 is $42
+- **AND** memory $0A02 is $02
+- **AND** memory $0A03 is $60
+- **WHEN** the operator enters `D A00.A03`
+- **THEN** the monitor prints `$0A00: A9 42     LDA #$42`
+- **AND** the monitor prints `$0A02: 02        .BYTE $02`
+- **AND** the monitor prints `$0A03: 60        RTS`
 - **AND** the accumulator remains $00
 
 ### Requirement: Incomplete D is rejected
@@ -307,9 +307,9 @@ A line that is not a valid examine, range dump, deposit, register, GO, disassemb
 
 #### Scenario: Incomplete deposit
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800:`
+- **WHEN** the operator enters `A00:`
 - **THEN** the monitor reports an error
-- **AND** memory $0800 remains $00
+- **AND** memory $0A00 remains $00
 
 ### Requirement: The operator can leave the monitor
 The commands `X`, `q`, `quit`, and `exit` MUST end the session.
@@ -354,7 +354,7 @@ A command other than GO MUST leave the operator cycle total unchanged. GO MUST a
 
 #### Scenario: Deposit does not keep the monitor's cycles
 - **GIVEN** a reset processor
-- **WHEN** the operator enters `800: A9 42`
+- **WHEN** the operator enters `A00: A9 42`
 - **THEN** the cycle total remains 0
 
 ### Requirement: GO returns after a deposited JSR
@@ -365,11 +365,11 @@ When GO runs a deposited `JSR` whose subroutine ends in `RTS`, then a later `RTS
 - **AND** memory `$2000` is `$A9`
 - **AND** memory `$2001` is `$42`
 - **AND** memory `$2002` is `$60`
-- **AND** memory `$0800` is `$20`
-- **AND** memory `$0801` is `$00`
-- **AND** memory `$0802` is `$20`
-- **AND** memory `$0803` is `$60`
-- **WHEN** the operator enters `G 800`
+- **AND** memory `$0A00` is `$20`
+- **AND** memory `$0A01` is `$00`
+- **AND** memory `$0A02` is `$20`
+- **AND** memory `$0A03` is `$60`
+- **WHEN** the operator enters `G A00`
 - **THEN** the accumulator is `$42`
 - **AND** the program counter is `$0000`
 
@@ -454,7 +454,7 @@ The command `CLS` MUST select text mode, set `PACKCOL` to `$70`, blank the 80×2
 - **THEN** `VIDMOD` is `$00`
 
 #### Scenario: CLS keeps the operator state
-- **GIVEN** a reset processor and the operator ran `G 800` with `$0800` holding `A9 42 60`
+- **GIVEN** a reset processor and the operator ran `G A00` with `$0A00` holding `A9 42 60`
 - **WHEN** the operator enters `CLS`
 - **THEN** the accumulator remains `$42`
 - **AND** the register line on row 0 shows `A=$42`
@@ -472,14 +472,14 @@ The command `CLS` MUST select text mode, set `PACKCOL` to `$70`, blank the 80×2
 
 #### Scenario: No host request for D
 - **GIVEN** a host that records YIELD requests
-- **WHEN** the operator enters `D 800.810` and `800: LDA #01`
+- **WHEN** the operator enters `D A00.A10` and `A00: LDA #01`
 - **THEN** no YIELD request was made
 
 ### Requirement: Firmware listing matches the processor listing
 Each `D` row MUST be byte-for-byte the same as the processor's `Disassemble` output for that address.
 
 #### Scenario: Every documented opcode lists as the processor lists it
-- **GIVEN** memory from `$0800` holds each documented NMOS opcode followed by operand bytes
+- **GIVEN** memory from `$0A00` holds each documented NMOS opcode followed by operand bytes
 - **WHEN** the operator enters `D` over that range
 - **THEN** each printed row equals the processor's listing for that row
 
@@ -487,34 +487,34 @@ Each `D` row MUST be byte-for-byte the same as the processor's `Disassemble` out
 A one-line instruction MUST encode to the same bytes as the file assembler for the same source. An operand of `$00`–`$FF` MUST use the zero-page form when the mnemonic has one, except for `JMP` and `JSR`. A branch operand is a target address. A target out of range MUST be rejected as a bad assemble deposit.
 
 #### Scenario: Zero-page and absolute forms
-- **WHEN** the operator enters `800: LDA 10`
+- **WHEN** the operator enters `A00: LDA 10`
 - **AND** then enters `LDA 1234`
-- **THEN** memory `$0800`–`$0801` is `$A5 $10`
-- **AND** memory `$0802`–`$0804` is `$AD $34 $12`
+- **THEN** memory `$0A00`–`$0A01` is `$A5 $10`
+- **AND** memory `$0A02`–`$0A04` is `$AD $34 $12`
 
 #### Scenario: Branch to an address
-- **WHEN** the operator enters `800: BNE 810`
-- **THEN** memory `$0800`–`$0801` is `$D0 $0E`
+- **WHEN** the operator enters `A00: BNE A10`
+- **THEN** memory `$0A00`–`$0A01` is `$D0 $0E`
 
 #### Scenario: Branch out of range
-- **WHEN** the operator enters `800: BNE 900`
+- **WHEN** the operator enters `A00: BNE B00`
 - **THEN** the monitor reports an error
-- **AND** memory `$0800` remains `$00`
+- **AND** memory `$0A00` remains `$00`
 
 ### Requirement: Monitor requests do not change the video mode
 The monitor and editor MUST make host requests through a request byte that is not `VIDMOD` (`$28`). Entering a monitor command, GO, or E MUST NOT write `$28`, except where the command selects a video mode (`CLS`, and the return after GO).
 
 #### Scenario: GO runs in the current video mode
-- **GIVEN** `$0800` holds `A5 28 85 50 60` (`LDA $28`, `STA $50`, `RTS`) and `VIDMOD` is `$00`
-- **WHEN** the operator enters `G 800`
+- **GIVEN** `$0A00` holds `A5 28 85 50 60` (`LDA $28`, `STA $50`, `RTS`) and `VIDMOD` is `$00`
+- **WHEN** the operator enters `G A00`
 - **THEN** memory `$50` is `$00`
 
 ### Requirement: The monitor returns in text mode after GO
 When a GO program stops for any reason, the monitor MUST set `VIDMOD` to `$00` before it prints the register line.
 
 #### Scenario: Program leaves bitmap mode on
-- **GIVEN** `$0800` holds `20 C3 FF 60` (`JSR KGRAPH`, `RTS`)
-- **WHEN** the operator enters `G 800`
+- **GIVEN** `$0A00` holds `20 C3 FF 60` (`JSR KGRAPH`, `RTS`)
+- **WHEN** the operator enters `G A00`
 - **THEN** `VIDMOD` is `$00`
 - **AND** the register line is on the text page
 
@@ -550,7 +550,7 @@ A line that begins with `A `, `RUN`, `L`, or `S` followed by a path or range MUS
 
 #### Scenario: Former file commands are rejected
 - **GIVEN** a monitor session and a file `hello.asm`
-- **WHEN** the operator enters `A hello.asm`, `RUN hello.asm`, `L hello.asm`, or `S 800.8FF out.bin`
+- **WHEN** the operator enters `A hello.asm`, `RUN hello.asm`, `L hello.asm`, or `S A00.AFF out.bin`
 - **THEN** the monitor prints `invalid command: ` and the line
 - **AND** memory is unchanged and `out.bin` does not exist
 

@@ -26,8 +26,8 @@ When `six` is invoked with no file operands, it MUST create the computer, set th
 The host assembler MUST honor origin, labels, macros, and documented NMOS mnemonics so `rom/kernal.asm` and `rom/monitor.asm` assemble.
 
 #### Scenario: Immediate LDA
-- **WHEN** the host assembles `* = $0800` then `LDA #$42`
-- **THEN** memory `$0800` is `$A9` and `$0801` is `$42`
+- **WHEN** the host assembles `* = $0A00` then `LDA #$42`
+- **THEN** memory `$0A00` is `$A9` and `$0A01` is `$42`
 
 #### Scenario: Bad source
 - **WHEN** the host assembles a sequence it cannot encode
