@@ -169,3 +169,16 @@ fn a_cache_that_cannot_be_written_does_not_matter() {
     };
     assert!(is_image(&compiler.compile(&root.join("main.c"))));
 }
+
+/// A tool that goes wrong is an error too, and takes no key of the next line.
+#[test]
+fn a_tool_that_crashes_or_waits_is_an_error() {
+    let root = root(&[("main.c", MAIN)]);
+    for (tool, want) in [
+        (&b"\x00\x0a\x02"[..], "mcc: stopped at $0A00 (unknown)"),
+        (b"\x00\x0a\x00\x4c\x00\x0a", "the program did not return"),
+    ] {
+        root.write("bin/mcc", tool);
+        assert_eq!(compile(&root, "main.c").unwrap_err(), want);
+    }
+}

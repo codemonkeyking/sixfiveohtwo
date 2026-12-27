@@ -49,6 +49,22 @@ static void statement(void);
 static unsigned char typespec(void);
 static unsigned char declarator(unsigned char base, char* name);
 
+/* The bytes of the 6502's stack that the expressions and statements being read
+ * take. Past MAXNEST the functions they call could run over its 256. */
+#define MAXNEST 210
+#define NLEVEL  4  /* level, unary */
+#define NEXPR   14 /* primary or another, expr, commaexpr, assign, cond, lor, land */
+#define NSTMT   4  /* statement, block */
+static unsigned char nested;
+
+static void deeper(unsigned char bytes)
+{
+    nested += bytes;
+    if (nested > MAXNEST) {
+        fail("nested too deeply");
+    }
+}
+
 /* ---- types ---- */
 
 static void enumspec(void)
@@ -761,18 +777,51 @@ static void unary(void)
     }
 }
 
+/* levelof is the level of the binary operator t, as opname has them, or 0. */
+static unsigned char levelof(int t)
+{
+    switch (t) {
+    case '*':
+    case '/':
+    case '%':
+        return 1;
+    case '+':
+    case '-':
+        return 2;
+    case T_SHL:
+    case T_SHR:
+        return 3;
+    case '<':
+    case '>':
+    case T_LE:
+    case T_GE:
+        return 4;
+    case T_EQ:
+    case T_NE:
+        return 5;
+    case '&':
+        return 6;
+    case '^':
+        return 7;
+    case '|':
+        return 8;
+    }
+    return 0;
+}
+
+/* level reads operands and the binary operators up to level lv between them. It
+ * calls itself only for a right side that binds tighter, because the 6502's
+ * stack has room for some 100 calls inside one another. */
 static void level(unsigned char lv)
 {
     unsigned left;
     unsigned char lt;
+    unsigned char at;
     int t;
 
-    if (lv == 0) {
-        unary();
-        return;
-    }
-    level((unsigned char)(lv - 1));
-    while (opname(lv, tok) != 0) {
+    deeper(NLEVEL);
+    unary();
+    while ((at = levelof(tok)) != 0 && at <= lv) {
         t = tok;
         rvalue();
         lt = etype;
@@ -780,16 +829,17 @@ static void level(unsigned char lv)
         if (!dry && pend == PEND_CONST && tkind[lt] == KIND_INT && !islong(lt)) {
             left = pendv;
             pend = PEND_NONE;
-            level((unsigned char)(lv - 1));
+            level((unsigned char)(at - 1));
             rvalue();
-            etype = constop(lv, t, lt, left);
+            etype = constop(at, t, lt, left);
             continue;
         }
         g_push(lt);
-        level((unsigned char)(lv - 1));
+        level((unsigned char)(at - 1));
         rvalue();
-        etype = binop(lv, t, lt, etype);
+        etype = binop(at, t, lt, etype);
     }
+    nested -= NLEVEL;
 }
 
 /* condval makes the value a truth value in MCAC. */
@@ -932,18 +982,22 @@ static void assign(void)
 
 static void commaexpr(void)
 {
+    deeper(NEXPR);
     assign();
     while (tok == ',') {
         rvalue();
         next();
         assign();
     }
+    nested -= NEXPR;
 }
 
 static void expr1(void)
 {
+    deeper(NEXPR);
     assign();
     rvalue();
+    nested -= NEXPR;
 }
 
 static void expr(void)
@@ -1275,6 +1329,7 @@ static void statement(void)
     unsigned char i;
     unsigned char v;
 
+    deeper(NSTMT);
     g_fits();
     unsupported();
     if (istype()) {
@@ -1480,6 +1535,7 @@ static void statement(void)
                 }
                 ldef[i] = 1;
                 g_label(llab[i]);
+                nested -= NSTMT;
                 return;
             }
             havepend = 1;
@@ -1488,6 +1544,7 @@ static void statement(void)
         pend = PEND_NONE; /* the value is not used */
         expect(';', "';'");
     }
+    nested -= NSTMT;
 }
 
 /* params reads the parameter list after '(' and leaves tok on ')'. */

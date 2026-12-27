@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change serial-port. Update Purpose after archive.
+A serial chip after the 6551 that programs poll, attached to TCP by an option of `six`, with a device file and a terminal program.
 
 ## Requirements
 

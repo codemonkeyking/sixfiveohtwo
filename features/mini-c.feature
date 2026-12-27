@@ -609,3 +609,32 @@ Feature: The mini-C compiler (ADR 0086)
       | int f(void) { return 9; }\nint main(void) { f(); }\n               | 0      |
       | #include <stdlib.h>\nint main(void) { exit(3); return 4; }\n       | 3      |
       | int g(void) { return 5; }\nint main(void) { if (g()) return 6; }\n | 6      |
+
+  Scenario: Deep expressions and statements
+    Given I write the file "deep.c":
+      """
+      #include <stdio.h>
+      int f(int a) { return a + 1; }
+      int main(void) {
+        int x = 1;
+        x = (1+(1+(1+(1+(1+(1+(1+(1+x))))))));
+        x = f(f(f(f(f(f(f(f(x))))))));
+        if (x) if (x) if (x) if (x) if (x) if (x) if (x) if (x) printf("deep %d\n", x);
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc deep.c"
+    And I enter the shell command "./deep.asm"
+    Then the shell shows "deep 17\n"
+
+  Scenario Outline: What is nested too deeply is an error
+    Given I write text "int f(int a) { return a; }\nint main(void) {\n  int x = 1;\n  <deep>\n}\n" to "deep.c"
+    When I enter the shell command "mcc deep.c"
+    Then the shell shows "deep.c:4: nested too deeply"
+    And there is no file "deep.asm"
+
+    Examples:
+      | deep |
+      | return (((((((((((((((((((((x)))))))))))))))))))));                  |
+      | return f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(x))))))))))))))))))));  |
+      | {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{ |
