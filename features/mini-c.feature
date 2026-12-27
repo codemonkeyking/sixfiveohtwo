@@ -611,6 +611,63 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell does not show "stopped"
     And the file "noio.asm" contains "MCFCLOSEALL:\n  RTS\n"
 
+  Scenario: Places in globals are constants
+    Given I write the file "places.c":
+      """
+      #include <stdio.h>
+      struct point { char tag; int x, y[3]; };
+      int a[5] = { 10, 11, 12, 13, 14 };
+      int grid[2][3] = { 1, 2, 3, 4, 5, 6 };
+      struct point pts[2] = { { 'a', 1, { 2, 3, 4 } }, { 'b', 5, { 6, 7, 8 } } };
+      struct point one = { 'c', 20, { 21, 22, 23 } };
+      enum { LAST = 4 };
+      int* p = &a[2];
+      int* q = a + 1 * 2 + 1;
+      int* end = &a[LAST + 1] - 1;
+      int* const list[3] = { a, &a[1], a + LAST - 1 };
+      int (*row)[3] = grid + 1;
+      int* cell = &grid[1][1];
+      int* inner = grid[1];
+      int* member = &pts[1].y[2];
+      int* array = one.y + 1;
+      struct point* next = &one + 1;
+      char* back = &one.tag;
+      int main(void) {
+        static int* mine = &a[3];
+        printf("%d %d %d %d\n", *p, *q, *end, *mine);
+        printf("%d %d %d\n", *list[0], *list[1], *list[2]);
+        printf("%d %d %d\n", (*row)[2], *cell, *inner);
+        printf("%d %d %d %c\n", *member, *array, next == &one + 1, *back);
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc places.c"
+    And I enter the shell command "./places.asm"
+    Then the shell shows "12 13 14 13\n10 11 13\n6 5 4\n8 22 1 c\n"
+
+  Scenario: A value that is cut gives a warning
+    Given I write the file "cut.c":
+      """
+      #include <stdio.h>
+      unsigned char c = 300;
+      unsigned char list[4] = { 1, 262,
+        -1, (char)300 };
+      int n = 70000;
+      signed char s = -128;
+      unsigned u = 65535, v = -1;
+      int main(void) {
+        unsigned char d = 511;
+        char ok = 255, low = -128;
+        char arr[2] = { 256, 7 };
+        printf("%d %d %d %d\n", c, list[1], n, d);
+        return ok + low + arr[0] + arr[1] + s + (u == v) - 256 - 7;
+      }
+      """
+    When I enter the shell command "mcc cut.c"
+    Then the shell shows "cut.c:2: warning: 300 does not fit\ncut.c:3: warning: 262 does not fit\ncut.c:5: warning: 70000 does not fit\ncut.c:9: warning: 511 does not fit\ncut.c:11: warning: 256 does not fit\n/$ "
+    When I enter the shell command "./cut.asm"
+    Then the shell shows "44 6 4464 255\n"
+
   Scenario: The address of a fixed register is a constant
     Given I write the file "regs.c":
       """
@@ -774,6 +831,9 @@ Feature: The mini-C compiler (ADR 0086)
       | extern int ghost;\nint main(void) {\n  return ghost;\n}\n   | bad.c:5: undefined: ghost                    |
       | int main(void) {\n  int n;\n  switch (1) { case n: ; }\n}\n | bad.c:3: not a constant                 |
       | int f(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j);\n | bad.c:1: too many parameters |
+      | int a[2];\nint i;\nint* p = &a[i];\nint main(void) { return 0; }\n | bad.c:3: not a constant |
+      | int* q;\nint* p = q + 1;\nint main(void) { return 0; }\n | bad.c:2: not a constant |
+      | struct s { int a; } v;\nint* p = &v.b;\nint main(void) { return 0; }\n | bad.c:2: no such member: b |
       | int n;\nint* p = &(n + 1);\nint main(void) { return 0; }\n | bad.c:2: not a constant                 |
       | int main(void) {\n  int big[200];\n}\n                  | bad.c:2: too many variables for one function |
       | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |

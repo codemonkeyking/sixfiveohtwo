@@ -8,38 +8,36 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 3, initializers that `mcc` cuts or refuses | Small | A program gets a wrong value |
-| 2 | item 4, a changed header does not build again | Medium | The program that runs is not the one on the disk |
-| 3 | item 5, whole random programs as a guard | Small | Guards the items on smaller code |
-| 4 | item 6, shorter branches from `mcc` | Medium | The largest saving found, and it is faster too |
-| 5 | item 7, smaller compares, constants and globals from `mcc` | Medium | With the item above an estimated 8% of the 30.9K of `cpp` |
-| 6 | item 8, several values on a `.byte` line | Small | Every build of a program with tables waits for it |
-| 7 | item 9, `MCFAR` past 85 calls | Small | Rare, but it goes wrong without a message |
-| 8 | item 10, limits of `mcc` | Medium | Programs can be written around them |
-| 9 | item 28, progress while `cc` builds | Small | A long build looks as if it hangs |
-| 10 | item 11, cycles for each function of a C program | Medium | Speeds up the work on the items below |
-| 11 | item 12, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
-| 12 | item 13, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
-| 13 | item 14, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
-| 14 | item 15, hires text that is faster | Medium | Games redraw much of it |
-| 15 | item 16, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 16 | item 17, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 17 | item 25, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 18 | item 26, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 19 | item 27, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 20 | item 18, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 21 | item 19, more of `rails` | Large | The game is complete without it |
-| 22 | item 20, other years in `lunar` | Medium | The card is for 2027 only |
-| 23 | item 21, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 24 | item 22, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 25 | item 23, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 26 | item 24, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 1 | item 4, a changed header does not build again | Medium | The program that runs is not the one on the disk |
+| 2 | item 5, whole random programs as a guard | Small | Guards the items on smaller code |
+| 3 | item 6, shorter branches from `mcc` | Medium | The largest saving found, and it is faster too |
+| 4 | item 7, smaller compares, constants and globals from `mcc` | Medium | With the item above an estimated 8% of the 30.9K of `cpp` |
+| 5 | item 8, several values on a `.byte` line | Small | Every build of a program with tables waits for it |
+| 6 | item 9, `MCFAR` past 85 calls | Small | Rare, but it goes wrong without a message |
+| 7 | item 10, limits of `mcc` | Medium | Programs can be written around them |
+| 8 | item 28, progress while `cc` builds | Small | A long build looks as if it hangs |
+| 9 | item 11, cycles for each function of a C program | Medium | Speeds up the work on the items below |
+| 10 | item 12, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
+| 11 | item 13, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
+| 12 | item 14, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
+| 13 | item 15, hires text that is faster | Medium | Games redraw much of it |
+| 14 | item 16, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
+| 15 | item 17, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 16 | item 25, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 17 | item 26, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 18 | item 27, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 19 | item 18, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 20 | item 19, more of `rails` | Large | The game is complete without it |
+| 21 | item 20, other years in `lunar` | Medium | The card is for 2027 only |
+| 22 | item 21, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 23 | item 22, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 24 | item 23, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 25 | item 24, the mouse in `vi`, and a gamepad | Medium | The ports are there |
 
 ## Items
 
 Items 1 to 24 are from the review of 2026-12-27, which came after ADR 0168, 25 to 27 from playing `rails`, and 28 from building with `cc`. Items 1 to 4 and 9 are bugs, 5 to 8 and 15 to 17 are about size and speed, 10 to 14 are tools and libraries that the examples missed, and the rest are features.
 
-3. **Initializers that `mcc` cuts or refuses.** `unsigned char c = 300;` and `{262, 1}` are cut to a byte without a message. `int *p = &a[2];` and `a + 2` are refused as initializers of globals, though both are constants to the assembler.
 4. **A changed header does not build again.** In native mode the shell compares a program only with its own source. After an edit of `h.h`, a `p.c` that includes it still runs the old build. `cpp` knows the files it read and could leave their names beside the build.
 5. **Whole random programs as a guard.** `random.rs` tests expressions only. A throwaway generator of whole programs (functions, loops, arrays, structs, `-paged`) ran about 500 through `mcc` during the review, and all values were right. Keep one in `crates/examples`, with a fixed seed and few enough programs for the gate.
 6. **Shorter branches from `mcc`.** A test writes a branch over a `JMP`. 393 of the 447 in `cpp` and 184 of the 220 in `xmas` reach their target with a short branch, which would save about 1,179 and 552 bytes. Either `mcc` counts the distance, or `asm` gets a branch that grows when it must.

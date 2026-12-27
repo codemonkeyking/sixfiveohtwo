@@ -23,6 +23,7 @@ static char tmppath[MAXPATH + 4];
 
 static void fail2(const char* msg, const char* arg);
 static void fail(const char* msg);
+static void fits(unsigned char bytes, long v);
 
 #include "../src/mcc/bank.c"
 #include "../src/mcc/names.c"
@@ -46,6 +47,17 @@ static void fail2(const char* msg, const char* arg)
 static void fail(const char* msg)
 {
     fail2(msg, "");
+}
+
+/* fits warns when an initializer has bits that a type of so many bytes has no
+ * room for. */
+static void fits(unsigned char bytes, long v)
+{
+    long most = bytes == 1 ? 255L : 65535L;
+
+    if (bytes < 4 && (v > most || v < -(most >> 1) - 1)) {
+        printf("%s:%u: warning: %ld does not fit\n", ins[depth - 1].name, errline, v);
+    }
 }
 
 /* finish writes what follows the code: the libraries and the strings. */
