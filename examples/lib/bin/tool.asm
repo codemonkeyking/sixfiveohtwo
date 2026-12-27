@@ -27,7 +27,8 @@ KEEPY    = $D8
 * = $0A00
   JMP main
 
-; Split the arguments in place into NUL-terminated words.
+; Split the arguments in place into NUL-terminated words, whose own spaces the
+; shell passes as ARGSP (ADR 0156).
 args:
   LDX #0
   LDY #0
@@ -44,11 +45,18 @@ ar_skip:
   STA WORDS,X
   INX
 ar_word:
-  INY
   LDA (ARGPTR),Y
   BEQ ar_end
   CMP #$20
+  BEQ ar_cut
+  CMP #ARGSP
+  BNE ar_next
+  LDA #$20
+  STA (ARGPTR),Y
+ar_next:
+  INY
   BNE ar_word
+ar_cut:
   LDA #0
   STA (ARGPTR),Y
   INY

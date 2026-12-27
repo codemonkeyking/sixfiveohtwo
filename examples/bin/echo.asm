@@ -7,9 +7,22 @@
 .include "../../include/os.asm"
 
 CHARCR   = $0D ; new line for KCOUT
+CHARSP   = $20
 
 * = $0A00
 echo:
+  LDY #0
+char:
+  LDA (ARGPTR),Y
+  BEQ show
+  CMP #ARGSP     ; a space in quotes
+  BNE next
+  LDA #CHARSP
+  STA (ARGPTR),Y
+next:
+  INY
+  BNE char
+show:
   LDA ARGPTR
   STA TXTPTR
   LDA ARGPTRH

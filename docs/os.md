@@ -4,7 +4,7 @@
 
 ## Shell
 
-The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line holds up to 254 characters and is split on spaces. 
+The prompt is the current directory and `$ `, as in `/$ ` or `/bin$ `. A line holds up to 254 characters and is split on spaces outside [quotes](#quotes).
 
 ### Typing a line
 
@@ -48,19 +48,40 @@ In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is 
 `*` stands for any run of characters and `?` for one. A word with either in its last path part becomes the names that match, in name order, before the line runs ([ADR 0128](adr/0128-shell-wildcards.md)): `ls *.asm`, `rm src/*.o`, `cat a?.txt | more`. This works for built-ins, programs and queued lines.
 
 - A pattern that matches nothing stays as typed, so `rm *.o` prints `rm: *.o: No such file or directory`.
-- Names that start with `.` need a pattern that does too. Names with a space are left out, as the shell would split them.
+- Names that start with `.` need a pattern that does too. A name with a space is one word.
 - If the names do not fit the 254 characters of a line, or the 79 of a line that first builds its program in the machine, the shell prints `too many arguments` and runs nothing.
 - A path after `<` or `>` takes no wildcard: `misplaced wildcard`.
-- There are no quotes. `mv` still moves one file.
+- In quotes they are text. `mv` still moves one file.
 
 ### Variables
 
-`NAME=value`, alone on a line, sets a variable, and `NAME=` removes it. `$NAME` anywhere in a line becomes the value, or nothing when there is none, before wildcards and redirects are read. A name has letters, digits and `_` and does not start with a digit; a `$` before anything else stays, except in the special parameters below. A value is one word. All of them share 254 bytes (`no room for variables`) and last until the machine starts again. They are not passed to programs.
+`NAME=value`, alone on a line, sets a variable, and `NAME=` removes it. `$NAME` anywhere in a line becomes the value, or nothing when there is none, before wildcards and redirects are read. A name has letters, digits and `_` and does not start with a digit; a `$` before anything else stays, except in the special parameters below. A value is one word, which holds spaces if it is quoted: after `F='a b'`, `cat $F` reads the file `a b`. All of them share 254 bytes (`no room for variables`) and last until the machine starts again. They are not passed to programs.
 
 ```
 /$ D=/lib/mcc
 /$ ls $D/*.h
 ```
+
+### Quotes
+
+Between `'` and `'` every character is text. Between `"` and `"` that is so for all but `$`, whose value then holds no wildcards ([ADR 0156](adr/0156-quotes-and-lists.md)). Quotes can stand inside a word, one kind protects the other, and a quote without its partner is an error: `missing '`. An empty pair is no word. There is no backslash.
+
+```
+/$ cp notes.txt 'my notes'
+/$ grep "it's" my' 'notes
+/$ echo '$1 *' "$?"
+$1 * 0
+```
+
+### Lists
+
+| Between two commands | The second runs |
+| --- | --- |
+| `;` | Always |
+| `&&` | When `$?` is 0 |
+| `\|\|` | When `$?` is not 0 |
+
+Each of them is its own word, as in `cd src && ls *.c || echo none ; cd ..`. They go from left to right, and a command can be a pipeline. Variables and wildcards are replaced when the turn of a command comes. A script, or a program that has to be built, ends before the next command runs. Ctrl+C drops the rest of the line, and so does `exit` in a script. A missing command is an error: `missing command near &&`.
 
 ### Special parameters
 
@@ -73,10 +94,10 @@ These are replaced where variables are, and mean what they mean in `sh` ([ADR 01
 | `$0` | The name of the script as given to `sh`, or `sh` at the prompt |
 | `$1` to `$9` | An argument of the script, or nothing; `$10` is `$1` and a `0` |
 | `$#` | How many arguments there are |
-| `$*`, `$@` | All arguments |
+| `$*`, `$@` | All arguments. In `"`, `"$*"` is one word and `"$@"` one for each |
 | `$!` | Nothing, as there are no background jobs |
 
-`$$` stays, as there are no processes. Without quotes there is no way to type `$1` or `$?` as text.
+`$$` stays, as there are no processes. To type `$1` or `$?` as text, put it in `'`.
 
 ```
 /$ grep zzz notes.txt
@@ -102,7 +123,7 @@ A pipeline has the status of the last stage that ran, a script that of its last 
 
 ### Scripts
 
-`sh file` runs each line of a file as if it was typed, without showing it. From a `#` at the start of a word, the rest of a line is a comment. A line that fails does not stop the script; Ctrl+C, a crash, and a line over 254 characters (`line too long`) do. `exit` ends the script. A script can run another, up to four deep, and `cd` in it stays in effect. Words after the file are its arguments, and each script has its own. A program in a script reads the keyboard as usual. A redirect of `sh` itself does not reach the lines it runs. With the line `cat $1 | grep $2` in a file `find`:
+`sh file` runs each line of a file as if it was typed, without showing it. From a `#` at the start of a word and outside quotes, the rest of a line is a comment. A line that fails does not stop the script; Ctrl+C, a crash, and a line over 254 characters (`line too long`) do. `exit` ends the script. A script can run another, up to four deep, and `cd` in it stays in effect. Words after the file are its arguments, and each script has its own. A program in a script reads the keyboard as usual. A redirect of `sh` itself does not reach the lines it runs. With the line `cat $1 | grep $2` in a file `find`:
 
 ```
 /$ sh find notes.txt milk
@@ -142,7 +163,7 @@ The extension decides the format, for paths and for `/bin` files alike:
 
 A program that would write the I/O page `$0800`–`$09FF` or `$D000`–`$FFFF` is refused and memory is left unchanged (`bad: writes firmware at $F000`). An assembly error prints as `name: <error>`.
 
-The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. The program returns to the prompt with RTS. A program can draw in frames: each BRK shows the page, keeps the clock in step, latches a pending key in `KEYLAT`, and continues after the BRK, so `./life.asm` or `./orbits.asm` runs until a key stops it. Ctrl+C stops a program, and an unknown opcode stops it with `name: stopped at $XXXX (unknown)`; either way the shell prompts again. A key the program leaves latched is cleared at the prompt. In the window the title names the running program.
+The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of the command line after the command word, NUL-terminated. Spaces separate the arguments, and a space inside a quoted one is byte 1 (`ARGSP`), which the program has to change back. The program returns to the prompt with RTS. A program can draw in frames: each BRK shows the page, keeps the clock in step, latches a pending key in `KEYLAT`, and continues after the BRK, so `./life.asm` or `./orbits.asm` runs until a key stops it. Ctrl+C stops a program, and an unknown opcode stops it with `name: stopped at $XXXX (unknown)`; either way the shell prompts again. A key the program leaves latched is cleared at the prompt. In the window the title names the running program.
 
 ## The macOS app
 

@@ -940,6 +940,15 @@ fn a_change_too_long_to_repeat() {
     assert_eq!(s.text().len(), 253);
 }
 
+#[test]
+fn a_name_with_a_space() {
+    let mut s = Vi(session(None, Options::default()));
+    s.enter("vi 'a b'");
+    s.says("", "a b [new]");
+    s.keys("ihi\x1b:wq\r");
+    assert_eq!(s.root.read("a b"), "hi\n");
+}
+
 /// The row buffers are at $1F00.
 #[test]
 fn it_ends_below_its_row_buffers() {

@@ -39,6 +39,7 @@ MCCOUNT = $A4
 MCCOUNH = $A5
 MCARGP  = $AE ; OS: the command line after the command word
 MCLINE  = $0600 ; OS: the typed line
+MCARGS1 = $01 ; a space inside an argument (ADR 0156)
 MCARGV  = $0700 ; argv: a page of OS memory, 127 pointers and the null (ADR 0128)
 MCIOBUF = $0400
 MCSYSOP = $D900
@@ -163,6 +164,10 @@ MCARG1:
   BEQ MCARG2
   CPX #$1F
   BCS MCARG2
+  CMP #MCARGS1
+  BNE MCARG8
+  LDA #$20
+MCARG8:
   STA MCARGN,X
   INX
   BNE MCARG1
@@ -205,6 +210,11 @@ MCARG5:
   BEQ MCARG3
   CMP #$20
   BEQ MCARG7
+  CMP #MCARGS1
+  BNE MCARG9
+  LDA #$20
+  STA (MCT0),Y
+MCARG9:
   INC MCT0
   BNE MCARG5
   INC MCT0+1

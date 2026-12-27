@@ -210,31 +210,39 @@ fn the_monitor_does_not_call_the_shell() {
     }
 }
 
-/// The resident part of /bin/sh ends inside its region (ADR 0110), and the
-/// second part below the ROM (ADR 0144). The assembler lets the first run into
-/// the second, so this puts a mark in place of the origin between them.
+/// The third part of /bin/sh, which starts the image (ADR 0156), ends below the
+/// resident one, that inside its region (ADR 0110), and the second part below the
+/// ROM (ADR 0144). The assembler lets a part run into the next, so this puts a
+/// mark in place of the origins between them.
 #[test]
 fn the_shell_of_bin_fits() {
-    let origin = format!("\n* = ${SHELL_END:04X}\n");
     let source = shell();
-    assert_eq!(source.matches(&origin).count(), 1);
-    let first = used(&source).iter().position(|&used| used).unwrap();
-    assert!(
-        first >= usize::from(SHELL_BASE),
-        "it starts at ${first:04X}"
-    );
-
-    let mark = [0xfb, 0xf3, 0xfb, 0xf3];
-    let marked = source.replace(&origin, "\n  .byte $FB, $F3, $FB, $F3\n");
+    let third = used(&source).iter().position(|&used| used).unwrap();
+    assert_eq!(third, 0xb800);
+    let mut marked = source;
+    let bounds = [usize::from(SHELL_BASE), usize::from(SHELL_END), 0xd000];
+    for at in &bounds[..2] {
+        let origin = format!("\n* = ${at:04X}\n");
+        assert_eq!(marked.matches(&origin).count(), 1);
+        marked = marked.replace(&origin, "\n  .byte $FB, $F3, $FB, $F3\n");
+    }
     let mut c = Cpu::new();
     assemble(&mut c, marked.as_bytes()).unwrap();
-    let image = &c.core.memory[usize::from(SHELL_BASE)..];
-    let resident = image.windows(4).position(|w| w == mark).unwrap();
+    let image = &c.core.memory[third..0xe000];
     let end = image.iter().rposition(|&b| b != 0).unwrap() + 1;
-    let second = end - resident - mark.len();
-    println!("the parts of the shell are {resident} and {second} bytes");
-    assert!(resident <= usize::from(SHELL_END - SHELL_BASE));
-    assert!(second <= 0xd000 - usize::from(SHELL_END));
+    let mut parts = vec![];
+    let mut rest = &image[..end];
+    while let Some(at) = rest.windows(4).position(|w| w == [0xfb, 0xf3, 0xfb, 0xf3]) {
+        parts.push(at);
+        rest = &rest[at + 4..];
+    }
+    parts.push(rest.len());
+    println!("the third, resident and second part of the shell are {parts:?} bytes");
+    let mut start = third;
+    for (size, end) in parts.into_iter().zip(bounds) {
+        assert!(start + size <= end, "{size} bytes at ${start:04X}");
+        start = end;
+    }
 }
 
 /// The shell's region is named in places that must agree (ADR 0110): SHBASE and

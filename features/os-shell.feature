@@ -389,3 +389,22 @@ Feature: OS shell on a mounted root
     Then at least 1000000 cycles pass
     And the shell does not show "interrupted"
     And the shell does not show "K"
+
+  Scenario: Quotes keep a name together
+    Given I write text "xyz" to "a b"
+    And a mounted root
+    When I enter the shell command "cat 'a b'"
+    Then the shell shows "xyz"
+    When I enter the shell command "cp 'a b' 'c d'"
+    Then the file "c d" holds text "xyz"
+    When I enter the shell command "cat it's"
+    Then the shell shows "missing '"
+
+  Scenario: A command after a success and after a failure
+    Given I write text "xyz" to "a"
+    And a mounted root
+    When I enter the shell command "cat a && mkdir yes || mkdir no"
+    Then the shell shows "xyz"
+    When I enter the shell command "cat nope && mkdir bad || cp a or ; mkdir always"
+    And I enter the shell command "ls"
+    Then the shell shows "always/  bin/     or       yes/"

@@ -46,6 +46,7 @@ ENTRYH   = $AC
 EXITST   = $AD ; exit status: nonzero stops the shell's queued lines
 ARGPTR   = $AE ; argument text after the command word, NUL-terminated (hi at $AF)
 ARGPTRH  = $AF
+ARGSP    = 1   ; a space inside an argument, from quotes; $20 separates arguments (ADR 0156)
 
 FILECMD  = $08C0 ; file device (ADR 0099): store a command here to run it
 FILEERR  = $08C1 ; result: 0 or an error code

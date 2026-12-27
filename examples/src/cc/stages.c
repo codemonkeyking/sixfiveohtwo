@@ -13,6 +13,7 @@
 static char ipath[PATHLEN + 8];
 static char spath[PATHLEN + 8];
 static char line[QLEN + 1];
+static unsigned char used; /* characters in line, QLEN when it is too long */
 static unsigned char dirty;
 static const char* compiler = "mcc "; /* cc adds an option that splits the code into overlays (ADR 0091) */
 static const char* who;
@@ -51,15 +52,57 @@ static int stale(unsigned char update, const char* in, const char* out)
     return newer(ti, to);
 }
 
+/* add puts text at the end of line. */
+static void add(const char* s)
+{
+    while (*s != 0 && used < QLEN) {
+        line[used] = *s;
+        ++used;
+        ++s;
+    }
+    line[used] = 0;
+}
+
+/* addword does so for a path or an argument, in quotes if the shell would not
+ * read it back as it is (ADR 0156). */
+static void addword(const char* s)
+{
+    char c[2];
+    const char* p;
+
+    p = s;
+    while (*p != 0 && strchr(" $*?<>|;&\"'", *p) == NULL) {
+        ++p;
+    }
+    if (*p == 0) {
+        add(s);
+        return;
+    }
+    c[1] = 0;
+    add("'");
+    while (*s != 0) {
+        c[0] = *s;
+        if (*s == '\'') {
+            add("'\"'\"'");
+        } else {
+            add(c);
+        }
+        ++s;
+    }
+    add("'");
+}
+
+/* queue queues a line of a command, a path, more of the command and a path. */
 static void queue(const char* a, const char* b, const char* c, const char* d)
 {
-    if (strlen(a) + strlen(b) + strlen(c) + strlen(d) > 79) {
+    used = 0;
+    add(a);
+    addword(b);
+    add(c);
+    addword(d);
+    if (used == QLEN) {
         die("command line too long: ", b);
     }
-    strcpy(line, a);
-    strcat(line, b);
-    strcat(line, c);
-    strcat(line, d);
     if (six_queue(line) != 0) {
         die("shell queue full", "");
     }

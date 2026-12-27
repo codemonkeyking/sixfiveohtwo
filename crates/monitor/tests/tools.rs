@@ -201,6 +201,31 @@ fn a_late_redirect_that_fails_has_its_text() {
     s.want("./fill.asm | cat > d", "d: Is a directory\n");
 }
 
+/// A space inside an argument is byte 1 at ARGPTR (ADR 0156).
+#[test]
+fn commands_take_names_with_spaces() {
+    let mut s = os(&[
+        ("a b", "one two\n"),
+        ("c", "x\n"),
+        (" l", "s\n"),
+        ("d d/", ""),
+    ]);
+    for (line, want) in [
+        ("cp 'a b' 'e  f'", ""),
+        ("cat 'e  f' ' l'", "one two\ns\n"),
+        ("grep 'e t' c 'a b'", "a b:one two\n"),
+        ("mv 'e  f' 'd d'", ""),
+        ("ls 'd d'", "e  f\n"),
+        ("wc -l 'a b'", "       1 a b\n"),
+        ("head -n 1 'a b'", "one two\n"),
+        ("rm 'd d/e  f' ' l'", ""),
+        ("mkdir 'm m'", ""),
+        ("ls", "a b   bin/  c     d d/  m m/\n"),
+    ] {
+        s.want(line, want);
+    }
+}
+
 #[test]
 fn a_root_can_replace_a_command() {
     let mine = "* = $0A00\n  LDA #$4D\n  JMP $FDED\n";

@@ -22,6 +22,26 @@ Feature: Native build (ADR 0100)
     And the file "bin/hello.img" holds the bytes "00 0A A9 48 20 D2 FF 60"
     And there is no file "bin/hello"
 
+  Scenario: A name and arguments with spaces and special characters
+    Given I write the file "my say.asm":
+      """
+      * = $0A00
+        LDY #0
+      next:
+        LDA ($AE),Y
+        BEQ done
+        JSR $FDED
+        INY
+        BNE next
+      done:
+        RTS
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "'./my say.asm' '*' '$X;' 'a  b'"
+    Then the shell shows "* $X;"
+    And the shell shows "'/my say.img' '*' '$X;' 'a  b'"
+    And there is a file "my say.img"
+
   Scenario: An up-to-date image is not rebuilt and a stale one is
     Given I write the file "hello.asm":
       """
