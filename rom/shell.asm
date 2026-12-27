@@ -142,9 +142,7 @@ sys_screen:
 syscall:
   STA OSREQ
   JSR YIELD
-  LDA ERRNO
-  CMP #1
-  RTS
+  JMP fcdone
 
 ; File calls run on the file device (ADR 0099): A = command. The zero-page
 ; arguments go to the port, the result comes back, and DFLAG and SIZE are set
@@ -563,13 +561,13 @@ ld_szok:
   STA LDRL
   LDA FILESIZ+1
   SBC #0
+ld_rh:
   STA LDRH
   JMP ld_main
 ld_huge:
   LDA #$FF
   STA LDRL
-  STA LDRH
-  JMP ld_main
+  BNE ld_rh
 ld_tj:
   JMP ld_trunc
 ld_ext:
@@ -686,10 +684,7 @@ ld_mos:
   LDA LDDH
   CMP #$0A
   BCS ld_msh
-  LDA LDDL
-  STA LDT0
-  LDA LDDH
-  STA LDT1
+  JSR ld_at
   LDA #<m_los
   LDX #>m_los
   JMP ld_errh
@@ -706,37 +701,34 @@ ld_msh:
   LDA LDEL
   BEQ ld_mw
 ld_mshe:
-  LDA #0
-  STA LDT0
   LDA #>SHBASE
-  STA LDT1
-  LDA LDDH
-  CMP #>SHBASE
-  BCC ld_mshm
-  LDA LDDL
-  STA LDT0
-  LDA LDDH
-  STA LDT1
-ld_mshm:
+  JSR ld_from
   LDA #<m_lsh
   LDX #>m_lsh
   JMP ld_errh
 ld_fw:
-  LDA #0
-  STA LDT0
   LDA #$D0
+  JSR ld_from
+  LDA #<m_lfw
+  LDX #>m_lfw
+  JMP ld_errh
+
+; The address for a message: the later one of page A and where the write is,
+; or just that one.
+ld_from:
   STA LDT1
+  LDX #0
+  STX LDT0
   LDA LDDH
-  CMP #$D0
-  BCC ld_fwm
+  CMP LDT1
+  BCC ld_atr
+ld_at:
   LDA LDDL
   STA LDT0
   LDA LDDH
   STA LDT1
-ld_fwm:
-  LDA #<m_lfw
-  LDX #>m_lfw
-  JMP ld_errh
+ld_atr:
+  RTS
 ld_mw:
   JSR ld_eat
   BCC ld_mdone

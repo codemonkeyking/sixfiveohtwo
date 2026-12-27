@@ -72,6 +72,28 @@ fn hplot_sets_pixels_on_the_page_only() {
     assert_eq!(m.cpu.bus.shown()[2 * 320 + 5], 9);
 }
 
+/// The ROM works out the address of a pixel, or that it is off the page.
+#[test]
+fn hplot_finds_every_pixel() {
+    let mut m = machine();
+    for y in 0..=255 {
+        for x in (0..320)
+            .step_by(29)
+            .chain([255, 256, 319, 320, 511, 512, 0xffff])
+        {
+            let at = y * 320 + x;
+            let on = x < 320 && y < 200;
+            poke_word(&mut m, 0x12, x as i32);
+            call(&mut m, HPLOT, 0x1a, 0, y as u8);
+            let lit = page(&mut m, 1).iter().position(|&b| b != 0);
+            assert_eq!(lit, on.then_some(at), "({x}, {y})");
+            if on {
+                page(&mut m, 1)[at] = 0;
+            }
+        }
+    }
+}
+
 #[test]
 fn hline_copies_a_row() {
     let mut m = machine();
