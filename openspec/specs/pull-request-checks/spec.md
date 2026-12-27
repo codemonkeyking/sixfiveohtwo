@@ -57,10 +57,10 @@ The check `bdd` MUST pass only when every scenario under `features/` passes and 
 - **THEN** the check `bdd` fails
 
 ### Requirement: Failing checks block the merge
-The ruleset of `main` MUST require every check, by its name in the workflow. A skipped check MUST NOT block.
+The ruleset of `main` MUST require `test`, `lint` and `bdd`, by their names in the workflow, and MAY require `macos`. A skipped check MUST NOT block.
 
 #### Scenario: One check fails
-- **WHEN** one check fails
+- **WHEN** a required check fails
 - **THEN** GitHub does not offer the merge without an override
 
 ### Requirement: The changed files choose the checks
@@ -74,3 +74,17 @@ The checks to run MUST be chosen from the files the pull request changes, with t
 #### Scenario: 6502 pull request
 - **WHEN** a pull request changes only `rom/kernal.asm`
 - **THEN** `test` and `bdd` run
+
+### Requirement: The app builds on macOS
+The check `macos` MUST run on Apple silicon whenever `lint` runs, and MUST pass only when clippy reports nothing for the whole workspace there, the tests of the app's contents pass, and `make dmg` builds the disk image.
+
+#### Scenario: Code that only macOS compiles
+- **WHEN** a pull request breaks `crates/window/src/dock.rs`
+- **THEN** the check `macos` fails
+
+### Requirement: Actions are pinned
+The workflow MUST name every action by the hash of a commit.
+
+#### Scenario: A moved tag
+- **WHEN** the owner of an action moves its tag
+- **THEN** the checks still run the commit they ran before
