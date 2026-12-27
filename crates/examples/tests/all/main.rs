@@ -8,6 +8,7 @@ mod builds;
 mod carols;
 mod lunar;
 mod paged;
+mod rails;
 mod random;
 mod scene;
 mod swarm;
