@@ -277,7 +277,7 @@ fn the_region_of_the_shell_is_pinned() {
             "{name}"
         );
     }
-    let startup = repository().join("examples/lib/mcc/crt.asm");
+    let startup = repository().join("examples/src/lib/start.asm");
     for (text, want) in [
         (shell(), format!("* = ${SHELL_BASE:04X}")),
         (

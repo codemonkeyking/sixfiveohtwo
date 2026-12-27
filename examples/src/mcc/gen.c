@@ -54,6 +54,16 @@ static struct hold pnd;
 #define pendglob pnd.name
 static unsigned char lazy;    /* MCAC is to be pushed, before what is pending */
 
+static unsigned char streams; /* the program opens files */
+
+/* uses notes that a function is called or pointed to. */
+static void uses(const char* name)
+{
+    if (strcmp(name, "fopen") == 0) {
+        streams = 1;
+    }
+}
+
 static void g_addoff(unsigned off);
 
 static void g_unlazy(void)
@@ -348,14 +358,29 @@ static void g_neg(void)
     }
 }
 
-/* g_func puts the address of a function in MCAC. finish defines P_name. */
+/* g_funcname is what comes before a function's name in its address: P_ for the
+ * stub that finish writes when there are segments (ADR 0162), else F_. */
+static unsigned char pointed;
+
+static const char* g_funcname(unsigned char f)
+{
+    uses(FNAME(f));
+    pointed = 1;
+    if (!overlay) {
+        return "F_";
+    }
+    SETFSIG(f, FSIG(f) | 128);
+    return "P_";
+}
+
+/* g_func puts the address of a function in MCAC. */
 static void g_func(unsigned char f)
 {
     if (!dry) {
-        SETFSIG(f, FSIG(f) | 128);
         g_flush();
         segest += 8;
-        fprintf(outf, "  LDA #<P_%s\n  STA MCAC\n  LDA #>P_%s\n  STA MCACH\n", FNAME(f), FNAME(f));
+        fprintf(outf, "  LDA #<%s%s\n  STA MCAC\n", g_funcname(f), FNAME(f));
+        fprintf(outf, "  LDA #>%s%s\n  STA MCACH\n", g_funcname(f), FNAME(f));
     }
 }
 
@@ -383,6 +408,7 @@ static void g_call(const char* name, unsigned bytes)
     }
     g_flush();
     segest += 15;
+    uses(name);
     f = findfunc(name);
     if (overlay && !(f >= 0 && FNEAR(f))) {
         /* another segment, or not known yet: through MCFAR */
@@ -423,7 +449,7 @@ static void g_pragma(const char* word)
     } else {
         return;
     }
-    if (!overlay && curfunc[0] != 0) {
+    if (!overlay && (curfunc[0] != 0 || pointed)) {
         fail("#pragma after the first function"); /* it may call one that is paged */
     }
     overlay = 1;

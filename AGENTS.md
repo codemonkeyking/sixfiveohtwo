@@ -10,10 +10,10 @@ Guardrails for working on sixfiveohtwo, a 6502 simulator. `crates/six` creates t
 - Memory is 64KiB (`MEMORY_SIZE`). Addresses are 16-bit and wrap.
 - Return an error with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - No `unsafe`. Prefer the standard library. Add a dependency only when it cannot do the job, and record that choice in an ADR.
-- `rom/rom.bin` and the images `mcc`, `cpp`, `asm`, `cc`, `run` and `make` in `examples/bin` are built from their sources by `make tools` (ADR [0159](docs/adr/0159-no-more-cc65.md), [0161](docs/adr/0161-prebuilt-rom-image.md)). Run it after an edit of `rom/*.asm`, those tools, `examples/src/` or `examples/lib/mcc/`, and commit the images with the sources.
+- `rom/rom.bin` and the images `mcc`, `cpp`, `asm`, `cc`, `run` and `make` in `examples/bin` are built from their sources by `make tools` (ADR [0159](docs/adr/0159-no-more-cc65.md), [0161](docs/adr/0161-prebuilt-rom-image.md)). Run it after an edit of `rom/*.asm`, those tools, `examples/src/` or a header in `examples/lib/mcc/`, and commit the images with the sources. The `.asm` files of `examples/lib/mcc/` are packed from `examples/src/lib/` ([ADR 0164](docs/adr/0164-programs-get-what-they-use.md)): edit them there.
 - Match the style already in the file you are editing. Keep crates focused enough to test without a harness.
 - Commit subjects are a capitalized imperative sentence (why, not a Conventional Commits prefix), optional trailing period, at most 120 characters.
-- Example and include `.asm` files follow [ADR 0049](docs/adr/0049-documented-asm-includes.md): comments, `.include` of `include/kernal.asm`, and `=` names for immediates and addresses, of any length but not the name of an instruction ([ADR 0124](docs/adr/0124-names-of-any-length.md)). The mini-C library in `examples/lib/mcc/` defines its own kernal names instead ([ADR 0086](docs/adr/0086-mini-c-compiler.md)).
+- Example and include `.asm` files follow [ADR 0049](docs/adr/0049-documented-asm-includes.md): comments, `.include` of `include/kernal.asm`, and `=` names for immediates and addresses, of any length but not the name of an instruction ([ADR 0124](docs/adr/0124-names-of-any-length.md)). The mini-C library in `examples/src/lib/` defines its own kernal names instead ([ADR 0086](docs/adr/0086-mini-c-compiler.md)).
 
 ## SOLID
 

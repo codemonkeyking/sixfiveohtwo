@@ -6,11 +6,11 @@ mod opcodes;
 mod scan;
 mod source;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::Path;
 
-use encode::{Labels, encode, parse_value, value};
+use encode::{Labels, encode, name_in, name_used, parse_value, value};
 use six_cpu::{Bus, Cpu, RunOptions};
 
 /// Programs start here if they do not say where (ADR 0067).
@@ -186,6 +186,65 @@ fn constant(line: &[u8]) -> Option<(&[u8], &[u8])> {
     Some((name, text))
 }
 
+/// Leaves out what a program does not use (ADR 0164). The lines after `.need a b`
+/// belong to the program only when an instruction, but for a branch, or a
+/// `.byte` above has used one of these names, and none of them was defined. The
+/// next `.need` or `.endneed` ends them.
+#[derive(Default)]
+struct Needs {
+    wanted: HashSet<Vec<u8>>,
+    /// What the first pass decided, line by line, which the second repeats.
+    kept: Vec<bool>,
+    next: usize,
+    skips: bool,
+}
+
+impl Needs {
+    /// Whether a line is one of the two, or left out.
+    fn drops(&mut self, line: &[u8], labels: Option<&Labels>) -> bool {
+        if scan::prefix(line, ".endneed").is_some_and(<[u8]>::is_empty) {
+            self.skips = false;
+            return true;
+        }
+        let Some(names) = scan::prefix(line, ".need").and_then(scan::spaced) else {
+            return self.skips;
+        };
+        if let Some(labels) = labels {
+            let mut names = names.split(u8::is_ascii_whitespace);
+            let kept = names.any(|name| self.wanted.contains(name) && !labels.contains_key(name));
+            self.kept.push(kept);
+        }
+        self.skips = !self.kept[self.next];
+        self.next += 1;
+        true
+    }
+
+    /// Remembers the names that a line uses.
+    fn note(&mut self, line: &[u8], labels: &Labels) {
+        if let Some(list) = scan::prefix(line, ".byte").and_then(scan::spaced) {
+            let names = source::split_args(list);
+            let names = names.into_iter().filter_map(name_in);
+            self.wanted.extend(names.map(<[u8]>::to_vec));
+        } else if let Some((name, operand)) = instruction(line)
+            && let Some(used) = name_used(name, operand)
+            && !labels.contains_key(&used)
+        {
+            self.wanted.insert(used);
+        }
+    }
+}
+
+/// The mnemonic and operand of a line, behind its label.
+fn instruction(line: &[u8]) -> Option<(&[u8], &[u8])> {
+    let label = scan::word(line).and_then(|(_, rest)| rest.strip_prefix(b":"));
+    let rest = label.map_or(line, scan::trim);
+    let (name, rest) = rest.split_at_checked(3)?;
+    let operand = scan::argument(rest)?;
+    name.iter()
+        .all(u8::is_ascii_alphabetic)
+        .then_some((name, operand))
+}
+
 /// The address of a `GO` line, empty for the last origin.
 fn go(line: &[u8]) -> Option<&[u8]> {
     match scan::prefix(line, "GO")? {
@@ -231,18 +290,12 @@ fn emit(line: &[u8], labels: &Labels, pc: u16, resolve: bool) -> Result<Emit, Er
         let quoted = quoted.ok_or_else(|| fail("invalid text: ", text))?;
         return Ok(Emit::Bytes(quoted.to_vec()));
     }
-    let mut rest = line;
-    if let Some(after) = scan::word(line).and_then(|(_, rest)| rest.strip_prefix(b":")) {
-        rest = scan::trim(after);
-        if rest.is_empty() {
-            return Ok(Emit::Bytes(Vec::new()));
-        }
+    if let Some(after) = scan::word(line).and_then(|(_, rest)| rest.strip_prefix(b":"))
+        && scan::trim(after).is_empty()
+    {
+        return Ok(Emit::Bytes(Vec::new()));
     }
-    let instruction = rest
-        .split_at_checked(3)
-        .filter(|(name, _)| name.iter().all(u8::is_ascii_alphabetic))
-        .and_then(|(name, rest)| Some((name, scan::argument(rest)?)));
-    let (name, operand) = instruction.ok_or_else(|| fail("unknown mnemonic: ", line))?;
+    let (name, operand) = instruction(line).ok_or_else(|| fail("unknown mnemonic: ", line))?;
     encode(name, operand, labels, pc, resolve).map(Emit::Bytes)
 }
 
@@ -269,12 +322,16 @@ impl Program {
     }
 }
 
-/// The first pass: the value of every name.
-fn define(lines: &[Vec<u8>]) -> Result<Labels, Error> {
+/// The first pass: the value of every name, and the lines that are needed.
+fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
+    let mut needs = Needs::default();
     let mut labels = Labels::new();
     let mut sections = Sections::default();
     let mut pc = 0_u16;
     for line in lines {
+        if needs.drops(line, Some(&labels)) {
+            continue;
+        }
         if let Some(next) = sections.step(line, pc) {
             pc = next;
             continue;
@@ -290,19 +347,21 @@ fn define(lines: &[Vec<u8>]) -> Result<Labels, Error> {
         if let Some((name, [b':', ..])) = scan::word(line) {
             labels.insert(name.to_vec(), i64::from(pc));
         }
+        needs.note(line, &labels);
         match emit(line, &labels, pc, false)? {
             Emit::Bytes(bytes) => pc = pc.wrapping_add(bytes.len() as u16),
             Emit::Origin(addr) => pc = addr,
             Emit::Go(_) => {}
         }
     }
-    Ok(labels)
+    (needs.next, needs.skips) = (0, false);
+    Ok((labels, needs))
 }
 
 fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
     let expanded = source::expand_includes(source, options.dir, options, &mut Vec::new())?;
     let lines = source::expand_macros(source::normalize(&expanded))?;
-    let labels = define(&lines)?;
+    let (labels, mut needs) = define(&lines)?;
     let mut program = Program {
         origin: DEFAULT_ORIGIN,
         writes: Vec::new(),
@@ -314,6 +373,9 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
     let mut sections = Sections::default();
     let mut pc = 0_u16;
     for line in &lines {
+        if needs.drops(line, None) {
+            continue;
+        }
         if let Some(next) = sections.step(line, pc) {
             pc = next;
             continue;

@@ -22,7 +22,7 @@
 #define MAXPATH 64
 #define MAXLINE 200
 #define MAXDEPTH 3
-#define BUFN 64
+#define BUFN 250 /* a line inside a block is read faster */
 
 static FILE* outf;
 static long outpc;
@@ -118,6 +118,8 @@ static void runpass(const char* src)
         segpc[n] = OVBASE;
     }
     depth = 0;
+    nneed = 0;
+    skipping = 0;
     pushsrc(src, src);
     nmac = 0;
     mfill = 0;

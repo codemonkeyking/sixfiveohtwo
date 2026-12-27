@@ -1356,8 +1356,7 @@ static void ginit(unsigned char t, unsigned char inner)
             eaddr("GV_", 0, GNAME(g));
             next();
         } else if (tok == T_ID && isptr(t) && (g = findfunc(tokname)) >= 0) {
-            SETFSIG(g, FSIG(g) | 128);
-            eaddr("P_", 0, tokname);
+            eaddr(g_funcname((unsigned char)g), 0, tokname);
             next();
         } else {
             v = amp ? caddr() : cexpr();

@@ -19,7 +19,8 @@ use six_testroot::{Root, install_shell, repository};
 use crate::sound::{Listener, Recorder};
 
 /// The library that mcc links programs with.
-const LIBRARY: [&str; 14] = [
+const LIBRARY: [&str; 15] = [
+    "start.asm",
     "crt.asm",
     "stdio.asm",
     "stdio.h",

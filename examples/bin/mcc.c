@@ -55,7 +55,6 @@ static void finish(void)
     unsigned off;
     unsigned s;
     unsigned char buf[1];
-    unsigned char streams;
 
     if (findfunc("main") < 0 || !FDEFINED(findfunc("main"))) {
         errline = 1;
@@ -65,28 +64,29 @@ static void finish(void)
         fputs(".overlay\n", outf); /* the rest is resident */
     }
     fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, nseg > FILESEG ? "ovfile" : "ovnone");
-    for (i = 0; i < nlibs; ++i) {
-        fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, libs[i]);
-    }
     if (overlay) {
         fputs("MCCALLMAIN:\n  JSR MCFAR\n  .byte <F_main, >F_main, FSEG_main\n  RTS\n", outf);
-    } else {
-        fputs("MCCALLMAIN:\n  JMP F_main\n", outf);
-    }
-    /* a pointer to a function is P_name (ADR 0162) */
-    for (i = 0; i < nfuncs; ++i) {
-        if (FSIG(i) & 128) {
-            if (overlay) {
+        /* a pointer to a function leads here (ADR 0162) */
+        for (i = 0; i < nfuncs; ++i) {
+            if (FSIG(i) & 128) {
                 fprintf(outf, "P_%s:\n  JSR MCFAR\n  .byte <F_%s, >F_%s, FSEG_%s\n  RTS\n", FNAME(i), FNAME(i), FNAME(i), FNAME(i));
-            } else {
-                fprintf(outf, "P_%s = F_%s\n", FNAME(i), FNAME(i));
             }
         }
+    } else {
+        fputs("MCCALLMAIN:\n  JMP F_main\n", outf);
     }
     if (usedptr) {
         /* the pointer is below the A bytes of arguments */
         fputs("MCCALP:\n  TAY\n  LDA (MCSP),Y\n  STA MCCALJ+1\n  INY\n  LDA (MCSP),Y\n  STA MCCALJ+2\n  DEY\n  TYA\nMCCALJ:\n  JMP $0000\n", outf);
     }
+    if (!streams) {
+        fputs("MCFCLOSEALL:\n  RTS\n", outf); /* stdio.asm leaves its own out */
+    }
+    /* What is used comes before what it uses, or it would be left out (ADR 0164). */
+    for (i = 0; i < nlibs; ++i) {
+        fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, libs[i]);
+    }
+    fprintf(outf, ".include \"%scrt.asm\"\n", LIBDIR);
     off = 0;
     for (s = 0; s < nstr; ++s) {
         fprintf(outf, "S_%u:\n", s);
@@ -99,25 +99,15 @@ static void finish(void)
             }
         }
     }
-    streams = 0;
-    for (i = 0; i < nlibs; ++i) {
-        if (strcmp(libs[i], "stdio") == 0) {
-            streams = 1;
-        }
-    }
-    if (!streams) {
-        /* before MCEND, or the first global would overwrite the RTS (ADR 0092) */
-        fputs("MCFCLOSEALL:\n  RTS\n", outf);
-    }
     fprintf(outf, "MCEND:\n");
     if (nseg > FILESEG) {
         /* ovfile.asm's table: 26 rows of 5 bytes */
         fprintf(outf, "MCOVTAB = MCEND+%u\n", (unsigned)bssoff);
         bssoff += 130;
     }
+    fprintf(outf, "MCFBUF = MCEND+%u\nMCFTAB = MCEND+%u\n", (unsigned)bssoff, (unsigned)bssoff + 1024);
     if (streams) {
         /* four 256-byte stream buffers, then four 16-byte records (ADR 0090) */
-        fprintf(outf, "MCFBUF = MCEND+%u\nMCFTAB = MCEND+%u\n", (unsigned)bssoff, (unsigned)bssoff + 1024);
         bssoff += 1088;
     }
     fprintf(outf, "MCBSS = $%04X\nMCOVSEGS = %u\n", (unsigned)bssoff, (unsigned)nseg);
@@ -195,7 +185,7 @@ int main(int argc, char* argv[])
         printf("mcc: cannot write %s\n", tmppath);
         return 1;
     }
-    fprintf(outf, "; %s, written by mcc (ADR 0086).\n.include \"%scrt.asm\"\n\n", outpath, LIBDIR);
+    fprintf(outf, "; %s, written by mcc (ADR 0086).\n.include \"%sstart.asm\"\n\n", outpath, LIBDIR);
     program();
     finish();
     fclose(outf);

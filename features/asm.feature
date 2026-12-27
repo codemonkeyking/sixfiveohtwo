@@ -100,6 +100,44 @@ Feature: The 6502 assembler (ADR 0096)
     Then the file "short" holds the bytes "00 0B A9 05 85 1B A6 1C 4C 00 0B"
     And the image "short" matches the host assembler on "short.asm"
 
+  Scenario: Lines that nothing uses are left out
+    Given I write the file "need.asm":
+      """
+      * = $0B00
+      seven = 7
+        JSR first
+        LDA #<table
+        BEQ branched
+      branched:
+        RTS
+      .need first second
+      first:
+        JSR second
+      second:
+        JMP last+1
+      .need seven defined first
+        .byte $EE
+      .need branched unused
+      unused:
+        .byte $EE
+      .need table
+      table:
+        .byte $AA, >word
+      .need last
+      last:
+        NOP
+        RTS
+      .need word
+      word:
+        .byte $BB
+      .endneed
+        .byte $CC
+      """
+    When I enter the shell command "asm need.asm"
+    Then the shell prompt is "/$ "
+    And the image "need" matches the host assembler on "need.asm"
+    And the file "need" holds the bytes "00 0B 20 08 0B A9 0E F0 00 60 20 0B 0B 4C 11 0B AA 0B EA 60 BB CC"
+
   Scenario: Every addressing mode, forward labels and low and high bytes
     Given I write the file "modes.asm":
       """

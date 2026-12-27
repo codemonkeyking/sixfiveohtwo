@@ -77,13 +77,13 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<six.h>` gives the kernal: every `k_` and `mm_` function of [six-h.md](six-h.md), 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
+`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr strcspn memcpy memcmp memchr memset`, `<stdlib.h>` gives `exit`, and `<six.h>` gives the kernal: every `k_` and `mm_` function of [six-h.md](six-h.md) ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 
 ## How the output works
 
-The output starts with `.include "/lib/mcc/crt.asm"`, which loads at `$0A00`, sets the soft stack, calls `F_main` and returns with RTS. It defines the helpers and these zero page names, all in `$C0`–`$CF`:
+The output starts with `.include "/lib/mcc/start.asm"`, which loads at `$0A00`, sets the soft stack, calls `F_main` and returns with RTS, and has these zero page names, all in `$C0`–`$CF`. It ends with the libraries and `crt.asm`, the helpers. Of those the program gets only what it uses ([ADR 0164](adr/0164-programs-get-what-they-use.md)): `hello.c` is 638 bytes. The sources are in `examples/src/lib/`, with comments; `make tools` packs them into `lib/mcc/`.
 
 | Name | Address | Use |
 | --- | --- | --- |

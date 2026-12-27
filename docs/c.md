@@ -26,7 +26,7 @@ Either way the root needs `cpp`, `mcc` and `asm` in `/bin` and the library in `/
 
 ## The tools
 
-`mcc`, `cpp`, `asm`, `cc`, `run` and `make` are written in C, and only they can build themselves. Their images are in the repository, in `examples/bin`. After a change to their sources, or to `lib/mcc`, run `make tools`: it builds all six with the present ones, then with the results, until nothing changes, in about a minute. It builds the ROM image with `asm` too ([ADR 0161](adr/0161-prebuilt-rom-image.md)). A test fails when an image is not what its source gives.
+`mcc`, `cpp`, `asm`, `cc`, `run` and `make` are written in C, and only they can build themselves. Their images are in the repository, in `examples/bin`. After a change to their sources, or to the library in `examples/src/lib`, run `make tools`: it packs the library into `lib/mcc` ([ADR 0164](adr/0164-programs-get-what-they-use.md)), builds all six with the present ones, then with the results, until nothing changes, in about a minute. It builds the ROM image with `asm` too ([ADR 0161](adr/0161-prebuilt-rom-image.md)). A test fails when an image is not what its source gives.
 
 ## Memory
 

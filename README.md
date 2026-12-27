@@ -183,7 +183,7 @@ flowchart LR
 | `examples/beep.asm` | Plays three notes on the sound device |
 | `examples/bin/carols.c`, `xmas.c`, `carols.h`, `whistle.mp3`, `examples/lib/carols/`, `examples/lib/xmas/` | Twenty Christmas songs for organ, in three parts and random order (`carols`), and a decorated hires tree between Mt. St. Helens and Mt. Hood, under a slowly turning sky, with a train of presents that slowly pulls in to a minute of a recorded steam train and blows steam with its whistle, then drives round to the songs while Santa flies past now and then and takes the train himself for the last song, between a curtain that opens and one that closes (`xmas`; `xmas -n 3` plays three of the songs); `carols.h` is the player, and the songs are in `lib/carols/songs`, made from `songs.asm`; `xmas` loads its scene from `lib/xmas/scene`, which `scene.c` draws |
 | `examples/bin/mcc`, `cpp`, `asm`, `cc`, `run`, `make` | The tools that build C and assembly in the machine, as images that `make tools` builds from their own sources |
-| `examples/lib/mcc/` | The C library: startup, `stdio.h`, `string.h`, `stdlib.h`, and `six.h` for the kernal and the hardware |
+| `examples/lib/mcc/` | The C library, packed from `examples/src/lib/` by `make tools`: startup, `stdio.h`, `string.h`, `stdlib.h`, and `six.h` for the kernal and the hardware |
 | `crates/cc` | Builds a C source out of sight, with the root's tools in a second machine |
 | `crates/bundle`, `scripts/dmg.sh` | Prepare the macOS app and make its disk image (`make dmg`) |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |

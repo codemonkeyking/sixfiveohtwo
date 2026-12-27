@@ -836,3 +836,10 @@ In a list in braces, an inner array or struct without braces MUST take as many o
 #### Scenario: Pairs in one list
 - **GIVEN** `struct { char c[2]; int n; } a[] = {1, 2, 300, 4, 5, 600}`
 - **THEN** `a` has 2 elements and `a[1].n` is 600
+
+### Requirement: memchr and strcspn
+`<string.h>` MUST have `memchr(p, c, n)`, the first byte `c` in `n` bytes or 0, and `strcspn(s, set)`, the number of characters before the first one of `set`, for a string of up to 255 characters and a set of up to 8.
+
+#### Scenario: Across a page
+- **WHEN** a program searches 600 bytes for one that is the last
+- **THEN** `memchr` returns its address, and 0 for 599 bytes

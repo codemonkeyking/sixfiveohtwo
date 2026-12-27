@@ -164,11 +164,11 @@ fn a_source_with_overlays() {
     refuses(&mut s, "fw.asm", "writes firmware at $F000");
 }
 
-/// The loader and the runtime in examples/lib/mcc/crt.asm have a table of slots
+/// The loader and the runtime in examples/src/lib/crt.asm have a table of slots
 /// each, which must agree (ADR 0091, ADR 0108).
 #[test]
 fn slots_agree_with_the_runtime() {
-    let runtime = std::fs::read_to_string(repository().join("examples/lib/mcc/crt.asm")).unwrap();
+    let runtime = std::fs::read_to_string(repository().join("examples/src/lib/crt.asm")).unwrap();
     let slots = [
         (3, 0),
         (3, 0x4000),

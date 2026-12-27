@@ -373,3 +373,19 @@ fn white_space_and_case() {
         [1, 2, 0xa9, b'a', b'x', b' ', b'y', 0xd0, 0xf9]
     );
 }
+
+/// `.need` keeps lines that something above uses (ADR 0164).
+#[test]
+fn needs_keep_what_is_used() {
+    let used = "* = $0A00\n  JSR a\n.need a\na:\n  LDA b+1,X\n.need b\nb: RTS\n.endneed\n";
+    let c = ok(used);
+    assert_eq!(
+        c.core.memory[0x0a00..0x0a07],
+        [0x20, 0x03, 0x0a, 0xbd, 0x07, 0x0a, 0x60]
+    );
+    let unused = "* = $0A00\n.need a b\n  BNE a\na:\n  NOP\n.endneed\n  RTS\n";
+    assert_eq!(ok(unused).core.memory[0x0a00..0x0a02], [0x60, 0]);
+    // A use that comes too late finds nothing.
+    let late = "* = $0A00\n.need a\na:\n  NOP\n.endneed\n  JSR a\n";
+    assert_eq!(refused(late), "undefined label: a");
+}

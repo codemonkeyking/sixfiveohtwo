@@ -285,16 +285,22 @@ fn calls() {
     });
 }
 
-/// Every program that includes <six.h> holds all of six.asm, so it stays
-/// small.
+/// A program holds only what it uses of the library (ADR 0164).
 #[test]
-fn the_bindings_are_small() {
-    let size = |include: &str| {
-        let source = format!("{include}int main(void) {{ return 0; }}\n");
+fn a_library_costs_nothing_until_it_is_used() {
+    let size = |include: &str, body: &str| {
+        let source = format!("{include}int main(void) {{ {body} return 0; }}\n");
         Workshop::with_source(&source).build("").image().len()
     };
-    let got = size("#include <six.h>\n") - size("");
-    assert!((1..=1500).contains(&got), "six.asm is {got} bytes");
+    let least = size("", "");
+    assert!(least <= 560, "the smallest program is {least} bytes");
+    for name in ["six", "stdio", "string", "stdlib"] {
+        assert_eq!(size(&format!("#include <{name}.h>\n"), ""), least, "{name}");
+    }
+    let one = size("#include <six.h>\n", "k_cls();") - least;
+    assert!((1..=200).contains(&one), "a binding costs {one} bytes");
+    let print = size("#include <stdio.h>\n", "printf(\"%d\\n\", 7);") - least;
+    assert!((1..=1300).contains(&print), "printf costs {print} bytes");
 }
 
 /// The text of a header without its comments.
@@ -371,7 +377,7 @@ fn the_functions_are_there() {
     for (name, declared) in &tools {
         assert_eq!(functions.get(name), Some(declared));
     }
-    let code = header("examples/lib/mcc/six.asm") + &header("examples/lib/mcc/sixsys.asm");
+    let code = header("examples/src/lib/six.asm") + &header("examples/src/lib/sixsys.asm");
     let guide = fs::read_to_string(repository().join("docs/six-h.md")).unwrap();
     for (name, declared) in &functions {
         assert!(code.contains(&format!("\nF_{name}:")), "no F_{name}");
