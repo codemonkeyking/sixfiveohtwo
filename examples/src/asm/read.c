@@ -320,6 +320,9 @@ static void pushsrc(const char* path, const char* inc)
     unsigned char d;
 
     d = depth;
+    if (d != 0 && pass == 1) {
+        note(path);
+    }
     srcf[d] = fopen(path, "r");
     if (srcf[d] == NULL) {
         die("cannot include: ", inc);

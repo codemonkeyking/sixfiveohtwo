@@ -765,7 +765,7 @@ fn a_line_too_long_for_the_queue_says_so() {
     let long = format!("./p.asm {}", "x".repeat(71));
     s.want(&format!("{long}x"), "too many arguments\n");
     assert!(!s.root.exists("p.img"));
-    let stages = "run -l /p.asm\nasm -o /p.img /p.asm\n";
+    let stages = "run -l /p.asm\nasm -d -o /p.img /p.asm\n";
     s.want(&long, &format!("{stages}{long}\n"));
 }
 

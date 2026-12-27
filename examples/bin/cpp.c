@@ -9,6 +9,9 @@
  * or left is marked with a #line line, and every input line gives one output
  * line, so mcc's errors name the original file and line.
  *
+ * With -d before the source it also lists the files it reads, for cc
+ * (../src/cc/list.c).
+ *
  * It is written in the mini-C subset, so mcc can compile it. Macro names and
  * texts live in aux banks 2 and 3, through the memory manager. */
 
@@ -90,6 +93,8 @@ static unsigned dead;              /* depth of a short-circuited #if operand */
 static unsigned char* ep;          /* the #if expression being read */
 static unsigned dline;             /* the line a directive began on, for __LINE__ in it */
 static unsigned char indir;        /* 1 while a directive is handled: errors and __LINE__ use dline */
+
+#include "../src/cc/list.c"
 
 static void fail2(const char* msg, const char* arg);
 static void fail(const char* msg);
@@ -1769,11 +1774,17 @@ static void directive_line(void)
         }
         strcpy(path, endq == '>' ? SYSDIR : *p == '/' ? "" : in->dir);
         strcat(path, (char*)p);
+        note(path);
         if (endq == '>') {
-            strcpy(path + strlen(path) - 1, "def");
+            strcpy(path + strlen(path) - 1, "asm");
+            if (six_stat(path, stamp) == 0) {
+                note(path); /* mcc has it included */
+            }
+            strcpy(path + strlen(path) - 3, "def");
             if (six_stat(path, stamp) != 0) {
                 return; /* a header with no macros */
             }
+            note(path);
             p = (unsigned char*)path;
         } else {
             newline();
@@ -1860,11 +1871,12 @@ int main(int argc, char* argv[])
     unsigned char slash;
     struct file* in;
 
-    if (argc != 2) {
-        puts("usage: cpp file.c");
+    i = (unsigned char)(argc == 3 && strcmp(argv[1], "-d") == 0);
+    if (argc != 2 + i) {
+        puts("usage: cpp [-d] file.c");
         return 1;
     }
-    src = argv[1];
+    src = argv[1 + i];
     if (strlen(src) >= MAXPATH) {
         puts("cpp: the path is too long");
         return 1;
@@ -1874,6 +1886,9 @@ int main(int argc, char* argv[])
     if (in->f == NULL) {
         printf("cpp: cannot open %s\n", src);
         return 1;
+    }
+    if (argc == 3) {
+        startlist(src, 2);
     }
     slash = 0;
     for (i = 0; src[i] != 0; ++i) {
@@ -1896,5 +1911,6 @@ int main(int argc, char* argv[])
         fail2("unterminated #", i == 'd' ? "ifdef" : i == 'n' ? "ifndef" : "if");
     }
     fclose(in->f);
+    note(".");
     return 0;
 }

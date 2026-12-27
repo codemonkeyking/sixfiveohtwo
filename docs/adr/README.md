@@ -173,3 +173,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0167](0167-lunar-new-year-card.md) | A Lunar New Year card whose drawing calls its music | Accepted |
 | [0168](0168-a-railroad-game.md) | A railroad game in C, with one search for persons, computers and engines | Accepted |
 | [0169](0169-both-assemblers-refuse-alike.md) | Both assemblers refuse the same lines | Accepted |
+| [0170](0170-edited-includes-build-again.md) | A program is built again after an edit of what it includes | Accepted |

@@ -1,6 +1,6 @@
 /* asm.c: the 6502 assembler (ADR 0096).
  *
- * Runs from the OS shell as `asm [-o out] prog.asm` and writes the load image
+ * Runs from the OS shell as `asm [-d] [-o out] prog.asm` and writes the load image
  * (ADR 0066) to `out`, or to `prog`, the path without .asm: the origin as two
  * bytes, least significant first, then the bytes from the origin on. It writes prog.tmp and renames it
  * over prog only when the whole assembly succeeds, so a failed run leaves the
@@ -9,6 +9,8 @@
  * A source with .overlay sections becomes an extended image (ADR 0108): $FFFF,
  * the origin, the length and the start of the main bytes, those bytes, and then
  * the segments.
+ *
+ * With -d it also lists the files it reads, for cc (../src/cc/list.c).
  *
  * Two passes read the source: the first sizes every line and defines the
  * labels, the second writes the bytes. Labels live in aux banks 2 and 3. The
@@ -37,6 +39,7 @@ static unsigned char errd;
 
 static void die(const char* msg, const char* arg);
 
+#include "../src/cc/list.c"
 #include "../src/asm/optab.c"
 #include "../src/asm/sym.c"
 #include "../src/asm/read.c"
@@ -141,13 +144,17 @@ int main(int argc, char* argv[])
     char* out;
     unsigned n;
     unsigned end;
+    unsigned char list;
 
+    list = 0;
     out = NULL;
     src = NULL;
     for (n = 1; n < (unsigned)argc; ++n) {
         if (strcmp(argv[n], "-o") == 0 && out == NULL && n + 1 < (unsigned)argc) {
             ++n;
             out = argv[n];
+        } else if (strcmp(argv[n], "-d") == 0) {
+            list = 1;
         } else if (src == NULL) {
             src = argv[n];
         } else {
@@ -156,12 +163,12 @@ int main(int argc, char* argv[])
         }
     }
     if (src == NULL) {
-        puts("usage: asm [-o out] file.asm");
+        puts("usage: asm [-d] [-o out] file.asm");
         return 1;
     }
     n = strlen(src);
     if (n > MAXPATH - 8 || n < 5 || strcmp(src + n - 4, ".asm") != 0 || (out != NULL && strlen(out) > MAXPATH)) {
-        puts("usage: asm [-o out] file.asm");
+        puts("usage: asm [-d] [-o out] file.asm");
         return 1;
     }
     if (out != NULL) {
@@ -177,8 +184,12 @@ int main(int argc, char* argv[])
     for (n = 0; n < 256; ++n) {
         wtab[n] = (unsigned char)isw((char)n);
     }
+    if (list) {
+        startlist(src, 4);
+    }
     pass = 1;
     runpass(src);
+    note(".");
 
     outf = fopen(tmppath, "w");
     if (outf == NULL) {

@@ -2,14 +2,13 @@
 
 use std::path::Path;
 
-use cap_std::fs::MetadataExt;
 use six_assemble::{Options, Segment, assemble_overlays, hostfile};
 use six_computer::bank::{first_firmware, first_firmware_change};
 use six_cpu::Cpu;
 use six_text::Bank;
 
 use crate::image::{IMAGE_STAGE, build_image};
-use crate::{Errno, Fs, base, parent, rel};
+use crate::{Errno, Fs, base, clean, join, parent, rel};
 
 /// The first address a loaded program may write. Below it are the zero page,
 /// the stack, and the OS buffers (ADR 0067); the shell refuses a load that would
@@ -85,6 +84,19 @@ fn extension(abs: &[u8]) -> &[u8] {
     let name = base(abs);
     let dot = name.iter().rposition(|&b| b == b'.');
     dot.map_or(b"", |dot| &name[dot..])
+}
+
+/// The files in a list that `cpp` or `asm` left beside a build (ADR 0170), with
+/// names that start at the directory of the source. A list without its last line
+/// comes from a build that stopped, and names a file that does not exist.
+fn included_files(list: &[u8], dir: &[u8]) -> Vec<Vec<u8>> {
+    let list = list.strip_suffix(b".\n").unwrap_or(b"?\n");
+    let names = list.split(|&b| b == b'\n').filter(|name| !name.is_empty());
+    let resolve = |name: &[u8]| match name {
+        [b'/', ..] => clean(name),
+        _ => join(dir, name),
+    };
+    names.map(resolve).collect()
 }
 
 /// The first address that the assembler changed and may not.
@@ -188,14 +200,22 @@ impl Fs {
         native.then_some(abs)
     }
 
-    /// The image that `run` built from a source, unless the source is newer. It
-    /// runs as any image does, and so keeps the pipes and redirects that a
-    /// build would lose.
+    /// The image that `run` built from a source, unless the source or a file
+    /// that it includes is newer. It runs as any image does.
     fn fresh_image(&self, source: &[u8]) -> Option<Vec<u8>> {
         let name = &source[..source.len() - extension(source).len()];
         let image = [name, b".img"].concat();
-        let time = |abs: &[u8]| Some(self.metadata(abs).ok()?.mtime());
-        let fresh = time(&image)? >= time(source)? && self.loadable(&image);
+        let time = |abs: &[u8]| Some(self.info(abs).ok()?.mtime);
+        let built = time(&image)?;
+        let not_newer = |abs: &[u8]| time(abs).is_some_and(|time| time <= built);
+        let dir = parent(source);
+        let list = [b".", base(name), b".d"].concat();
+        // An image from before the lists has none.
+        let included = self.root.read(rel(&join(dir, &list))).ok();
+        let fresh = not_newer(source)
+            && included
+                .is_none_or(|list| included_files(&list, dir).iter().all(|abs| not_newer(abs)))
+            && self.loadable(&image);
         fresh.then_some(image)
     }
 

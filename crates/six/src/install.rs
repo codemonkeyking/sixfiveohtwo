@@ -59,13 +59,13 @@ enum State {
     User,
 }
 
-/// The sources that a file can be made from (ADR 0100): `name.img`, `.name.i`
-/// and `.name.asm` belong to `name.c`, or `name.asm`.
+/// The sources that a file can be made from (ADR 0100): `name.img`, `.name.i`,
+/// `.name.asm` and `.name.d` belong to `name.c`, or `name.asm`.
 fn sources(path: &str) -> Vec<String> {
     let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let hidden = |end| name.strip_prefix('.')?.strip_suffix(end);
+    let hidden = |end: &str| name.strip_prefix('.')?.strip_suffix(end);
     let stem = name.strip_suffix(".img");
-    let stem = stem.or_else(|| hidden(".i")).or_else(|| hidden(".asm"));
+    let stem = stem.or_else(|| [".i", ".asm", ".d"].into_iter().find_map(hidden));
     let slash = if dir.is_empty() { "" } else { "/" };
     let source = |end| stem.map(|stem| format!("{dir}{slash}{stem}{end}"));
     [".c", ".asm"].into_iter().filter_map(source).collect()
