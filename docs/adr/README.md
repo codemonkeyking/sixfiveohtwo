@@ -171,3 +171,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0165](0165-build-then-run-the-line-again.md) | After a native build the shell runs the typed command again | Accepted |
 | [0166](0166-a-heap-for-c.md) | A heap for C behind the program, and streams without buffers for the screen | Accepted |
 | [0167](0167-lunar-new-year-card.md) | A Lunar New Year card whose drawing calls its music | Accepted |
+| [0168](0168-a-railroad-game.md) | A railroad game in C, with one search for persons, computers and engines | Accepted |

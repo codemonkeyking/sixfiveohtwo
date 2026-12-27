@@ -52,6 +52,12 @@ Tunes of the Lunar New Year card (examples/lib/lunar/tunes.h, ADR 0167)
   Chambers, http://trillian.mit.edu/~jc/music/abc/China/. The plucked part and
   the drums were written for this demo.
 
+Lakes & Tidewater (examples/bin/rails.c, ADR 0168)
+  The rules, the map, the numbers and the words were made for this game. It
+  borrows ideas of play, not material, from board games about drawing railroads
+  with crayons and about railroad shares, and is not affiliated with or
+  endorsed by the owners of any of them.
+
 nanomp3 (the package nanomp3-core, used by crates/sound)
   https://github.com/robbie01/nanomp3, under the MIT license or the Apache
   License 2.0. A port of minimp3, https://github.com/lieff/minimp3, which is

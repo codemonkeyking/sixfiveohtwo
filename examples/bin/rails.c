@@ -1,0 +1,1562 @@
+/* rails.c: Lakes & Tidewater, a railroad game for one to four (ADR 0168).
+ *
+ * Run it from the OS shell as `rails`, or as `rails 1 3` for one person and three
+ * computers; `rails 0 4` plays by itself. Every railroad starts in a city with an
+ * old engine and some money. It draws track from milepost to milepost over the
+ * northeastern United States, which costs more in the hills and most in the
+ * mountains, and fetches goods where they are made to take them where a
+ * contract pays for them. For each delivery the owner keeps the money, or shares
+ * it out: then the shares gain, but part of the money goes to whoever holds them.
+ * Better engines come, and make the old ones go at half speed. The first
+ * railroad that joins four of the big cities and is worth 250 ends the game, and the
+ * one that is worth most wins.
+ *
+ * The game mixes ideas of two families of board games, those in which rails are
+ * drawn on a map with crayons and those about railroad shares. The map, the
+ * numbers and the words are its own.
+ *
+ * Hires page 2 is never shown. It has the map with all track. Page 1 is a copy
+ * with the engines and the cursor on it, and the panel below. The terrain of a
+ * milepost is the color of the map there.
+ *
+ * One search finds everything: the cheapest way to lay track from what a
+ * railroad has, for persons and computers alike, and the way of an engine
+ * over it. */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <six.h>
+
+#define BANKP1  2               /* BANKSEL: hires page 1, shown */
+#define BANKP2  3               /* and page 2, the map */
+#define WIDTH   320u
+#define JIFFY   17050
+
+/* Palette slots from 16 up, so the text colors stay as they are. */
+#define WATER   16
+#define PLAIN   17
+#define HILL    18
+#define PEAK    19
+#define DOT     20              /* a milepost */
+#define SHADOW  21              /* of a hill or a mountain */
+#define RIVER   22
+#define INK     23
+#define PAPER   24
+#define TOWN    25
+#define CITY    26              /* a big one */
+#define HINT    27
+#define DIM     28
+#define SNOW    29
+#define ROAD    30              /* a color for each railroad */
+#define ENGINES 0x30            /* a palette row for each engine */
+static const unsigned char colors[18][4] = {
+    { 74, 132, 178, 255 }, { 164, 190, 112, 255 }, { 142, 160, 92, 255 }, { 132, 122, 90, 255 },
+    { 116, 138, 78, 255 }, { 96, 106, 66, 255 }, { 92, 150, 192, 255 }, { 24, 24, 32, 255 },
+    { 244, 236, 214, 255 }, { 255, 255, 255, 255 }, { 226, 60, 44, 255 }, { 255, 224, 64, 255 },
+    { 150, 142, 124, 255 }, { 232, 236, 240, 255 },
+    { 196, 30, 44, 255 }, { 28, 60, 168, 255 }, { 232, 126, 20, 255 }, { 110, 36, 130, 255 }
+};
+
+#include "../lib/rails/map.h"
+
+/* Mileposts. Those of every other row are half a place to the right, so each has
+ * six neighbors. There is a row more at the top and at the bottom, and the last
+ * column of each is under water, so no way leads over the edge. */
+#define COLS    32
+#define LINES   17
+#define POSTS   (COLS * (LINES + 2))
+#define TOP     12              /* row of the page of the first line */
+#define EAST    0               /* directions: then to the south, and round */
+#define WAYS    6
+static unsigned char land[POSTS];               /* 0 water, 1 plain, 2 hills, 3 mountains, */
+#define TOWNS   4                               /* or TOWNS + the number of a city */
+static const int step[2 * WAYS] = {
+    1, COLS + 1, COLS, -1, -COLS, 1 - COLS,     /* from a line that is moved over, */
+    1, COLS, COLS - 1, -1, -COLS - 1, -COLS     /* and from the others */
+};
+/* Who has the track that leaves a milepost in each direction, a bit for each
+ * railroad. A piece is there twice, once for each end, because the search looks
+ * here most. Only a piece that touches a city can have more than one owner, or a
+ * city could be shut off. */
+static unsigned char track[WAYS * POSTS];
+static unsigned char toll[POSTS];               /* what track to a milepost costs, 0 in water */
+#define CITYFEE 3                               /* the same for each city, and for nothing else */
+static unsigned char net[POSTS];                /* a bit for each railroad that has it */
+
+#define COAL    0
+#define STEEL   1
+#define GRAIN   2
+#define CARS    3
+#define TIMBER  4
+#define TOOLS   5
+#define CLOTH   6
+#define FISH    7
+#define BEER    8
+#define TOBACCO 9
+#define GOODS   10
+#define NONE    255
+static const char* const goods[GOODS] = {
+    "coal", "steel", "grain", "cars", "timber", "tools", "cloth", "fish", "beer", "tobacco"
+};
+
+#define CITIES  26
+struct city {
+    unsigned char column, line;
+    unsigned char makes[2];
+    unsigned char big;
+    char tag[4];
+    const char* name;
+};
+/* The cities: where they are, by column and row of the mileposts, what they
+ * make, their name on the map, and all of it. The big ones count for the end. */
+static const struct city cities[CITIES] = {
+    { 1, 7, { GRAIN, STEEL }, 1, "CHI", "Chicago" },
+    { 1, 4, { BEER, NONE }, 0, "MIL", "Milwaukee" },
+    { 4, 5, { TIMBER, NONE }, 0, "GRR", "Grand Rapids" },
+    { 9, 6, { CARS, NONE }, 1, "DET", "Detroit" },
+    { 8, 7, { GRAIN, NONE }, 0, "TOL", "Toledo" },
+    { 6, 8, { GRAIN, NONE }, 0, "FTW", "Fort Wayne" },
+    { 4, 11, { GRAIN, CARS }, 0, "IND", "Indianapolis" },
+    { 5, 14, { TOBACCO, NONE }, 0, "LOU", "Louisville" },
+    { 7, 12, { TOOLS, BEER }, 0, "CIN", "Cincinnati" },
+    { 9, 10, { NONE, NONE }, 0, "COL", "Columbus" },
+    { 12, 8, { STEEL, TOOLS }, 0, "CLE", "Cleveland" },
+    { 14, 10, { COAL, STEEL }, 1, "PIT", "Pittsburgh" },
+    { 12, 14, { COAL, NONE }, 0, "CHA", "Charleston" },
+    { 16, 5, { GRAIN, NONE }, 0, "BUF", "Buffalo" },
+    { 15, 3, { TIMBER, NONE }, 0, "TOR", "Toronto" },
+    { 21, 4, { TOOLS, NONE }, 0, "SYR", "Syracuse" },
+    { 22, 8, { COAL, NONE }, 0, "SCR", "Scranton" },
+    { 25, 5, { CLOTH, NONE }, 0, "ALB", "Albany" },
+    { 30, 6, { FISH, NONE }, 1, "BOS", "Boston" },
+    { 29, 7, { CLOTH, NONE }, 0, "PRV", "Providence" },
+    { 24, 9, { CLOTH, NONE }, 1, "NYC", "New York" },
+    { 23, 10, { TOOLS, NONE }, 1, "PHL", "Philadelphia" },
+    { 20, 12, { FISH, STEEL }, 0, "BAL", "Baltimore" },
+    { 19, 13, { NONE, NONE }, 1, "WAS", "Washington" },
+    { 18, 15, { TOBACCO, NONE }, 0, "RIC", "Richmond" },
+    { 30, 3, { FISH, TIMBER }, 0, "POR", "Portland" }
+};
+static unsigned post[CITIES];                   /* the milepost of each */
+
+/* Engines: how far they go in a turn, and what they cost. The first one of a kind
+ * makes those two kinds before it old. */
+#define KINDS   5
+struct engine {
+    const char* name;
+    unsigned char speed, price;
+};
+static const struct engine engines[KINDS] = {
+    { "American", 9, 0 }, { "Mogul", 11, 20 }, { "Consolidation", 13, 34 },
+    { "Pacific", 16, 48 }, { "Hudson", 20, 64 }
+};
+static unsigned char newest;
+
+/* What a share can cost. */
+#define PRICES  18
+static const unsigned char prices[PRICES] = {
+    4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 21, 24, 27, 30, 34, 38, 42
+};
+#define SHARES  10              /* of a railroad */
+
+#define ROADS   4
+#define HANDS   3               /* contracts */
+#define HOLDS   2               /* loads of an engine */
+struct road {
+    int cash;
+    unsigned at;                /* where its engine is */
+    unsigned char engine;
+    unsigned char load[HOLDS];  /* goods, or NONE */
+    unsigned char good[HANDS], to[HANDS], pays[HANDS];
+    unsigned char price;        /* place in prices */
+    unsigned char holds[ROADS]; /* shares */
+    unsigned char human;
+    unsigned char plan;         /* the contract a computer works on, or NONE */
+    unsigned char source;       /* and the city where it fetches the goods */
+    unsigned char moves, funds; /* left of this turn */
+    unsigned char traded;
+};
+static struct road roads[ROADS];
+static unsigned char count;     /* of railroads */
+static struct road* me;         /* the one whose turn it is, */
+static unsigned char who;       /* its number, */
+static unsigned char bit;       /* and its bit in net */
+static const char* const names[ROADS] = {
+    "Great Lakes", "Tidewater", "Keystone", "Bay State"
+};
+static const unsigned char homes[ROADS] = { 0, 23, 11, 18 };
+
+#define START   60              /* money at the start */
+#define SPEND   20              /* for track in a turn */
+#define GOAL    250             /* worth that ends the game, with */
+#define JOINED  4               /* so many big cities */
+#define TURNS   60
+static unsigned char turn;
+static unsigned char quit;      /* somebody has had enough */
+static unsigned cursor;
+static char text[64];
+
+/* ---- time, keys and sound ---- */
+
+#define KLEFT   0x08
+#define KRIGHT  0x15
+#define KUP     0x10
+#define KDOWN   0x0E
+#define KTAB    0x09
+#define KENTER  0x0D
+#define KESC    0x1B
+#define CLICK   0x01            /* the mouse, at cursor */
+
+static void sleep_tick(void)
+{
+    TMRHALT = 0;
+    TMRSTAT = 0;
+}
+
+/* Show the page for n ticks, or until a key. */
+static void rest(unsigned char n)
+{
+    k_frame();
+    for (; n && !(KEYLAT & 0x80); --n) {
+        sleep_tick();
+    }
+}
+
+/* A sound of its own on voice 1, 2 or 3 that fades. */
+static void chuff(void)
+{
+    SNDCTL3 = SNDNOI;
+    SNDPER3 = 300;
+    SNDAD3 = 0x04;
+    SNDCTL3 = SNDNOI | SNDGATE;
+}
+
+static void bell(unsigned period)
+{
+    SNDCTL = SNDTRI;
+    SNDPER = period;
+    SNDAD = 0x09;
+    SNDCTL = SNDTRI | SNDGATE;
+}
+
+/* A steam whistle: a chord of three pipes. */
+static void whistle(unsigned char ticks)
+{
+    SNDPER = 2325;
+    SNDPER2 = 1845;
+    SNDPER3 = 1552;
+    SNDDUTY = SNDDUTY2 = SNDDUTY3 = 0x60;
+    SNDAD = SNDAD2 = SNDAD3 = 0x50;
+    SNDSR = SNDSR2 = SNDSR3 = 0x77;
+    SNDCTL = SNDCTL2 = SNDCTL3 = SNDPUL | SNDGATE;
+    for (; ticks; --ticks) {
+        sleep_tick();
+    }
+    SNDCTL = SNDCTL2 = SNDCTL3 = SNDPUL;
+    SNDSR = SNDSR3 = 0x05;
+}
+
+/* ---- the page ---- */
+
+static unsigned column_of(unsigned n)
+{
+    return (n & (COLS - 1)) * 10 + (n & COLS ? 3 : 8);
+}
+
+static unsigned char row_of(unsigned n)
+{
+    return TOP - 9 + (unsigned char)(n >> 5) * 9;
+}
+
+static void say(unsigned x, unsigned char y, const char* s, unsigned char color)
+{
+    HCHINK = color;
+    HCHFLAG = 0;
+    for (; *s; ++s) {
+        k_hchar(x, y, *s);
+        x += 8;
+    }
+}
+
+/* The panel has five lines of 40 characters. */
+#define PANEL   160
+static void line(unsigned char n, const char* s, unsigned char color)
+{
+    unsigned char y = PANEL + 8 * n;
+
+    mm_fill(BANKP1, y * WIDTH, 8 * WIDTH, PAPER);
+    say(0, y, s, color);
+}
+
+static void clear_panel(void)
+{
+    mm_fill(BANKP1, PANEL * WIDTH, 40 * WIDTH, PAPER);
+}
+
+/* What a railroad is worth: its money, its shares and half its engine. */
+static int worth(struct road* r)
+{
+    int sum = r->cash + (engines[r->engine].price >> 1);
+    unsigned char i;
+
+    for (i = 0; i < count; ++i) {
+        sum += r->holds[i] * prices[roads[i].price];
+    }
+    return sum;
+}
+
+/* How many of the big cities its track joins. */
+static unsigned char joined(unsigned char mask)
+{
+    unsigned char i, n = 0;
+
+    for (i = 0; i < CITIES; ++i) {
+        if (cities[i].big && (net[post[i]] & mask)) {
+            ++n;
+        }
+    }
+    return n;
+}
+
+static void head(void)
+{
+    mm_fill(BANKP1, 0, 10 * WIDTH, ROAD + who);
+    sprintf(text, "%s $%d", names[who], me->cash);
+    say(2, 1, text, TOWN);
+    sprintf(text, "Turn %d Worth %d Big %d/%d", turn, worth(me), joined(bit), JOINED);
+    say(320 - 8 * strlen(text), 1, text, TOWN);
+}
+
+#include "../lib/rails/engine.h"
+
+/* Page 1 as it is now: the map, the engines, and the cursor if it is shown. */
+static void refresh(unsigned char shown)
+{
+    unsigned char i;
+    unsigned x;
+    unsigned char y;
+
+    mm_rect(BANKP2, 10 * WIDTH, WIDTH, BANKP1, 10 * WIDTH, WIDTH, WIDTH, PANEL - 10);
+    for (i = 0; i < HANDS; ++i) {       /* where contracts want something */
+        if (me->human) {
+            x = column_of(post[me->to[i]]);
+            y = row_of(post[me->to[i]]);
+            k_rect(x - 6, y - 6, x + 6, y + 6, HINT);
+        }
+    }
+    for (i = 0; i < count; ++i) {
+        k_sprdraw(0, column_of(roads[i].at) - 7, row_of(roads[i].at) - 11, ENGINES + (i << 4));
+    }
+    if (shown) {
+        x = column_of(cursor);
+        y = row_of(cursor);
+        k_rect(x - 4, y - 4, x + 4, y + 4, TOWN);
+        k_rect(x - 5, y - 5, x + 5, y + 5, INK);
+    }
+}
+
+/* Letters of three columns and five rows for the map, three bits a row. */
+static const unsigned letters[26] = {
+    0x2BED, 0x6BAE, 0x3923, 0x6B6E, 0x79A7, 0x79A4, 0x396B, 0x5BED, 0x7497, 0x126A, 0x5BAD, 0x4927,
+    0x5FED, 0x6B6D, 0x2B6A, 0x6BA4, 0x2B73, 0x6BAD, 0x388E, 0x7492, 0x5B6F, 0x5B6A, 0x5BFD, 0x5AAD,
+    0x5A92, 0x7297
+};
+
+static void tag(unsigned x, unsigned char y, const char* s)
+{
+    unsigned bits;
+    unsigned char i, j;
+
+    k_frect(x - 1, y - 1, x + 11, y + 5, PAPER);
+    for (; *s; ++s) {
+        bits = letters[*s - 'A'] << 1;
+        for (j = 0; j < 5; ++j) {
+            for (i = 0; i < 3; ++i) {
+                if (bits & 0x8000) {
+                    k_hplot(x + i, y + j, INK);
+                }
+                bits <<= 1;
+            }
+        }
+        x += 4;
+    }
+}
+
+/* ---- the map ---- */
+
+static const unsigned char fees[TOWNS + 1] = { 0, 1, 2, 4, CITYFEE };    /* by the land */
+
+/* Draw the map on page 2, and learn the terrain from it. */
+static void draw_map(void)
+{
+    const struct area* a;
+    const int* p;
+    unsigned n, x;
+    unsigned char i, y, c;
+
+    BANKSEL = BANKP2;
+    mm_fill(BANKP2, 0, 0xFA00u, PLAIN);
+    for (i = 0; i < AREAS; ++i) {
+        a = &areas[i];
+        k_fpoly(a->points, a->count, a->color);
+    }
+    for (n = COLS; n < POSTS - COLS; ++n) {
+        if ((n & (COLS - 1)) == COLS - 1) {
+            continue;                   /* the last column */
+        }
+        x = column_of(n);
+        y = row_of(n);
+        mm_fetch(&c, BANKP2, y * WIDTH + x, 1);
+        if (c != WATER) {
+            land[n] = c - PLAIN + 1;
+        }
+    }
+    for (p = rivers; *p; ++p) {
+        for (; p[2]; p += 2) {
+            k_line(p[0], p[1], p[2], p[3], RIVER);
+        }
+        p += 2;
+    }
+    for (n = COLS; n < POSTS - COLS; ++n) {
+        x = column_of(n);
+        y = row_of(n);
+        c = land[n];
+        if (c == 1) {
+            k_hplot(x, y, DOT);
+        } else if (c == 2) {
+            k_line(x - 2, y + 1, x, y - 1, SHADOW);
+            k_line(x, y - 1, x + 2, y + 1, SHADOW);
+        } else if (c == 3) {
+            k_line(x - 3, y + 2, x, y - 2, SHADOW);
+            k_line(x + 1, y - 1, x + 3, y + 2, SHADOW);
+            k_hplot(x, y - 2, SNOW);
+            k_hplot(x, y - 1, SNOW);
+        }
+    }
+    for (i = 0; i < CITIES; ++i) {
+        n = (cities[i].line + 1) * COLS + cities[i].column;
+        post[i] = n;
+        land[n] = TOWNS + i;
+    }
+    for (n = 0; n < POSTS; ++n) {
+        c = land[n];
+        toll[n] = fees[c < TOWNS ? c : TOWNS];
+    }
+}
+
+static void draw_city(unsigned char i)
+{
+    unsigned n = post[i], x = column_of(n);
+    unsigned char y = row_of(n);
+
+    k_disc(x, y, 3, INK);
+    k_disc(x, y, 2, cities[i].big ? CITY : TOWN);
+    tag(x > 300 ? x - 15 : x + 5, y - 6, cities[i].tag);
+}
+
+/* ---- ways ---- */
+
+#define FAR     255             /* no way leads there */
+#define TO_LAY  0               /* over any land, at the price of new track */
+#define TO_RUN  1               /* over own track only, a step a milepost */
+static unsigned char cost[POSTS];       /* from the start, or FAR */
+static unsigned char from[POSTS];       /* the direction in which the way comes in */
+
+/* While it looks for ways, open[] has 1 + the cost of the best way so far, 255
+ * where none leads yet, and 0 once the cost is known. */
+static unsigned char open[POSTS];
+static unsigned char level;             /* 1 + the cost that is looked at */
+static unsigned char* here;             /* the milepost, in open[] */
+static unsigned char how, back;
+static unsigned waiting;                /* mileposts with a way whose cost is not known */
+
+/* A way leads on in a direction to a milepost, whose place in open[] is to. */
+static void reach(unsigned char* to, unsigned char d)
+{
+    unsigned char t, value;
+    unsigned m = to - open;
+
+    t = track[d * POSTS + (unsigned)(here - open)];
+    if (t & bit) {
+        value = level + how;            /* its own track */
+    } else {
+        value = toll[m];
+        if (how || value == 0 || (t && value != CITYFEE && toll[here - open] != CITYFEE)) {
+            return;
+        }
+        value += level;
+    }
+    if (value < *to) {
+        if (*to == 255) {
+            ++waiting;
+        }
+        *to = value;
+        from[m] = d;
+        if (value == level && to < here) {
+            back = 1;                   /* it lies before the place of the search */
+        }
+    }
+}
+
+/* Find the ways from all that the railroad has, or from its engine, until the one
+ * to goal is known. Returns what it costs, or FAR. The mileposts with the least
+ * cost are done before those that cost more: memchr finds the next of a level. */
+static unsigned char search(unsigned char kind, unsigned start, unsigned goal)
+{
+    unsigned char now = 1;
+    unsigned char* p;
+    unsigned char* near;
+    unsigned n;
+
+    how = kind;
+    back = 0;
+    memset(open, 255, POSTS);
+    memset(cost, FAR, POSTS);
+    waiting = 0;
+    if (start) {
+        open[start] = 1;
+        waiting = 1;
+    } else {
+        for (p = net; p != net + POSTS; ++p) {
+            if (*p & bit) {
+                open[p - net] = 1;
+                ++waiting;
+            }
+        }
+    }
+    p = open;
+    for (;;) {
+        p = memchr(p, now, open + POSTS - p);
+        if (p == 0) {
+            p = open;
+            if (back) {
+                back = 0;
+            } else {
+                ++now;
+            }
+            continue;
+        }
+        level = now;
+        here = p;
+        n = p - open;
+        *p = 0;
+        cost[n] = now - 1;
+        if (n == goal) {
+            return now - 1;
+        }
+        --waiting;
+        near = p - 1;
+        if (near[2] > now) {
+            reach(p + 1, 0);
+        }
+        if (near[0] > now) {
+            reach(near, 3);
+        }
+        near = p + COLS - 1;            /* the line below, to the left and right */
+        if (!(n & COLS)) {              /* this one is moved to the right */
+            ++near;
+        }
+        if (near[1] > now) {
+            reach(near + 1, 1);
+        }
+        if (near[0] > now) {
+            reach(near, 2);
+        }
+        near -= 2 * COLS;               /* and the one above */
+        if (near[0] > now) {
+            reach(near, 4);
+        }
+        if (near[1] > now) {
+            reach(near + 1, 5);
+        }
+        if (waiting == 0) {
+            return FAR;
+        }
+    }
+}
+
+/* The way that search found, from its start to goal, as directions. */
+#define LONGEST 90
+static unsigned char way[LONGEST];
+static unsigned char steps;
+static unsigned begins;                 /* where it starts */
+
+static void trace(unsigned goal)
+{
+    unsigned char i, j, d;
+    unsigned n = goal;
+
+    steps = 0;
+    while (cost[n] && steps < LONGEST) {
+        d = from[n];
+        way[steps] = d;
+        ++steps;
+        d = d < 3 ? d + 3 : d - 3;
+        n += step[n & COLS ? d + WAYS : d];
+    }
+    begins = n;
+    for (i = 0, j = steps; i + 1 < j; ++i) {
+        --j;
+        d = way[i];
+        way[i] = way[j];
+        way[j] = d;
+    }
+}
+
+static unsigned onward(unsigned n, unsigned char d)
+{
+    return n + step[n & COLS ? d + WAYS : d];
+}
+
+static void rail(unsigned a, unsigned b, unsigned char color)
+{
+    unsigned x = column_of(a), z = column_of(b);
+    unsigned char y = row_of(a), w = row_of(b);
+
+    k_line(x, y, z, w, color);
+    k_line(x, y + 1, z, w + 1, color);
+    if (y != w) {
+        k_line(x + 1, y, z + 1, w, color);
+    }
+}
+
+/* Lay track along the way, as far as the money of the turn goes. Returns 1 when
+ * all of it is there. */
+static unsigned char lay(void)
+{
+    unsigned n = begins, m;
+    unsigned char i, c, a, b, d;
+    unsigned char* t;
+
+    BANKSEL = BANKP2;
+    for (i = 0; i < steps; ++i) {
+        d = way[i];
+        m = onward(n, d);
+        t = &track[d * POSTS + n];
+        if (!(*t & bit)) {
+            c = toll[m];
+            if (c > me->funds || (int)c > me->cash) {
+                break;
+            }
+            me->funds -= c;
+            me->cash -= c;
+            *t |= bit;
+            track[(d < 3 ? d + 3 : d - 3) * POSTS + m] |= bit;
+            net[m] |= bit;
+            rail(n, m, ROAD + who);
+            a = land[n];
+            b = land[m];
+            if (a >= TOWNS) {
+                draw_city(a - TOWNS);
+            }
+            if (b >= TOWNS) {
+                draw_city(b - TOWNS);
+            }
+            bell(1200);
+        }
+        n = m;
+    }
+    BANKSEL = BANKP1;
+    return i == steps;
+}
+
+/* ---- contracts and shares ---- */
+
+/* Steps between two mileposts if there were no water. */
+static unsigned char apart(unsigned a, unsigned b)
+{
+    unsigned char y = a >> 5, z = b >> 5;
+    unsigned char x = ((a & (COLS - 1)) << 1) + (a & COLS ? 0 : 1);
+    unsigned char w = ((b & (COLS - 1)) << 1) + (b & COLS ? 0 : 1);
+
+    y = y > z ? y - z : z - y;
+    x = x > w ? x - w : w - x;
+    return x > y ? y + ((x - y + 1) >> 1) : y;
+}
+
+static unsigned char makes(unsigned char city, unsigned char good)
+{
+    return cities[city].makes[0] == good || cities[city].makes[1] == good;
+}
+
+/* Give the railroad a new contract. It pays by the way from the nearest city that
+ * makes the goods, and none is for a city close to one. */
+static void deal(struct road* r, unsigned char hand)
+{
+    unsigned char good, to, i, d, least;
+
+    do {
+        good = k_rnd() % GOODS;
+        to = k_rnd() % CITIES;
+        least = 255;
+        for (i = 0; i < CITIES; ++i) {
+            if (makes(i, good)) {
+                d = apart(post[i], post[to]);
+                if (d < least) {
+                    least = d;
+                }
+            }
+        }
+    } while (least < 5);
+    r->good[hand] = good;
+    r->to[hand] = to;
+    r->pays[hand] = 8 + least + (least >> 1) + (k_rnd() & 7);
+}
+
+static void gain(struct road* r, unsigned char up)
+{
+    if (up && r->price < PRICES - 1) {
+        ++r->price;
+    } else if (!up && r->price) {
+        --r->price;
+    }
+}
+
+/* Pay for a delivery: all to the railroad, or a tenth to each share. The part of
+ * the shares that nobody has is lost. */
+static void settle(unsigned char pays, unsigned char share)
+{
+    unsigned char i;
+
+    if (!share) {
+        me->cash += pays;
+        gain(me, 0);
+        return;
+    }
+    for (i = 0; i < count; ++i) {
+        roads[i].cash += (pays * roads[i].holds[who] + 5) / SHARES;
+    }
+    gain(me, 1);
+}
+
+static unsigned char unsold(unsigned char road)
+{
+    unsigned char i, n = SHARES;
+
+    for (i = 0; i < count; ++i) {
+        n -= roads[i].holds[road];
+    }
+    return n;
+}
+
+/* Buy a share of a railroad, one a turn. Returns 0 when that cannot be. */
+static unsigned char buy(unsigned char road)
+{
+    unsigned char price = prices[roads[road].price];
+
+    if (me->traded || unsold(road) == 0 || me->cash < (int)price) {
+        return 0;
+    }
+    me->cash -= price;
+    ++me->holds[road];
+    me->traded = 1;
+    return 1;
+}
+
+/* Sell one, which makes the others cheaper. */
+static unsigned char sell(unsigned char road)
+{
+    if (me->holds[road] == 0) {
+        return 0;
+    }
+    me->cash += prices[roads[road].price];
+    --me->holds[road];
+    gain(&roads[road], 0);
+    return 1;
+}
+
+static unsigned char old(struct road* r)
+{
+    return r->engine + 2 <= newest;
+}
+
+static unsigned char order(void)
+{
+    unsigned char next = me->engine + 1;
+
+    if (next == KINDS || me->cash < (int)engines[next].price) {
+        return 0;
+    }
+    me->cash -= engines[next].price;
+    me->engine = next;
+    if (next > newest) {
+        newest = next;
+    }
+    return 1;
+}
+
+/* ---- what a person sees ---- */
+
+/* Wait for a key. The arrows move the cursor and a click sets it. */
+static unsigned char key(void)
+{
+    unsigned char k, m, l, c;
+    unsigned x;
+
+    k_frame();
+    for (;;) {
+        sleep_tick();
+        k = KEYLAT;
+        if (k & 0x80) {
+            KEYLAT = 0;
+            k &= 0x7F;
+            return k >= 'A' && k <= 'Z' ? k + 32 : k;
+        }
+        if (MOUHIT) {
+            x = MOUX;
+            m = MOUY;
+            MOUHIT = 0;
+            if (m < PANEL - 2 && m >= TOP - 4) {
+                l = (m - TOP + 4) / 9 + 1;
+                if (l > LINES) {
+                    l = LINES;
+                }
+                x = l & 1 ? x + 2 : x < 3 ? 0 : x - 3;
+                c = x / 10;
+                if (c > COLS - 2) {
+                    c = COLS - 2;
+                }
+                cursor = l * COLS + c;
+                return CLICK;
+            }
+        }
+        k_frame();
+    }
+}
+
+static unsigned char yes(void)
+{
+    unsigned char k;
+
+    do {
+        k = key();
+    } while (k != 'y' && k != 'n' && k != KENTER && k != KESC);
+    return k == 'y' || k == KENTER;
+}
+
+static void show_hands(void)
+{
+    unsigned char i, n;
+
+    for (i = 0; i < HANDS; ++i) {
+        sprintf(text, "%d %s to %s $%d", i + 1, goods[me->good[i]], cities[me->to[i]].name, me->pays[i]);
+        line(i, text, INK);
+    }
+    n = 0;
+    text[0] = 0;
+    for (i = 0; i < HOLDS; ++i) {
+        if (me->load[i] != NONE) {
+            strcat(text, n ? ", " : "Loaded: ");
+            strcat(text, goods[me->load[i]]);
+            ++n;
+        }
+    }
+    if (n) {
+        say(320 - 8 * strlen(text), PANEL + 16, text, CITY);
+    }
+    line(4, "Move Build Cards Shares Loco End Help", DIM);
+}
+
+/* Say what is at the cursor: the city and its goods, or the land. */
+static void show_place(void)
+{
+    static const char* const lands[4] = { "water", "plain, $1", "hills, $2", "mountains, $4" };
+    unsigned char c = land[cursor];
+    const struct city* p;
+
+    if (c < TOWNS) {
+        sprintf(text, "%s", lands[c]);
+    } else {
+        p = &cities[c - TOWNS];
+        strcpy(text, p->name);
+        if (p->makes[0] != NONE) {
+            strcat(text, ": ");
+            strcat(text, goods[p->makes[0]]);
+            if (p->makes[1] != NONE) {
+                strcat(text, ", ");
+                strcat(text, goods[p->makes[1]]);
+            }
+        }
+    }
+    line(3, text, ROAD + 1);
+    sprintf(text, "%d miles $%d", me->moves * 25, me->funds);
+    say(320 - 8 * strlen(text), PANEL + 24, text, INK);
+}
+
+/* A message for everybody. A person reads it until a key, or for a while. */
+static void tell(const char* s)
+{
+    line(4, s, CITY);
+    rest(roads[0].human ? 90 : 25);
+}
+
+/* ---- the engine at work ---- */
+
+static void deliver(unsigned char hand, unsigned char hold)
+{
+    unsigned char pays = me->pays[hand];
+    unsigned char share;
+
+    me->load[hold] = NONE;
+    whistle(24);
+    clear_panel();
+    sprintf(text, "%s brings %s", names[who], goods[me->good[hand]]);
+    line(0, text, INK);
+    sprintf(text, "to %s for $%d.", cities[me->to[hand]].name, pays);
+    line(1, text, INK);
+    if (me->human) {
+        line(2, "Keep it all, and the shares lose?", INK);
+        line(3, "Or Pay a tenth a share, and they gain?", INK);
+        do {
+            share = key();
+        } while (share != 'k' && share != 'p');
+        share = share == 'p';
+    } else {
+        /* A computer keeps what it needs for track. */
+        share = me->cash > 45 && me->holds[who] > 4;
+        line(2, share ? "The shares are paid, and gain." : "It keeps the money.", INK);
+        rest(roads[0].human ? 100 : 25);
+    }
+    settle(pays, share);
+    deal(me, hand);
+    if (me->plan == hand) {
+        me->plan = NONE;
+    }
+    head();
+}
+
+/* Does a contract ask for the goods, more often than they are loaded? */
+static unsigned char wanted(unsigned char good)
+{
+    unsigned char i, n = 0;
+
+    for (i = 0; i < HANDS; ++i) {
+        n += me->good[i] == good;
+    }
+    for (i = 0; i < HOLDS; ++i) {
+        n -= me->load[i] == good && n;
+    }
+    return n;
+}
+
+/* The engine is in a city: unload what a contract asks for, and load what one
+ * needs. */
+static void call(unsigned char city)
+{
+    unsigned char i, k, good;
+
+    for (i = 0; i < HOLDS; ++i) {
+        for (k = 0; k < HANDS; ++k) {
+            if (me->load[i] != NONE && me->load[i] == me->good[k] && me->to[k] == city) {
+                deliver(k, i);
+            }
+        }
+    }
+    for (k = 0; k < 2; ++k) {
+        good = cities[city].makes[k];
+        if (good == NONE) {
+            continue;
+        }
+        for (i = 0; i < HOLDS; ++i) {
+            if (me->load[i] == NONE && wanted(good)) {
+                me->load[i] = good;
+                bell(900);
+                sprintf(text, "%s loads %s in %s.", names[who], goods[good], cities[city].name);
+                tell(text);
+            }
+        }
+    }
+}
+
+/* Run along the way, as far as the engine goes this turn. Returns 1 when it is
+ * there. */
+static unsigned char run(void)
+{
+    unsigned char i, c;
+
+    if (steps == 0 && land[me->at] >= TOWNS) {
+        call(land[me->at] - TOWNS);     /* the goods are where it is */
+    }
+    for (i = 0; i < steps && me->moves; ++i) {
+        me->at = onward(me->at, way[i]);
+        --me->moves;
+        refresh(0);
+        chuff();
+        rest(roads[0].human ? 6 : 2);
+        c = land[me->at];
+        if (c >= TOWNS) {
+            call(c - TOWNS);
+        }
+    }
+    return i == steps;
+}
+
+/* ---- computers ---- */
+
+/* Choose the contract that earns most for the money and the time it takes. The
+ * way to a source is known from one search, the rest is a guess: a step costs one
+ * and a half. */
+static unsigned char known;             /* the ways of the last think() still hold */
+
+static void think(void)
+{
+    unsigned char i, k, c, d, best = NONE;
+    int value, most = -1;
+
+    search(TO_LAY, 0, 0);
+    for (i = 0; i < HANDS; ++i) {
+        k = me->to[i];
+        for (c = 0; c < CITIES; ++c) {
+            if (!makes(c, me->good[i]) || cost[post[c]] == FAR) {
+                continue;
+            }
+            d = apart(post[c], post[k]);
+            value = d + (d >> 1);
+            if (cost[post[k]] != FAR && value > (int)cost[post[k]]) {
+                value = cost[post[k]];
+            }
+            value += cost[post[c]];             /* what the track costs */
+            if (value > me->cash + 10) {
+                continue;
+            }
+            value = me->pays[i] * 4 - value * 3 - d - apart(me->at, post[c]) + 100;
+            if (value > most) {
+                most = value;
+                best = i;
+                me->source = c;
+            }
+        }
+    }
+    me->plan = best;
+    known = 1;
+}
+
+/* Lay track to the big city that costs least of those it does not have. */
+static void expand(void)
+{
+    unsigned char i, best = NONE;
+
+    search(TO_LAY, 0, 0);
+    for (i = 0; i < CITIES; ++i) {
+        if (cities[i].big && cost[post[i]] && (best == NONE || cost[post[i]] < cost[post[best]])) {
+            best = i;
+        }
+    }
+    if (best != NONE && cost[post[best]] != FAR) {
+        trace(post[best]);
+        lay();
+        refresh(0);
+    }
+}
+
+static unsigned char carries(unsigned char good)
+{
+    return me->load[0] == good || me->load[1] == good;
+}
+
+/* Lay track to a city and run there. Returns 1 when the engine has arrived. */
+static unsigned char go(unsigned char city)
+{
+    unsigned goal = post[city];
+
+    if (!(net[goal] & bit)) {
+        if (!known) {
+            search(TO_LAY, 0, goal);
+        }
+        known = 0;
+        if (cost[goal] == FAR) {
+            me->plan = NONE;            /* others have shut it off */
+            return 0;
+        }
+        trace(goal);
+        if (!lay()) {
+            refresh(0);
+            return 0;
+        }
+        head();
+    }
+    known = 0;
+    if (search(TO_RUN, me->at, goal) == FAR) {
+        return 0;
+    }
+    trace(goal);
+    return run();
+}
+
+static void computer(void)
+{
+    unsigned char i, k, best;
+
+    known = 0;
+    clear_panel();
+    sprintf(text, "%s is thinking.", names[who]);
+    line(4, text, DIM);
+    k_frame();
+    if (me->engine + 1 < KINDS && me->cash > engines[me->engine + 1].price + (old(me) ? 5 : 40)) {
+        if (order()) {
+            sprintf(text, "%s buys a %s.", names[who], engines[me->engine].name);
+            whistle(20);
+            tell(text);
+        }
+    }
+    for (i = 0; i < 4 && me->moves; ++i) {
+        if (me->plan == NONE) {
+            think();
+        }
+        k = me->plan;
+        if (k == NONE) {
+            for (k = 0; k < HANDS; ++k) {       /* nothing it can pay for: new ones */
+                deal(me, k);
+            }
+            me->load[0] = me->load[1] = NONE;
+            break;
+        }
+        if (!go(carries(me->good[k]) ? me->to[k] : me->source)) {
+            break;
+        }
+    }
+    if (me->cash > 60 && me->funds > 5 && worth(me) > GOAL / 2 && joined(bit) < JOINED) {
+        expand();
+        head();
+    }
+    if (me->cash > 70) {
+        best = who;
+        for (i = 0; i < count; ++i) {
+            if (unsold(i) && roads[i].price > roads[best].price) {
+                best = i;
+            }
+        }
+        if (buy(best)) {
+            sprintf(text, "%s buys a share of %s.", names[who], names[best]);
+            tell(text);
+        }
+    }
+}
+
+/* ---- persons ---- */
+
+/* The way to the cursor, on page 1 only. */
+static void preview(unsigned char color)
+{
+    unsigned n = begins, m;
+    unsigned char i;
+
+    for (i = 0; i < steps; ++i) {
+        m = onward(n, way[i]);
+        k_line(column_of(n), row_of(n), column_of(m), row_of(m), color);
+        n = m;
+    }
+}
+
+static void build(void)
+{
+    unsigned char price;
+
+    price = search(TO_LAY, 0, cursor);
+    if (price == FAR) {
+        tell("No way leads there.");
+        return;
+    }
+    if (price == 0) {
+        tell("You have that already.");
+        return;
+    }
+    trace(cursor);
+    preview(HINT);
+    sprintf(text, "Lay track for $%d? $%d this turn (y/n)", price, me->funds);
+    line(4, text, CITY);
+    if (yes()) {
+        lay();
+    }
+}
+
+static void travel(void)
+{
+    if (me->moves == 0) {
+        tell("The engine rests until the next turn.");
+        return;
+    }
+    if (search(TO_RUN, me->at, cursor) == FAR) {
+        tell("Your track does not lead there.");
+        return;
+    }
+    trace(cursor);
+    run();
+    cursor = me->at;
+}
+
+static void shares(void)
+{
+    unsigned char i, k;
+
+    for (;;) {
+        head();
+        for (i = 0; i < ROADS; ++i) {
+            if (i < count) {
+                sprintf(text, "%d %s $%d  you %d  free %d", i + 1, names[i], prices[roads[i].price],
+                        me->holds[i], unsold(i));
+                line(i, text, ROAD + i);
+            } else {
+                line(i, "", INK);
+            }
+        }
+        line(4, "1-4 buy one, a-d sell one, Esc", DIM);
+        k = key();
+        if (k >= '1' && k < '1' + count) {
+            if (!buy(k - '1')) {
+                tell(me->traded ? "One a turn." : "You cannot buy that.");
+            } else {
+                bell(1500);
+            }
+        } else if (k >= 'a' && k < 'a' + count) {
+            if (sell(k - 'a')) {
+                bell(2600);
+            }
+        } else if (k == KESC || k == KENTER || k == 's') {
+            return;
+        }
+    }
+}
+
+static void shop(void)
+{
+    const struct engine* e = &engines[me->engine];
+
+    clear_panel();
+    sprintf(text, "You have a %s: %d miles a turn%s.", e->name, e->speed * 25, old(me) ? ", halved" : "");
+    line(0, text, INK);
+    if (me->engine + 1 == KINDS) {
+        tell("There is no better one.");
+        return;
+    }
+    ++e;
+    sprintf(text, "A %s goes %d and costs $%d.", e->name, e->speed * 25, e->price);
+    line(1, text, INK);
+    line(2, "The first of a new kind makes engines", INK);
+    line(3, "two kinds before it old and slow.", INK);
+    line(4, "Buy it? (y/n)", CITY);
+    if (yes()) {
+        if (order()) {
+            whistle(20);
+        } else {
+            tell("You do not have the money.");
+        }
+    }
+}
+
+static void help(void)
+{
+    clear_panel();
+    line(0, "Arrows or the mouse point. Tab goes to", INK);
+    line(1, "the cities of your contracts. Build lays", INK);
+    line(2, "track to the place, Move runs there.", INK);
+    line(3, "Goods load and unload by themselves.", INK);
+    line(4, "Join 4 red cities, be worth 250. Key!", INK);
+    key();
+    clear_panel();
+    line(0, "Cards: new contracts, ends the turn.", INK);
+    line(1, "Shares: buy and sell. Loco: a new engine.", INK);
+    line(2, "End: the next railroad. Quit: the game.", INK);
+    line(3, "Plain costs $1, hills 2, mountains 4 and", INK);
+    line(4, "a city 3. $20 a turn go into track. Key!", INK);
+    key();
+}
+
+/* Tab: the next city that a contract is for, or that makes its goods. */
+static void next_place(void)
+{
+    static unsigned char last;
+    unsigned char i, k;
+
+    for (i = 0; i < CITIES; ++i) {
+        last = last + 1 == CITIES ? 0 : last + 1;
+        for (k = 0; k < HANDS; ++k) {
+            if (me->to[k] == last || makes(last, me->good[k])) {
+                cursor = post[last];
+                return;
+            }
+        }
+    }
+}
+
+/* Move the cursor by so many mileposts, if there are any. */
+static void point(int by)
+{
+    unsigned n = cursor + by;
+
+    if (n >= COLS && n < POSTS - COLS && (n & (COLS - 1)) != COLS - 1) {
+        cursor = n;
+    }
+}
+
+static void person(void)
+{
+    unsigned char k, i, all = 1;        /* all: not only the cursor has changed */
+
+    cursor = me->at;
+    for (;;) {
+        if (all) {
+            head();
+            show_hands();
+        }
+        refresh(1);
+        show_place();
+        all = 0;
+        k = key();
+        switch (k) {
+        case CLICK:
+            continue;
+        case KLEFT:
+            point(-1);
+            continue;
+        case KRIGHT:
+            point(1);
+            continue;
+        case KUP:
+            point(-COLS);
+            continue;
+        case KDOWN:
+            point(COLS);
+            continue;
+        case KTAB:
+            next_place();
+            continue;
+        case 'b':
+        case KENTER:
+            build();
+            break;
+        case 'm':
+        case ' ':
+            travel();
+            break;
+        case 's':
+            shares();
+            break;
+        case 'l':
+            shop();
+            break;
+        case 'h':
+        case '?':
+            help();
+            break;
+        case 'c':
+            line(4, "Three new contracts, and end? (y/n)", CITY);
+            if (yes()) {
+                for (i = 0; i < HANDS; ++i) {
+                    deal(me, i);
+                }
+                me->load[0] = me->load[1] = NONE;
+                return;
+            }
+            break;
+        case 'e':
+            return;
+        case 'q':
+            line(4, "Leave the game? (y/n)", CITY);
+            if (yes()) {
+                quit = 1;
+                return;
+            }
+            break;
+        }
+        all = 1;
+    }
+}
+
+/* ---- the game ---- */
+
+static void pack_engine(void)
+{
+    static unsigned char packed[128];
+    const char* s = engine_art;
+    unsigned char i, c, d, rgba[4];
+
+    for (i = 0; i < 128; ++i) {
+        c = *s++;
+        d = *s++;
+        packed[i] = (c == '.' ? 0 : c - '0') << 4 | (d == '.' ? 0 : d - '0');
+    }
+    k_sprput(0, packed);
+    for (i = 0; i < ROADS; ++i) {
+        k_setpal(ENGINES + (i << 4) + 1, colors[INK - WATER]);
+        k_setpal(ENGINES + (i << 4) + 2, colors[ROAD - WATER + i]);
+        for (c = 0; c < 3; ++c) {
+            rgba[c] = colors[ROAD - WATER + i][c] / 2 + 127;
+        }
+        rgba[3] = 255;
+        k_setpal(ENGINES + (i << 4) + 3, rgba);
+        k_setpal(ENGINES + (i << 4) + 4, colors[TOWN - WATER]);
+        k_setpal(ENGINES + (i << 4) + 5, colors[HINT - WATER]);
+    }
+}
+
+static void set_up(unsigned char persons)
+{
+    unsigned char i, k;
+    struct road* r;
+
+    for (i = 0; i < count; ++i) {
+        r = &roads[i];
+        r->cash = START;
+        r->at = post[homes[i]];
+        r->engine = 0;
+        r->load[0] = r->load[1] = NONE;
+        r->price = 6;
+        r->holds[i] = 5;
+        r->human = i < persons;
+        r->plan = NONE;
+        net[r->at] = 1 << i;
+        for (k = 0; k < HANDS; ++k) {
+            deal(r, k);
+        }
+    }
+}
+
+/* Ask for a number from least to most. */
+static unsigned char ask(const char* s, unsigned char least, unsigned char most)
+{
+    unsigned char k;
+
+    line(3, s, INK);
+    do {
+        k = key();
+        if (k == 'q' || k == KESC) {
+            quit = 1;
+            return least;
+        }
+    } while (k < '0' + least || k > '0' + most);
+    return k - '0';
+}
+
+/* The one that is worth most. */
+static unsigned char leader(void)
+{
+    unsigned char i, best = 0;
+
+    for (i = 1; i < count; ++i) {
+        if (worth(&roads[i]) > worth(&roads[best])) {
+            best = i;
+        }
+    }
+    return best;
+}
+
+static void finish(void)
+{
+    unsigned char i;
+
+    who = leader();
+    me = &roads[who];
+    bit = 1 << who;
+    head();
+    refresh(0);
+    clear_panel();
+    for (i = 0; i < count; ++i) {
+        sprintf(text, "%s: worth $%d, %d big cities", names[i], worth(&roads[i]), joined(1 << i));
+        line(i, text, ROAD + i);
+    }
+    sprintf(text, "%s wins after %d turns. Key!", names[who], turn);
+    line(4, text, CITY);
+    whistle(60);
+    if (roads[0].human) {
+        KEYLAT = 0;
+        key();
+    } else {
+        rest(200);
+    }
+}
+
+static void play(void)
+{
+    unsigned char over = 0;
+
+    for (turn = 1; turn <= TURNS && !over; ++turn) {
+        for (who = 0; who < count; ++who) {
+            me = &roads[who];
+            bit = 1 << who;
+            me->funds = SPEND;
+            me->traded = 0;
+            me->moves = engines[me->engine].speed;
+            if (old(me)) {
+                me->moves >>= 1;
+            }
+            head();
+            refresh(0);
+            if (me->human) {
+                person();
+            } else {
+                computer();
+                if ((KEYLAT & 0x7F) == 'q') {
+                    quit = 1;
+                }
+                KEYLAT = 0;
+            }
+            if (quit) {
+                return;
+            }
+            if (worth(me) >= GOAL && joined(bit) >= JOINED) {
+                over = 1;               /* after this round */
+            }
+        }
+    }
+    --turn;
+    finish();
+}
+
+int main(int argc, char* argv[])
+{
+    unsigned char i, persons = 1, others = 2;
+
+    if (argc > 1) {
+        persons = atoi(argv[1]);
+        others = argc > 2 ? atoi(argv[2]) : 0;
+        if (argc > 3 || persons > ROADS || others > ROADS - persons || persons + others == 0) {
+            puts("usage: rails [persons computers], 1 to 4 in all");
+            return 1;
+        }
+    }
+    RTCSNAP = 0;
+    RNDSEED = RTCHOUR * 3607u + RTCMIN * 60u + RTCSEC + 1;
+    for (i = 0; i < 8; ++i) {
+        k_rnd();                /* close seeds start alike */
+    }
+    SNDVOL = 10;
+    SNDROOM = 0x22;
+    TMRPER = JIFFY;
+    TMRCTL = TMRRUN;
+    for (i = 0; i < 18; ++i) {
+        k_setpal(WATER + i, colors[i]);
+    }
+    pack_engine();
+    draw_map();
+    for (i = 0; i < CITIES; ++i) {
+        draw_city(i);
+    }
+    BANKSEL = BANKP1;
+    k_bcls();
+    mm_rect(BANKP2, 0, WIDTH, BANKP1, 0, WIDTH, WIDTH, PANEL);
+    clear_panel();
+    k_graph();
+    if (argc == 1) {
+        line(0, "LAKES & TIDEWATER", CITY);
+        line(1, "a railroad game", INK);
+        whistle(40);
+        persons = ask("How many people play, 0 to 4?", 0, ROADS);
+        if (!quit && persons < ROADS) {
+            others = ask("How many computers?", persons ? 0 : 1, ROADS - persons);
+        } else {
+            others = 0;
+        }
+    }
+    count = persons + others;
+    if (!quit) {
+        set_up(persons);
+        play();
+    }
+    SNDCTL = SNDCTL2 = SNDCTL3 = 0;
+    TMRCTL = 0;
+    KEYLAT = 0;
+    k_text();
+    return 0;
+}
