@@ -46,6 +46,8 @@ pub(crate) enum Device {
         at: usize,
     },
     Random,
+    /// The serial line (ADR 0160).
+    Serial,
     /// The hidden /dev/image: the image the host last staged for the shell's
     /// loader (ADR 0108). It is read-only and not listed.
     Image {
@@ -54,7 +56,7 @@ pub(crate) enum Device {
 }
 
 /// The devices in /dev, in the order a listing gives them.
-const DEVICES: [(&str, Device); 8] = [
+const DEVICES: [(&str, Device); 9] = [
     ("stdin", Device::Stdin),
     ("stdout", Device::Stdout),
     ("stderr", Device::Stderr),
@@ -69,6 +71,7 @@ const DEVICES: [(&str, Device); 8] = [
         },
     ),
     ("random", Device::Random),
+    ("serial", Device::Serial),
 ];
 
 /// Reports whether `abs` is /dev or below it.
@@ -127,7 +130,8 @@ impl Fs {
             }
             Device::Stdin | Device::Rtc { .. } | Device::Random => read,
             Device::Stdout | Device::Stderr => !read,
-            Device::Null | Device::Zero | Device::Tty => true,
+            Device::Serial if !self.serial.is_attached() => return Err(Errno::EIO),
+            Device::Null | Device::Zero | Device::Tty | Device::Serial => true,
         };
         if !allowed {
             return Err(Errno::EACCES);
@@ -191,6 +195,15 @@ impl Fs {
                     n += 1;
                 }
             }
+            // Waits for one byte, then takes those that are there.
+            Device::Serial => {
+                while n < buf.len()
+                    && let Some(b) = self.serial.receive(n == 0)
+                {
+                    buf[n] = b;
+                    n += 1;
+                }
+            }
             Device::Stdout | Device::Stderr | Device::Null => {}
         }
         Ok(n)
@@ -204,6 +217,7 @@ impl Fs {
         };
         let screen = match device {
             Device::Null | Device::Zero => return,
+            Device::Serial => return data.iter().for_each(|&b| self.serial.send(b, true)),
             Device::Stdout => !self.red.outputs(),
             _ => true,
         };
@@ -222,12 +236,15 @@ pub(crate) enum Target {
     /// The stream goes where it goes already.
     Same,
     Null,
+    Serial,
 }
 
-/// Accepts the stream itself and null, and refuses anything else.
+/// Accepts the stream itself, null and the serial line, and refuses anything
+/// else.
 pub(crate) fn redirect_target(abs: &[u8], output: bool) -> Result<Target, Errno> {
     match device(abs) {
         Some(Device::Null) => Ok(Target::Null),
+        Some(Device::Serial) => Ok(Target::Serial),
         Some(Device::Stdout | Device::Stderr) if output => Ok(Target::Same),
         Some(Device::Stdin) if !output => Ok(Target::Same),
         None => Err(Errno::ENOENT),

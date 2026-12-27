@@ -184,11 +184,11 @@ The jump table MUST gain `SYSSTAT`, which takes a path at `PATHPTR` and MUST ret
 - **THEN** carry is set and A is `ENOENT`
 
 ### Requirement: /dev holds null, zero, tty, rtc and random
-The OS file system MUST provide `/dev/null`, `/dev/zero`, `/dev/tty`, `/dev/rtc` and `/dev/random` whatever the mounted root holds. `readdir` of `/dev` MUST list them as files of size 0 after the standard streams.
+The OS file system MUST provide `/dev/null`, `/dev/zero`, `/dev/tty`, `/dev/rtc`, `/dev/random` and `/dev/serial` whatever the mounted root holds. `readdir` of `/dev` MUST list them as files of size 0 after the standard streams.
 
 #### Scenario: Listing /dev
 - **WHEN** the shell runs `ls /dev`
-- **THEN** it lists `stdin`, `stdout`, `stderr`, `null`, `zero`, `tty`, `rtc` and `random`
+- **THEN** it lists `stdin`, `stdout`, `stderr`, `null`, `zero`, `tty`, `rtc`, `random` and `serial`
 
 ### Requirement: null discards and zero supplies zeros
 Reading `/dev/null` MUST return 0 bytes at once. Reading `/dev/zero` MUST fill the whole buffer with `$00`. Writing to either MUST succeed and store nothing.

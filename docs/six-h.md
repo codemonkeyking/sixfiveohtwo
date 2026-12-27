@@ -138,6 +138,18 @@ unsigned k_usqrt(unsigned n);
 #define MOUMID   0x04
 #define MOUON    0x80
 
+/* Serial line (ADR 0160), when six runs with -serial. SERDATA sends and takes
+ * bytes; SERSTAT has SERRX while one is there, SERTX while there is room,
+ * SERDCD while nobody is connected and SERDSR without a line. */
+#define SERDATA  (*(volatile unsigned char*)0x08F0)
+#define SERSTAT  (*(volatile unsigned char*)0x08F1)
+#define SERCMD   (*(volatile unsigned char*)0x08F2)
+#define SERCTL   (*(volatile unsigned char*)0x08F3)
+#define SERRX    0x08
+#define SERTX    0x10
+#define SERDCD   0x20
+#define SERDSR   0x40
+
 /* Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
  * of a wave in cycles; every store acts at once. A waveform with SNDGATE
  * starts a note's envelope, and the waveform alone lets it fade. SNDPER and

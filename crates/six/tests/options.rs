@@ -41,11 +41,14 @@ fn every_option_is_taken() {
         "native",
         "-root=disk",
         "-hz=0x10",
+        "-serial",
+        "host:23",
     ]);
     let want = Launch {
         files: vec![],
         hz: 16,
         root: Some("disk".into()),
+        serial: Some("host:23".into()),
         include: None,
         headless: true,
         screenshot: Some("s.png".into()),
@@ -66,6 +69,7 @@ fn every_option_is_taken() {
         "-root",
         "",
         "-build=",
+        "-serial=",
     ]);
     assert_eq!(l, Launch::default());
 }
@@ -163,6 +167,6 @@ fn help_names_every_option() {
             assert!(out.contains(want), "no {want:?} in {out}");
         }
         let names = out.lines().filter(|line| line.starts_with("  -"));
-        assert_eq!(names.count(), 10);
+        assert_eq!(names.count(), 11);
     }
 }

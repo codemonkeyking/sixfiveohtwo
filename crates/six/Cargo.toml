@@ -24,6 +24,7 @@ six-load = { path = "../load" }
 six-monitor = { path = "../monitor" }
 six-movie = { path = "../movie" }
 six-osfs = { path = "../osfs" }
+six-serial = { path = "../serial" }
 six-sound = { path = "../sound" }
 six-speaker = { path = "../speaker" }
 six-tty = { path = "../tty" }

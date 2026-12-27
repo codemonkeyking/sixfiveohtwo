@@ -1,7 +1,8 @@
 //! The monitor and the shell on a terminal or a pipe.
 mod common;
 
-use std::io::{Write, pipe};
+use std::io::{Read, Write, pipe};
+use std::net::{Shutdown, TcpListener};
 use std::thread;
 use std::time::Duration;
 
@@ -124,4 +125,81 @@ fn cycles_bound_a_session() {
     let cycles = world.run(&args).unwrap().cpu.core.cycles;
     assert!((2_000_000..2_200_000).contains(&cycles), "{cycles}");
     assert!(world.output().ends_with("p.asm\nA"), "{:?}", world.output());
+}
+
+/// Runs a program or a session while a thread is on the other side of its
+/// serial line, and hangs up when it has sent all, or stays. The result is the
+/// output and what the other side got.
+fn over_the_line(
+    world: &World,
+    args: &[&str],
+    sends: &'static [u8],
+    stays: bool,
+) -> (String, String) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let other = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.write_all(sends).unwrap();
+        if !stays {
+            stream.shutdown(Shutdown::Write).unwrap();
+        }
+        let mut got = String::new();
+        stream.read_to_string(&mut got).unwrap();
+        got
+    });
+    world.run(&[&["-serial", &address], args].concat()).unwrap();
+    (world.output(), other.join().unwrap())
+}
+
+#[test]
+fn a_program_polls_the_serial_line() {
+    // Sends back three bytes, each one higher.
+    let source = "* = $A000\n  LDY #3\nloop:\n  LDA $08F1\n  AND #$08\n  BEQ loop\n  LDX $08F0\n  INX\n\
+        \x20 STX $08F0\n  DEY\n  BNE loop\n  RTS\n";
+    let root = program(source);
+    let file = at(&root, "p.asm");
+    let (_, got) = over_the_line(&World::default(), &["-headless", &file], b"HAL", true);
+    assert_eq!(got, "IBM");
+    let err = World::default().run(&["-headless", "-serial", "127.0.0.1:1", &file]);
+    let err = err.err().unwrap();
+    assert!(err.starts_with("-serial: 127.0.0.1:1: "), "{err}");
+}
+
+#[test]
+fn the_shell_uses_the_serial_line() {
+    let root = Root::with_shell(&[("a.txt", "one\ntwo\n"), ("bin/term.asm", &term())]);
+    let args = ["-headless", "-nobeep", "-root", text(root.path())];
+    let world = World::typing("cat a.txt > /dev/serial\nexit\n");
+    let (_, got) = over_the_line(&world, &args, b"", true);
+    assert_eq!(got, "one\ntwo\n");
+    let world = World::typing("grep t < /dev/serial\nexit\n");
+    let (out, _) = over_the_line(&world, &args, b"one\ntwo\nthree", false);
+    assert!(out.contains("two\nthree"), "{out}");
+    let world = World::typing("term\nexit\n");
+    let (out, _) = over_the_line(&world, &args, b"hi\r\n\x07there", false);
+    assert!(
+        out.contains("hi\nthere\nthe other side has hung up\n"),
+        "{out}"
+    );
+    let world = World::typing("term\nyo\n\u{4}exit\n");
+    let (out, got) = over_the_line(&world, &args, b"", true);
+    assert_eq!((got.as_str(), out.contains("yo")), ("yo\n", false), "{out}");
+    let world = World::typing("term -e\nyo\n\u{4}exit\n");
+    let (out, _) = over_the_line(&world, &args, b"", true);
+    assert!(out.contains("term -e\nyo\n"), "{out}");
+    let world = World::typing("term\nterm -x\ncat < /dev/serial\nexit\n");
+    world.run(&args).unwrap();
+    let out = world.output();
+    for want in [
+        "term: no serial line",
+        "usage: term [-e]",
+        "/dev/serial: I/O error",
+    ] {
+        assert!(out.contains(want), "{want}: {out}");
+    }
+}
+
+fn term() -> String {
+    six_testroot::program("term")
 }

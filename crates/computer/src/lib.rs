@@ -6,6 +6,7 @@ pub mod filedev;
 pub mod mm;
 pub mod pad;
 pub mod rtc;
+pub mod serial;
 pub mod sound;
 pub mod stdio;
 pub mod timer;
