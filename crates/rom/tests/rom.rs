@@ -32,6 +32,25 @@ fn assembled(source: &str) -> (Cpu, u16) {
 }
 
 #[test]
+fn the_image_is_its_sources() {
+    let mut c = Cpu::new();
+    for source in ALL {
+        assemble(&mut c, source.as_bytes()).unwrap();
+    }
+    let (below, rom) = c.core.memory.split_at(BASE);
+    assert!(
+        below.iter().all(|&b| b == 0),
+        "a source writes below the ROM"
+    );
+    let differs = (0..rom.len()).find(|&at| rom[at] != IMAGE[at]);
+    let differs = differs.map(|at| format!("${:04X}", BASE + at));
+    assert_eq!(
+        differs, None,
+        "rom/rom.bin is not its sources: run make tools"
+    );
+}
+
+#[test]
 fn the_shell_stays_below_the_monitor() {
     let (c, origin) = assembled(SHELL);
     assert_eq!(origin, 0xd900);

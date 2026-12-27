@@ -51,7 +51,7 @@ help: ## Show available targets
 		}' $(MAKEFILE_LIST)
 	@printf '\n'
 
-tools: ## Build the tools of examples/bin that are written in C with themselves (ADR 0159)
+tools: ## Build the C tools of examples/bin with themselves, and the ROM image with asm (ADR 0159, ADR 0161)
 	@$(CARGO) run --quiet --locked --release --package six-examples --bin six-tools
 
 # The parts of a gate run at once; cargo makes those that share a build wait.

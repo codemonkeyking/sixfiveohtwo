@@ -1,6 +1,6 @@
 # Kernal text I/O
 
-`createComputer` assembles [`rom/kernal.asm`](../rom/kernal.asm) into `$F800`–`$FFF8`, with the block entries at `$E400`, the shape entries at `$E3F1`, the sprite entries at `$EDF1`, and the recorded sound entries at `$EA73`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
+The ROM image has [`rom/kernal.asm`](../rom/kernal.asm) at `$F800`–`$FFF8`, with the block entries at `$E400`, the shape entries at `$E3F1`, the sprite entries at `$EDF1`, and the recorded sound entries at `$EA73`. Programs JSR the jump-table addresses below. The processor does not import the assembler or the host adapter; the 6502 image owns the screen writes.
 
 The map is Apple- and C64-flavored, not a C64 KERNAL clone. Palette RAM at text bank `$1300`–`$16FF` is 256×RGBA in aux bank 1 (host default). SETPAL writes one slot; GETPAL reads one. In bitmap mode the alpha byte matters: the display blends the shown hires page over the other by it, and 255 is opaque ([ADR 0070](adr/0070-bitmap-alpha-blend.md)). Other kernal entries do not write the table. IRQ/RESET/NMI vectors `$FFFA`–`$FFFF` are not kernal code and stay untouched when the image loads.
 
@@ -540,7 +540,7 @@ To play a note again, close the gate and open it: the attack starts from the lev
 | Circle, oval, square, rectangle or polygon, filled or outlined | JSR FOVAL / OVAL / FRECT / RECT / FPOLY / POLY |
 | Sprite, turned or not | JSR SPRPUT / SPRPLOT / SPRDRAW / SPRTURN / TRNDRAW |
 | Key from stdin | JSR RDKEY; host fills `$27` |
-| Assemble the image | `crates/assemble`, called by `Computer::new` |
+| Build the ROM image | `make tools`, which has `asm` build it ([ADR 0161](adr/0161-prebuilt-rom-image.md)) |
 | Format the page for a terminal | `crates/display` `format_text_page` |
 | Host fill or copy without JSR | `crates/text` (`write_string`, `write_cell`) |
 

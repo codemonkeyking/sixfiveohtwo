@@ -53,7 +53,7 @@ mod tests {
 
     #[test]
     fn arrows_and_the_space_bar_are_the_stick() {
-        let mut m = Computer::new().unwrap();
+        let mut m = Computer::new();
         let pad = m.cpu.bus.pad();
         for (named, bits) in [
             (NamedKey::ArrowUp, JOY_UP),
@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn a_program_can_have_the_stick_alone() {
-        let mut m = Computer::new().unwrap();
+        let mut m = Computer::new();
         let pad = m.cpu.bus.pad();
         m.store(JOY_CTL, JOY_ONLY);
         assert!(!key(&pad, &Key::Named(NamedKey::ArrowUp), Pressed));
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn the_mouse_has_three_buttons() {
-        let mut m = Computer::new().unwrap();
+        let mut m = Computer::new();
         let pad = m.cpu.bus.pad();
         pad.point(Some((0.5, 0.5)));
         for (which, bits) in [

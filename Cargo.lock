@@ -1769,6 +1769,7 @@ dependencies = [
  "six-cpu",
  "six-monitor",
  "six-osfs",
+ "six-rom",
  "six-sound",
  "six-soundtest",
  "six-testroot",

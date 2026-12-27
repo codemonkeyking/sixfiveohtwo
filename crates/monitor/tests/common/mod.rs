@@ -72,7 +72,7 @@ pub fn monitor() -> Session {
 
 fn boot(root: Root, options: Options) -> Session {
     let out = output();
-    let mut h = Host::new(Computer::new().unwrap(), out.clone(), options);
+    let mut h = Host::new(Computer::new(), out.clone(), options);
     h.keys(b"");
     Session { h, out, root }
 }

@@ -221,6 +221,8 @@ mise exec -- make bdd
 mise exec -- make check   # all three at once
 ```
 
+`make tools` builds what is committed as an image: the ROM (`rom/rom.bin`, [ADR 0161](docs/adr/0161-prebuilt-rom-image.md)) and the C tools in `examples/bin` ([ADR 0159](docs/adr/0159-no-more-cc65.md)). Run it after an edit in `rom/`, in `examples/src/` or in `examples/lib/mcc/`, or of one of those tools; a test fails until you do.
+
 `make test` runs the tests in `crates/` with a floor of 90% of lines covered, and those of the C examples. `make lint` checks the format and runs clippy. `make bdd` runs the Gherkin scenarios under `features/`, and the c-testsuite once `make c-testsuite-fetch` has fetched it. `make functional` fetches Klaus Dormann's functional test and runs the processor against it.
 
 ## License

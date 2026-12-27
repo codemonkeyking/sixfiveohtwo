@@ -21,7 +21,7 @@ fn a_new_machine_has_rom_palette_and_text_mode() {
 }
 
 #[test]
-fn every_new_machine_has_freshly_assembled_rom() {
+fn every_new_machine_has_the_rom() {
     let mut want = Cpu::new();
     for source in six_rom::ALL {
         assemble(&mut want, source.as_bytes()).unwrap();

@@ -10,7 +10,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-six-assemble = { path = "../assemble" }
 six-clock = { path = "../clock" }
 six-cpu = { path = "../cpu" }
 six-rom = { path = "../rom" }
@@ -20,6 +19,7 @@ six-video = { path = "../video" }
 jiff = { version = "=1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 
 [dev-dependencies]
+six-assemble = { path = "../assemble" }
 six-display = { path = "../display" }
 six-load = { path = "../load" }
 six-soundtest = { path = "../soundtest" }

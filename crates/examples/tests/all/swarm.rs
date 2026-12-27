@@ -26,7 +26,7 @@ struct Swarm {
 impl Swarm {
     fn new() -> Self {
         let image = image(&bin("swarm.c"));
-        let mut m = Computer::new().unwrap();
+        let mut m = Computer::new();
         let core = &mut m.cpu.core;
         core.memory[0x0a00..0x0a00 + image.len() - 2].copy_from_slice(&image[2..]);
         core.pc = 0x0700;

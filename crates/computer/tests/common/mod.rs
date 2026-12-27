@@ -11,7 +11,7 @@ use six_cpu::{Outcome, RunOptions, Stop};
 use six_text::Bank;
 
 pub fn machine() -> Computer {
-    Computer::new().unwrap()
+    Computer::new()
 }
 
 pub fn repository() -> PathBuf {

@@ -174,7 +174,7 @@ fn examples(options: Options) -> (Host, Rc<RefCell<Vec<u8>>>) {
         start: Some(SHELL),
         ..options
     };
-    let mut h = Host::new(Computer::new().unwrap(), out.clone(), options);
+    let mut h = Host::new(Computer::new(), out.clone(), options);
     h.keys(b"");
     (h, out)
 }
@@ -802,7 +802,7 @@ fn building(root: six_testroot::Root, tool: &[u8]) -> Session {
         start: Some(SHELL),
         ..Options::default()
     };
-    let h = Host::new(Computer::new().unwrap(), out.clone(), options);
+    let h = Host::new(Computer::new(), out.clone(), options);
     let mut s = Session { h, out, root };
     s.keys("");
     s

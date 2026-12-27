@@ -8,8 +8,5 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 3, prebuilt ROM images | Medium | Last: it freezes the ROM layout, so everything that changes the ROM comes before it |
 
 ## Items
-
-3. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).

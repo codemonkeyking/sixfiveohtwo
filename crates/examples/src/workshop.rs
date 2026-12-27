@@ -48,7 +48,7 @@ impl Workshop {
             start: Some(SHELL),
             ..Options::default()
         };
-        let mut host = Host::new(Computer::new().unwrap(), out.clone(), options);
+        let mut host = Host::new(Computer::new(), out.clone(), options);
         host.keys(b"");
         Workshop { host, root, out }
     }

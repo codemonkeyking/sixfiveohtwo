@@ -86,7 +86,7 @@ pub struct Desk {
 }
 
 pub const CLOSE: char = '\u{4}';
-/// Holds the space bar down, when a bitmap is shown.
+/// Holds the space bar down when a bitmap is shown, until it is gone.
 pub const FIRE: char = '\u{6}';
 
 impl Desk {
@@ -128,7 +128,13 @@ impl Desk {
                 match key {
                     '\u{3}' => window.ctrl_c(),
                     CLOSE => window.close(),
-                    FIRE => window.pad().press_stick(JOY_FIRE),
+                    FIRE => {
+                        window.pad().press_stick(JOY_FIRE);
+                        // A frame of the program would take the next key.
+                        while bitmap() && !window.closed() {
+                            thread::sleep(Duration::from_millis(1));
+                        }
+                    }
                     key => {
                         while !window.press(key as u8) && !window.closed() {
                             thread::sleep(Duration::from_millis(1));

@@ -252,7 +252,7 @@ fn the_text() {
 
 /// Checks that nothing is left but a prompt on row 0.
 fn assert_clean(r: &Run) {
-    let fresh = Shot::of(&Computer::new().unwrap());
+    let fresh = Shot::of(&Computer::new());
     let now = Shot::of(&r.s.h.computer);
     assert_eq!(now.mode, 0);
     assert!(now.palette == fresh.palette, "it is not the boot palette");

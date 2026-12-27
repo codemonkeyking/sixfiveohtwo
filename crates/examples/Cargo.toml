@@ -16,6 +16,7 @@ six-computer = { path = "../computer" }
 six-cpu = { path = "../cpu" }
 six-monitor = { path = "../monitor" }
 six-osfs = { path = "../osfs" }
+six-rom = { path = "../rom" }
 six-sound = { path = "../sound" }
 six-soundtest = { path = "../soundtest" }
 six-testroot = { path = "../testroot" }

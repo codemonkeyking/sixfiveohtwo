@@ -13,15 +13,11 @@ pub struct Session {
     out: Rc<RefCell<Vec<u8>>>,
 }
 
-fn computer() -> Result<Computer, String> {
-    Computer::new().map_err(|err| err.to_string())
-}
-
 /// The image of the shell of a root.
 pub fn shell(root: &Path, include: Option<&Path>) -> Result<Vec<u8>, String> {
     let mut fs = Fs::open(root)?;
     fs.include_dir = include.map(Path::to_owned);
-    let memory = computer()?.cpu.core.memory;
+    let memory = Computer::new().cpu.core.memory;
     let name: &[u8] = if root.join("bin/sh").is_file() {
         b"/bin/sh"
     } else {
@@ -45,7 +41,7 @@ impl Session {
             start: Some(SHELL),
             ..Options::default()
         };
-        let mut host = Host::new(computer()?, out.clone(), options);
+        let mut host = Host::new(Computer::new(), out.clone(), options);
         host.keys(b"");
         Ok(Session { host, out })
     }

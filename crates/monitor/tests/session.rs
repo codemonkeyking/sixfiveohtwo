@@ -24,12 +24,7 @@ fn a_session_waits_until_its_input_ends() {
     let (done, ended) = channel();
     thread::spawn(move || {
         let out = output();
-        let h = start(
-            Computer::new().unwrap(),
-            reader,
-            out.clone(),
-            Options::default(),
-        );
+        let h = start(Computer::new(), reader, out.clone(), Options::default());
         done.send((text_of(&out), h.closed())).unwrap();
     });
     assert!(ended.recv_timeout(Duration::from_millis(150)).is_err());
@@ -41,7 +36,7 @@ fn a_session_waits_until_its_input_ends() {
 /// Runs keys through a window session.
 fn window(keys: &str, mut options: Options) -> Computer {
     options.keyboard = typed(keys);
-    start_window(Computer::new().unwrap(), options).computer
+    start_window(Computer::new(), options).computer
 }
 
 fn rows(computer: &Computer) -> [String; 4] {
@@ -110,7 +105,7 @@ fn a_program_that_waits_for_a_key_has_no_cursor() {
 
 #[test]
 fn the_firmware_draws_the_first_page_of_a_window() {
-    let mut computer = Computer::new().unwrap();
+    let mut computer = Computer::new();
     let text = computer.cpu.bus.text_mut();
     text[0x0400..0x0b80].fill(b'X');
     text[0x0b80..0x1300].fill(0x1e);
@@ -134,7 +129,7 @@ fn the_firmware_draws_the_first_page_of_a_window() {
 
 #[test]
 fn clearing_the_page_keeps_the_registers() {
-    let mut computer = Computer::new().unwrap();
+    let mut computer = Computer::new();
     (computer.cpu.core.a, computer.cpu.core.cycles) = (0x42, 99);
     clear_page(&mut computer);
     let h = Host::new(computer, output(), Options::default());
@@ -146,7 +141,7 @@ fn a_terminal_screen_is_painted_with_escapes() {
     let out = output();
     let mut screen = AnsiScreen { out: out.clone() };
     screen.enter();
-    screen.paint(&Computer::new().unwrap());
+    screen.paint(&Computer::new());
     screen.leave();
     let got = text_of(&out);
     assert!(got.starts_with("\x1b[2J\x1b[H\x1b[H\x1b[38;2;"), "{got:?}");
@@ -282,7 +277,7 @@ fn piped<B: AsRef<[u8]>>(files: &[(&str, B)], input: &str, options: Options) -> 
     };
     let out = output();
     let input = Cursor::new(input.to_owned());
-    let h = start(Computer::new().unwrap(), input, out.clone(), options);
+    let h = start(Computer::new(), input, out.clone(), options);
     (h, text_of(&out))
 }
 
@@ -602,7 +597,7 @@ fn read_tty(options: Options, queued: &str) -> Vec<u8> {
         typed: format!("t\r{queued}").into(),
         ..options
     };
-    let h = start_window(Computer::new().unwrap(), options);
+    let h = start_window(Computer::new(), options);
     let memory = &h.computer.cpu.core.memory;
     memory[0x3000..0x3000 + usize::from(memory[0x30ff])].to_vec()
 }
@@ -631,7 +626,7 @@ fn a_shell_needs_a_root() {
         start: Some(SHELL),
         ..Options::default()
     };
-    let mut h = Host::new(Computer::new().unwrap(), out.clone(), options);
+    let mut h = Host::new(Computer::new(), out.clone(), options);
     h.keys(b"");
     assert_eq!(text_of(&out), "no /bin/sh\n* ");
 }
@@ -676,7 +671,7 @@ fn a_root_without_a_shell() {
         ..Options::default()
     };
     let out = output();
-    let mut h = Host::new(Computer::new().unwrap(), out.clone(), options);
+    let mut h = Host::new(Computer::new(), out.clone(), options);
     h.keys(b"");
     assert_eq!(text_of(&out), "no /bin/sh\n* ");
 }
@@ -692,7 +687,7 @@ fn a_session_can_be_dropped_with_open_files() {
         ..Options::default()
     };
     let out = Rc::new(RefCell::new(writer));
-    let mut h = Host::new(Computer::new().unwrap(), out, options);
+    let mut h = Host::new(Computer::new(), out, options);
     h.type_line("0.F");
     assert!(row(&h.computer, 1).starts_with("$0000:"));
 }
