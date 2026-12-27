@@ -213,6 +213,7 @@ impl Launch {
             let name = self.files.first().and_then(|path| path.file_stem());
             window.set_program(&name.unwrap_or_default().to_string_lossy());
             keys.set_source(window.clone());
+            window.set_pad(computer.cpu.bus.pad());
         }
         let mut front = Front { live, keys, window };
         let ran = self.run_program(computer, origin, clock, &mut front, &audio);

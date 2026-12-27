@@ -4,6 +4,7 @@ pub mod bank;
 mod devices;
 pub mod filedev;
 pub mod mm;
+pub mod pad;
 pub mod rtc;
 pub mod sound;
 pub mod stdio;

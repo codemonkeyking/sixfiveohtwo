@@ -1,7 +1,7 @@
 //! What the window shows, without one.
 use six_display::{Image, format_cells};
 use six_text::{Bank, COLOR_BASE, PALETTE_BASE, TEXT_BASE, init_palette, slot_color};
-use six_window::{Canvas, Picture};
+use six_window::{Canvas, Picture, place};
 
 fn bank() -> Box<Bank> {
     let mut bank: Box<Bank> = vec![0; 0x10000].try_into().unwrap();
@@ -148,4 +148,39 @@ fn a_window_too_small_or_empty_is_black() {
     assert_eq!(out, [0; 6]);
     // The smallest page has one pixel for the width of a character.
     draw(&page, 80, 48);
+}
+
+#[test]
+fn a_point_of_the_window_is_a_place_in_the_picture() {
+    let page = Picture::Text(format_cells(&bank()));
+    let image = Picture::Bitmap(Image {
+        width: 320,
+        height: 200,
+        rgba: vec![0; 320 * 200 * 4],
+    });
+    let empty = Picture::Bitmap(Image {
+        width: 0,
+        height: 0,
+        rgba: Vec::new(),
+    });
+    let size = (640, 400);
+    for (picture, size, at, want) in [
+        // Eight points of black are above the page.
+        (&page, size, (0.0, 8.0), Some((0.0, 0.0))),
+        (&page, size, (320.0, 200.0), Some((0.5, 0.5))),
+        (&page, size, (0.0, 7.9), None),
+        (&page, size, (0.0, 392.0), None),
+        (&page, size, (640.0, 200.0), None),
+        (&image, size, (320.0, 0.0), Some((0.5, 0.0))),
+        // Black on both sides, and above and below.
+        (&image, (840, 400), (100.0, 100.0), Some((0.0, 0.25))),
+        (&image, (840, 400), (99.0, 100.0), None),
+        (&image, (640, 600), (0.0, 100.0), Some((0.0, 0.0))),
+        (&image, (640, 600), (0.0, 501.0), None),
+        (&image, size, (-1.0, 5.0), None),
+        (&empty, size, (1.0, 1.0), None),
+        (&page, (0, 0), (0.0, 0.0), None),
+    ] {
+        assert_eq!(place(picture, size, at), want, "{size:?} {at:?}");
+    }
 }

@@ -39,7 +39,7 @@ ICON_TEST := 🧪
 ICON_RUN  := 🚀
 ICON_HELP := 📖
 
-EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin ttt
+EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin paint ttt
 
 .PHONY: help cc65 clib test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
 
@@ -202,6 +202,7 @@ dots: ## Run examples/dots.asm (8 bpp aux HPLOT)
 shapes: ## Run examples/shapes.asm (filled and outlined hires shapes)
 sprites: ## Run examples/sprites.asm (sprites over a hires background)
 spin: ## Run examples/spin.asm (a ship that turns as it flies)
+paint: ## Run examples/paint.asm (draw with the mouse)
 ttt: ## Run examples/ttt.asm (keys 1–9)
 
 $(EXAMPLES):

@@ -479,6 +479,22 @@ The interval timer is in the I/O page, not the kernal ([ADR 0113](adr/0113-inter
 
 A handler saves A, X and Y if it changes them, stores to `TMRSTAT` to acknowledge, and ends in `RTI`. It must not call the kernal, use `$00`–`$09`, or use the memory manager: it may have interrupted any of them.
 
+## Joystick and mouse — `$08E0`
+
+The port is in the I/O page ([ADR 0157](adr/0157-joystick-and-mouse.md)) and needs a window; without one it reads `$00`. The arrow keys are the directions and the space bar is fire.
+
+| Register | Holds |
+| --- | --- |
+| `JOYSTK` `$08E0` | What is held: `JOYUP`, `JOYDOWN`, `JOYLEFT`, `JOYRIGHT`, `JOYFIRE` |
+| `JOYHIT` `$08E1` | The same bits, pressed since the last store here |
+| `JOYCTL` `$08E2` | `JOYONLY`: the keys of the joystick are not typed, until the program ends |
+| `MOUBTN` `$08E4` | What is held: `MOULEFT`, `MOURIGHT`, `MOUMID`; `MOUON` while the pointer is on the picture |
+| `MOUHIT` `$08E5` | The buttons pressed since the last store here |
+| `MOUX`, `MOUY` `$08E6`, `$08E8` | Hires column, 0 to 319 (low byte first), and row, 0 to 199 |
+| `MOUCOL`, `MOUROW` `$08E9`, `$08EA` | Text column and row |
+
+Once a frame, take `JOYSTK` ORed with `JOYHIT` and store to `JOYHIT`: that misses no tap. Load `MOUX` before the other places, as that load captures all of them. Off the picture they keep the last place. `examples/paint.asm` draws with the mouse, and `swarm` flies with the joystick.
+
 ## Sound — `$0900`
 
 The sound device is in the I/O page ([ADR 0121](adr/0121-c64-like-sound.md)). For a square wave, store its period in cycles to `SNDPER` (1,023,000 / Hz at the default clock; 2325 is A4) and `SNDON` to `SNDCTL`. Store `SNDPUL` to let the note fade, or 0 to stop it at once. Time notes with `WAIT` or the timer. `examples/beep.asm` plays three. Every store acts at once.

@@ -3,6 +3,7 @@
 
 #[cfg(target_os = "macos")]
 mod dock;
+mod hands;
 mod icon;
 mod keys;
 mod paint;
@@ -10,7 +11,7 @@ mod run;
 mod screen;
 
 pub use icon::icon;
-pub use paint::Canvas;
+pub use paint::{Canvas, place};
 pub use run::{Opener, run};
 pub use screen::{Painter, Picture, Screen};
 

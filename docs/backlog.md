@@ -8,15 +8,13 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 1, joystick and mouse port | Medium | Ready: the ROM has 829 bytes free (ADR 0153); new I/O registers, so the hardware design changes too |
-| 2 | item 4, RAM under the ROM | Large | Needs nothing, but changes the memory map; before item 3 |
-| 3 | item 5, no more cc65 | Large | Ready, as `macos-installer` is done; several decisions are open |
-| 4 | item 2, serial or network port | Large | Ready: the ROM has 829 bytes free (ADR 0153); low priority, may be deferred |
-| 5 | item 3, prebuilt ROM images | Medium | Last: it freezes the ROM layout, so everything that changes the ROM comes before it |
+| 1 | item 4, RAM under the ROM | Large | Needs nothing, but changes the memory map; before item 3 |
+| 2 | item 5, no more cc65 | Large | Ready, as `macos-installer` is done; several decisions are open |
+| 3 | item 2, serial or network port | Large | Ready: the ROM has 829 bytes free (ADR 0153); low priority, may be deferred |
+| 4 | item 3, prebuilt ROM images | Medium | Last: it freezes the ROM layout, so everything that changes the ROM comes before it |
 
 ## Items
 
-1. **Joystick and mouse port.** Button and pointer input beside the keyboard. PR 11 (D5).
 2. **Serial or network port.** A second transport for stdin and stdout; low priority, may be deferred. PR 12 (D6).
 3. **Prebuilt ROM images.** Embed assembled kernal, monitor, shell and monext images, built by `asm`, instead of assembling at start. Last: it freezes the ROM layout. PR 13 (row 14).
 4. **RAM under the ROM.** From [the memory review](review/memory.md): a soft switch that maps 12 KB of RAM over `$D000`–`$FFFF`, as the language card of an Apple II did. To decide: what happens to the kernal, the syscalls and the IRQ vector while it is on, and which program needs it. Changes `docs/memory-map.md`, `docs/hardware.md` and the hardware slides. Do it before item 3.

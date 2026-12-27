@@ -114,6 +114,31 @@ unsigned __fastcall__ k_usqrt(unsigned n);
 #define TMRRUN   0x01
 #define TMRIRQ   0x02
 
+/* Joystick and mouse (ADR 0157), in a window; without one all read 0. The held
+ * arrow keys and the space bar are the joystick. JOYHIT and MOUHIT are what was
+ * pressed since the last store to them. JOYONLY in JOYCTL keeps the joystick's
+ * keys from KEYLAT. Read MOUX (0-319) first: that captures the place for MOUY
+ * (0-199), MOUCOL and MOUROW. MOUON is set while the pointer is on the picture. */
+#define JOYSTK   (*(volatile unsigned char*)0x08E0)
+#define JOYHIT   (*(volatile unsigned char*)0x08E1)
+#define JOYCTL   (*(volatile unsigned char*)0x08E2)
+#define MOUBTN   (*(volatile unsigned char*)0x08E4)
+#define MOUHIT   (*(volatile unsigned char*)0x08E5)
+#define MOUX     (*(volatile unsigned*)0x08E6)
+#define MOUY     (*(volatile unsigned char*)0x08E8)
+#define MOUCOL   (*(volatile unsigned char*)0x08E9)
+#define MOUROW   (*(volatile unsigned char*)0x08EA)
+#define JOYUP    0x01
+#define JOYDOWN  0x02
+#define JOYLEFT  0x04
+#define JOYRIGHT 0x08
+#define JOYFIRE  0x10
+#define JOYONLY  0x01
+#define MOULEFT  0x01
+#define MOURIGHT 0x02
+#define MOUMID   0x04
+#define MOUON    0x80
+
 /* Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
  * of a wave in cycles; every store acts at once. A waveform with SNDGATE
  * starts a note's envelope, and the waveform alone lets it fade. SNDPER and

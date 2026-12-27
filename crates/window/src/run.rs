@@ -11,13 +11,13 @@ use std::thread::{Builder, JoinHandle, Result as Joined};
 
 use softbuffer::{Context, Surface};
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::{ElementState, WindowEvent};
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{Icon, Window, WindowId};
 
 use crate::keys::{Keyboard, Press};
-use crate::{Canvas, Screen};
+use crate::{Canvas, Screen, hands, place};
 
 /// The size in points: a bitmap whose pixels are doubled. The text page is 16
 /// points lower.
@@ -171,6 +171,15 @@ impl<T> App<T> {
         }
     }
 
+    fn point(&self, at: PhysicalPosition<f64>) {
+        let at = self.view.as_ref().and_then(|view| {
+            let size = view.window.inner_size();
+            let size = (size.width as usize, size.height as usize);
+            place(&*self.screen.picture()?, size, (at.x, at.y))
+        });
+        self.screen.pad().point(at);
+    }
+
     /// Closes the screen and waits for the program.
     fn wait(&mut self) {
         self.screen.close();
@@ -234,9 +243,20 @@ impl<T> ApplicationHandler for App<T> {
                 event,
                 is_synthetic: false,
                 ..
-            } if event.state == ElementState::Pressed => self
-                .keyboard
-                .press(&event.logical_key, event.text.as_deref()),
+            } => {
+                if !hands::key(&self.screen.pad(), &event.logical_key, event.state) {
+                    return;
+                }
+                self.keyboard
+                    .press(&event.logical_key, event.text.as_deref())
+            }
+            WindowEvent::CursorMoved { position, .. } => return self.point(position),
+            WindowEvent::CursorLeft { .. } => return self.screen.pad().point(None),
+            WindowEvent::MouseInput { state, button, .. } => {
+                return hands::button(&self.screen.pad(), button, state);
+            }
+            // Nobody tells of what is released from now on.
+            WindowEvent::Focused(false) => return self.screen.pad().release(),
             _ => return,
         };
         match typed {
