@@ -8,28 +8,26 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 1, pack the ROM | Medium | Asked for by the owner; the ROM has 829 bytes free, so nothing waits for it |
-| 2 | item 2, declarations that `mcc` refuses | Medium | 18 tests of the skip list, without new code to generate |
-| 3 | item 3, function pointers | Medium | 8 tests of the skip list; after item 2, which changes the same declarators |
-| 4 | item 4, faster passes of `xmas` | Medium | The show drops frames; the music keeps its time |
-| 5 | item 5, faster builds | Medium | Every first run waits for them |
-| 6 | item 6, specs that name old addresses | Small | No behavior changes |
-| 7 | item 7, a shorter `AGENTS.md` | Small | It costs every session some 7,500 bytes |
-| 8 | item 8, macOS in CI | Small | A break shows only on the owner's Mac |
-| 9 | item 9, the first run keeps its redirect | Medium | The shell has 39 and 13 bytes free, so room comes first |
-| 10 | item 10, C library functions | Medium | No example needs them yet |
+| 1 | item 1, declarations that `mcc` refuses | Medium | 18 tests of the skip list, without new code to generate |
+| 2 | item 2, function pointers | Medium | 8 tests of the skip list; after item 1, which changes the same declarators |
+| 3 | item 3, faster passes of `xmas` | Medium | The show drops frames; the music keeps its time |
+| 4 | item 4, faster builds | Medium | Every first run waits for them |
+| 5 | item 5, specs that name old addresses | Small | No behavior changes |
+| 6 | item 6, a shorter `AGENTS.md` | Small | It costs every session some 7,500 bytes |
+| 7 | item 7, macOS in CI | Small | A break shows only on the owner's Mac |
+| 8 | item 8, the first run keeps its redirect | Medium | The shell has 39 and 13 bytes free, so room comes first |
+| 9 | item 9, C library functions | Medium | No example needs them yet |
 
 ## Items
 
 All but the packing of the ROM are from the review of 2026-12-26, which came after ADR 0161.
 
-1. **Pack the ROM.** "look for packing routines - routines that end the same way can be shared to reduce the usage of ROM". A first count over the four sources: 27 endings (up to `RTS` or `JMP`) repeat another one, which a jump into the other saves about 50 bytes on; 21 sequences inside routines occur 2 to 8 times, and as subroutines would save about 180. Both only count text that is the same, so a look at routines that differ in one operand or in their order should find more. `JSR x`, `RTS` in place of `JMP x` does not occur any more. Leave alone what runs often, such as CHROUT, HPLOT and the sprite entries, as a call costs 12 cycles. Entries keep their addresses, `make tools` builds the image, and the free-ROM test in `crates/rom` records the gain. The same can be done for `/bin/sh`, which has 39 and 13 bytes free.
-2. **Declarations that `mcc` refuses.** From `features/c-testsuite.skip`: string literals side by side (3), a tentative definition repeated (3), a `typedef` of an anonymous struct (4), a struct tag declared again in an inner block (2), `extern` without a definition, a function and a variable in one declaration, a label named like a typedef, a pointer to an array, and names of more than 15 characters (2).
-3. **Function pointers.** 8 tests of the skip list. Calls are `JSR F_name` or, over segments, `JSR MCFAR` with the name behind it; a pointer needs an indirect call, and its segment in an overlay program.
-4. **Faster passes of `xmas`.** During the songs 23% of the passes take more than a tick of 17,050 cycles, and one tick in 60 is lost to the picture. Those that turn the sky or move the smoke take 18,000 cycles on average, the others 12,000, so moving work from one kind to the other may be enough. Turning two stars at a time in place of three brought most back but made the sky turn in 60 minutes, and the spec allows 30 to 45.
-5. **Faster builds.** The first run of `hello.c` takes 1 second and that of `xmas` 9, nearly all of it in `asm`: 332 of the 343 million cycles for `hello.c`. A third of that reads lines, most of them comments of `crt.asm` and `stdio.asm`. Ideas: a library without comments that `make tools` writes, only the library functions that a program uses, or symbols of the library kept between builds.
-6. **Specs that name old addresses.** Up to 12 specs still put the I/O page at `$D0xx`, where it was before ADR 0105 (`aux-banks`, `firmware-rom`, `memory-manager`, `real-time-clock` and others), some have programs at `$0800`, and 5 have `TBD` for a purpose. An agent that plans from them starts wrong. Check the rest of each against the code while there.
-7. **A shorter `AGENTS.md`.** The list "Current records" links all 161 ADRs, 7,500 of its 18,900 bytes, and every session reads it. `docs/adr/README.md` has the same list with titles. A pointer to it, and to the few records that matter for most changes, would do.
-8. **macOS in CI.** The workflow runs on Linux only, so `crates/window/src/dock.rs`, the speaker on CoreAudio and `make dmg` are built nowhere but on the owner's Mac. A job that builds and lints on macOS would catch a break. The workflow also names its actions by tag (`actions/checkout@v7`), which their owner can move; a commit hash cannot be.
-9. **The first run keeps its redirect.** In native mode a program that is not built yet, or whose source is newer, loses its pipe or redirect (ADR 0100); from the second run on it keeps them (ADR 0159). The shell could queue the build and then the line as it was typed.
-10. **C library functions.** Gone with cc65 or never there: `fgets`, `fgetc`, `stdin` as a stream, `strncpy`, `strncmp`, `atoi`, `malloc` and `free`. The c-testsuite wants `calloc`, `strncpy` and `fgetc`.
+1. **Declarations that `mcc` refuses.** From `features/c-testsuite.skip`: string literals side by side (3), a tentative definition repeated (3), a `typedef` of an anonymous struct (4), a struct tag declared again in an inner block (2), `extern` without a definition, a function and a variable in one declaration, a label named like a typedef, a pointer to an array, and names of more than 15 characters (2).
+2. **Function pointers.** 8 tests of the skip list. Calls are `JSR F_name` or, over segments, `JSR MCFAR` with the name behind it; a pointer needs an indirect call, and its segment in an overlay program.
+3. **Faster passes of `xmas`.** During the songs 23% of the passes take more than a tick of 17,050 cycles, and one tick in 60 is lost to the picture. Those that turn the sky or move the smoke take 18,000 cycles on average, the others 12,000, so moving work from one kind to the other may be enough. Turning two stars at a time in place of three brought most back but made the sky turn in 60 minutes, and the spec allows 30 to 45.
+4. **Faster builds.** The first run of `hello.c` takes 1 second and that of `xmas` 9, nearly all of it in `asm`: 332 of the 343 million cycles for `hello.c`. A third of that reads lines, most of them comments of `crt.asm` and `stdio.asm`. Ideas: a library without comments that `make tools` writes, only the library functions that a program uses, or symbols of the library kept between builds.
+5. **Specs that name old addresses.** Up to 12 specs still put the I/O page at `$D0xx`, where it was before ADR 0105 (`aux-banks`, `firmware-rom`, `memory-manager`, `real-time-clock` and others), some have programs at `$0800`, and 5 have `TBD` for a purpose. An agent that plans from them starts wrong. Check the rest of each against the code while there.
+6. **A shorter `AGENTS.md`.** The list "Current records" links all 161 ADRs, 7,500 of its 18,900 bytes, and every session reads it. `docs/adr/README.md` has the same list with titles. A pointer to it, and to the few records that matter for most changes, would do.
+7. **macOS in CI.** The workflow runs on Linux only, so `crates/window/src/dock.rs`, the speaker on CoreAudio and `make dmg` are built nowhere but on the owner's Mac. A job that builds and lints on macOS would catch a break. The workflow also names its actions by tag (`actions/checkout@v7`), which their owner can move; a commit hash cannot be.
+8. **The first run keeps its redirect.** In native mode a program that is not built yet, or whose source is newer, loses its pipe or redirect (ADR 0100); from the second run on it keeps them (ADR 0159). The shell could queue the build and then the line as it was typed.
+9. **C library functions.** Gone with cc65 or never there: `fgets`, `fgetc`, `stdin` as a stream, `strncpy`, `strncmp`, `atoi`, `malloc` and `free`. The c-testsuite wants `calloc`, `strncpy` and `fgetc`.

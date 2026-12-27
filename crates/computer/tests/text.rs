@@ -570,3 +570,19 @@ fn dots_waits_for_a_key_and_mandel_breaks_after_a_row() {
     let painted = page(&mut m, 1)[..320].iter().filter(|&&b| b != 0).count();
     assert!(painted >= 16, "{painted}");
 }
+
+/// RND is xorshift with 7, 9 and 8. Its sequence is part of what programs draw.
+#[test]
+fn rnd_follows_its_sequence_from_every_seed() {
+    let mut m = machine();
+    for seed in 0..=0xffff_u16 {
+        poke(&mut m, 0x0c, &seed.to_le_bytes());
+        call(&mut m, 0xffe4, 0, 0, 0);
+        let mut want = seed.max(1);
+        want ^= want << 7;
+        want ^= want >> 9;
+        want ^= want << 8;
+        assert_eq!(peek_word(&m, 0x0c), usize::from(want), "seed {seed}");
+        assert_eq!(m.cpu.core.a, want as u8, "seed {seed}");
+    }
+}

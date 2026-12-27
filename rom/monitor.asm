@@ -77,9 +77,7 @@ crout:
 dispatch:
   LDA #0
   STA $3C
-  JSR skipsp
-  LDA $3C
-  CMP $3B
+  JSR rest_empty
   BNE ds_go
   LDA #0
   STA $1F
@@ -104,9 +102,7 @@ ds_notr:
   JMP cmd_d
 ds_notdcmd:
   JSR is_g_only
-  BCS ds_notge
-  JMP bad
-ds_notge:
+  BCC bad
   JSR is_g_space
   BCS ds_notgs
   JMP cmd_g
@@ -124,19 +120,15 @@ ds_notd:
   JMP ASMCONT
 ds_nocont:
   JSR try_range
-  BCS ds_notrng
-  JMP dump
-ds_notrng:
-  JSR try_one
   BCC do_dump
-  JMP bad
+  JSR try_one
+  BCS bad
 do_dump:
   JMP dump
 
 bad:
-  LDA #<s_invalid
-  LDX #>s_invalid
-  JSR print_ax
+  LDY #S_INVALID
+  JSR print_y
   LDY #0
 bd_line:
   CPY $3B
@@ -219,16 +211,38 @@ sh_lp:
   STA $3D
   RTS
 
+; Parse an address into $29/$2A, or the end of a range into $2B/$2C. Carry set:
+; there is none. try_keep remembers the start of the line in $3F first.
+try_keep:
+  LDA $3C
+  STA $3F
 parse_addr:
-  JSR skipsp
+  JSR parse_num
+  BCS pa_rts
+  LDA $3D
+  STA $29
+  LDA $3E
+  STA $2A
+pa_rts:
+  RTS
+
+parse_end:
+  JSR parse_num
+  BCS pa_rts
+  LDA $3D
+  STA $2B
+  LDA $3E
+  STA $2C
+  RTS
+
+parse_num:
+  JSR rest_empty ; carry is set when it is
+  BEQ pa_rts
   LDY $3C
-  CPY $3B
-  BEQ pa_fail
   LDA buffer,Y
   CMP #$24
   BNE pa_go
-  INY
-  STY $3C
+  INC $3C
 pa_go:
   LDA #0
   STA $3D
@@ -244,94 +258,34 @@ pa_lp:
   INC $39
   LDX $39
   CPX #5
-  BCS pa_fail
+  BCS pa_rts
   JSR shl4
   INC $3C
   JMP pa_lp
 pa_end:
-  LDA $39
-  BEQ pa_fail
-  LDA $3D
-  STA $29
-  LDA $3E
-  STA $2A
-  CLC
-  RTS
-pa_fail:
-  SEC
-  RTS
-
-parse_end:
-  JSR skipsp
-  LDY $3C
-  CPY $3B
-  BEQ pe_fail
-  LDA buffer,Y
-  CMP #$24
-  BNE pe_go
-  INY
-  STY $3C
-pe_go:
   LDA #0
-  STA $3D
-  STA $3E
-  STA $39
-pe_lp:
-  LDY $3C
-  CPY $3B
-  BEQ pe_end
-  LDA buffer,Y
-  JSR hexval
-  BCS pe_end
-  INC $39
-  LDX $39
-  CPX #5
-  BCS pe_fail
-  JSR shl4
-  INC $3C
-  JMP pe_lp
-pe_end:
-  LDA $39
-  BEQ pe_fail
-  LDA $3D
-  STA $2B
-  LDA $3E
-  STA $2C
-  CLC
-  RTS
-pe_fail:
-  SEC
+  CMP $39        ; carry set without a digit
   RTS
 
 parse_byte:
-  JSR skipsp
+  JSR rest_empty
+  BEQ pb_bad
   LDY $3C
-  CPY $3B
-  BNE pb_have
-  SEC
-  RTS
-pb_have:
   LDA buffer,Y
   CMP #$24
-  BNE pb_0x
-  INY
-  STY $3C
-  JMP pb_digs
-pb_0x:
+  BEQ pb_skip
   CMP #$30
   BNE pb_digs
   INY
   CPY $3B
-  BEQ pb_nx
+  BEQ pb_digs
   LDA buffer,Y
   JSR toupper
   CMP #$58
-  BNE pb_nx
+  BNE pb_digs
+pb_skip:
   INY
   STY $3C
-  JMP pb_digs
-pb_nx:
-  LDY $3C
 pb_digs:
   LDA #0
   STA $3D
@@ -385,26 +339,21 @@ rest_empty:
   CMP $3B
   RTS
 
+; Carry clear when the word at words+X is the rest of the line.
 word_at:
-  STA $22
-  STX $23
   LDY $3C
 wa_lp:
-  LDX #0
-  LDA ($22,X)
+  LDA words,X
   BEQ wa_end
-  STA $38
   CPY $3B
   BEQ wa_no
   LDA buffer,Y
   JSR toupper
-  CMP $38
+  CMP words,X
   BNE wa_no
+  INX
   INY
-  INC $22
   BNE wa_lp
-  INC $23
-  JMP wa_lp
 wa_end:
   CPY $3B
   BNE wa_no
@@ -415,33 +364,27 @@ wa_no:
   RTS
 
 is_quit:
-  LDA #<w_x
-  LDX #>w_x
+  LDX #W_X
   JSR word_at
   BCC iq_yes
-  LDA #<w_q
-  LDX #>w_q
+  LDX #W_Q
   JSR word_at
   BCC iq_yes
-  LDA #<w_quit
-  LDX #>w_quit
+  LDX #W_QUIT
   JSR word_at
   BCC iq_yes
-  LDA #<w_exit
-  LDX #>w_exit
-  JMP word_at
+  LDX #W_EXIT
+  BNE word_at
 iq_yes:
   RTS
 
 is_r:
-  LDA #<w_r
-  LDX #>w_r
-  JMP word_at
+  LDX #W_R
+  BNE word_at
 
 is_g_only:
-  LDA #<w_g
-  LDX #>w_g
-  JMP word_at
+  LDX #W_G
+  BNE word_at
 
 is_d:
   JSR peek
@@ -500,16 +443,13 @@ try_addr_g:
   BNE tag_no
   STY $3B
   JSR parse_addr
-  BCS tag_fail
+  BCS tag_no
   JSR rest_empty
-  BNE tag_fail
+  BNE tag_no
   LDA $3F
   STA $3B
   CLC
   RTS
-tag_fail:
-  LDA $3F
-  STA $3B
 tag_no:
   LDA $37
   STA $3C
@@ -519,35 +459,30 @@ tag_no:
   RTS
 
 try_deposit:
-  LDA $3C
-  STA $3F
-  JSR parse_addr
+  JSR try_keep
   BCS td_no
   JSR peek
   CMP #$3A
   BNE td_no
   INC $3C
-  JSR skipsp
-  LDA $3C
-  CMP $3B
+  JSR rest_empty
   BEQ td_no
-  LDA $3C
   PHA
 td_scan:
-  JSR skipsp
-  LDA $3C
-  CMP $3B
+  JSR rest_empty
   BEQ td_hex
   JSR parse_byte
-  BCS td_asm
-  JMP td_scan
+  BCC td_scan
+  PLA
+  JSR ASMLINE
+td_ok:
+  CLC
+  RTS
 td_hex:
   PLA
   STA $3C
 td_lp:
-  JSR skipsp
-  LDA $3C
-  CMP $3B
+  JSR rest_empty
   BEQ td_ok
   JSR parse_byte
   BCS td_no
@@ -557,14 +492,6 @@ td_lp:
   BNE td_lp
   INC $2A
   JMP td_lp
-td_ok:
-  CLC
-  RTS
-td_asm:
-  PLA
-  JSR ASMLINE
-  CLC
-  RTS
 td_no:
   LDA $3F
   STA $3C
@@ -572,43 +499,29 @@ td_no:
   RTS
 
 try_range:
-  LDA $3C
-  STA $3F
-  JSR parse_addr
-  BCS tr_no
+  JSR try_keep
+  BCS td_no
   JSR peek
   CMP #$2E
-  BNE tr_no
+  BNE td_no
   INC $3C
   JSR parse_end
-  BCS tr_no
+  BCS td_no
   JSR rest_empty
-  BNE tr_no
+  BNE td_no
   CLC
-  RTS
-tr_no:
-  LDA $3F
-  STA $3C
-  SEC
   RTS
 
 try_one:
-  LDA $3C
-  STA $3F
-  JSR parse_addr
-  BCS to_no
+  JSR try_keep
+  BCS td_no
   JSR rest_empty
-  BNE to_no
+  BNE td_no
   LDA $29
   STA $2B
   LDA $2A
   STA $2C
   CLC
-  RTS
-to_no:
-  LDA $3F
-  STA $3C
-  SEC
   RTS
 
 cmd_g:
@@ -629,23 +542,18 @@ go_done:
   BEQ cg_brk
   CMP #3
   BEQ cg_int
-  JMP cg_unk
-cg_brk:
-  LDA #<s_brk
-  LDX #>s_brk
-  JSR print_ax
-  JMP crout
-cg_int:
-  LDA #<s_int
-  LDX #>s_int
-  JSR print_ax
-  JMP crout
-cg_unk:
-  LDA #<s_unk
-  LDX #>s_unk
-  JSR print_ax
+  LDY #S_UNK
+  JSR print_y
   LDA $2E
   JSR print_hex
+  JMP crout
+cg_brk:
+  LDY #S_BRK
+  BNE cg_say
+cg_int:
+  LDY #S_INT
+cg_say:
+  JSR print_y
   JMP crout
 cg_out:
   RTS
@@ -806,58 +714,26 @@ print_hex:
   JMP COUT
 
 print_state:
-  LDA #$41
-  JSR COUT
-  LDA #$3D
-  JSR COUT
-  LDA #$24
-  JSR COUT
+  LDY #S_A
+  JSR print_y
   LDA $2F
   JSR print_hex
-  LDA #$20
-  JSR COUT
-  LDA #$4E
-  JSR COUT
-  LDA #$3D
-  JSR COUT
+  LDY #S_N
+  JSR print_y
   LDA $30
-  CLC
-  ADC #$30
-  JSR COUT
-  LDA #$20
-  JSR COUT
-  LDA #$5A
-  JSR COUT
-  LDA #$3D
-  JSR COUT
+  JSR print_dig
+  LDY #S_Z
+  JSR print_y
   LDA $31
-  CLC
-  ADC #$30
-  JSR COUT
-  LDA #$20
-  JSR COUT
-  LDA #$50
-  JSR COUT
-  LDA #$43
-  JSR COUT
-  LDA #$3D
-  JSR COUT
-  LDA #$24
-  JSR COUT
+  JSR print_dig
+  LDY #S_PC
+  JSR print_y
   LDA $33
   JSR print_hex
   LDA $32
   JSR print_hex
-  LDA #$20
-  JSR COUT
-  LDA #$43
-  JSR COUT
-  LDA #$59
-  JSR COUT
-  LDA #$43
-  JSR COUT
-  LDA #$3D
-  JSR COUT
+  LDY #S_CYC
+  JSR print_y
   JSR print_cyc
   JMP crout
 
@@ -883,17 +759,16 @@ pc_div:
 pc_done:
   CPX #0
   BNE pc_pr
-  LDA #$30
+  TXA
+print_dig:
+  ORA #$30
   JMP COUT
 pc_pr:
   DEX
   STX $38
   LDA $40,X
-  CLC
-  ADC #$30
-  JSR COUT
+  JSR print_dig
   LDX $38
-  CPX #0
   BNE pc_pr
   RTS
 
@@ -918,70 +793,80 @@ d10s:
   LDA $37
   RTS
 
-print_ax:
-  STA $22
-  STX $23
-ps_lp:
-  LDX #0
-  LDA ($22,X)
-  BEQ ps_out
+; Print the string at strings+Y up to its NUL. COUT keeps Y.
+py_out:
   JSR COUT
-  INC $22
-  BNE ps_lp
-  INC $23
-  JMP ps_lp
-ps_out:
+  INY
+print_y:
+  LDA strings,Y
+  BNE py_out
   RTS
 
-w_x:
+; Words and strings, and where each starts.
+W_X      = 0
+W_Q      = 2
+W_R      = 4
+W_G      = 6
+W_QUIT   = 8
+W_EXIT   = 13
+words:
   .text "X"
   .byte 0
-w_q:
   .text "Q"
   .byte 0
-w_r:
   .text "R"
   .byte 0
-w_g:
   .text "G"
   .byte 0
-w_quit:
   .text "QUIT"
   .byte 0
-w_exit:
   .text "EXIT"
   .byte 0
-s_invalid:
+S_INVALID = 0
+S_BRK    = 18
+S_INT    = 40
+S_UNK    = 46
+S_A      = 69
+S_N      = 73
+S_Z      = 77
+S_PC     = 81
+S_CYC    = 87
+strings:
   .text "invalid command: "
   .byte 0
-s_brk:
   .text "BRK stopped execution"
   .byte 0
-s_int:
   .text "break"
   .byte 0
-s_unk:
   .text "unimplemented opcode $"
+  .byte 0
+  .text "A=$"
+  .byte 0
+  .text " N="
+  .byte 0
+  .text " Z="
+  .byte 0
+  .text " PC=$"
+  .byte 0
+  .text " CYC="
   .byte 0
 
 COUT:
   STA $4F
-  LDX #0
+  LDX #9
 c_sv:
   LDA $00,X
   STA $50,X
-  INX
-  CPX #10
-  BNE c_sv
+  DEX
+  BPL c_sv
   LDA $4F
   JSR KERNOUT
-  LDX #0
+  LDX #9
 c_rs:
   LDA $50,X
   STA $00,X
-  INX
-  CPX #10
-  BNE c_rs
+  DEX
+  BPL c_rs
   LDA $4F
   RTS
 

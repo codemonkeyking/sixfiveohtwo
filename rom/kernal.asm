@@ -146,15 +146,13 @@ scroll:
   TXA
   PHA
   LDX #0
-  JSR mmrows
-  PLA
-  TAX
-  RTS
+  BEQ sc_rows
 
 rscroll:
   TXA
   PHA
   LDX #28
+sc_rows:
   JSR mmrows
   PLA
   TAX
@@ -243,40 +241,17 @@ rnd:
   ORA $0D
   BNE rnd_xs
   INC $0C
+; x ^= x << 7, x ^= x >> 9, x ^= x << 8, a byte at a time.
 rnd_xs:
-  LDA $0C
-  STA $08
   LDA $0D
-  STA $09
-  LDY #7
-rnd_l7:
-  ASL $08
-  ROL $09
-  DEY
-  BNE rnd_l7
+  LSR A
   LDA $0C
-  EOR $08
-  STA $0C
-  LDA $0D
-  EOR $09
+  ROR A
+  EOR $0D
   STA $0D
-  LDA $0C
-  STA $08
-  LDA $0D
-  STA $09
-  LDY #9
-rnd_r9:
-  LSR $09
-  ROR $08
-  DEY
-  BNE rnd_r9
-  LDA $0C
-  EOR $08
+  ROR A
+  EOR $0C
   STA $0C
-  LDA $0D
-  EOR $09
-  STA $0D
-  LDA $0C
   EOR $0D
   STA $0D
   LDA $0C
@@ -311,25 +286,19 @@ wrap_lf:
   LDA $25
   CMP #24
   BEQ wrap_rts
+wrap_step:
   JSR wrap_adv
   JMP wrap_next
 wrap_sp:
   LDA $24
   CMP $11
   BEQ wrap_sp1
-  BCC wrap_sp1
-  JSR wrap_cr
-  LDA $25
-  CMP #24
-  BEQ wrap_rts
-  JSR wrap_adv
-  JMP wrap_next
+  BCS wrap_lf
 wrap_sp1:
   LDA #$20
   JSR chrout
   JSR wrap_fix
-  JSR wrap_adv
-  JMP wrap_next
+  JMP wrap_step
 wrap_out:
   LDA $24
   CMP $10
@@ -343,8 +312,7 @@ wrap_need:
   LDA $24
   CMP $11
   BEQ wrap_nc
-  BCC wrap_nc
-  JMP wrap_need1
+  BCS wrap_need1
 wrap_nc:
   LDA $11
   SEC
@@ -553,67 +521,33 @@ hplot_rts:
 ; $01 = Y, $12/$13 = X. C=0 and $02/$03 = Y*320+X, or C=1 invalid.
 bitaddr:
   LDA $13
-  BNE bit_xhi
-  JMP bit_y
-bit_xhi:
+  BEQ bit_y
   CMP #2
-  BCC bit_x1
-  SEC
-  RTS
-bit_x1:
+  BCS bit_rts
   LDA $12
   CMP #$40
-  BCC bit_y
-  SEC
-  RTS
+  BCS bit_rts
 bit_y:
   LDA $01
   CMP #200
-  BCC bit_mul
-  SEC
-  RTS
-bit_mul:
+  BCS bit_rts
+; Y * 256 + Y * 64: two shifts right leave Y * 64 in A and $02, and C = 0.
   LDA #0
   STA $02
   LDA $01
+  LSR A
+  ROR $02
+  LSR A
+  ROR $02
+  ADC $01
   STA $03
-  LDA $01
-  STA $04
-  LDA #0
-  STA $05
-  ASL $04
-  ROL $05
-  ASL $04
-  ROL $05
-  ASL $04
-  ROL $05
-  ASL $04
-  ROL $05
-  ASL $04
-  ROL $05
-  ASL $04
-  ROL $05
-  CLC
-  LDA $02
-  ADC $04
-  STA $02
-  LDA $03
-  ADC $05
-  STA $03
-  CLC
   LDA $02
   ADC $12
   STA $02
   LDA $03
   ADC $13
   STA $03
-  LDA $03
-  CMP #$FA
-  BCC bit_ok
-  SEC
-  RTS
-bit_ok:
-  CLC
+bit_rts:
   RTS
 
 * = $FD79
@@ -800,10 +734,7 @@ hline_n:
   STA MMOFF
   LDA $03
   STA MMOFF+1
-  LDA $14
-  STA MMLEN
-  LDA $15
-  STA MMLEN+1
+  JSR mainlen
   LDA #0
   STA MMCMD
   RTS
@@ -855,13 +786,7 @@ smul:
   PHA
   LDA $01
   BPL smul_a
-  LDA #0
-  SEC
-  SBC $00
-  STA $00
-  LDA #0
-  SBC $01
-  STA $01
+  JSR neg0
 smul_a:
   LDA $03
   BPL smul_b
@@ -876,13 +801,9 @@ smul_b:
   JSR umul
   PLA
   BPL smul_ok
-  SEC
-  LDA #0
-  SBC $04
-  STA $04
-  LDA #0
-  SBC $05
-  STA $05
+; Negate $04-$07, only $04/$05, or $00/$01. Clobbers A.
+neg32:
+  JSR neg4
   LDA #0
   SBC $06
   STA $06
@@ -890,6 +811,24 @@ smul_b:
   SBC $07
   STA $07
 smul_ok:
+  RTS
+neg4:
+  SEC
+  LDA #0
+  SBC $04
+  STA $04
+  LDA #0
+  SBC $05
+  STA $05
+  RTS
+neg0:
+  SEC
+  LDA #0
+  SBC $00
+  STA $00
+  LDA #0
+  SBC $01
+  STA $01
   RTS
 
 ; 32-bit $04-$07 / 16-bit $00/$01 -> quot $04/$05 rem $06/$07. C=1 and the
@@ -944,29 +883,11 @@ sdiv_go:
   PHA
   LDA $01
   BPL sdiv_n
-  LDA #0
-  SEC
-  SBC $00
-  STA $00
-  LDA #0
-  SBC $01
-  STA $01
+  JSR neg0
 sdiv_n:
   LDA $07
   BPL sdiv_d
-  LDA #0
-  SEC
-  SBC $04
-  STA $04
-  LDA #0
-  SBC $05
-  STA $05
-  LDA #0
-  SBC $06
-  STA $06
-  LDA #0
-  SBC $07
-  STA $07
+  JSR neg32
 sdiv_d:
   JSR udiv
   PLA
@@ -974,13 +895,7 @@ sdiv_d:
   RTS
 sdiv_s:
   BPL sdiv_ok
-  LDA #0
-  SEC
-  SBC $04
-  STA $04
-  LDA #0
-  SBC $05
-  STA $05
+  JSR neg4
 sdiv_ok:
   CLC
   RTS
@@ -2372,13 +2287,7 @@ fe_ok:
   STA $05
   STA $39
   BPL fe_div
-  SEC
-  LDA #0
-  SBC $04
-  STA $04
-  LDA #0
-  SBC $05
-  STA $05
+  JSR neg4
 fe_div:
   JSR udiv
   LDA $04
@@ -2391,13 +2300,7 @@ fe_div:
   JSR udiv
   LDA $39
   BPL fe_put
-  SEC
-  LDA #0
-  SBC $04
-  STA $04
-  LDA #0
-  SBC $05
-  STA $05
+  JSR neg4
   LDA #0
   SBC $08
   STA $08
@@ -2627,6 +2530,7 @@ spraddr:
   STA MMOFF+1
   LDA #0
   ROR A
+bank1at:
   STA MMOFF
   LDA #1
   STA MMBANK
@@ -2915,10 +2819,7 @@ trnaddr:
   ASL A
   ASL A
   ASL A
-  STA MMOFF
-  LDA #1
-  STA MMBANK
-  RTS
+  JMP bank1at
 
 ; Sine of angle A (256 to a turn) x 256: low byte in A, high byte in Y.
 ; Clobbers X and $09. From 62 to 64 it rounds to 256.

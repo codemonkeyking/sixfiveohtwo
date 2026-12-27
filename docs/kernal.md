@@ -105,7 +105,7 @@ Commands run at once and add no cycles. Offsets wrap at 16 bits inside the bank.
 | `$00`/`$01` | UMUL/SMUL A | 16-bit factor; also general scratch |
 | `$02`/`$03` | UMUL/SMUL B | 16-bit factor |
 | `$04`–`$07` | product | 32-bit little-endian result |
-| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, RND, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, the shapes, the sprites, and WAVPLAY |
+| `$00`–`$09` | scratch | Clobbered by CHROUT, SCROLL, RSCROLL, CLS, SETPAL, GETPAL, WRAP, PRINT, PRINTN, BCLS, HPLOT, HLINE, UMUL, SMUL, UDIV, SDIV, USQRT, LINE, the shapes, the sprites, and WAVPLAY |
 
 Do not keep live pointers in `$00`–`$09` across those calls. SETPAL and GETPAL leave `$0A`/`$0B` as the caller set them.
 
@@ -455,13 +455,13 @@ Fetches four bytes from text bank `$1300 + (X × 4)` to (`$0A`, `$0B`) for X = 0
 
 ## RND — `$FFE4`
 
-Updates the 16-bit seed at `$0C`/`$0D` (xorshift) and returns the low byte in A. A zero seed is bumped to 1 before the shift so the generator cannot stick at zero. Does not write glyph, color, or palette RAM.
+Updates the 16-bit seed at `$0C`/`$0D` (xorshift with 7, 9 and 8) and returns the low byte in A. A zero seed is bumped to 1 before the shift so the generator cannot stick at zero. Does not write glyph, color, or palette RAM.
 
 | | |
 | --- | --- |
 | In | Seed `$0C`/`$0D` |
 | Out | A = next byte; seed advanced |
-| Clobbers | A, Y, `$08`–`$09` |
+| Clobbers | A |
 
 ## WAIT — `$FCA8`
 

@@ -118,11 +118,11 @@ mhex:
 
 mcr:
   LDA #$0D
-  JMP mout
+  BNE mout
 
 msp:
   LDA #$20
-  JMP mout
+  BNE mout
 
 ; Print the string at strtab+X up to its NUL.
 pstr:
