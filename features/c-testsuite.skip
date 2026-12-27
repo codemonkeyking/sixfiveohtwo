@@ -2,7 +2,7 @@
 # One "NNNNN reason" per line. The run fails when a test not listed here fails,
 # and when a listed test passes: remove it from this list when a change fixes it.
 00025 library function declared without its header
-00040 library function calloc
+00040 eight queens, which takes longer than the suite waits
 00078 local array larger than the 250-byte frame
 00084 variadic macro (C99)
 00097 variadic macro (C99)
@@ -14,9 +14,6 @@
 00168 assumes a 32-bit int
 00175 float and double
 00178 float and double
-00179 library function strncpy
-00187 library function fgetc
-00189 stdout as a stream
 00195 float and double
 00200 long long (C99)
 00203 long long

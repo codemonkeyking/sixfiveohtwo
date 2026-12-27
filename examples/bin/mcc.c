@@ -110,6 +110,8 @@ static void finish(void)
         /* four 256-byte stream buffers, then four 16-byte records (ADR 0090) */
         bssoff += 1088;
     }
+    /* the heap: up to the overlay window or the shell (ADR 0166) */
+    fprintf(outf, "MCHEAP = MCEND+%u\nMCHLIM = $%04X\n", (unsigned)(bssoff + 1), nseg ? 0x7800u : 0xBB00u);
     fprintf(outf, "MCBSS = $%04X\nMCOVSEGS = %u\n", (unsigned)bssoff, (unsigned)nseg);
     if (overlay) {
         for (i = 0; i < nfuncs; ++i) {

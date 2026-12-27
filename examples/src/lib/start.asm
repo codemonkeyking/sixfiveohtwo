@@ -52,6 +52,7 @@ MCSYSRN = $D92D
 MCOVBASE = $7800
 MCOVSIZE = $4000
 MCSHELL  = $BB00 ; the resident shell starts here (ADR 0110)
+MCSTDHO = $08A0 ; 1 holds back a redirect (ADR 0077)
 MCMMMAIN = $0880
 MCMMOFF = $0882
 MCMMBANK = $0884

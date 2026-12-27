@@ -169,3 +169,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0163](0163-macos-in-ci.md) | A check on macOS that is not required, and actions named by commit | Accepted |
 | [0164](0164-programs-get-what-they-use.md) | Programs get what they use of a library, by `.need` in both assemblers | Accepted |
 | [0165](0165-build-then-run-the-line-again.md) | After a native build the shell runs the typed command again | Accepted |
+| [0166](0166-a-heap-for-c.md) | A heap for C behind the program, and streams without buffers for the screen | Accepted |
