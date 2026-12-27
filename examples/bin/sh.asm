@@ -128,6 +128,8 @@ KUP      = $10
 KDOWN    = $0E
 KHOME    = $01
 KEND     = $05
+SEGPG    = $FB   ; bank 1 $FB00: the command as it was typed, for d_build (ADR 0165)
+MAXBUILD = 8     ; builds in a row before the shell gives up
 WORDPG   = $EB   ; bank 1 $EB00: the last word of the previous command, for $_, and
                  ;   from $EC00 a page for each script: its name and arguments (ADR 0152)
 PART2    = $C800 ; the second part of the shell, 2,048 bytes (ADR 0144)
@@ -625,6 +627,10 @@ pr_line:
   STA LINE,Y
   JSR quote       ; protect what is in quotes, and take the first command
 pr_seg:
+  LDA #<LINE      ; it runs again if its program has to be built first
+  LDX #>LINE
+  LDY #SEGPG
+  JSR pgput
   JSR vexp        ; variables first
   JSR vset
   BCS prj         ; the line set one
@@ -758,6 +764,7 @@ eq_cr:
 settle:
   LDA #0
   STA queued
+  STA built
   LDA #$FF
   STA FD
   JSR sys_close
@@ -1355,8 +1362,11 @@ s_dot:
 m_sep:
   .text ": "
   .byte 0
+t_nob:
+  .text "cannot build"
+  .byte 0
 m_run:
-  .text "run "
+  .text "run -l "
   .byte 0
 ; ---------------------------------------------------------------------------
 ; Pipelines and redirects, parsed here (ADR 0101). A line with a bare | < or >
@@ -2421,6 +2431,8 @@ status:
   .byte 0         ; $?: the exit status of the last command
 queued:
   .byte 0         ; not 0 while a line from the queue runs
+built:
+  .byte 0         ; programs built since the prompt or the script went on
 qrest:
   .byte 0         ; not 0 while there is more of that line
 
@@ -3507,9 +3519,16 @@ part3:
   PLA
   JMP pg_run
 
-; A source file: the host left its path in IOBUF. Queue "run <path> <args>"
-; (built in CWDBUF) and let the queue build it, then run the image.
+; A source file: the host left its path in IOBUF. Queue "run -l <path>" (made in
+; CWDBUF) and then the command as it was typed. run puts what builds the program
+; between them, so the command keeps its pipe and its redirects (ADR 0165). The
+; rest of the pipe is dropped now. A source from the future is always newer than its image, so there is
+; an end to building.
 d_build:
+  INC built
+  LDA built
+  CMP #MAXBUILD
+  BCS db_future
   LDX #0
   LDY #0
 db_run:
@@ -3523,48 +3542,41 @@ db_path:
   LDX #0
 db_cp:
   LDA IOBUF,X
-  BEQ db_sp
+  BEQ db_q
   JSR encode
   STA CWDBUF,Y
   INX
   INY
   BNE db_cp
-db_sp:
-  LDA #0
-  LDX WORDN
-  CPX #2
-  BCC db_end
-  LDA #$20
-  STA CWDBUF,Y
-  INY
-  LDX WORDS+1
-db_args:
-  LDA ARGBUF,X
-  CMP #$20
-  BEQ db_put
-  JSR encode      ; the queue reads the line again
-db_put:
-  STA CWDBUF,Y
-  CMP #0
-  BEQ db_q
-  INX
-  INY
-  BNE db_args
-db_end:
-  STA CWDBUF,Y
 db_q:
-  LDA #<CWDBUF
+  STA CWDBUF,Y
   STA PATHPTR
   LDA #>CWDBUF
   STA PATHPTR+1
   JSR sys_queue
+  BCS db_long
+  LDY #SEGPG
+  JSR pgget
+  LDA #0
+  STA PATHPTR
+  LDA #>ARGBUF
+  STA PATHPTR+1
+  JSR sys_queue
   BCC db_done
-  LDA #<t_args    ; too long for the queue
+db_long:          ; the command is too long, or the queue is full
+  JSR qdrop
+  LDA #<t_args
   LDX #>t_args
+db_err:
   JSR plerr
   JSR perr
 db_done:
+  JSR plkill
   JMP prompt
+db_future:
+  LDA #<t_nob
+  LDX #>t_nob
+  BNE db_err
 
 ; Messages that only the shell prints (ADR 0153), all while no program runs.
 t_mfa:

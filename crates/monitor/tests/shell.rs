@@ -8,7 +8,7 @@ use std::rc::Rc;
 use common::*;
 use six_computer::Computer;
 use six_monitor::*;
-use six_testroot::repository;
+use six_testroot::{program, repository};
 
 #[test]
 fn boot() {
@@ -761,38 +761,40 @@ fn wildcards_that_do_not_fit_drop_the_queue() {
 /// characters.
 #[test]
 fn a_line_too_long_for_the_queue_says_so() {
-    let root = root_with(&[("p.asm", "  RTS\n")]);
-    for name in numbers("d/file", 12) {
-        root.write(&name, "");
-    }
-    let mut s = building(root, b"\x00\x0a\x60");
-    s.want("./p.asm one", "run /p.asm one\n");
-    s.want("./p.asm d/*", "too many arguments\n");
+    let mut s = building(root_with(&[("p.asm", "  RTS\n")]));
+    let long = format!("./p.asm {}", "x".repeat(71));
+    s.want(&format!("{long}x"), "too many arguments\n");
+    assert!(!s.root.exists("p.img"));
+    let stages = "run -l /p.asm\nasm -o /p.img /p.asm\n";
+    s.want(&long, &format!("{stages}{long}\n"));
 }
 
-/// Its arguments are not expanded or split again (ADR 0156).
+/// After the build it runs as it was typed, and its arguments are not expanded
+/// or split again (ADR 0156, ADR 0165).
 #[test]
 fn a_line_that_builds_keeps_its_arguments() {
-    let root = root_with(&[("p.asm", "  RTS\n"), ("q r.asm", "  RTS\n"), ("a", "")]);
-    let mut s = building(root, &binary_of("examples/bin/echo.asm"));
+    let echo = program("echo");
+    let root = root_with(&[("p.asm", &*echo), ("q r.asm", &*echo), ("a", "")]);
+    let mut s = building(root);
+    s.enter("X='$Y  *'");
     for (line, want) in [
-        ("./p.asm '*' \"it's\" '$X' ? c", "/p.asm * it's $X a c"),
-        ("X='$Y  *'", ""),
-        ("./p.asm $X '|' ';'", "/p.asm $Y  * | ;"),
-        ("'./q r.asm' 1", "/q r.asm 1"),
+        ("./p.asm '*' \"it's\" '$X' ? c", "* it's $X a c"),
+        ("./p.asm $X '|' ';'", "$Y  * | ;"),
+        ("'./q r.asm' 1", "1"),
     ] {
-        let want = match want {
-            "" => String::new(),
-            want => format!("run {want}\n{want}\n"),
-        };
-        s.want(line, &want);
+        for image in ["p.img", "q r.img"] {
+            let _ = std::fs::remove_file(s.root.join(image));
+        }
+        let got = s.enter(line);
+        assert!(got.contains("run -l "), "{got}");
+        assert!(got.ends_with(&format!("\n{want}\n/$ ")), "{got}");
     }
 }
 
-/// A shell that builds sources in the machine, with this program as the tools.
-fn building(root: six_testroot::Root, tool: &[u8]) -> Session {
+/// A shell that builds sources in the machine.
+fn building(root: six_testroot::Root) -> Session {
     for name in ["run", "cc", "asm"] {
-        root.write(&format!("bin/{name}"), tool);
+        root.copy(&format!("examples/bin/{name}"), &format!("bin/{name}"));
     }
     let mut fs = mount(root.path());
     fs.native_build = true;

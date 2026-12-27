@@ -18,7 +18,7 @@ Feature: Native build (ADR 0100)
     And native build is on with the toolchain installed
     When I enter the shell command "hello"
     Then the shell shows "H"
-    And the shell shows "run /bin/hello.asm\nasm -o /bin/hello.img /bin/hello.asm\n/bin/hello.img"
+    And the shell shows "run -l /bin/hello.asm\nasm -o /bin/hello.img /bin/hello.asm\nhello\n"
     And the file "bin/hello.img" holds the bytes "00 0A A9 48 20 D2 FF 60"
     And there is no file "bin/hello"
 
@@ -39,7 +39,6 @@ Feature: Native build (ADR 0100)
     And native build is on with the toolchain installed
     When I enter the shell command "'./my say.asm' '*' '$X;' 'a  b'"
     Then the shell shows "* $X;"
-    And the shell shows "'/my say.img' '*' '$X;' 'a  b'"
     And there is a file "my say.img"
 
   Scenario: An up-to-date image is not rebuilt and a stale one is
@@ -95,6 +94,66 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "cat notes.txt > copy"
     Then the file "copy" holds text "xyz"
     And the shell does not show "run "
+
+  Scenario: The first run keeps its pipe and its redirect
+    Given I write the file "bin/both.asm":
+      """
+      * = $0A00
+      next:
+        JSR $FD0C
+        AND #$7F
+        CMP #$04
+        BEQ done
+        JSR $FDED
+        JMP next
+      done:
+        RTS
+      """
+    And I write the file "hi.c":
+      """
+      #include <stdio.h>
+      int main(int argc, char *argv[]) { printf("hi %s\n", argv[argc - 1]); return 0; }
+      """
+    And I write text "xyz\nabc\n" to "notes.txt"
+    And native build is on with the toolchain installed
+    When I enter the shell command "./hi.c one '$X two' > out && cat out"
+    Then the file "out" holds text "hi $X two\n"
+    And the shell shows "$X two > out\nhi $X two\n"
+    When I write text "old\n" to "log"
+    And I enter the shell command "rm hi.img"
+    And I enter the shell command "./hi.c three >> log"
+    Then the file "log" holds text "old\nhi three\n"
+    When I enter the shell command "rm hi.img"
+    And I enter the shell command "./hi.c n*s.txt | grep notes | cat > last"
+    Then the file "last" holds text "hi notes.txt\n"
+
+  Scenario: A program later in the pipe is built too
+    Given I write the file "up.c":
+      """
+      #include <stdio.h>
+      #include <six.h>
+      int main(void) {
+        int c;
+        while ((c = k_rdkey() & 0x7F) != 4) putchar(c >= 'a' && c <= 'z' ? c - 32 : c);
+        return 0;
+      }
+      """
+    And I write text "xyz\n" to "notes.txt"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cat notes.txt | ./up.c > out"
+    Then the file "out" holds text "XYZ\n"
+
+  Scenario: A source from the future does not build for ever
+    Given I write the file "hello.asm":
+      """
+      * = $0A00
+        RTS
+      """
+    And the file "hello.asm" is from 5000 seconds ahead
+    And native build is on with the toolchain installed
+    When I enter the shell command "./hello.asm"
+    Then the shell shows "./hello.asm\ncannot build\n/$ "
+    And the shell prompt is "/$ "
 
   Scenario: Without the tools native build falls back to the host
     Given I write the file "hello.asm":
