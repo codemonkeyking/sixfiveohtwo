@@ -69,15 +69,18 @@ fn a_root_that_is_none_is_an_error() {
 }
 
 #[test]
-fn the_shell_compiles_c_with_the_toolchain() {
+fn c_programs_need_the_tools_of_the_root() {
     let root = Root::with_shell(&[("hi.c", "int main(void) { return 0; }\n")]);
-    let args = ["-headless", "-cc65", "/nowhere", "-root", text(root.path())];
+    let args = ["-headless", "-root", text(root.path())];
     for cache in [None, Some(root.join("cache"))] {
         let mut world = World::typing("./hi.c\nexit\n");
         world.env.extend(cache.map(|dir| ("SIX_CACHE", dir.into())));
         world.run(&args).unwrap();
         let out = world.output();
-        assert!(out.contains("./hi.c: cc65 not found: /nowhere"), "{out:?}");
+        assert!(
+            out.contains("./hi.c: no C compiler: /bin/cpp is missing"),
+            "{out:?}"
+        );
     }
 }
 

@@ -19,7 +19,6 @@ pub struct Launch {
     /// The processor's clock, or 0 for its default.
     pub hz: i64,
     pub root: Option<PathBuf>,
-    pub cc65: Option<PathBuf>,
     /// The system's include files, which an app has with it. No option sets it.
     pub include: Option<PathBuf>,
     pub headless: bool,
@@ -44,16 +43,11 @@ enum Kind {
 }
 
 /// In the order of the help.
-const OPTIONS: [(&str, Kind, &str); 11] = [
+const OPTIONS: [(&str, Kind, &str); 10] = [
     (
         "build",
         Kind::Text,
-        "build .asm and .c programs with the host (host) or inside the machine (native); default host with -headless, else native",
-    ),
-    (
-        "cc65",
-        Kind::Text,
-        "cc65 toolchain for .c programs (default $SIX_CC65, then tools/cc65)",
+        "build .asm programs, and .c programs out of sight, with the host (host), or all of them in the session (native); default host with -headless, else native",
     ),
     (
         "cycles",
@@ -95,7 +89,7 @@ const OPTIONS: [(&str, Kind, &str); 11] = [
 ];
 
 const USAGE: &str = "\
-Usage: six [-hz n] [-cc65 dir] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-root dir | file.asm ...]
+Usage: six [-hz n] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-root dir | file.asm ...]
 Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.
 ";
 
@@ -205,7 +199,6 @@ impl Launch {
             }
             Kind::Text => match name {
                 "build" => pending.build = value.to_owned(),
-                "cc65" => self.cc65 = path(value),
                 "root" => self.root = path(value),
                 "screenshot" => self.screenshot = path(value),
                 "video" => self.video = path(value),

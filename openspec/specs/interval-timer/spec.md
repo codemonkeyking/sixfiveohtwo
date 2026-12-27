@@ -83,7 +83,7 @@ When a shell program or a monitor GO ends for any reason, the timer MUST stop an
 - **THEN** no interrupt is taken and `$0890` reads `$00`
 
 ### Requirement: The timer keeps to its slot
-Loads of `$0897` and `$089A`–`$089F` MUST return `$00` and stores there MUST change nothing. `include/kernal.asm` and `include/six.h` MUST name the timer's registers.
+Loads of `$0897` and `$089A`–`$089F` MUST return `$00` and stores there MUST change nothing. `include/kernal.asm` and `<six.h>` MUST name the timer's registers.
 
 #### Scenario: Unused bytes
 - **WHEN** a program stores `$FF` to `$0897` and loads it

@@ -49,14 +49,6 @@ A queued stage that fails MUST leave its output unchanged and set a nonzero exit
 - **WHEN** the operator enters `cc -overlay -o /bin/mcc2 bin/mcc.c` and compiles a program with `mcc2`
 - **THEN** the output is the same as that of `mcc`
 
-### Requirement: cc builds the carols player
-`cc -o carols.img carols.c` MUST build `examples/bin/carols.c` inside the machine, unchanged. The program MUST play the same notes, on the same timer ticks, as the cc65 build, and MUST quit on a key.
-
-#### Scenario: Same notes as the cc65 build
-- **GIVEN** both builds of `carols.c` and the same random seed
-- **WHEN** each plays its first song
-- **THEN** the periods and gates stored for each voice are the same on every tick
-
 ### Requirement: -paged keeps the segments in the file
 `cc -paged file.c` MUST compile with `mcc -paged`, and the image MUST hold the segments and run. `-paged` together with `-overlay` MUST print the usage line and build nothing.
 
@@ -68,3 +60,11 @@ A queued stage that fails MUST leave its output unchanged and set a nonzero exit
 #### Scenario: Both options
 - **WHEN** the operator enters `cc -paged -overlay many.c`
 - **THEN** the usage line is shown and there is no `a.out`
+
+### Requirement: cc builds carols
+`cc -o carols.img carols.c` MUST build `examples/bin/carols.c` inside the machine. The program MUST play the notes of its songs, each on its timer tick, and MUST quit on a key.
+
+#### Scenario: The notes are known
+- **GIVEN** the time of day that a test sets
+- **WHEN** the first song plays
+- **THEN** the periods and gates stored for each voice are the recorded ones on every tick

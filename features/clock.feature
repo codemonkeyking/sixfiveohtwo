@@ -7,6 +7,7 @@ Feature: Analog clock in C (examples/bin/clock.c)
   Background:
     Given a reset processor
     And a file workspace
+    And the root has the C tools
     And the root has the file "bin/clock.c" from "examples/bin/clock.c"
 
   Scenario: The opening face

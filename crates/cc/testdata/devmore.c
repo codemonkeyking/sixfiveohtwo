@@ -1,40 +1,34 @@
 /* Uses /dev/null, /dev/zero, /dev/tty, /dev/rtc and /dev/random, a few at a
    time because a program has four handles. */
-#include <fcntl.h>
-#include <string.h>
-#include <unistd.h>
-
-#include "six.h"
+#include <stdio.h>
 
 int main(void)
 {
-    int out = open("/dev/stdout", O_WRONLY);
-    int fd = open("/dev/tty", O_WRONLY);
+    FILE* out = fopen("/dev/stdout", "w");
+    FILE* f = fopen("/dev/tty", "w");
     char buf[24];
-    int n;
 
-    write(fd, "tty\r", 4);
-    close(fd);
-    fd = open("/dev/null", O_WRONLY);
-    write(fd, "lost", 4);
-    close(fd);
-    fd = open("/dev/zero", O_RDONLY);
+    fputs("tty\r", f);
+    fclose(f);
+    f = fopen("/dev/null", "w");
+    fputs("lost", f);
+    fclose(f);
+    f = fopen("/dev/zero", "r");
     buf[0] = 1;
-    if (read(fd, buf, 4) == 4 && buf[0] == 0 && buf[3] == 0) {
-        write(out, "Z", 1);
+    if (fread(buf, 1, 4, f) == 4 && buf[0] == 0 && buf[3] == 0) {
+        fputs("Z", out);
     }
-    close(fd);
-    fd = open("/dev/random", O_RDONLY);
-    if (read(fd, buf, 8) == 8) {
-        write(out, "R", 1);
+    fclose(f);
+    f = fopen("/dev/random", "r");
+    if (fread(buf, 1, 8, f) == 8) {
+        fputs("R", out);
     }
-    close(fd);
-    fd = open("/dev/rtc", O_RDONLY);
-    n = read(fd, buf, sizeof buf);
-    if (n == 20) {
-        write(out, buf, 2);
+    fclose(f);
+    f = fopen("/dev/rtc", "r");
+    if (fread(buf, 1, 20, f) == 20) {
+        fwrite(buf, 1, 2, out);
     }
-    close(fd);
-    close(out);
+    fclose(f);
+    fclose(out);
     return 0;
 }

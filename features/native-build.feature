@@ -192,15 +192,13 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "run2 /hello.c"
     Then the shell shows "Hello, World!"
 
-  Scenario: cc -overlay builds the compiler from its own source
-    Given the root has the compiler source under "stage"
-    And the root has the file "hello.c" from "examples/mcc/hello.c"
+  Scenario: cc -overlay splits a program over the aux banks
+    Given the root has the file "many.c" from "examples/mcc/many.c"
     And native build is on with the toolchain installed
-    When I enter the shell command "cc -overlay -o /bin/mcc2 stage/bin/mcc.c"
-    And I enter the shell command "mcc hello.c"
-    And I enter the shell command "mv hello.asm hello.cc65.asm"
-    And I enter the shell command "mcc2 hello.c"
-    Then the file "hello.asm" is the same as "hello.cc65.asm"
+    When I enter the shell command "cc -overlay -o /bin/many many.c"
+    And I enter the shell command "many"
+    Then the shell shows "sum 11175"
+    And the file ".many.asm" contains ".overlay 0"
 
   Scenario: cc -paged builds a program whose segments stay in its image
     Given the root has the file "many.c" from "examples/mcc/many.c"
@@ -223,3 +221,20 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "cc -paged -overlay many.c"
     Then the shell shows "usage: cc [-E] [-S] [-u] [-overlay|-paged] [-o out] file.c|file.asm"
     And there is no file "a.out"
+
+  Scenario: A program that is built keeps its redirects and pipes
+    Given I write the file "bin/hi.asm":
+      """
+      * = $0A00
+        LDA #$48
+        JSR $FDED
+        LDA #$0D
+        JMP $FDED
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "hi"
+    Then there is a file "bin/hi.img"
+    When I enter the shell command "hi > out.txt"
+    Then the file "out.txt" holds text "H\n"
+    When I enter the shell command "hi | grep -n H"
+    Then the shell shows "1:H"

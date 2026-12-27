@@ -78,7 +78,7 @@ Source that is not in the subset, an undeclared name, or a call to an undeclared
 - **AND** there is no `loop.asm.tmp`
 
 ### Requirement: Generated programs keep to the C memory map
-A generated program MUST load at `$0800`. Its runtime MUST use only zero page `$C0`–`$FF` and a stack below `$D000`, as cc65 programs do (ADR 0071), and MUST NOT write the OS slots `$A0`–`$AF` except through syscalls.
+A generated program MUST load at `$0A00`. Its runtime MUST use only zero page `$C0`–`$FF` and a stack below `$D000` (ADR 0071), and MUST NOT write the OS slots `$A0`–`$AF` except through syscalls and for the exit status.
 
 #### Scenario: Shell state survives a program
 - **GIVEN** a compiled hello
@@ -619,14 +619,6 @@ mcc MUST emit one runtime helper call for pushing a constant, loading a local, r
 - **WHEN** the operator compiles it with `-overlay`
 - **THEN** mcc reports `function too large for an overlay: name`
 
-### Requirement: The self-compiled compiler runs
-The assembly `mcc` writes for its own source, compiled with `-overlay`, MUST load and run as a program, and MUST compile `hello.c` to the same assembly as the cc65-built `mcc`.
-
-#### Scenario: Stage one compiles hello
-- **GIVEN** `stage/bin/mcc.asm` written by `mcc -overlay /stage/bin/mcc.c`
-- **WHEN** the operator runs `./stage/bin/mcc.asm hello.c`
-- **THEN** `hello.asm` is identical to the one the cc65-built `mcc` writes
-
 ### Requirement: Line markers
 `#line N "file"` MUST set the line number and file name that errors report for the lines after it.
 
@@ -644,7 +636,7 @@ Every directive but `#include <name.h>`, `#line` and `#pragma` MUST be an error 
 - **THEN** it prints `file.c:1: run cpp first`
 
 ### Requirement: six.h binds the kernal and hardware for mcc
-`<six.h>` MUST declare every `k_` and `mm_` function of the cc65 header `include/six.h`, with the same name, argument order and return value. A function present in one header and missing from the other MUST fail the tests.
+`<six.h>` MUST declare every `k_` and `mm_` function that `docs/six-h.md` describes, as it is written there, and its registers MUST have the addresses of `include/kernal.asm`. A difference MUST fail the tests.
 
 #### Scenario: Draw from C
 - **GIVEN** a program that includes `<six.h>` and calls `k_hplot(300, 10, 5)` on hires page 1
@@ -656,11 +648,11 @@ Every directive but `#include <name.h>`, `#line` and `#pragma` MUST be an error 
 - **THEN** the bytes equal to the key are left out and the others are copied
 
 ### Requirement: The compiler tools use a small header
-`<sixsys.h>` MUST declare `mm_stash`, `mm_fetch`, `six_stat` and `six_queue` only, for cc65 and for mcc. A program MUST include `<six.h>` or `<sixsys.h>`, not both.
+`<sixsys.h>` MUST declare `mm_stash`, `mm_fetch`, `six_stat` and `six_queue` only. A program MUST include `<six.h>` or `<sixsys.h>`, not both.
 
 #### Scenario: mcc still compiles itself
-- **WHEN** `mcc` compiles its own source with `-overlay` and the result compiles `hello.c`
-- **THEN** the output is the same as that of the cc65 build
+- **WHEN** `mcc` compiles its own source with `-overlay`
+- **THEN** the image is the one that ran
 
 ### Requirement: Static locals with long names
 A static local MUST work for any function name and variable name of up to 15 characters each, and two that differ MUST stay apart.
@@ -747,3 +739,10 @@ In a program with segments, a call to a library function or to a resident functi
 #### Scenario: printf from an overlay program
 - **WHEN** a program with segments calls `printf`
 - **THEN** its assembly holds `JSR F_printf`
+
+### Requirement: Far calls spare the hardware stack
+A call from one overlay segment to another MUST take no more bytes of the 6502's stack than a plain call. The caller's address and segment MUST wait in page `$0300`, which has room for 85 such calls inside one another.
+
+#### Scenario: Deep recursion across segments
+- **WHEN** `mcc`, which is split into segments, compiles its own source
+- **THEN** it ends, and writes the assembly of the image that ran

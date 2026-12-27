@@ -1,22 +1,18 @@
 //! The root of the app, with its programs built inside the machine.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::rc::Rc;
 use std::sync::Mutex;
 use std::{fs, thread};
 
 use six_assemble::hostfile::TempDir;
-use six_cc::Toolchain;
-use six_computer::Computer;
-use six_monitor::{Host, Options, SHELL};
-use six_osfs::{COMMANDS, Fs};
+use six_cc::Session;
+use six_osfs::COMMANDS;
 
 use crate::{read, write};
 
-/// What `run` needs to build a program, and make. cc65 builds them, as `cc`
-/// cannot build itself.
+/// What `run` needs to build a program, and make. Their images are among the
+/// examples (ADR 0159).
 const TOOLS: [&str; 6] = ["run", "cc", "asm", "cpp", "mcc", "make"];
 
 /// What the host would assemble each time it runs: the shell, its commands and
@@ -56,8 +52,6 @@ pub struct Contents<'a> {
     /// The examples and their names.
     pub examples: (&'a Path, &'a [String]),
     pub include: (&'a Path, &'a [String]),
-    /// The directory of cc65.
-    pub cc65: &'a Path,
     pub out: &'a Path,
 }
 
@@ -99,20 +93,7 @@ fn copy(from: &Path, to: &Path, names: &[String]) -> Result<(), String> {
 
 /// Types a line at the shell of a root, and gives what it prints.
 fn enter(root: &Path, include: &Path, line: &str) -> Result<String, String> {
-    let mut fs = Fs::open(root)?;
-    fs.include_dir = Some(include.to_owned());
-    let out = Rc::<RefCell<Vec<u8>>>::default();
-    let options = Options {
-        fs: Some(fs),
-        start: Some(SHELL),
-        ..Options::default()
-    };
-    let computer = Computer::new().map_err(|err| err.to_string())?;
-    let mut host = Host::new(computer, out.clone(), options);
-    host.keys(b"");
-    host.type_line(line);
-    let out = out.borrow();
-    Ok(String::from_utf8_lossy(&out).into_owned())
+    Ok(Session::open(root, Some(include))?.enter(line.as_bytes()))
 }
 
 /// Does the work for each item, several at once, and gives the first error.
@@ -156,7 +137,9 @@ impl Contents<'_> {
         let (from, names) = self.examples;
         copy(from, &self.root(), names)?;
         copy(self.include.0, &self.include_dir(), self.include.1)?;
-        at_once(&TOOLS, |tool| self.compile(tool))?;
+        for tool in TOOLS {
+            read(&self.root().join("bin").join(tool))?;
+        }
         for name in hosted() {
             let line = format!("asm -o bin/{name} bin/{name}.asm");
             let out = enter(&self.root(), &self.include_dir(), &line)?;
@@ -167,17 +150,6 @@ impl Contents<'_> {
         let programs: Vec<_> = names.iter().filter_map(|name| Program::of(name)).collect();
         at_once(&programs, |program| self.build(program))?;
         self.list()
-    }
-
-    fn compile(&self, tool: &str) -> Result<(), String> {
-        let toolchain = Toolchain {
-            dir: self.cc65.to_owned(),
-            root: None,
-        };
-        let source = self.root().join(format!("bin/{tool}.c"));
-        let image = toolchain.compile(&source);
-        let image = image.map_err(|err| format!("bin/{tool}.c: {err}"))?;
-        write(&self.root().join("bin").join(tool), image)
     }
 
     /// Builds a program as `run` would, in a copy of the root, as the tools
@@ -201,7 +173,7 @@ impl Contents<'_> {
     /// Writes the list that the app installs from.
     fn list(&self) -> Result<(), String> {
         let (_, names) = self.examples;
-        let ready = ready().map(|name| format!("bin/{name}"));
+        let ready = hosted().map(|name| format!("bin/{name}"));
         let built = names.iter().filter_map(|name| Program::of(name));
         let built = built.flat_map(|program| program.built());
         let mut names: Vec<_> = names.iter().cloned().chain(ready).chain(built).collect();

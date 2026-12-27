@@ -202,7 +202,7 @@ The locomotive MUST have a rod that joins its three driving wheels and one that 
 - **AND** nothing else in the picture of the train has changed
 
 ### Requirement: Steam follows the whistle
-Steam MUST leave a whistle on the locomotive while the whistle is heard in the recording, starting and ending within 0.3 seconds of each blast, and at no other time. This MUST hold for the cc65 build and for the build that `cc` makes, however many ticks their frames miss.
+Steam MUST leave a whistle on the locomotive while the whistle is heard in the recording, starting and ending within 0.3 seconds of each blast, and at no other time. This MUST hold however many ticks the frames miss.
 
 #### Scenario: A minute of recording
 - **WHEN** the recording plays from start to end
@@ -304,14 +304,6 @@ Each puff of smoke MUST leave the chimney nearly white and grow and darken throu
 - **WHEN** the chimney crosses the left or right edge
 - **THEN** puffs are cut off at the edge, and none appears on the opposite side
 
-### Requirement: The scene builds inside the machine
-`cc xmas.c` MUST build `xmas` with `cpp`, `mcc` and `asm`. That build MUST show the same page as the cc65 build on every frame and MUST take at most 2% longer.
-
-#### Scenario: Both builds side by side
-- **GIVEN** both builds of `xmas.c`, started at the same time of day
-- **WHEN** each has shown 1,500 frames
-- **THEN** every frame was the same in both, and the `mcc` build took at most 1,530 ticks
-
 ### Requirement: The songs are read from a file
 `carols` and `xmas` MUST read each song from `/lib/carols/songs` when it is about to play, and hold one at a time. That file MUST be what `asm` makes of `/lib/carols/songs.asm`.
 
@@ -326,17 +318,17 @@ Each puff of smoke MUST leave the chimney nearly white and grow and darken throu
 - **AND** `xmas` shows its scene in silence and ends by itself
 
 ### Requirement: xmas pages its opening and its curtain
-Built with `mcc`, `xmas` MUST keep the code that sets its scene and moves its curtain in segments of its image, and the code of its frame loop in main memory. It MUST show the same frames and play the same notes as the cc65 build.
+`xmas` MUST keep the code that sets its scene and moves its curtain in segments of its image, and the code of its frame loop in main memory.
 
 #### Scenario: The whole show
-- **WHEN** the `mcc` build runs to its end
-- **THEN** its notes are those of the cc65 build, the curtain is down at the end, and no file is left open
+- **WHEN** `xmas` runs to its end
+- **THEN** its notes are those of its songs, the curtain is down at the end, and no file is left open
 
 ### Requirement: The scene is loaded from a file
-`xmas` MUST read its finished scene from `/lib/xmas/scene`, and MUST be ready to lift the curtain within 2.5 seconds, built by cc65 or by `mcc`. That file MUST be what `/lib/xmas/scene.c` writes, built by either compiler.
+`xmas` MUST read its finished scene from `/lib/xmas/scene`, and MUST be ready to lift the curtain within 2.5 seconds. That file MUST be what `/lib/xmas/scene.c` writes.
 
 #### Scenario: A quick start
-- **WHEN** either build of `xmas` starts
+- **WHEN** `xmas` starts
 - **THEN** the closed curtain shows within half a second and the scene behind it is ready within 2.5 seconds
 
 #### Scenario: The scene is drawn again
@@ -379,3 +371,18 @@ With `-n 1` the train with the presents MUST drive off the page, and Santa's tra
 - **WHEN** the song ends
 - **THEN** Santa's train drives on until it has left the page
 - **AND** then the curtain closes
+
+### Requirement: cc builds xmas
+`cc xmas.c` MUST build `xmas` with `cpp`, `mcc` and `asm`. It MUST show the recorded page on every frame of its first 1,500, in at most 1,530 ticks.
+
+#### Scenario: The frames are known
+- **GIVEN** `xmas` started at the time of day that a test sets
+- **WHEN** it has shown 1,500 frames
+- **THEN** every frame was the recorded one, and at most 1,530 ticks have passed
+
+### Requirement: Slow passes do not slow the music
+When a pass of `xmas` takes more than a tick, the music MUST play the ticks it missed in the next one, so that every note starts within three ticks of its time in the song.
+
+#### Scenario: A whole show
+- **WHEN** all twenty songs have played, while the train, the sky and Santa move
+- **THEN** no note started more than three ticks early or late

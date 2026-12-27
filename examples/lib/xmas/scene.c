@@ -14,9 +14,6 @@
 #include <six.h>
 #include "scene.h"
 
-/* The fast kind of locals for cc65, as in xmas.c. */
-#pragma static-locals (push, on)
-
 #define MMFILLUP 2      /* MMCMD: fill in a bank */
 #define BAREAT  0x9300u /* the drivers without them */
 #define CX      160
@@ -736,4 +733,3 @@ int main(void)
     return !good;
 }
 
-#pragma static-locals (pop)

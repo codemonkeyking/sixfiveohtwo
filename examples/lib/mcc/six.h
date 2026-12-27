@@ -1,7 +1,6 @@
-/* six.h for mcc (ADR 0123): the kernal, hires, sprite, sound and memory
- * manager functions of the cc65 header include/six.h, where each is
- * described. The code is in six.asm. The names of the registers are macros,
- * which cpp reads from six.def. */
+/* six.h (ADR 0123): the kernal, hires, sprite, sound and memory manager
+ * functions. docs/six-h.md describes each. The code is in six.asm. The names of
+ * the registers are macros, which cpp reads from six.def. */
 
 void k_text(void);
 void k_graph(void);

@@ -7,8 +7,9 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use six_assemble::hostfile::TempDir;
 use six_assemble::{Options as Sources, assemble_overlays};
-use six_cc::Toolchain;
+use six_cc::Compiler;
 use six_computer::Computer;
 use six_cpu::Cpu;
 use six_monitor::{Host, Options, Registers, SHELL, start};
@@ -45,28 +46,14 @@ const MCC: [&str; 9] = [
     "src/mcc/const.c",
     "src/mcc/parse.c",
 ];
-const ASM: [&str; 5] = [
-    "bin/asm.c",
-    "src/asm/optab.c",
-    "src/asm/sym.c",
-    "src/asm/read.c",
-    "src/asm/enc.c",
-];
 /// The programs of a native build (ADR 0100).
 const TOOLS: [&str; 5] = ["run", "cc", "asm", "cpp", "mcc"];
 
-pub fn toolchain(dir: PathBuf) -> Toolchain {
-    Toolchain { dir, root: None }
-}
-
-/// The images of the tools, which cc65 builds once.
-fn tool_image(at: usize) -> &'static [u8] {
-    static IMAGES: [OnceLock<Vec<u8>>; TOOLS.len()] = [const { OnceLock::new() }; TOOLS.len()];
-    IMAGES[at].get_or_init(|| {
-        let source = repository().join(format!("examples/bin/{}.c", TOOLS[at]));
-        let cc = toolchain(repository().join("tools/cc65"));
-        cc.compile(&source).unwrap()
-    })
+/// Images of C programs, for all scenarios of a run.
+fn cache() -> PathBuf {
+    static CACHE: OnceLock<TempDir> = OnceLock::new();
+    let dir = CACHE.get_or_init(|| TempDir::new("six-features-").unwrap());
+    dir.path().to_owned()
 }
 
 pub struct World {
@@ -77,8 +64,6 @@ pub struct World {
     mounted: bool,
     root: Option<Root>,
     native: bool,
-    /// The directory of cc65.
-    pub cc65: PathBuf,
     /// How the shell's session is set up beyond its root.
     pub options: Options,
     pub out: Rc<RefCell<Vec<u8>>>,
@@ -97,7 +82,6 @@ impl Default for World {
             mounted: false,
             root: None,
             native: false,
-            cc65: repository().join("tools/cc65"),
             options: Options::default(),
             out: Rc::default(),
             mark: 0,
@@ -196,11 +180,13 @@ impl World {
 
     fn mount_fs(&self) -> Fs {
         let mut fs = Fs::open(self.root().path()).unwrap();
-        let cc = toolchain(self.cc65.clone());
-        fs.compile = Some(Box::new(move |source| {
-            cc.compile(source).map_err(|err| err.to_string())
-        }));
         fs.include_dir = Some(repository().join("include"));
+        let compiler = Compiler {
+            root: self.root().path().to_owned(),
+            include: fs.include_dir.clone(),
+            cache: Some(cache()),
+        };
+        fs.compile = Some(Box::new(move |source| compiler.compile(source)));
         fs.native_build = self.native;
         fs
     }
@@ -215,9 +201,7 @@ impl World {
     pub fn native_build(&mut self) {
         self.mount();
         self.library();
-        for (at, name) in TOOLS.iter().enumerate() {
-            self.root().write(&format!("bin/{name}"), tool_image(at));
-        }
+        self.tools(&TOOLS);
         self.native_on();
     }
 
@@ -288,6 +272,20 @@ impl World {
         }
     }
 
+    /// Puts images of the repository into /bin.
+    pub fn tools(&self, names: &[&str]) {
+        for name in names {
+            let name = format!("bin/{name}");
+            self.root().copy(&format!("examples/{name}"), &name);
+        }
+    }
+
+    /// What a C source needs to run (ADR 0159).
+    pub fn c_programs(&self) {
+        self.library();
+        self.tools(&["cpp", "mcc", "asm"]);
+    }
+
     fn library(&self) {
         self.examples(
             &LIBRARY
@@ -298,12 +296,11 @@ impl World {
         );
     }
 
-    /// Puts the compiler, its sources and its library where mcc expects them
-    /// (ADR 0086).
+    /// Puts the compiler and its library where they expect each other (ADR
+    /// 0086).
     pub fn mini_c(&self) {
-        self.mini_c_source("");
-        self.examples(&["bin/cpp.c"], "");
         self.library();
+        self.tools(&["cpp", "mcc"]);
     }
 
     /// Puts the source of the compiler elsewhere, so that mcc can compile it
@@ -314,11 +311,11 @@ impl World {
 
     pub fn make(&self) {
         self.mini_c();
-        self.examples(&["bin/make.c"], "");
+        self.tools(&["make"]);
     }
 
     pub fn assembler(&self) {
-        self.examples(&ASM, "");
+        self.tools(&["asm"]);
     }
 
     pub fn system_includes(&self) {

@@ -1,6 +1,6 @@
 # Mini-C
 
-`mcc` is a small C compiler that runs on the 6502 inside the machine ([ADR 0086](adr/0086-mini-c-compiler.md)). It reads a `.c` file and writes 6502 assembly that the shell already runs, so there is no link step. It sits alongside the cc65 support ([C programs](c.md)) until it can replace it.
+`mcc` is a small C compiler that runs on the 6502 inside the machine ([ADR 0086](adr/0086-mini-c-compiler.md)). It reads a `.c` file and writes 6502 assembly that the shell already runs, so there is no link step. It builds every C program of the machine, itself too ([C programs](c.md), [ADR 0159](adr/0159-no-more-cc65.md)).
 
 ## Use
 
@@ -11,11 +11,11 @@ Hello, World!
 answer: -8 x%
 ```
 
-`mcc file.c` (or `file.i`, see [the preprocessor](#the-preprocessor)) writes `file.asm` beside the source. It writes `file.asm.tmp` first and renames it over `file.asm` only after the whole compile succeeds, so a failed compile leaves the old `file.asm` alone and no `.tmp` behind. The first error stops the compile and prints as `file.c:line: message`. `make run` mounts `examples/`, which has everything `mcc` needs: `bin/mcc.c`, `src/mcc/` and `lib/mcc/`. Any other root needs copies of those. The first run compiles `mcc` itself with cc65 and caches it.
+`mcc file.c` (or `file.i`, see [the preprocessor](#the-preprocessor)) writes `file.asm` beside the source. It writes `file.asm.tmp` first and renames it over `file.asm` only after the whole compile succeeds, so a failed compile leaves the old `file.asm` alone and no `.tmp` behind. The first error stops the compile and prints as `file.c:line: message`. `make run` mounts `examples/`, which has everything `mcc` needs: `bin/mcc` and `lib/mcc/`. Any other root needs copies of those.
 
 ## The preprocessor
 
-`cpp` is a separate program, written in mini-C and built by cc65 ([ADR 0093](adr/0093-mini-c-preprocessor.md)). It expands macros and conditionals and writes the result to standard output, which a redirect puts in a file for `mcc`:
+`cpp` is a separate program, written in mini-C ([ADR 0093](adr/0093-mini-c-preprocessor.md)). It expands macros and conditionals and writes the result to standard output, which a redirect puts in a file for `mcc`:
 
 ```text
 /$ cpp mcc/macros.c > macros.i
@@ -32,7 +32,7 @@ At `#include <name.h>`, `cpp` passes the line through and then reads the macros 
 
 Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 
-`cpp` is itself in the mini-C subset, so `mcc` can build it ([ADR 0094](adr/0094-compile-cpp-with-mcc.md)): `cpp bin/cpp.c > bin/cpp.i`, then `mcc bin/cpp.i`. The shell then runs `/bin/cpp.asm` instead of building `cpp.c` with cc65, and writes the same text.
+`cpp` is itself in the mini-C subset ([ADR 0094](adr/0094-compile-cpp-with-mcc.md)); `make tools` builds it.
 
 ## The subset
 
@@ -76,13 +76,13 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<six.h>` gives the kernal: every `k_` and `mm_` function of the cc65 header ([c.md](c.md#sixh)) but `six_sys`, 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
+`<string.h>` gives `strlen strcpy strcat strcmp strchr strstr memcpy memcmp memset`, `<stdlib.h>` gives `exit`, and `<six.h>` gives the kernal: every `k_` and `mm_` function of [six-h.md](six-h.md), 951 bytes in all ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 
 ## How the output works
 
-The output starts with `.include "/lib/mcc/crt.asm"`, which loads at `$0A00`, sets the soft stack, calls `F_main` and returns with RTS. It defines the helpers and these zero page names, all in `$C0`–`$CF` as for cc65 programs:
+The output starts with `.include "/lib/mcc/crt.asm"`, which loads at `$0A00`, sets the soft stack, calls `F_main` and returns with RTS. It defines the helpers and these zero page names, all in `$C0`–`$CF`:
 
 | Name | Address | Use |
 | --- | --- | --- |
@@ -101,11 +101,11 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Fast code
 
-`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. A local or a global takes about 27 cycles to read, and a struct member through a local pointer about 60, which is less than an array element. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. `examples/bin/carols.h` is written that way and plays from both compilers; its `#pragma static-locals` keeps the locals fast for cc65, and `cpp` drops it.
+`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. A local or a global takes about 27 cycles to read, and a struct member through a local pointer about 60, which is less than an array element. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. `examples/bin/carols.h` is written that way: on most ticks it looks at one counter and no voice.
 
 ## Compiling itself
 
-`mcc` compiles its own source: `bin/mcc.c` with the `src/mcc/` files it includes (`make bdd` does it from a copy under `/stage`). The source uses macros, so it goes through `cpp` first: `cpp stage/bin/mcc.c > stage/mcc.i`, then `mcc -overlay stage/mcc.i`. Compiled plainly the result is too big for the 45,312 bytes a program can use, so it is compiled with `-overlay`. `cc -overlay -o mcc bin/mcc.c` does all of it and leaves an image, and so does `cc -paged` ([ADR 0125](adr/0125-mini-c-builds-everything.md)). Moving the macros out of `mcc` took about 3.3 KB of estimated code off it (57,254 to 53,910 bytes).
+`mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image; compiled plainly the result is too big for the 45,312 bytes a program can use. It takes 1.0 billion cycles in `cpp`, 1.8 billion in `mcc` and 4.4 billion in `asm`, some 26 seconds on a recent Mac.
 
 ## Conformance tests
 
@@ -120,16 +120,16 @@ A program that is too big for main memory is split into segments of up to 16 KB,
 | `-overlay` | The first six in aux banks 2 and 3, up to 26 more in the image file | The program does not draw in hires. A load from a bank is cheaper |
 | `-paged` | All in the image file, up to 26 | The program draws in hires or keeps its own data in banks 2 and 3 |
 
-Without either option, `#pragma paged` puts the functions after it in a new segment of the image file, and `#pragma resident` puts those after it in main memory ([ADR 0131](adr/0131-page-some-functions.md)). The first of the two has to come before the first function, so a program starts with `#pragma resident` and marks the parts it seldom needs. `examples/bin/xmas.c` pages its opening and its curtain that way, and its loop stays in memory. cc65 ignores both.
+Without either option, `#pragma paged` puts the functions after it in a new segment of the image file, and `#pragma resident` puts those after it in main memory ([ADR 0131](adr/0131-page-some-functions.md)). The first of the two has to come before the first function, so a program starts with `#pragma resident` and marks the parts it seldom needs. `examples/bin/xmas.c` pages its opening and its curtain that way, and its loop stays in memory.
 
-A segment in the file costs about 2,600 cycles more to load than one in a bank, at 16 KB; `mcc` compiled by itself takes 8.1 million cycles for `hello.c` with `-overlay` and 16.1 million with `-paged` ([ADR 0130](adr/0130-segments-in-the-image-file.md)). Segments are filled in source order, so keep functions that call each other in a loop next to each other, and put the busiest first for `-overlay`.
+A segment in the file costs about 2,600 cycles more to load than one in a bank, at 16 KB; `mcc` takes 7.8 million cycles for `hello.c` as it is, with `-overlay`, and about twice that with `-paged` ([ADR 0130](adr/0130-segments-in-the-image-file.md)). Segments are filled in source order, so keep functions that call each other in a loop next to each other, and put the busiest first for `-overlay`.
 
 A program with segments in the file opens its own image when it starts and keeps it open, so it has three file handles left, not four. Loading a segment stores that handle in the file port's handle register: a program that drives the port itself has to store its own handle again after a call that may be paged. It ends with `mcc: cannot read the program's segments` and status 1 when the image cannot be read, for example after it closes every handle through the file port, or when it is started from the monitor and `IOBUF` no longer has its path. The library, the strings and all file-scope data, constant tables too, stay in main memory and must end below `$7800`; a large table can be read from a data file with the file port's seek command.
 
- `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCLVW`, `MCADDC`, `MCPLW` and others) for what most statements do, which keeps the output small. The self-compiled `mcc` runs this way and produces the same assembly as the cc65-built one ([ADR 0091](adr/0091-mini-c-overlays.md)).
+ `-segsize bytes` sets where a segment closes. A function larger than the window stops with `function too large for an overlay`. Generated code also uses fused helpers (`MCPK`, `MCLVW`, `MCADDC`, `MCPLW` and others) for what most statements do, which keeps the output small. `mcc` itself runs this way ([ADR 0091](adr/0091-mini-c-overlays.md)). A call to another segment keeps its return address in page `$0300`, so it takes no more of the 6502's stack than a plain one.
 
 ## The assembler
 
 `asm file.asm` assembles a source into the load image `file` (the origin as two bytes, then the bytes), written through `file.tmp` and a rename so a failed run leaves the old image alone. It takes the host assembler's syntax: every mnemonic and mode, labels, `name = value` (any name but an instruction's), `* =` and `.org`, `.byte`, `.text`, `<`, `>` and `+offset`, `.macro`, and `.include` (relative to the including file, or from the root when the path starts with `/`). Errors print as `file:line: message`. A source with `.overlay` sections becomes an extended image that holds the segments ([ADR 0125](adr/0125-mini-c-builds-everything.md)). `GO` is refused with `unsupported:`, and a value that does not fit a byte, or a write below an address already written, is an error where the host would quietly truncate or overwrite. A gap after `.org` is filled with zeros.
 
-`/bin/name` is run before `/bin/name.asm`, so `asm bin/cpp.asm` makes `cpp` run from the image. A natively assembled `cpp` writes the same output as the cc65 build, and `asm` itself compiles with `mcc` (25,841 bytes, no overlays) ([ADR 0096](adr/0096-native-assembler.md)).
+`/bin/name` is run before `/bin/name.asm`, so `asm bin/echo.asm` makes `echo` run from the image ([ADR 0096](adr/0096-native-assembler.md)).

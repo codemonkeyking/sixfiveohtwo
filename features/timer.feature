@@ -3,6 +3,7 @@ Feature: Interval timer (ADR 0113)
   Background:
     Given a reset processor
     And a file workspace
+    And the root has the C tools
 
   Scenario: A C program sleeps on the timer
     Given I write the file "ticks.c":

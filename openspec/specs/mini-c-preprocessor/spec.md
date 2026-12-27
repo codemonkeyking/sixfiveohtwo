@@ -71,20 +71,6 @@ TBD - created by archiving change add-mini-c-preprocessor. Update Purpose after 
 - **WHEN** it is preprocessed
 - **THEN** the `#include <stdio.h>` line is in the output
 
-### Requirement: cpp is compilable by mcc
-`mcc` MUST compile `bin/cpp.c`, once `cpp` has preprocessed it, without an error, and the program it writes MUST preprocess a source to the same text as the cc65-built `cpp`.
-
-#### Scenario: Compile cpp
-- **GIVEN** a root with the mini-C compiler and `bin/cpp.c`
-- **WHEN** the operator enters `cpp bin/cpp.c > bin/cpp.i` and `mcc bin/cpp.i`
-- **THEN** no error appears
-- **AND** `bin/cpp.asm` exists
-
-#### Scenario: Same output as the cc65 build
-- **GIVEN** `bin/cpp.asm` written by `mcc`, and sources that use object-like and function-like macros and conditionals, among them `mcc`'s own
-- **WHEN** the operator enters `cpp t.c > a.i` (before `bin/cpp.asm` exists) and `./bin/cpp.asm t.c > b.i`
-- **THEN** `a.i` is the same as `b.i`
-
 ### Requirement: Macros of a system header
 At `#include <name.h>`, `cpp` MUST define the macros in `/lib/mcc/name.def` when that file exists, and MUST pass the `#include` line through either way. Including the header twice MUST NOT be an error. Later lines MUST keep their line numbers in errors.
 
@@ -109,3 +95,16 @@ At `#include <name.h>`, `cpp` MUST define the macros in `/lib/mcc/name.def` when
 - **GIVEN** a source with `#pragma resident`, `#pragma static-locals (push, on)` and `#pragma paged`
 - **WHEN** `cpp` reads it
 - **THEN** the output holds the first and the last, and not `static-locals`
+
+### Requirement: mcc builds cpp
+`mcc` MUST compile `bin/cpp.c`, once `cpp` has preprocessed it, without an error, and the program it writes MUST be the `cpp` in `examples/bin`.
+
+#### Scenario: Compile cpp
+- **GIVEN** a root with the mini-C compiler and `bin/cpp.c`
+- **WHEN** the operator enters `cpp bin/cpp.c > bin/cpp.i` and `mcc bin/cpp.i`
+- **THEN** no error appears
+- **AND** `bin/cpp.asm` exists
+
+#### Scenario: The image is its source
+- **WHEN** `asm` assembles that `bin/cpp.asm`
+- **THEN** the image is `examples/bin/cpp`, byte for byte

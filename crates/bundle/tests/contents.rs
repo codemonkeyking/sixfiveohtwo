@@ -1,4 +1,4 @@
-//! What the app holds, and that it runs without cc65 and the repository.
+//! What the app holds, and that it runs without the repository.
 
 use std::cell::RefCell;
 use std::fs;
@@ -21,7 +21,6 @@ static APP: LazyLock<TempDir> = LazyLock::new(|| {
     let contents = Contents {
         examples: (&repository().join("examples"), &names("examples")),
         include: (&repository().join("include"), &names("include")),
-        cc65: &repository().join("tools/cc65"),
         out: &dir.path().join("six.app/Contents/Resources"),
     };
     contents.prepare().unwrap();
@@ -146,7 +145,6 @@ fn a_source_that_does_not_build_is_named() {
             &repository().join("include"),
             &tracked(&repository(), "include").unwrap(),
         ),
-        cc65: &repository().join("tools/cc65"),
         out: out.path(),
     };
     let err = contents.prepare().unwrap_err();
@@ -155,15 +153,15 @@ fn a_source_that_does_not_build_is_named() {
 }
 
 #[test]
-fn a_missing_cc65_is_named() {
+fn a_missing_tool_is_named() {
     let out = Root::empty();
-    let names = tracked(&repository(), "examples").unwrap();
+    let mut names = tracked(&repository(), "examples").unwrap();
+    names.retain(|name| name != "bin/mcc");
     let contents = Contents {
         examples: (&repository().join("examples"), &names),
         include: (Path::new("."), &[]),
-        cc65: Path::new("/no/cc65"),
         out: out.path(),
     };
     let err = contents.prepare().unwrap_err();
-    assert!(err.contains("cc65 not found: /no/cc65"), "{err}");
+    assert!(err.contains("root/bin/mcc"), "{err}");
 }

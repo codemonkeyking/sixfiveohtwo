@@ -1,26 +1,22 @@
 /* Writes to the standard streams through /dev and copies stdin to stdout. */
-#include <fcntl.h>
-#include <string.h>
-#include <unistd.h>
-
-#include "six.h"
+#include <stdio.h>
 
 int main(void)
 {
-    int out = open("/dev/stdout", O_WRONLY);
-    int err = open("/dev/stderr", O_WRONLY);
-    int in = open("/dev/stdin", O_RDONLY);
+    FILE* out = fopen("/dev/stdout", "w");
+    FILE* err = fopen("/dev/stderr", "w");
+    FILE* in = fopen("/dev/stdin", "r");
     char buf[16];
     int n;
 
-    write(out, "out\r", 4);
-    write(err, "err\r", 4);
-    n = read(in, buf, sizeof buf);
+    fputs("out\r", out);
+    fputs("err\r", err);
+    n = fread(buf, 1, sizeof buf, in);
     if (n > 0) {
-        write(out, buf, n);
+        fwrite(buf, 1, n, out);
     }
-    close(in);
-    close(err);
-    close(out);
+    fclose(in);
+    fclose(err);
+    fclose(out);
     return 0;
 }

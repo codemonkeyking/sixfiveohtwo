@@ -1,6 +1,6 @@
 [package]
 name = "six-examples"
-description = "Tests of the C programs in examples/, built by cc65 and by mcc"
+description = "Tests of the C programs in examples/, and the tools that build them"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

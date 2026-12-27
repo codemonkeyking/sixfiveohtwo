@@ -35,8 +35,6 @@ fn every_option_is_taken() {
         "a.mp4",
         "-cycles",
         "500",
-        "-cc65",
-        "/opt/cc65",
         "-nobeep=true",
         "-nosplash",
         "-build",
@@ -48,7 +46,6 @@ fn every_option_is_taken() {
         files: vec![],
         hz: 16,
         root: Some("disk".into()),
-        cc65: Some("/opt/cc65".into()),
         include: None,
         headless: true,
         screenshot: Some("s.png".into()),
@@ -166,6 +163,6 @@ fn help_names_every_option() {
             assert!(out.contains(want), "no {want:?} in {out}");
         }
         let names = out.lines().filter(|line| line.starts_with("  -"));
-        assert_eq!(names.count(), 11);
+        assert_eq!(names.count(), 10);
     }
 }
