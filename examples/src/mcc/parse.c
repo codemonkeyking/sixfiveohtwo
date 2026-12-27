@@ -1225,12 +1225,15 @@ static void epad(unsigned long n)
     }
 }
 
+/* eaddr writes an address: a name with n added, or without one the label n. */
 static void eaddr(const char* prefix, unsigned n, const char* name)
 {
     if (ibufmode) {
         fail("not a constant");
     }
-    if (name != 0) {
+    if (name != 0 && n != 0) {
+        fprintf(outf, "  .byte <%s%s+%u, >%s%s+%u\n", prefix, name, n, prefix, name, n);
+    } else if (name != 0) {
         fprintf(outf, "  .byte <%s%s, >%s%s\n", prefix, name, prefix, name);
     } else {
         fprintf(outf, "  .byte <%s%u, >%s%u\n", prefix, n, prefix, n);
@@ -1295,6 +1298,59 @@ static unsigned initarray(unsigned char elem, unsigned limit, unsigned char inne
     return n;
 }
 
+/* gplace reads a place in the global g, or its address, and writes that: the name
+ * with [n] and .member behind it, and + n or - n behind those. After an & (amp) the
+ * place may have any type, else it must be an array, which is an address too. */
+static void gplace(int g, unsigned char amp)
+{
+    unsigned char t = GTYPE(g);
+    unsigned off = 0;
+    unsigned size;
+    unsigned n;
+    int m;
+    int op;
+    char name[MAXNAME];
+
+    SETGDEFINED(g, GDEFINED(g) | G_USED);
+    strcpy(name, tokname);
+    next();
+    while (tok == '[' || tok == '.') {
+        op = tok;
+        next();
+        if (op == '[') {
+            if (!isarr(t)) {
+                fail("not a constant");
+            }
+            n = (unsigned)cexpr();
+            expect(']', "']'");
+            t = ttarget[t];
+            off += n * tbytes[t];
+        } else {
+            m = tok == T_ID ? findmember(t, tokname) : -1;
+            if (m < 0) {
+                fail2("no such member: ", tokname);
+            }
+            next();
+            off += MOFF(m);
+            t = mtype[m];
+        }
+    }
+    if (!amp) {
+        if (!isarr(t)) {
+            fail("not a constant");
+        }
+        t = ttarget[t];
+    }
+    size = tbytes[t];
+    while (tok == '+' || tok == '-') {
+        op = tok;
+        next();
+        n = (unsigned)cbin(1) * size;
+        off = op == '+' ? off + n : off - n;
+    }
+    eaddr("GV_", off, name);
+}
+
 /* ginit writes the initial bytes of one object of type t, which is inner when it
  * is part of a list. */
 static void ginit(unsigned char t, unsigned char inner)
@@ -1351,15 +1407,14 @@ static void ginit(unsigned char t, unsigned char inner)
             next();
             amp = 1;
         }
-        if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && (amp || isarr(GTYPE(g)))) {
-            SETGDEFINED(g, GDEFINED(g) | G_USED);
-            eaddr("GV_", 0, GNAME(g));
-            next();
+        if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && (amp || isarr(GTYPE(g)) || isagg(GTYPE(g)))) {
+            gplace(g, amp);
         } else if (tok == T_ID && isptr(t) && (g = findfunc(tokname)) >= 0) {
             eaddr(g_funcname((unsigned char)g), 0, tokname);
             next();
         } else {
             v = amp ? caddr() : cexpr();
+            fits(tbytes[t], v);
             for (n = 0; n < tbytes[t]; ++n) {
                 ebyte((unsigned char)v);
                 v >>= 8;
@@ -1461,6 +1516,9 @@ static unsigned char localinit(const char* name, unsigned char t)
     }
     v = addvar(name, 0, t);
     expr1();
+    if (pend == PEND_CONST && !lazy && !islong(etype)) {
+        fits(tbytes[t], pendv >= 0xFF80u ? (long)pendv - 65536L : (long)pendv);
+    }
     convert(etype, t);
     g_store(v);
     return v;

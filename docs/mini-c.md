@@ -68,7 +68,7 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 - An array decays to a pointer to its first element, so `a[i]`, `*(a + i)` and passing `a` to a function agree. `int a[] = {1, 2, 3}` and `char s[] = "hi"` take their length from the initializer. The braces of an inner array or struct may be left out.
 - A `struct` or `union` has members at cumulative offsets (a union overlays them); `.` and `->` reach them, and `s = t` copies the bytes. A struct cannot be passed or returned by value; pass a pointer.
 - A global without an initializer is zero at every start. Initialized globals sit in the program. Globals together are limited to about 40,000 bytes; a local frame is limited to 250 bytes, so put a big array at file scope.
-- `case` labels, array lengths, enum values and global initializers may be constant expressions, with `sizeof`, enum names, casts, and the address of a fixed place such as a hardware register, `&*(unsigned char*)0x0900`.
+- `case` labels, array lengths, enum values and global initializers may be constant expressions, with `sizeof`, enum names, casts, and the address of a fixed place such as a hardware register, `&*(unsigned char*)0x0900`. The initializer of a global pointer may also be a place in another global: `&a[2]`, `a + 2`, `&s.list[1]`. An initializer with bits that its type has no room for, as in `unsigned char c = 300`, is cut, and `mcc` prints a warning such as `prog.c:3: warning: 300 does not fit`; a cast says that it is meant.
 - `examples/mcc/types.c`, `data.c`, `structs.c` and `goto.c` print one line for each rule.
 
 ## stdio
