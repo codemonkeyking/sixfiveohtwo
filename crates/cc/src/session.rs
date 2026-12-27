@@ -47,14 +47,19 @@ impl Session {
     }
 
     /// Enters a line, and gives what was printed between it and the next
-    /// prompt.
+    /// prompt. A program that waits for a key instead is an error, as no tool
+    /// does.
     pub fn enter(&mut self, line: &[u8]) -> String {
         self.out.borrow_mut().clear();
         self.host.keys(&[line, b"\r"].concat());
         let out = self.out.borrow();
         let text = String::from_utf8_lossy(&out);
         let mut lines: Vec<_> = text.lines().skip(1).collect();
-        lines.pop();
+        if !text.ends_with("$ ") {
+            lines.push("the program did not return");
+        } else {
+            lines.pop();
+        }
         lines.join("\n")
     }
 }

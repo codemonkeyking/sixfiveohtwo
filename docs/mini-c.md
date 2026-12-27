@@ -97,7 +97,7 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Limits
 
-15 characters per name, 32 variables in view, 254 functions and 254 globals per program with those of the headers, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
+15 characters per name, 32 variables in view, 254 functions and 254 globals per program with those of the headers, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. At least eight parentheses, calls or statements can be inside one another; what is deeper than the stack allows stops with `nested too deeply`. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
 
 ## Fast code
 

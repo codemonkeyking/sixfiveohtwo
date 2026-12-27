@@ -25,6 +25,7 @@ C programs had two compilers. cc65, built from source with a host C compiler, wa
 
 - A checkout needs Rust and nothing else. It holds binaries, and a change to `mcc`, `cpp`, `asm` or `lib/mcc` changes several of them.
 - Gone with cc65's library: `<conio.h>`, `<unistd.h>`, `malloc`, `errno` and `_oserror`, `stdin` as a stream, `fgets`, and `six_sys`. No example used them, but for test programs. There were never function pointers or `float` in `mcc`.
+- A build takes longer than cc65 did: 1 second for `hello.c` and 9 for `xmas`, on a recent Mac. The next run takes neither.
 - The tools are slower than cc65's builds of them. `mcc` takes 7.8 million cycles for `hello.c`, from 4.7. `asm` would have taken 849 million for its output, from 287; reading lines a block at a time and finding instructions by their first letter brought that to 332. The memory manager of the simulator copies plain memory at once now, which made programs with overlays three to four times as fast to simulate.
 - `mcc`'s build of `xmas` missed one tick in 60 during the songs, and the music slowed with it. The music now plays the ticks that a slow pass has missed, and `carol_tick` looks at the voices only when one has something to do. A quarter of the passes still take more than a tick.
 - The tests build all tools at every run, 25 seconds beside the others.
