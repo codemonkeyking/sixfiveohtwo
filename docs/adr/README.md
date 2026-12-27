@@ -163,3 +163,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0157](0157-joystick-and-mouse.md) | A joystick and mouse port, driven by the window | Accepted |
 | [0158](0158-ram-under-the-rom.md) | RAM under the ROM, mapped in by two switches | Accepted |
 | [0159](0159-no-more-cc65.md) | C is built inside the machine only, by tools whose images are committed | Accepted |
+| [0160](0160-serial-port.md) | A serial port on TCP, off by default | Accepted |

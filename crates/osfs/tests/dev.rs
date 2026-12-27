@@ -2,13 +2,17 @@
 
 mod common;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use common::*;
 use six_computer::rtc::LocalTime;
+use six_computer::serial::Line;
 use six_osfs::Errno::*;
 use six_osfs::*;
 
-const DEVICES: [&str; 8] = [
-    "stdin", "stdout", "stderr", "null", "zero", "tty", "rtc", "random",
+const DEVICES: [&str; 9] = [
+    "stdin", "stdout", "stderr", "null", "zero", "tty", "rtc", "random", "serial",
 ];
 
 /// Records the screen and each wait, and has keys and random numbers that count
@@ -72,6 +76,7 @@ fn modes() {
         ("/dev/rtc", None, both),
         ("/dev/random", None, both),
         ("/dev/image", None, both),
+        ("/dev/serial", Some(EIO), Some(EIO)), // no line
         ("/dev", None, Some(EISDIR)),
     ] {
         assert_eq!(try_open(&mut f, path, MODE_READ).err(), read, "{path}");
@@ -215,4 +220,71 @@ fn tty_waits_for_the_first_key_only() {
     assert_eq!(read_with(&mut f, h, 2, &mut typed("abc")), b"ab");
     assert_eq!(read_with(&mut f, h, 4, &mut typed("")), b"");
     assert_eq!(read(&mut f, h, 4), b"");
+}
+
+/// A line whose other side has sent some bytes and hung up.
+struct Wire {
+    coming: Vec<u8>,
+    sent: Rc<RefCell<Vec<u8>>>,
+    waits: Rc<RefCell<Vec<bool>>>,
+}
+
+impl Line for Wire {
+    fn send(&mut self, b: u8, wait: bool) {
+        assert!(wait, "a byte may be lost");
+        self.sent.borrow_mut().push(b);
+    }
+
+    fn receive(&mut self, wait: bool) -> Option<u8> {
+        self.waits.borrow_mut().push(wait);
+        (!self.coming.is_empty()).then(|| self.coming.remove(0))
+    }
+
+    fn connected(&mut self) -> bool {
+        false
+    }
+
+    fn has_room(&mut self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn serial_is_a_file_and_a_redirect() {
+    let (mut f, _root) = mount_empty();
+    for output in [false, true] {
+        let got = if output {
+            f.redirect_out(b"/dev/serial", false)
+        } else {
+            f.redirect_in(b"/dev/serial")
+        };
+        assert_eq!(got, Err(EIO), "no line");
+    }
+    let (sent, waits) = <(Rc<RefCell<Vec<u8>>>, Rc<RefCell<Vec<bool>>>)>::default();
+    f.serial.attach(Some(Box::new(Wire {
+        coming: b"a\nb\rc\nd".to_vec(),
+        sent: sent.clone(),
+        waits: waits.clone(),
+    })));
+    // A file has the bytes as they are.
+    let h = open(&mut f, "/dev/serial", MODE_READ);
+    let mut buf = [0; 4];
+    assert_eq!(f.read(h, &mut buf, &mut NoConsole), Ok(4));
+    assert_eq!(
+        (&buf, &waits.borrow()[..]),
+        (b"a\nb\r", &[true, false, false, false][..])
+    );
+    f.close(h).unwrap();
+    let h = open(&mut f, "/dev/serial", MODE_WRITE);
+    f.write(h, b"x\r\n", &mut NoConsole).unwrap();
+    f.close(h).unwrap();
+    // A redirect has text.
+    f.redirect_in(b"/dev/serial").unwrap();
+    f.redirect_out(b"/dev/serial", false).unwrap();
+    assert_eq!(f.redirects(), (true, true));
+    assert_eq!([(); 4].map(|()| f.get()), *b"c\rd\x04");
+    f.put(b'y');
+    f.put(b'\r');
+    f.stage_done();
+    assert_eq!(*sent.borrow(), b"x\r\ny\n");
 }

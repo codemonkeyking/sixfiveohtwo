@@ -6,6 +6,7 @@ use crate::filedev::{FILE_BASE, FILE_CMD, FILE_LAST, FileDev, Files, run_command
 use crate::mm::{MM_BASE, MM_LAST, MM_PAL, MM_ROWS, MemoryManager};
 use crate::pad::{JOY_STK, PAD_LAST, Pad, Port as PadPort};
 use crate::rtc::{Clock, LocalTime, RTC_LAST, RTC_SNAP};
+use crate::serial::{SER_DATA, SER_LAST, Serial};
 use crate::sound::{SND_CTL, SND_LAST, SoundDevice, SoundSink};
 use crate::stdio::{Port, STD_GET, STD_STAT, StdIo};
 use crate::timer::{TMR_CTL, TMR_LAST, Timer};
@@ -24,6 +25,7 @@ pub struct Devices {
     stdio: Port,
     clock: Clock,
     pad: PadPort,
+    serial: Serial,
     picture: u64,
     lost: u64,
 }
@@ -41,6 +43,7 @@ impl Devices {
             stdio: Port::default(),
             clock: Clock::new(),
             pad: PadPort::default(),
+            serial: Serial::default(),
             picture: 0,
             lost: 0,
         }
@@ -110,6 +113,11 @@ impl Devices {
         self.pad.pad.clone()
     }
 
+    /// The serial line, for whoever attaches or uses it.
+    pub fn serial(&self) -> Serial {
+        self.serial.clone()
+    }
+
     /// Forgets what was pressed, and has the keys of the stick typed again.
     pub fn reset_pad(&mut self) {
         self.pad.reset();
@@ -127,6 +135,7 @@ impl Devices {
             RTC_SNAP..=RTC_LAST => self.clock.load(addr),
             FILE_BASE..=FILE_LAST => self.files.load(addr),
             JOY_STK..=PAD_LAST => self.pad.load(addr),
+            SER_DATA..=SER_LAST => self.serial.load(addr),
             _ => 0,
         }
     }
@@ -143,6 +152,7 @@ impl Devices {
             RTC_SNAP..=RTC_LAST => self.clock.store(addr),
             FILE_BASE..=FILE_LAST => self.files.store(addr, value),
             JOY_STK..=PAD_LAST => self.pad.store(addr, value),
+            SER_DATA..=SER_LAST => self.serial.store(addr, value),
             _ => self.lost += 1,
         }
     }

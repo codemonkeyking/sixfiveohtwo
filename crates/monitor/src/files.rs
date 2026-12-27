@@ -17,6 +17,7 @@ struct Files {
 struct Streams(Shared<Fs>);
 
 pub(crate) fn connect(devices: &mut Devices, fs: &Shared<Fs>, terminal: &Shared<Terminal>) {
+    fs.borrow_mut().serial = devices.serial();
     devices.set_std_io(Some(Box::new(Streams(fs.clone()))));
     devices.set_file_dev(Some(Box::new(Files {
         fs: fs.clone(),

@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use cap_std::fs::{Metadata, MetadataExt as _};
 use six_assemble::hostfile;
+use six_computer::serial::Serial;
 
 use crate::dev::{Target, from_host, is_dev, redirect_target};
 use crate::{Errno, Fs, rel};
@@ -30,9 +31,10 @@ impl Drop for PipeFile {
     }
 }
 
-/// An end of a redirect. Without a file it is /dev/null.
+/// An end of a redirect. Without a file or a line it is /dev/null.
 struct End<F> {
     file: Option<F>,
+    line: Option<Serial>,
     pipe: Option<PipeFile>,
 }
 
@@ -59,17 +61,23 @@ impl Redirect {
     }
 
     pub fn put(&mut self, b: u8) {
-        if let Some(End {
-            file: Some(file), ..
-        }) = &mut self.out
-        {
+        let Some(out) = &mut self.out else { return };
+        let b = if b == CR { LF } else { b };
+        if let Some(line) = &out.line {
+            line.send(b, true);
+        }
+        if let Some(file) = &mut out.file {
             // As with Go's writer, a full disk loses output.
-            let _ = file.write_all(&[if b == CR { LF } else { b }]);
+            let _ = file.write_all(&[b]);
         }
     }
 
     pub fn read(&mut self) -> Option<u8> {
-        let file = self.input.as_mut()?.file.as_mut()?;
+        let input = self.input.as_mut()?;
+        if let Some(line) = &input.line {
+            return line.receive(true).map(from_host);
+        }
+        let file = input.file.as_mut()?;
         let b = *file.fill_buf().ok()?.first()?;
         file.consume(1);
         Some(from_host(b))
@@ -87,6 +95,7 @@ impl Redirect {
         if let Some(End {
             file,
             pipe: Some(pipe),
+            ..
         }) = self.out.take()
         {
             drop(file); // writes what is left
@@ -96,13 +105,24 @@ impl Redirect {
 }
 
 impl Fs {
+    fn line(&self) -> Result<Serial, Errno> {
+        let line = self.serial.clone();
+        if line.is_attached() {
+            Ok(line)
+        } else {
+            Err(Errno::EIO)
+        }
+    }
+
     /// Takes key input from a file.
     pub fn redirect_in(&mut self, path: &[u8]) -> Result<(), Errno> {
         let abs = self.resolve(path);
-        let mut file = None;
+        let (mut file, mut line) = (None, None);
         if is_dev(&abs) {
-            if let Target::Same = redirect_target(&abs, false)? {
-                return Ok(());
+            match redirect_target(&abs, false)? {
+                Target::Same => return Ok(()),
+                Target::Null => {}
+                Target::Serial => line = Some(self.line()?),
             }
         } else {
             if self.metadata(&abs)?.is_dir() {
@@ -111,23 +131,33 @@ impl Fs {
             let input = self.root.open(rel(&abs))?.into_std();
             file = Some(BufReader::with_capacity(BUFFER, input));
         }
-        self.red.input = Some(End { file, pipe: None });
+        self.red.input = Some(End {
+            file,
+            line,
+            pipe: None,
+        });
         Ok(())
     }
 
     /// Creates or truncates a file, or opens it to append, and sends output there.
     pub fn redirect_out(&mut self, path: &[u8], append: bool) -> Result<(), Errno> {
         let abs = self.resolve(path);
-        let mut file = None;
+        let (mut file, mut line) = (None, None);
         if is_dev(&abs) {
-            if let Target::Same = redirect_target(&abs, true)? {
-                return Ok(());
+            match redirect_target(&abs, true)? {
+                Target::Same => return Ok(()),
+                Target::Null => {}
+                Target::Serial => line = Some(self.line()?),
             }
         } else {
             let output = self.create(&abs, append)?;
             file = Some(BufWriter::with_capacity(BUFFER, output));
         }
-        self.red.out = Some(End { file, pipe: None });
+        self.red.out = Some(End {
+            file,
+            line,
+            pipe: None,
+        });
         Ok(())
     }
 
@@ -137,6 +167,7 @@ impl Fs {
         let (file, path) = created.map_err(|_| Errno::EIO)?;
         self.red.out = Some(End {
             file: Some(BufWriter::with_capacity(BUFFER, file)),
+            line: None,
             pipe: Some(PipeFile(path)),
         });
         Ok(())
@@ -148,6 +179,7 @@ impl Fs {
         let file = File::open(&pipe.0).map_err(|_| Errno::EIO)?;
         self.red.input = Some(End {
             file: Some(BufReader::with_capacity(BUFFER, file)),
+            line: None,
             pipe: Some(pipe),
         });
         Ok(())

@@ -28,7 +28,7 @@ answer: -8 x%
 - `#include "name.h"` is replaced by the text of `name.h`, read from the including file's directory, four files deep. `#include <name.h>` passes through for `mcc`. `#error` stops, `#line` sets the line and file, and `#pragma` is dropped, but for `paged` and `resident` ([below](#overlays)).
 - Comments become a space, and every directive line becomes a blank line or a `#line N "file"` marker, so `mcc` reports errors against the original file and line.
 
-At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `six.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 153 of the 512 macros.
+At `#include <name.h>`, `cpp` passes the line through and then reads the macros in `/lib/mcc/name.def`, if there is such a file. `six.def` holds the register names, such as `SNDCTL` and `KEYLAT`, so a program that uses them goes through `cpp`, as `cc` does by itself. It uses 161 of the 512 macros.
 
 Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding inside one another, a 255-byte directive line. Variadic macros are not supported.
 

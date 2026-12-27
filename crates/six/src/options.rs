@@ -19,6 +19,8 @@ pub struct Launch {
     /// The processor's clock, or 0 for its default.
     pub hz: i64,
     pub root: Option<PathBuf>,
+    /// Whom the serial line calls, or `:port` to wait for callers.
+    pub serial: Option<String>,
     /// The system's include files, which an app has with it. No option sets it.
     pub include: Option<PathBuf>,
     pub headless: bool,
@@ -43,7 +45,7 @@ enum Kind {
 }
 
 /// In the order of the help.
-const OPTIONS: [(&str, Kind, &str); 10] = [
+const OPTIONS: [(&str, Kind, &str); 11] = [
     (
         "build",
         Kind::Text,
@@ -81,6 +83,11 @@ const OPTIONS: [(&str, Kind, &str); 10] = [
         "write the screen to this PNG file when the run ends",
     ),
     (
+        "serial",
+        Kind::Text,
+        "attach the serial line to this TCP address, host:port, or wait for callers on this computer at :port",
+    ),
+    (
         "video",
         Kind::Text,
         "record the run's screen and sound to this MP4 file (needs ffmpeg)",
@@ -89,7 +96,7 @@ const OPTIONS: [(&str, Kind, &str); 10] = [
 ];
 
 const USAGE: &str = "\
-Usage: six [-hz n] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-root dir | file.asm ...]
+Usage: six [-hz n] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-root dir | file.asm ...]
 Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.
 ";
 
@@ -201,6 +208,9 @@ impl Launch {
                 "build" => pending.build = value.to_owned(),
                 "root" => self.root = path(value),
                 "screenshot" => self.screenshot = path(value),
+                "serial" => {
+                    self.serial = Some(text.into()).filter(|text: &String| !text.is_empty())
+                }
                 "video" => self.video = path(value),
                 _ => self.wav = path(value),
             },

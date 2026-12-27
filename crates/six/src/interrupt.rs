@@ -55,6 +55,11 @@ impl Interrupt {
         runs
     }
 
+    /// Reports an interrupt that `take` will report.
+    pub fn is_asked(&self) -> bool {
+        self.asked.load(Ordering::SeqCst)
+    }
+
     /// Reports an interrupt once.
     pub fn take(&self) -> bool {
         self.asked.swap(false, Ordering::SeqCst)
@@ -83,7 +88,8 @@ mod tests {
         let interrupt = Interrupt::quiet();
         assert!(!interrupt.ask() && !interrupt.take());
         interrupt.program_runs(true);
-        assert!(interrupt.ask() && interrupt.take() && !interrupt.take());
+        assert!(!interrupt.is_asked() && interrupt.ask() && interrupt.is_asked());
+        assert!(interrupt.take() && !interrupt.take() && !interrupt.is_asked());
         assert!(interrupt.ask());
         interrupt.program_runs(false);
         assert!(!interrupt.take() && !interrupt.ask());

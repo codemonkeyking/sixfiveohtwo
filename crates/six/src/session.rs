@@ -9,6 +9,7 @@ use six_computer::Computer;
 use six_keyboard::{Source, Try};
 use six_monitor::{self as monitor, Keyboard, Options, RunHooks, SHELL};
 use six_osfs::Fs;
+use six_serial::Tcp;
 use six_window::Screen;
 
 use crate::audio::{Audio, Recording};
@@ -107,6 +108,7 @@ impl Launch {
         &self,
         mut computer: Computer,
         fs: Option<Fs>,
+        line: Option<Tcp>,
         clock: Clock,
         recording: Recording,
         mut system: System,
@@ -145,6 +147,13 @@ impl Launch {
             }
             interrupt = Interrupt::new().map_err(|err| err.to_string())?;
         }
+        if let Some(mut line) = line {
+            let (asked, window) = (interrupt.clone(), window.clone());
+            line.stop_when(move || {
+                asked.is_asked() || window.as_ref().is_some_and(|window| window.closed())
+            });
+            computer.cpu.bus.serial().attach(Some(Box::new(line)));
+        }
         options.fs = fs;
         let audio = Audio::listen(&mut computer, clock.hz(), recording, speaker);
         if !self.no_beep {
@@ -175,6 +184,8 @@ impl Launch {
             monitor::start(computer, system.input, system.out, options)
         };
         let mut computer = host.computer;
+        // What was sent goes out.
+        computer.cpu.bus.serial().attach(None);
         self.finish(&mut computer, audio, Ok(()))?;
         Ok(computer)
     }

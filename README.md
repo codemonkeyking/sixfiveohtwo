@@ -49,6 +49,8 @@ echo xmas | six -headless -root examples -cycles 720000000 -video xmas.mp4
 
 `-headless` (or `SIX_NO_WINDOW`) never opens a window. A headless `.asm` run paints the terminal when stdin and stdout are both terminals, and otherwise prints the final text page as plain text; the monitor and shell stream their output as usual, so `echo '800.80F' | six -headless` works. `-screenshot file.png` writes the screen, text or bitmap, when the run or session ends. `-wav file.wav` records the sound of any run; a window run also plays it, and the monitor and shell beep once when they boot. `-nobeep` boots them without that beep, so a recording starts in silence. `-root` in a window shows a startup screen first, until a key or for 5 seconds; `-nosplash` leaves it out ([ADR 0129](docs/adr/0129-startup-screen.md)). `-cycles n` ends a `.asm` run or a `-root` session after about n CPU cycles, for programs that never stop. Piped input to a `.asm` run drops Return and line feed.
 
+`-serial host:port` attaches the machine's serial port to a TCP address, and `-serial :port` lets a program on this computer call it, as with `nc 127.0.0.1 6551` ([ADR 0160](docs/adr/0160-serial-port.md)). Then `term` talks over the line, and `/dev/serial` is a file. Without the option nothing in the machine reaches the network.
+
 `-video file.mp4` records any run with its picture and sound in step, at 1280×800 and 60 frames a second ([ADR 0117](docs/adr/0117-record-video-with-ffmpeg.md)). It needs `ffmpeg`, which `mise install` provides. The video follows CPU cycles, so time spent waiting for a key is left out, and a headless recording of piped input runs faster than real time. In a `-root` session with `-cycles`, the end of piped input does not stop a program that ends on any key, so the `xmas` line above records the whole show of about eleven and a half minutes, from curtain to curtain. Its songs come in a different order each time, because it shuffles them by the real-time clock. Give a program that never ends a `-cycles` bound; Ctrl+C in the terminal ends a file run without a video.
 
 ## Monitor
@@ -160,6 +162,7 @@ flowchart LR
 | `crates/load` | Load assembly into a computer and GO from its origin (default `$0A00`) |
 | `crates/text` | Text bank glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
 | `crates/display` | Text page and bitmap as cells, images and ANSI |
+| `crates/serial` | The serial line over TCP |
 | `crates/window` | The text window: draws the page or the bitmap, gives keys to RDKEY, and has the icon ([ADR 0149](docs/adr/0149-icon-on-the-dock-tile.md)) |
 | `crates/sound`, `crates/speaker` | The sound device, and its output |
 | `crates/movie` | Records runs with ffmpeg |

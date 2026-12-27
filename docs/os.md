@@ -39,6 +39,7 @@ In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is 
 | `exit` | End the session, or the script it is in | |
 | `sleep n` | `/bin/sleep`: wait `n` seconds (0–255) on the interval timer; keys typed meanwhile wait for the shell ([ADR 0113](adr/0113-interval-timer-and-irq.md)) | `usage: sleep seconds` |
 | `play file` | `/bin/play`: play a PCM `.wav` file (8 or 16 bits, mono or stereo, 4,000 to 44,100 Hz) or an MP3 file (16,000 to 48,000 Hz) to its end; any key stops it ([ADR 0122](adr/0122-play-wav-files.md), [ADR 0126](adr/0126-play-mp3-files.md)) | `usage: play file`, `play: file.wav: No such file or directory`, `Is a directory`, `Not a WAV or MP3 file that can be played` |
+| `term [-e]` | `/bin/term`: talk over the serial line. Shows what comes in and sends what is typed, Return as LF, until Ctrl+D or until the other side hangs up; `-e` also shows what is typed ([ADR 0160](adr/0160-serial-port.md)) | `term: no serial line; start six with -serial`, `usage: term [-e]` |
 | `splash` | `/bin/splash`: the startup screen, until a key or for 5 seconds. A window boot runs it first unless `-nosplash` is given ([ADR 0129](adr/0129-startup-screen.md)) | |
 | a path, e.g. `./hi.asm` | Run that file | `path: No such file or directory`, `Is a directory`, loader errors |
 | other | Run `/bin/<name>` | `name: command not found`, loader errors |
@@ -203,6 +204,8 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 | `SYSSLOT` | `$FCD8` | A = 0–254 | Memory manager set to `IOBUF` and slot A, 64 bytes at `$7800` + 64 × A of bank 1; a store of 0 (stash) or 1 (fetch) to `MMCMD` then copies it (ADR 0127) |
 
 Four entries of the ROM are gone ([ADR 0153](adr/0153-shell-routines-out-of-the-rom.md)): `SHERRT` replaces `SYSERRT`, `SHCOLS` replaces `SYSCOLS`, `examples/lib/bin/num8.asm` replaces `SYSNUM8`, and `SYSMATCH` is private to the shell.
+
+`/dev/serial` is the serial line of `six -serial host:port`, or of `six -serial :port`, which waits for a caller on this computer ([ADR 0160](adr/0160-serial-port.md)). `ls > /dev/serial` sends a listing, and `cat < /dev/serial` shows what comes until the other side hangs up or Ctrl+C is pressed. As with files, Return is LF on the line; a program that opens `/dev/serial` gets the bytes as they are. Without a line it is `I/O error`. `sh < /dev/serial > /dev/serial` lets the caller type commands: do that only if you trust whoever can call.
 
 Reading `/dev/tty` through `SYSREAD` returns typed keys: it waits for one, then takes any more that are ready, Return as `$0D`, with no echo; Ctrl+C or the end of input gives 0 bytes ([ADR 0112](adr/0112-tty-reads-the-keyboard.md)).
 

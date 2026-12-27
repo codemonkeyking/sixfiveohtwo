@@ -49,6 +49,14 @@
 #define MOURIGHT 0x02
 #define MOUMID 0x04
 #define MOUON 0x80
+#define SERDATA (*(volatile unsigned char*)0x08F0)
+#define SERSTAT (*(volatile unsigned char*)0x08F1)
+#define SERCMD (*(volatile unsigned char*)0x08F2)
+#define SERCTL (*(volatile unsigned char*)0x08F3)
+#define SERRX 0x08
+#define SERTX 0x10
+#define SERDCD 0x20
+#define SERDSR 0x40
 #define SNDCTL (*(volatile unsigned char*)0x0900)
 #define SNDDUTY (*(volatile unsigned char*)0x0901)
 #define SNDPER (*(volatile unsigned*)0x0902)

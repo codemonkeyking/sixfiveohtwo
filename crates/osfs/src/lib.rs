@@ -24,6 +24,7 @@ use cap_std::fs::{
 use six_assemble::hostfile;
 use six_computer::filedev::FileInfo;
 use six_computer::rtc::LocalTime;
+use six_computer::serial::Serial;
 
 pub use dev::{Console, NoConsole};
 use dev::{DEV, Device, is_dev};
@@ -72,6 +73,8 @@ pub struct Fs {
     /// An .asm file in the root may include files inside the root and inside
     /// this directory, and nowhere else.
     pub include_dir: Option<PathBuf>,
+    /// The line of /dev/serial.
+    pub serial: Serial,
     /// The time source of /dev/rtc.
     pub now: Box<dyn FnMut() -> LocalTime>,
     /// Makes `exec` hand an .asm or .c file back, so the shell builds it with
@@ -154,6 +157,7 @@ impl Fs {
             temp_dir: std::env::temp_dir(),
             compile: None,
             include_dir: None,
+            serial: Serial::default(),
             now: Box::new(LocalTime::now),
             native_build: false,
         })

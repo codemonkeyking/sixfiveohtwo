@@ -232,6 +232,16 @@ MOULEFT  = $01
 MOURIGHT = $02
 MOUMID   = $04
 MOUON    = $80
+; Serial line (ADR 0160), with the registers and status bits of a 6551. six has
+; one with -serial. It has no baud rate and raises no IRQ: look at SERSTAT.
+SERDATA  = $08F0 ; store: send a byte; load: take the next one, $00 without one
+SERSTAT  = $08F1 ; load: the bits below; store: clear the next two
+SERCMD   = $08F2 ; reads back, does nothing
+SERCTL   = $08F3 ; the same
+SERRX    = $08   ; SERSTAT bit: a byte has come in
+SERTX    = $10   ; SERSTAT bit: there is room to send
+SERDCD   = $20   ; SERSTAT bit: nobody is connected
+SERDSR   = $40   ; SERSTAT bit: no line is attached
 ; Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
 ; of a wave in processor cycles (below 2 is silent); every store acts at once.
 ; Storing a waveform with SNDGATE starts a note's envelope, and storing the

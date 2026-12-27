@@ -12,6 +12,7 @@ use six_cpu::Stop;
 use six_display::{Sink, format_plain_page};
 use six_keyboard::{Device as Keyboard, Try};
 use six_monitor::Output;
+use six_serial::Tcp;
 use six_sound::Output as Sound;
 use six_video::MODE_BITMAP;
 use six_window::{Painter, Screen};
@@ -129,10 +130,16 @@ impl Launch {
             None => None,
         };
         let mut computer = Computer::new().map_err(|err| err.to_string())?;
+        // Before anything runs or is recorded.
+        let line = self.serial.as_deref().map(Tcp::open).transpose();
+        let line = line.map_err(|err| format!("-serial: {err}"))?;
         let clock = self.clock(&mut system)?;
         let recording = self.record(&mut system)?;
         if self.files.is_empty() {
-            return self.session(computer, fs, clock, recording, system);
+            return self.session(computer, fs, line, clock, recording, system);
+        }
+        if let Some(line) = line {
+            computer.cpu.bus.serial().attach(Some(Box::new(line)));
         }
         self.program(&mut computer, clock, recording, system)?;
         Ok(computer)
@@ -224,6 +231,8 @@ impl Launch {
             let page = format_plain_page(computer.cpu.bus.text());
             let _ = writeln!(system.out.borrow_mut(), "{page}");
         }
+        // What was sent goes out.
+        computer.cpu.bus.serial().attach(None);
         self.finish(computer, audio, ran)
     }
 

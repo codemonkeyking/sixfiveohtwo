@@ -1682,6 +1682,7 @@ dependencies = [
  "six-monitor",
  "six-movie",
  "six-osfs",
+ "six-serial",
  "six-sound",
  "six-speaker",
  "six-testroot",
@@ -1850,6 +1851,13 @@ dependencies = [
  "six-cpu",
  "six-osfs",
  "six-testroot",
+]
+
+[[package]]
+name = "six-serial"
+version = "0.1.0"
+dependencies = [
+ "six-computer",
 ]
 
 [[package]]

@@ -499,6 +499,10 @@ The port is in the I/O page ([ADR 0157](adr/0157-joystick-and-mouse.md)) and nee
 
 Once a frame, take `JOYSTK` ORed with `JOYHIT` and store to `JOYHIT`: that misses no tap. Load `MOUX` before the other places, as that load captures all of them. Off the picture they keep the last place. `examples/paint.asm` draws with the mouse, and `swarm` flies with the joystick.
 
+## Serial line — `$08F0`
+
+The serial port is in the I/O page ([ADR 0160](adr/0160-serial-port.md)) and has a line when `six` runs with `-serial`. To send, wait for `SERTX` in `SERSTAT` and store to `SERDATA`. To receive, load `SERDATA` when `SERSTAT` has `SERRX`. `SERDCD` tells that the other side is not there; bytes that came before it hung up can still be taken. `SERDSR` tells that there is no line at all. `examples/bin/term.asm` does all of it.
+
 ## Sound — `$0900`
 
 The sound device is in the I/O page ([ADR 0121](adr/0121-c64-like-sound.md)). For a square wave, store its period in cycles to `SNDPER` (1,023,000 / Hz at the default clock; 2325 is A4) and `SNDON` to `SNDCTL`. Store `SNDPUL` to let the note fade, or 0 to stop it at once. Time notes with `WAIT` or the timer. `examples/beep.asm` plays three. Every store acts at once.
