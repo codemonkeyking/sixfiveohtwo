@@ -147,3 +147,21 @@ Feature: vi, the /bin editor run from the OS shell
     When I edit "t.asm"
     And I press "ddu:w\r"
     Then the file "t.asm" holds text "LDA #1\nRTS\n"
+
+  Scenario: Change up to a character and repeat it
+    Given I write text "LDA (PTR),Y\nSTA (PTR),Y\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "f(lct)SRC\ej0f(l.:w\r"
+    Then the file "t.asm" holds text "LDA (SRC),Y\nSTA (SRC),Y\n"
+
+  Scenario: Delete to the end of the file
+    Given I write text "A\nB\nC\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "jdG:w\r"
+    Then the file "t.asm" holds text "A\n"
+
+  Scenario: Nothing found cancels the change
+    Given I write text "NOP\n" to "t.asm"
+    When I edit "t.asm"
+    And I press "cfx"
+    Then the editor status shows "not found"
