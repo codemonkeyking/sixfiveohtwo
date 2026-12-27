@@ -63,3 +63,18 @@ fn the_changed_files_choose_the_gates() {
         assert_eq!(classify(files), want, "{files:?}");
     }
 }
+
+/// The owner of a tag can move it to other code (ADR 0163).
+#[test]
+fn the_actions_are_named_by_commit() {
+    let path = repository().join(".github/workflows/pull-request-checks.yml");
+    let text = std::fs::read_to_string(path).unwrap();
+    let uses: Vec<_> = text.lines().filter(|line| line.contains("uses:")).collect();
+    assert!(!uses.is_empty());
+    for line in uses {
+        let commit = line.split('@').nth(1).unwrap_or("");
+        let commit = commit.split_whitespace().next().unwrap_or("");
+        let hash = commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit());
+        assert!(hash, "{line}");
+    }
+}
