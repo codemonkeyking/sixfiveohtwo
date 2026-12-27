@@ -639,6 +639,25 @@ Feature: The mini-C compiler (ADR 0086)
     And the shell shows "size 4 2\n"
     And the shell shows "pointer 7 7\n"
 
+  Scenario: A shift has the type of its left side
+    Given I write the file "shift.c":
+      """
+      #include <stdio.h>
+      int main(void) {
+        long n = 12;
+        int one = 13;
+        printf("constant %ld %d\n", 0L + (13 << n), (int)sizeof(13 << n));
+        printf("variable %ld %d\n", 0L + (one << n), (int)sizeof(one << n));
+        printf("unsigned %lu\n", 0UL + (40000U >> (n - 12)));
+        return 0;
+      }
+      """
+    When I enter the shell command "mcc shift.c"
+    And I enter the shell command "./shift.asm"
+    Then the shell shows "constant -12288 2\n"
+    And the shell shows "variable -12288 2\n"
+    And the shell shows "unsigned 40000\n"
+
   Scenario: Deep expressions and statements
     Given I write the file "deep.c":
       """

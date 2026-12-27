@@ -99,3 +99,10 @@ After `asm bin/name.asm` writes `bin/name`, entering `name` at the shell MUST ru
 - **WHEN** `asm` assembles it
 - **THEN** the image equals the one the host builds
 - **AND** the directory holds only the source and the image
+
+### Requirement: Random lines match the host assembler
+The tests MUST give `asm` and the host assembler the same random source from a fixed seed, with every legal opcode, and the images MUST be equal.
+
+#### Scenario: A fixed seed
+- **WHEN** the tests run
+- **THEN** both images have the same origin and bytes
