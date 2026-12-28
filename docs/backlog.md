@@ -8,23 +8,21 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 14, more of `rails` | Large | The game is complete without it |
-| 2 | item 28, the macOS job that gets no runner | Small | `main` looks broken when nothing is |
-| 3 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 4 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 5 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 6 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 7 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 8 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 9 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
-| 10 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 11 | item 29, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 1 | item 28, the macOS job that gets no runner | Small | `main` looks broken when nothing is |
+| 2 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 3 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 4 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 5 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 6 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 7 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 8 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 9 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 10 | item 29, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it.
 
-14. **More of `rails`.** Computers that plan more than one delivery ahead, track of others for a fee, and events such as floods and strikes.
 15. **Other years in `lunar`.** The other eleven animals, chosen by the clock, with the date of the new year from a table.
 16. **`if` and `for` in shell scripts.** With the exit status of a command as the condition. The shell has little room, so look at its second part first.
 17. **`sort` and `diff`.** Both in C, on the heap that ADR 0166 added.

@@ -20,6 +20,6 @@ A saved game and the best results made `rails` 1.4 KB larger than main memory, w
 
 ## Consequences
 
-- The segments have room for 13 KB more each; main memory has 1 KB.
+- Each of the four segments has room for about 10 KB more; main memory has half a KB.
 - Calls between the parts load a segment from the file, so none may be in a loop.
 - Track no longer covers the names of cities, because the names are drawn again after it. A loaded game looks as it did.
