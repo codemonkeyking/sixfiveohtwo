@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
@@ -6,10 +7,12 @@ use std::rc::Rc;
 use six_computer::Devices;
 use six_computer::filedev::{Errno, FileDev, FileInfo, SoundFile};
 use six_cpu::Cpu;
-use six_osfs::HANDLES;
+use six_osfs::{HANDLES, MODE_WRITE};
 
 use crate::repository;
 
+/// Where a program may write files.
+const SAVES: &[u8] = b"/lib/rails/";
 const SONG_FILE: &[u8] = b"/lib/carols/songs";
 pub const SCENE_FILE: &str = "/lib/xmas/scene";
 /// Where a program with segments in its image is.
@@ -26,6 +29,10 @@ pub struct Disc {
     pub songs: Option<Vec<u8>>,
     pub scene: Option<Vec<u8>>,
     pub image: Option<Vec<u8>>,
+    /// What programs wrote under /lib/rails, or `None` when nothing can be written.
+    pub saves: Option<BTreeMap<Vec<u8>, Vec<u8>>>,
+    /// The names of the files that are open to be written.
+    pub writing: [Option<Vec<u8>>; HANDLES],
     pub open: [Option<Cursor<Vec<u8>>>; HANDLES],
 }
 
@@ -38,6 +45,8 @@ impl Default for Disc {
             songs: read("carols/songs"),
             scene: read("xmas/scene"),
             image: None,
+            saves: Some(BTreeMap::new()),
+            writing: Default::default(),
             open: Default::default(),
         }
     }
@@ -62,12 +71,22 @@ impl Port {
 }
 
 impl FileDev for Port {
-    fn open(&mut self, path: &[u8], _: u8) -> Result<(u8, FileInfo), Errno> {
+    fn open(&mut self, path: &[u8], mode: u8) -> Result<(u8, FileInfo), Errno> {
         let disc = &mut *self.0.borrow_mut();
+        let saved = path.starts_with(SAVES);
+        if saved && mode == MODE_WRITE {
+            let saves = disc.saves.as_mut().ok_or(ENOENT)?;
+            saves.insert(path.to_vec(), Vec::new());
+        }
+        let kept = disc
+            .saves
+            .as_ref()
+            .and_then(|saves| saves.get(path).cloned());
         let data = match path {
             SONG_FILE => &disc.songs,
             _ if path == SCENE_FILE.as_bytes() => &disc.scene,
             _ if path == IMAGE_FILE.as_bytes() => &disc.image,
+            _ if saved => &kept,
             _ => {
                 disc.asked += 1;
                 let found = path == WHISTLE.as_bytes();
@@ -81,6 +100,7 @@ impl FileDev for Port {
             ..FileInfo::default()
         };
         disc.open[handle] = Some(Cursor::new(data));
+        disc.writing[handle] = (mode == MODE_WRITE).then(|| path.to_vec());
         Ok((handle as u8, info))
     }
 
@@ -110,11 +130,21 @@ impl FileDev for Port {
         Ok((Box::new(file), left))
     }
 
-    // The programs do not ask for the rest.
-
-    fn write(&mut self, _: &mut Cpu<Devices>, _: u8, _: &[u8]) -> Result<(), Errno> {
-        Err(ENOSYS)
+    fn write(&mut self, _: &mut Cpu<Devices>, handle: u8, data: &[u8]) -> Result<(), Errno> {
+        let disc = &mut *self.0.borrow_mut();
+        let path = disc.writing[usize::from(handle)].as_ref().ok_or(EBADF)?;
+        let saves = disc.saves.as_mut().ok_or(ENOENT)?;
+        saves.get_mut(path).ok_or(ENOENT)?.extend(data);
+        Ok(())
     }
+
+    fn remove(&mut self, path: &[u8]) -> Result<(), Errno> {
+        let saves = &mut self.0.borrow_mut().saves;
+        let gone = saves.as_mut().and_then(|saves| saves.remove(path));
+        gone.map(drop).ok_or(ENOENT)
+    }
+
+    // The programs do not ask for the rest.
 
     fn read_dir(&mut self, _: u8) -> Result<Option<FileInfo>, Errno> {
         Err(ENOSYS)
@@ -130,10 +160,6 @@ impl FileDev for Port {
 
     fn cwd(&self) -> Vec<u8> {
         b"/".to_vec()
-    }
-
-    fn remove(&mut self, _: &[u8]) -> Result<(), Errno> {
-        Err(ENOSYS)
     }
 
     fn rename(&mut self, _: &[u8], _: &[u8]) -> Result<(), Errno> {

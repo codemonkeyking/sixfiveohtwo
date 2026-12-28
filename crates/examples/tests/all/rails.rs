@@ -17,7 +17,7 @@ fn with_the_game(body: &str) -> String {
 /// The same with functions of its own.
 fn with_the_game_and(functions: &str, body: &str) -> String {
     let source = format!(
-        "#define main game\n#include \"rails.c\"\n#undef main\n{functions}\nint main(void) {{\n{body}\nreturn 0;\n}}\n"
+        "#define main game\n#include \"rails.c\"\n#undef main\n#pragma paged\n{functions}\nstatic void probe(void) {{\n{body}\n}}\n#pragma resident\nint main(void) {{ probe(); return 0; }}\n"
     );
     let w = Workshop::with_source(&source);
     w.root.copy("examples/bin/rails.c", "bin/rails.c");
@@ -129,7 +129,7 @@ fn the_ways_are_the_cheapest() {
     let out = with_the_game(&format!(
         "unsigned n;\ncount = 2;\ndraw_map();\n{}{lay}{}search(TO_LAY, 0, 0);\n{}search(TO_RUN, post[23], 0);\n{}",
         print("toll"),
-        "for (n = 0; n < WAYS * POSTS; ++n) printf(\"%d \", track[n]);\nputs(\"\");\n",
+        "for (n = 0; n < WAYS * POSTS; ++n) printf(\"%d \", on(n % POSTS, n / POSTS));\nputs(\"\");\n",
         print("cost"),
         print("cost")
     ));
@@ -203,7 +203,7 @@ fn no_city_is_shut_off() {
          for (who = 0; who < 4; ++who) {\nbit = 1 << who; search(TO_RUN, post[homes[who]], 0);\n\
          for (i = 0; i < CITIES; ++i) left += cost[post[i]] == FAR;\n}\n\
          printf(\"%d\\n\", left);\n\
-         for (n = 0; n < WAYS * POSTS; ++n) printf(\"%d \", track[n]);\nputs(\"\");\n\
+         for (n = 0; n < WAYS * POSTS; ++n) printf(\"%d \", on(n % POSTS, n / POSTS));\nputs(\"\");\n\
          for (n = 0; n < POSTS; ++n) printf(\"%d \", net[n]);\nputs(\"\");\n",
     );
     let lines: Vec<_> = out.lines().map(numbers).collect();
@@ -361,19 +361,20 @@ fn contracts_can_be_met() {
 fn long_texts_have_room() {
     // Counts the characters of lines that changed since they were kept, without
     // those that were blank.
-    // They are kept where the track is, because the game leaves little memory.
+    // They are kept on page 2, because the game leaves little memory.
     let program = r#"
-        static void keep(unsigned char n) { mm_fetch(track, BANKP1, (PANEL + 8 * n) * WIDTH, 2560); }
+        static void keep(unsigned char n) { mm_rect(BANKP1, (PANEL + 8 * n) * WIDTH, WIDTH, BANKP2, (PANEL + 8 * n) * WIDTH, WIDTH, WIDTH, 8); }
         static unsigned char lost(unsigned char n) {
             unsigned char x, y, i, sum = 0;
             unsigned at;
             memset(cost, 0, 80);
             for (y = 0; y < 8; ++y) {
                 mm_fetch(open, BANKP1, (PANEL + 8 * n + y) * WIDTH, WIDTH);
+                mm_fetch(from, BANKP2, (PANEL + 8 * n + y) * WIDTH, WIDTH);
                 for (x = 0; x < 40; ++x) for (i = 0; i < 8; ++i) {
                     at = 8 * x + i;
-                    if (track[y * WIDTH + at] != PAPER) cost[x] = 1;
-                    if (track[y * WIDTH + at] != open[at]) cost[x + 40] = 1;
+                    if (from[at] != PAPER) cost[x] = 1;
+                    if (from[at] != open[at]) cost[x + 40] = 1;
                 }
             }
             for (x = 0; x < 40; ++x) sum += cost[x] && cost[x + 40];
@@ -474,7 +475,7 @@ fn a_person_lays_track_and_runs() {
     }
     assert!(track(&s)[1] > 0, "the computer has laid nothing");
     enter(&mut s, b'q');
-    enter(&mut s, b'y');
+    enter(&mut s, b'l');
     assert!(!s.frame(), "the game goes on");
     assert_eq!((s.load(TMR_CTL), s.memory(0x27), s.memory(0x28)), (0, 0, 0));
 }
@@ -611,4 +612,122 @@ fn the_chart_goes_away() {
     assert!(map(&s) != before);
     enter(&mut s, 0x1b);
     assert!(map(&s) == before, "the map is not back");
+}
+
+const SAVED: &[u8] = b"/lib/rails/game";
+const BEST: &[u8] = b"/lib/rails/best";
+
+/// A file that the game wrote.
+fn file(s: &Show, path: &[u8]) -> Option<Vec<u8>> {
+    s.disc.borrow().saves.as_ref()?.get(path).cloned()
+}
+
+/// A disc with one file.
+fn disc_with(path: &[u8], data: Vec<u8>) -> Disc {
+    Disc {
+        saves: Some([(path.to_vec(), data)].into()),
+        ..Disc::default()
+    }
+}
+
+/// A game goes on as it was, also in the middle of a turn.
+#[test]
+fn a_game_is_saved_and_goes_on() {
+    let image = image(&bin("rails.c"));
+    let mut s = Show::with_args(&image, EVENING, Disc::default(), "1 1");
+    s.ready();
+    for key in *b"\0\t\tbym" {
+        enter(&mut s, key);
+    }
+    let (page, map) = (s.page().to_vec(), s.page_2().to_vec());
+    assert!(track(&s)[0] > 50);
+    // Esc plays on.
+    enter(&mut s, b'q');
+    enter(&mut s, 0x1b);
+    assert!(s.page() == page, "the turn has changed");
+    enter(&mut s, b'q');
+    enter(&mut s, b's');
+    assert!(!s.frame(), "the game goes on");
+    let saved = file(&s, SAVED).expect("no file");
+
+    let mut s = Show::image(&image, after(90), disc_with(SAVED, saved.clone()));
+    s.ready();
+    enter(&mut s, 0);
+    assert!(s.page() != page);
+    enter(&mut s, b'y');
+    assert!(s.page_2() == map, "the map differs");
+    assert!(s.page() == page, "the turn differs");
+    // The computer goes on too.
+    enter(&mut s, b'e');
+    for _ in 0..10 {
+        enter(&mut s, 0);
+    }
+    assert!(track(&s)[1] > 0, "the computer has laid nothing");
+    enter(&mut s, b'q');
+    enter(&mut s, b'l');
+    assert!(!s.frame());
+    assert_eq!(file(&s, SAVED), Some(saved));
+}
+
+/// Without a directory for the file the game says so and goes on, and a file that
+/// is cut off or of something else starts a new game.
+#[test]
+fn a_game_that_cannot_be_saved_or_read() {
+    let image = image(&bin("rails.c"));
+    let disc = Disc {
+        saves: None,
+        ..Disc::default()
+    };
+    let mut s = Show::with_args(&image, EVENING, disc, "1 0");
+    s.ready();
+    enter(&mut s, 0);
+    enter(&mut s, b'q');
+    enter(&mut s, b's');
+    assert!(s.frame(), "it has left");
+    let page = s.page().to_vec();
+    for damaged in [b"".to_vec(), b"LT1\0\x01\x01".to_vec(), vec![7; 5000]] {
+        let mut s = Show::image(&image, EVENING, disc_with(SAVED, damaged));
+        s.ready();
+        enter(&mut s, 0);
+        enter(&mut s, b'y');
+        enter(&mut s, b'1');
+        enter(&mut s, b'0');
+        enter(&mut s, 0);
+        // The same evening deals the same contracts.
+        assert!(s.page()[..160 * 320] == page[..160 * 320]);
+        assert_eq!(track(&s), [0; 4]);
+    }
+}
+
+/// The four best results of persons are kept, best first, and a finished game is
+/// no longer there to go on with.
+#[test]
+fn the_best_results_are_kept() {
+    let source = "#define main game\n#include \"rails.c\"\n#undef main
+        int main(void) {
+            unsigned char i;
+            TMRPER = JIFFY; TMRCTL = TMRRUN; count = 2; draw_map(); set_up(1); turn = 7;
+            for (i = 0; i < 6; ++i) { roads[0].cash = 100 + (i * 5 % 6) * 40; roads[1].cash = 900; stored = 1; finish(); }
+            TMRCTL = 0; return 0; }";
+    let w = Workshop::with_source(source);
+    w.root.copy("examples/bin/rails.c", "bin/rails.c");
+    let disc = disc_with(SAVED, vec![1]);
+    let mut s = Show::image(&w.build("").image(), EVENING, disc);
+    for _ in 0..40 {
+        enter(&mut s, b' ');
+    }
+    assert!(!s.frame());
+    assert_eq!(file(&s, SAVED), None);
+    let best = file(&s, BEST).expect("no file");
+    // A result has the worth, the turn, the railroad and the date.
+    let results: Vec<_> = best.chunks(8).collect();
+    let worths: Vec<_> = results
+        .iter()
+        .map(|r| r[0] as u16 + 256 * r[1] as u16)
+        .collect();
+    let most = worths[0];
+    assert_eq!(worths, [most, most - 40, most - 80, most - 120]);
+    for result in results {
+        assert_eq!(result[2..], [7, 0, 0xea, 0x07, 12, 24]);
+    }
 }

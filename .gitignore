@@ -10,3 +10,6 @@ examples/**/.*.d
 target/
 *.o
 .DS_Store
+# Games that rails saved
+examples/lib/rails/game
+examples/lib/rails/best
