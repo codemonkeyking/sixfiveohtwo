@@ -76,3 +76,25 @@ fn a_case_is_a_compare_and_a_branch() {
         &[],
     );
 }
+
+/// Tables and strings have 32 values on a line, as asm reads line by line.
+#[test]
+fn a_line_has_many_values() {
+    let source = "char t[40] = {1, 2, 255}; int w[2] = {258, 3};\n\
+                  char* p = \"ab\"; struct { char c; char* s; } r = {7, \"\"};\n\
+                  int main(void) { return t[2] + w[1] + *p + r.c; }\n";
+    let workshop = Workshop::with_source(source).build("");
+    let text = workshop.root.read("prog.asm");
+    let zeros = |n| ",$00".repeat(n);
+    let first = format!("GV_t:\n  .byte $01,$02,$FF{}\n", zeros(29));
+    let second = format!("  .byte $00{}\nGV_w:\n", zeros(7));
+    for part in [
+        &first,
+        &second,
+        "GV_w:\n  .byte $02,$01,$03,$00\n",
+        "GV_r:\n  .byte $07\n  .byte <S_",
+        ":\n  .byte $61,$62,$00\n",
+    ] {
+        assert!(text.contains(part), "no {part:?} in\n{text}");
+    }
+}

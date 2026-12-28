@@ -170,6 +170,30 @@ static void g_drop(void)
     }
 }
 
+/* g_byte adds a byte to the .byte line being written, and g_endbytes ends that
+ * line. asm reads line by line, so tables and strings have 32 on each. */
+static unsigned char rowlen;
+
+static void g_endbytes(void)
+{
+    if (rowlen != 0) {
+        rowlen = 0;
+        fputc('\n', outf);
+    }
+}
+
+static void g_byte(unsigned char b)
+{
+    static const char hex[] = "0123456789ABCDEF";
+
+    fputs(rowlen == 0 ? "  .byte $" : ",$", outf);
+    fputc(hex[b >> 4], outf);
+    fputc(hex[b & 15], outf);
+    if (++rowlen == 32) {
+        g_endbytes();
+    }
+}
+
 /* g_pendword writes the pending operand as a word: .byte lo, hi. */
 static void g_pendword(void)
 {

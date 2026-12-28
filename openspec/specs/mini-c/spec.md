@@ -900,3 +900,10 @@ When all cases of a `switch` are from 0 to 255, each MUST be one compare and one
 #### Scenario: A value above a byte
 - **WHEN** `switch (259)` has `case 3` and `default`
 - **THEN** `default` runs
+
+### Requirement: Many values on a line
+The compiler MUST write the bytes of initialized data and strings with up to 32 on each `.byte` line, and MUST start a new line for each object, string and address.
+
+#### Scenario: A table
+- **WHEN** `char t[40] = {1, 2, 255};` is compiled
+- **THEN** there is a line with 32 values and one with 8
