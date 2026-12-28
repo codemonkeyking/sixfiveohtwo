@@ -8,35 +8,33 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 1, whole random programs as a guard | Small | Guards the items on smaller code |
-| 2 | item 2, shorter branches from `mcc` | Medium | The largest saving found, and it is faster too |
-| 3 | item 3, smaller compares, constants and globals from `mcc` | Medium | With the item above an estimated 8% of the 30.9K of `cpp` |
-| 4 | item 4, several values on a `.byte` line | Small | Every build of a program with tables waits for it |
-| 5 | item 5, limits of `mcc` | Medium | Programs can be written around them |
-| 6 | item 23, progress while `cc` builds | Small | A long build looks as if it hangs |
-| 7 | item 6, cycles for each function of a C program | Medium | Speeds up the work on the items below |
-| 8 | item 7, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
-| 9 | item 8, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
-| 10 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
-| 11 | item 10, hires text that is faster | Medium | Games redraw much of it |
-| 12 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 13 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 14 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 15 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 16 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 17 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 18 | item 14, more of `rails` | Large | The game is complete without it |
-| 19 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 20 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 21 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 22 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 23 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 1 | item 2, shorter branches from `mcc` | Medium | The largest saving found, and it is faster too |
+| 2 | item 3, smaller compares, constants and globals from `mcc` | Medium | With the item above an estimated 8% of the 30.9K of `cpp` |
+| 3 | item 4, several values on a `.byte` line | Small | Every build of a program with tables waits for it |
+| 4 | item 5, limits of `mcc` | Medium | Programs can be written around them |
+| 5 | item 23, progress while `cc` builds | Small | A long build looks as if it hangs |
+| 6 | item 6, cycles for each function of a C program | Medium | Speeds up the work on the items below |
+| 7 | item 7, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
+| 8 | item 8, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
+| 9 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
+| 10 | item 10, hires text that is faster | Medium | Games redraw much of it |
+| 11 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
+| 12 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 13 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 14 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 15 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 16 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 17 | item 14, more of `rails` | Large | The game is complete without it |
+| 18 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 19 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 20 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 21 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 22 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
 
 ## Items
 
-Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it, the one on the progress of `cc` is from building with it.
+Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it, and the one on the progress of `cc` is from building with it.
 
-1. **Whole random programs as a guard.** `random.rs` tests expressions only. A throwaway generator of whole programs (functions, loops, arrays, structs, `-paged`) ran about 500 through `mcc` during the review, and all values were right. Keep one in `crates/examples`, with a fixed seed and few enough programs for the gate.
 2. **Shorter branches from `mcc`.** A test writes a branch over a `JMP`. 393 of the 447 in `cpp` and 184 of the 220 in `xmas` reach their target with a short branch, which would save about 1,179 and 552 bytes. Either `mcc` counts the distance, or `asm` gets a branch that grows when it must.
 3. **Smaller compares, constants and globals from `mcc`.** A test after a compare loads `MCAC` and `MCACH` again, though the flags have the answer. Constants are 8 bytes of `LDA` and `STA` (217 in `cpp`, 202 in `xmas`), where a small one could be `LDA #x`, `JSR MCKB`. Globals on the right side lack the fused forms that locals have.
 4. **Several values on a `.byte` line.** `mcc` writes one value per line, 2,600 lines for `xmas`. `asm` takes 1,081 of the 2,101 million cycles of that build and reads line by line.

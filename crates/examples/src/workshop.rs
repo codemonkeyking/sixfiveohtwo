@@ -31,6 +31,11 @@ fn copy_all(root: &Root, from: &Path, to: &str, end: &str) {
 impl Workshop {
     /// The headers beside the source and examples/src come along.
     pub fn new(source: &Path) -> Self {
+        Self::limited(source, 0)
+    }
+
+    /// One whose session ends after this many cycles, unless they are 0.
+    fn limited(source: &Path, cycles: u64) -> Self {
         let root = Root::with_shell(&[("bin/prog.c", fs::read(source).unwrap())]);
         for tool in ["cpp", "mcc", "asm"] {
             root.copy(&format!("examples/bin/{tool}"), &format!("bin/{tool}"));
@@ -48,6 +53,7 @@ impl Workshop {
         let options = Options {
             fs: Some(Fs::open(root.path()).unwrap()),
             start: Some(SHELL),
+            cycle_limit: cycles,
             ..Options::default()
         };
         let mut host = Host::new(Computer::new(), out.clone(), options);
@@ -59,6 +65,12 @@ impl Workshop {
     pub fn with_source(source: &str) -> Self {
         let root = Root::new(&[("prog.c", source)]);
         Workshop::new(&root.join("prog.c"))
+    }
+
+    /// One with such a source that may never end.
+    pub fn with_risky_source(source: &str, cycles: u64) -> Self {
+        let root = Root::new(&[("prog.c", source)]);
+        Workshop::limited(&root.join("prog.c"), cycles)
     }
 
     /// Builds /prog from the source, with options for mcc.
