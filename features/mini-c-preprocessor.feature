@@ -37,6 +37,44 @@ Feature: The mini-C preprocessor (ADR 0093)
     Then the file "t.i" contains "(256"
     And the file "t.i" contains "+ 1)"
 
+  Scenario: Text before a macro call in an argument is kept
+    Given I write text "#define S(y) (y)\nx = S(b + S(1));\n" to "t.c"
+    When I enter the shell command "cpp t.c > t.i"
+    Then the file "t.i" contains "x = (b + (1)"
+
+  Scenario: Two macro calls in one argument
+    Given I write text "#define I(g) f(g)\n#define S(y) (y)\nI(S(1) + S(2));\n" to "t.c"
+    When I enter the shell command "cpp t.c > t.i"
+    Then the file "t.i" contains "f((1)  + (2)"
+
+  Scenario: An argument with a macro call as a string and as a value
+    Given I write the file "t.c":
+      """
+      #define T(c) #c
+      #define E(g) f(T(g), (g))
+      #define S(y) (y)
+      E(a[S(1)]);
+      """
+    When I enter the shell command "cpp t.c > t.i"
+    Then the shell does not show "unterminated"
+    And the file "t.i" contains:
+      """
+      f("a[(1)
+      """
+    And the file "t.i" contains ", (a[(1)"
+
+  Scenario: A macro call in a condition
+    Given I write the file "t.c":
+      """
+      #define S(y) (y)
+      #if (3 + S(1)) == 4
+      int kept;
+      #endif
+      """
+    When I enter the shell command "cpp t.c > t.i"
+    Then the shell does not show "bad #if"
+    And the file "t.i" contains "int kept;"
+
   Scenario: A name in a string is not replaced
     Given I write the file "t.c":
       """

@@ -789,6 +789,9 @@ static void callmacro(unsigned m, const char* name)
     unsigned j;
 
     save = ptop;
+    if (cap != 0) {
+        ptop += caplen; /* keep what the text around this call gave so far */
+    }
     mhead(m, head);
     if (ptop + head[1] + XSIZE + 64 > POOLSIZE) {
         fail("macros nest too deep");
