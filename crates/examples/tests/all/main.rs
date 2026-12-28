@@ -16,6 +16,7 @@ mod rails;
 mod random;
 mod scene;
 mod short;
+mod suites;
 mod swarm;
 mod text;
 mod tools;
