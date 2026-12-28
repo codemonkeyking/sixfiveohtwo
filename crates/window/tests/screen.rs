@@ -110,3 +110,22 @@ fn the_window_is_woken_for_what_is_new() {
     screen.close();
     assert_eq!(woken.load(Ordering::SeqCst), 4);
 }
+
+/// A wait with a limit ends with the key, with the window, or with the limit.
+#[test]
+fn a_wait_with_a_limit() {
+    let long = Duration::from_secs(60);
+    let screen = Screen::new(|| {});
+    assert_eq!(screen.read_for(Duration::ZERO), Try::Empty);
+    assert!(screen.press(b'a'));
+    assert_eq!(screen.read_for(Duration::ZERO), Try::Key(b'a'));
+    let waits = |act: fn(&Screen)| {
+        thread::scope(|scope| {
+            let read = scope.spawn(|| screen.read_for(long));
+            act(&screen);
+            read.join().unwrap()
+        })
+    };
+    assert_eq!(waits(|screen| assert!(screen.press(b'b'))), Try::Key(b'b'));
+    assert_eq!(waits(|screen| screen.close()), Try::Closed);
+}

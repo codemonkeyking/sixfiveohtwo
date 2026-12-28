@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
 use std::io::Cursor;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -220,6 +221,8 @@ pub struct World {
     pub heard: Rc<RefCell<Heard>>,
     /// The terminal was made raw.
     pub raw: Rc<Cell<bool>>,
+    /// The port for an editor, if the test has opened it already.
+    pub listener: Rc<Cell<Option<TcpListener>>>,
 }
 
 impl World {
@@ -247,6 +250,7 @@ impl World {
         let mut env = self.env.clone();
         env.push(("SIX_INCLUDE", repository().join("include").into()));
         let (film, slept) = (self.film.clone(), self.slept.clone());
+        let listener = self.listener.clone();
         System {
             input: Box::new(Cursor::new(self.input.clone())),
             in_tty: self.in_tty,
@@ -267,6 +271,7 @@ impl World {
                 heard.borrow_mut().opened += 1;
                 Box::new(Speaker(heard))
             }),
+            listen: Box::new(move |port| listener.take().map_or_else(|| six_dap::listen(port), Ok)),
         }
     }
 

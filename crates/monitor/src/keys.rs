@@ -31,15 +31,7 @@ pub trait Keyboard {
     fn wait(&mut self) -> Option<u8>;
 
     /// Waits for a key, but only so long.
-    fn wait_for(&mut self, most: Duration) -> Try {
-        match self.poll() {
-            Try::Empty => {
-                thread::sleep(most);
-                self.poll()
-            }
-            found => found,
-        }
-    }
+    fn wait_for(&mut self, most: Duration) -> Try;
 }
 
 pub(crate) fn normalize_key(b: u8) -> u8 {

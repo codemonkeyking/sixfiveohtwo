@@ -6,5 +6,5 @@ mod server;
 mod talk;
 pub mod wire;
 
-pub use server::Server;
+pub use server::{Server, listen};
 pub use talk::Talk;

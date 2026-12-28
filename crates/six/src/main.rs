@@ -70,6 +70,7 @@ fn start(window: Opener, app: Option<&App>, args: &[OsString]) -> Result<(), Str
         raw: Box::new(|| Box::new(raw(io::stdin()))),
         open_window: Box::new(|| window.open()),
         open_speaker: Box::new(|| Box::new(Speaker::new(io::stderr()))),
+        listen: Box::new(six_dap::listen),
     };
     launch.run(system).map(drop)
 }

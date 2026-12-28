@@ -3,17 +3,13 @@ mod common;
 
 use std::io::{ErrorKind, PipeWriter, Read, Write, pipe};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::{Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::*;
 use six_dap::json::Json;
 use six_dap::wire::{Messages, frame};
 use six_testroot::{Root, install_compiler};
-
-/// Two runs at once could take the same port.
-static ONE: Mutex<()> = Mutex::new(());
 
 const LOOPS: &str = "#include <stdio.h>
 int twice(int n)
@@ -37,6 +33,9 @@ int main(void)
 ";
 const ASM: &str = "* = $0A00\nmain:\n  LDX #2\n  JSR sub\n  RTS\nsub:\n  INX\n  RTS\n";
 
+/// After so long without what a test waits for, it fails (ADR 0193).
+const PATIENCE: Duration = Duration::from_secs(20);
+
 struct Client {
     stream: TcpStream,
     messages: Messages,
@@ -46,15 +45,8 @@ struct Client {
 
 impl Client {
     fn connect(port: u16, root: &str) -> Self {
-        let stream = loop {
-            match TcpStream::connect(("127.0.0.1", port)) {
-                Ok(stream) => break stream,
-                Err(_) => thread::sleep(Duration::from_millis(5)),
-            }
-        };
-        stream
-            .set_read_timeout(Some(Duration::from_secs(20)))
-            .unwrap();
+        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_read_timeout(Some(PATIENCE)).unwrap();
         Client {
             stream,
             messages: Messages::default(),
@@ -107,16 +99,29 @@ impl Client {
         self.event("stopped").get("reason").text().unwrap().into()
     }
 
+    /// Waits until the line of the shell has so many characters.
+    /// `data` is that number as the protocol encodes a byte.
+    fn wait_typed(&mut self, data: &str) {
+        let start = Instant::now();
+        while start.elapsed() < PATIENCE {
+            let answer = self.ask("readMemory", "{'memoryReference':'0xB0','count':1}");
+            if answer.get("body").get("data").text() == Some(data) {
+                return;
+            }
+        }
+        panic!("the shell has not read the keys");
+    }
+
     /// Launches a program once the shell is ready.
     fn launch(&mut self, args: &str) -> Json {
         self.ask("initialize", "{}");
-        for _ in 0..1000 {
+        let start = Instant::now();
+        while start.elapsed() < PATIENCE {
             let answer = self.ask("launch", args);
             let text = answer.get("message").text();
             if text != Some("the shell is busy") {
                 return answer;
             }
-            thread::sleep(Duration::from_millis(5));
         }
         panic!("the shell is always busy");
     }
@@ -148,10 +153,17 @@ impl Client {
     }
 }
 
+/// A port that is open from now on, so an editor can connect before the session
+/// begins, and nobody else can take it.
+fn open_port() -> (TcpListener, u16) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    (listener, port)
+}
+
 /// Runs a session while a thread is the editor and types. The session ends when
 /// that returns. The result is the output.
 fn session(edit: impl FnOnce(u16, &str, &mut PipeWriter) + Send + 'static) -> String {
-    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let files = [
         ("p.c", LOOPS),
         ("w.c", WAITS),
@@ -160,11 +172,7 @@ fn session(edit: impl FnOnce(u16, &str, &mut PipeWriter) + Send + 'static) -> St
     ];
     let root = Root::with_shell(&files);
     install_compiler(&root);
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let (listener, port) = open_port();
     let (reader, mut writer) = pipe().unwrap();
     let path = text(root.path()).to_owned();
     let editor = thread::spawn(move || {
@@ -172,6 +180,7 @@ fn session(edit: impl FnOnce(u16, &str, &mut PipeWriter) + Send + 'static) -> St
         writer.write_all(b"exit\n").unwrap();
     });
     let world = World::default();
+    world.listener.set(Some(listener));
     let mut system = world.system();
     system.input = Box::new(reader);
     let debug = format!(":{port}");
@@ -224,8 +233,8 @@ fn a_c_program_from_launch_to_its_end() {
 fn an_assembly_program_and_what_was_typed_before() {
     let out = session(|port, root, keys| {
         keys.write_all(b"half a li").unwrap();
-        thread::sleep(Duration::from_millis(200));
         let mut c = Client::connect(port, root);
+        c.wait_typed("CQ=="); // 9
         c.stop_at("s.asm", "[]", 7);
         assert_eq!(c.line(), 7);
         c.ask("stepIn", "{}");
@@ -269,9 +278,9 @@ fn what_cannot_be_launched() {
 fn a_pause_while_it_waits_for_a_key() {
     session(|port, root, keys| {
         let mut c = Client::connect(port, root);
-        assert!(c.launch("{'program':'ROOT/w.c'}").get("success").is_true());
-        c.ask("configurationDone", "{}");
-        thread::sleep(Duration::from_millis(300));
+        // From this stop on it runs, and all that is left is the wait.
+        c.stop_at("w.c", "[]", 5);
+        c.ask("continue", "{}");
         c.ask("pause", "{}");
         assert_eq!(c.stopped(), "pause");
         assert_eq!(c.line(), 5);
@@ -313,7 +322,6 @@ fn a_web_page_is_not_answered() {
 
 #[test]
 fn a_port_that_is_taken() {
-    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let root = Root::with_shell(&[("a.txt", "x")]);
     let taken = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = taken.local_addr().unwrap().port();
@@ -333,15 +341,11 @@ fn a_port_that_is_taken() {
 /// The window is closed while the program is stopped.
 #[test]
 fn a_window_that_closes_ends_the_session() {
-    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let root = Root::with_shell(&[("p.c", LOOPS)]);
     install_compiler(&root);
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let (listener, port) = open_port();
     let world = World::windowed("");
+    world.listener.set(Some(listener));
     let mut system = world.system();
     let (sender, windows) = std::sync::mpsc::channel();
     let open = system.open_window;

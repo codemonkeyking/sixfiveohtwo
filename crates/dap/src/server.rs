@@ -23,6 +23,11 @@ enum Input {
     Gone,
 }
 
+/// Opens a port. Nobody can reach it from another computer.
+pub fn listen(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+}
+
 /// Waits for editors at a port of this computer, one at a time.
 pub struct Server {
     inputs: Receiver<Input>,
@@ -31,9 +36,8 @@ pub struct Server {
 }
 
 impl Server {
-    /// Listens at a port. Nobody can reach it from another computer.
-    pub fn listen(port: u16) -> io::Result<Self> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
+    /// Answers those who connect to a port that `listen` has opened.
+    pub fn new(listener: TcpListener) -> Self {
         let (sender, inputs) = channel();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -42,11 +46,11 @@ impl Server {
                 }
             }
         });
-        Ok(Server {
+        Server {
             inputs,
             peer: None,
             talk: Talk::default(),
-        })
+        }
     }
 
     fn take(&mut self, input: Input, machine: &mut dyn Machine) {

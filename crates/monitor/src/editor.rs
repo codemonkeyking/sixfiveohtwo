@@ -162,7 +162,8 @@ impl Machine for Host {
             return Err("the shell cannot read these arguments".into());
         }
         program.state = State::Armed;
-        program.entry = entry;
+        program.entry |= entry;
+        self.pauses = false;
         // What somebody has begun to type goes.
         let typed = usize::from(self.computer.cpu.core.memory[LINE_LENGTH]);
         let keys = [KEY_END].into_iter().chain([KEY_BACKSPACE].repeat(typed));
@@ -196,7 +197,14 @@ impl Machine for Host {
     }
 
     fn pause(&mut self) {
-        self.pauses = true;
+        match &mut self.debuggee {
+            Some(program) if program.edited && program.state == State::Runs => self.pauses = true,
+            // It does not run yet, so it stops as soon as it does.
+            Some(program) if program.edited && program.state != State::Stopped => {
+                program.entry = true;
+            }
+            _ => {}
+        }
     }
 
     fn end(&mut self) {

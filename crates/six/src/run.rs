@@ -1,7 +1,8 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::ffi::OsString;
-use std::io::Read;
+use std::io::{self, Read};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -57,6 +58,8 @@ pub struct System {
     pub open_window: Box<dyn FnOnce() -> Option<Arc<Screen>>>,
     /// The speaker, which a run with a window has.
     pub open_speaker: Box<dyn FnOnce() -> Box<dyn Sound>>,
+    /// Opens the port for an editor.
+    pub listen: Box<dyn Fn(u16) -> io::Result<TcpListener>>,
 }
 
 impl System {
@@ -201,10 +204,11 @@ impl Launch {
         // Before anything runs or is recorded.
         let line = self.serial.as_deref().map(Tcp::open).transpose();
         let line = line.map_err(|err| format!("-serial: {err}"))?;
-        let editor = self
-            .debug
-            .map(|port| Server::listen(port).map_err(|err| format!("-debug: port {port}: {err}")));
-        let editor = editor.transpose()?;
+        let editor = self.debug.map(|port| {
+            let opened = (system.listen)(port);
+            opened.map_err(|err| format!("-debug: port {port}: {err}"))
+        });
+        let editor = editor.transpose()?.map(Server::new);
         let clock = self.clock(&mut system)?;
         let recording = self.record(&mut system)?;
         if self.files.is_empty() {
