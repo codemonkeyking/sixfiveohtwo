@@ -16,6 +16,7 @@ mod random;
 mod scene;
 mod short;
 mod swarm;
+mod text;
 mod tools;
 mod train;
 mod tree;
