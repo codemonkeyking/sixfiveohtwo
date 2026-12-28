@@ -9,8 +9,8 @@ use crate::repository;
 
 /// Every program needs all of the first three.
 const WHOLE: [&str; 3] = ["start", "ovfile", "ovnone"];
-const PARTS: [&str; 9] = [
-    "irq", "tune", "text", "stdio", "string", "stdlib", "sixsys", "six", "crt",
+const PARTS: [&str; 11] = [
+    "irq", "tune", "text", "pics", "shape", "stdio", "string", "stdlib", "sixsys", "six", "crt",
 ];
 
 /// The longest line that asm takes.

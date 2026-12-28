@@ -77,7 +77,7 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fgetc`, `getc`, `fgets`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `stdin` is one of them once it is used, and reads the keyboard, a pipe or a file, with a return as `\n`. `stdout` and `stderr` write to the screen at once, and `stderr` does so past a redirect. These three, `EOF` and `getc` are macros, so a program that uses them goes through `cpp`, as `cc` does by itself. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strncpy strcat strcmp strncmp strchr strrchr strstr strcspn memcpy memcmp memchr memset`, `<stdlib.h>` gives `exit`, `atoi`, `malloc`, `calloc` and `free` ([ADR 0166](adr/0166-a-heap-for-c.md)), and `<six.h>` gives the kernal: every `k_` and `mm_` function of [six-h.md](six-h.md) ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `<tune.h>` plays music ([tune-h.md](tune-h.md)), and `<text.h>` writes fast text on the hires pages ([text-h.md](text-h.md)). `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
+`<string.h>` gives `strlen strcpy strncpy strcat strcmp strncmp strchr strrchr strstr strcspn memcpy memcmp memchr memset`, `<stdlib.h>` gives `exit`, `atoi`, `malloc`, `calloc` and `free` ([ADR 0166](adr/0166-a-heap-for-c.md)), and `<six.h>` gives the kernal: every `k_` and `mm_` function of [six-h.md](six-h.md) ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `<tune.h>` plays music ([tune-h.md](tune-h.md)), and `<text.h>` writes fast text and panels on the hires pages ([text-h.md](text-h.md)). `<pics.h>` draws pictures at once ([pics-h.md](pics-h.md)), and `<shape.h>` polygons and strokes from tables ([shape-h.md](shape-h.md)). `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 
@@ -148,7 +148,7 @@ least_kept:
   RTS
 ```
 
-- A function `f` is the label `F_f`, and a global `g` is `GV_g`. For other names, do not start with `MC`, `KB`, `TN`, `TX`, `IRQ`, or one or two capitals and `_`: the compiler and the library have those.
+- A function `f` is the label `F_f`, and a global `g` is `GV_g`. For other names, do not start with `MC`, `KB`, `TN`, `TX`, `PC`, `SH`, `IRQ`, or one or two capitals and `_`: the compiler and the library have those.
 - Each argument is a word on the soft stack, the last one at `(MCSP)`. The caller takes them off. The result goes to `MCAC` and `MCACH`; a `char` needs 0 in `MCACH`.
 - `$D8`–`$FF` of the zero page is yours. `$C0`–`$D7` may be changed too, but for `MCSP` and `MCFP`, and so may A, X and Y.
 - The name is taken from the file that has the `#include`, which may be a header. The code is always in main memory, also with overlays. A program can have four such files. They can use `.include`, but an edit of what that names does not build the program again.

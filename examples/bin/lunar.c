@@ -24,6 +24,8 @@
 
 #include <six.h>
 #include <tune.h>
+#include <pics.h>
+#include <shape.h>
 #include "../lib/lunar/art.h"
 #include "../lib/lunar/tunes.h"
 
@@ -185,6 +187,9 @@ static void play(void)
     }
 }
 
+/* The same without a call when there is nothing to do, for between two pictures. */
+#define PLAY()  if (clock != TMRCNT) play()
+
 /* Play tune n, and leave 0 to be silent. */
 static void start(unsigned char n)
 {
@@ -215,33 +220,6 @@ static void open_sound(void)
 }
 
 /* ---- the picture that stands still ---- */
-
-/* A line of three pixels, for the brush: level, upright or slanted. */
-static void line(int x0, int y0, int x1, int y1, unsigned char color)
-{
-    int p[8];
-
-    if (x0 == x1 || y0 == y1) {
-        k_frect(x0 - 1, y0 - 1, x1 + 1, y1 + 1, color);
-        return;
-    }
-    p[0] = p[6] = x0;
-    p[1] = p[7] = y0;
-    p[2] = p[4] = x1;
-    p[3] = p[5] = y1;
-    if ((x1 > x0 ? x1 - x0 : x0 - x1) > (y1 > y0 ? y1 - y0 : y0 - y1)) {
-        --p[1];
-        --p[3];
-        ++p[5];
-        ++p[7];
-    } else {
-        --p[0];
-        --p[2];
-        ++p[4];
-        ++p[6];
-    }
-    k_fpoly(p, 4, color);
-}
 
 /* Characters, written with a brush: strokes from a place to another on a grid of
  * 24, with 255 at the end. */
@@ -285,8 +263,7 @@ static const unsigned char* const couplet[2][4] = {
 /* Write a character with its corner at x, y. */
 static void write(const unsigned char* c, int x, int y, unsigned char color)
 {
-    for (; *c != 255; c += 4) {
-        line(x + c[0], y + c[1], x + c[2], y + c[3], color);
+    while (c = shape_stroke(c, x, y, color)) {
         play();
     }
 }
@@ -362,27 +339,15 @@ static void house(int x, int y, int w, int h)
 }
 
 /* The goat looks left. It is cut from one sheet, so lines of red divide it. */
-static const int goat_neck[] = { -22, -22, -8, -26, 6, -4, 2, 14, -14, 12, -18, -4 };
-static const int goat_head[] = { -24, -28, -14, -30, -8, -22, -16, -14, -32, -8, -38, -12, -36, -18 };
-static const int goat_beard[] = { -33, -9, -26, -10, -30, 2 };
-static const int goat_ear[] = { -12, -26, 0, -30, -4, -22 };
-static const int goat_tail[] = { 28, -8, 40, -18, 36, -2, 28, 2 };
-static const int goat_legs[4][8] = {
+static const signed char goat_neck[] = { -22, -22, -8, -26, 6, -4, 2, 14, -14, 12, -18, -4 };
+static const signed char goat_head[] = { -24, -28, -14, -30, -8, -22, -16, -14, -32, -8, -38, -12, -36, -18 };
+static const signed char goat_beard[] = { -33, -9, -26, -10, -30, 2 };
+static const signed char goat_ear[] = { -12, -26, 0, -30, -4, -22 };
+static const signed char goat_tail[] = { 28, -8, 40, -18, 36, -2, 28, 2 };
+static const signed char goat_legs[4][8] = {
     { -16, 12, -6, 14, -12, 34, -17, 34 }, { -4, 14, 4, 14, 0, 34, -5, 34 },
     { 14, 12, 24, 10, 22, 34, 17, 34 }, { 22, 8, 32, 4, 34, 34, 29, 34 }
 };
-
-static void shape(const int* s, unsigned char n, int x, int y, unsigned char color)
-{
-    int p[16];
-    unsigned char i;
-
-    for (i = 0; i < 2 * n; i += 2) {
-        p[i] = s[i] + x;
-        p[i + 1] = s[i + 1] + y;
-    }
-    k_fpoly(p, n, color);
-}
 
 static void draw_goat(int x, int y)
 {
@@ -399,14 +364,14 @@ static void draw_goat(int x, int y)
     }
     k_frect(x - 18, y - 21, x + 2, y - 6, RED);
     for (i = 0; i < 4; ++i) {
-        shape(goat_legs[i], 4, x, y, GOLD);
+        shape_fill(goat_legs[i], 4, x, y, GOLD);
     }
     k_foval(x + 8, y + 2, 25, 15, GOLD);
-    shape(goat_neck, 6, x, y, GOLD);
-    shape(goat_tail, 4, x, y, GOLD);
-    shape(goat_head, 7, x, y, GOLD);
-    shape(goat_ear, 3, x, y, GOLD);
-    shape(goat_beard, 3, x, y, GOLD);
+    shape_fill(goat_neck, 6, x, y, GOLD);
+    shape_fill(goat_tail, 4, x, y, GOLD);
+    shape_fill(goat_head, 7, x, y, GOLD);
+    shape_fill(goat_ear, 3, x, y, GOLD);
+    shape_fill(goat_beard, 3, x, y, GOLD);
     k_frect(x - 23, y - 23, x - 21, y - 21, RED);
     /* curls of wool, and a flower on its side */
     for (i = 0; i < 3; ++i) {
@@ -504,7 +469,6 @@ static void diamond(unsigned char size, unsigned char color)
 static void draw_leaf(void)
 {
     unsigned char x, y;
-    const unsigned char* c;
 
     BANKSEL = BANKP1;
     k_frect(0, 0, 319, 199, RED);
@@ -519,11 +483,11 @@ static void draw_leaf(void)
     k_frect(158, 0, 159, 199, SHADE);
     diamond(44, GOLD);
     diamond(41, SHADE);
-    for (c = fortune; *c != 255; c += 4) {      /* twice as large, and upside down */
-        for (x = 0; x < 2; ++x) {
-            line(104 + x - 2 * c[0], 104 + x - 2 * c[1], 104 + x - 2 * c[2], 104 + x - 2 * c[3], GOLD);
-        }
+    shape_size(-32);                    /* twice as large, and upside down */
+    for (x = 104; x < 106; ++x) {
+        write(fortune, x, x, GOLD);
     }
+    shape_size(16);
     mm_rect(BANKP1, 0, WIDTH, BANKTX, LEAFAT, LEAFW, LEAFW, LEAFH);
 }
 
@@ -624,7 +588,7 @@ static void move_bursts(void)
         }
         if (p->age <= RISE) {
             y = center[b][1] + 4 * (RISE - p->age);
-            k_sprdraw(SHELL, center[b][0] - 7, y - 4, PAINT);
+            pic_put(SHELL, center[b][0] - 7, y - 4);
         } else {
             mm_stash(strip[p->tint][STRIP - RINGS - (p->age - RISE - 1)], BANKTX, TXPAL + 4 * (FIRE + b * RINGS), 4 * RINGS);
             if (p->age == RISE + 1 + STRIP - RINGS) {
@@ -633,6 +597,7 @@ static void move_bursts(void)
             }
         }
         ++p->age;
+        PLAY();
     }
 }
 
@@ -651,47 +616,18 @@ static int dragon = 330;                /* the front of its head */
 static unsigned char right;             /* it goes there */
 static unsigned char phase;
 
-/* The pictures of the sprites with a byte for each pixel, as they are and then
- * mirrored, are in bank 1, where turned sprites would be. From there the memory
- * manager copies one with three stores, a tenth of the time of k_sprdraw. That
- * is for the edges of the page. */
-#define PICTURES 10
-#define PICSAT  0x4000u
-static unsigned rowat[ROWS - BANDY];    /* where each row of the band starts */
-
-/* What put() draws: the page of the picture, its left column and its row in the
- * band. They are static because that is quicker than arguments. */
+/* What put() draws: the picture, its left column and its row in the band. The
+ * mirrored pictures follow the others. They are static because that is quicker
+ * than arguments. */
+#define PICTURES 11
 static unsigned char pic, row;
 static int column;
-static unsigned char pages;             /* the page of the first picture, or of its mirror image */
-#define MMOFFH  (*(volatile unsigned char*)0x0883)
-
-/* Set the memory manager up for the pictures. */
-static void set_up(void)
-{
-    MMOFF = PICSAT;
-    MMBANK = BANKTX;
-    MMDBANK = BANKP1;
-    MMSSTR = 16;
-    MMDSTR = WIDTH;
-    MMLEN = 16;
-    MMROWS = 16;
-    MMKEY = 0;
-}
+static unsigned char pages;             /* the first picture, or its mirror image */
 
 static void put(void)
 {
-    if ((unsigned)column <= 304) {
-        MMOFFH = pic;
-        MMDST = rowat[row] + column;
-        MMCMD = MMRECTK;
-    } else if (column > -16 && column < 320) {
-        k_sprdraw(pic - pages, column, row + BANDY, PAINT | right);
-        set_up();
-    }
-    if (clock != TMRCNT) {
-        play();
-    }
+    pic_put(pic, column, row + BANDY);
+    PLAY();
 }
 
 /* The column of a piece so many columns behind the front of the head. */
@@ -710,19 +646,14 @@ static void move_dragon(void)
         right ^= 1;
         dragon = right ? -10 : 330;
     }
-    pages = right ? (PICSAT >> 8) + PICTURES : PICSAT >> 8;
-    set_up();
+    pages = right ? PICTURES : 0;
     step = (phase >> 2) & 1;
     wave = phase;
     column = behind(30);
     for (i = 0; i < CREW; ++i) {        /* dancers, behind it */
         row = 20 + height[wave & 31];
-        pic = pages + POLE;
-        MMSSTR = 0;                     /* a pole is one row, again and again */
-        MMROWS = 55 - row;
-        put();
-        MMSSTR = 16;
-        MMROWS = 16;
+        pic_tall(pages + POLE, column, row + BANDY, 55 - row);
+        PLAY();
         row = 169 - BANDY;
         pic = pages + WALK + step;
         put();
@@ -759,8 +690,11 @@ static void move_dragon(void)
 }
 
 /* The lanterns swing between seven pictures, each a little behind the one before.
- * A pass draws those on one side of the goat. */
+ * A pass draws those on one side of the goat. The pictures have a byte for each
+ * pixel, behind those of pics.h, as k_trndraw would hold the music up. */
 #define SWINGS  7
+#define TURNED  24                      /* columns and rows */
+#define SWINGAT 0x5600u
 static const unsigned char swing[16] = { 3, 4, 5, 5, 6, 5, 5, 4, 3, 2, 1, 1, 0, 1, 1, 2 };
 
 static void move_lamps(void)
@@ -773,12 +707,12 @@ static void move_lamps(void)
     i = step & 1 ? LAMPS / 2 : 0;
     at = 24 * WIDTH + hook[i][0] - 8;
     mm_rect(BANKP2, at, WIDTH, BANKP1, at, WIDTH, 88, 34);
+    PLAY();
     for (last = i + LAMPS / 2; i < last; ++i) {
         n = swing[(step >> 2) + 3 * i & 15];
-        k_trndraw(n, hook[i][0] + 3 - n, hook[i][1], SHINING);
-        if (clock != TMRCNT) {
-            play();
-        }
+        mm_rectkey(BANKTX, SWINGAT + n * (TURNED * TURNED), TURNED, BANKP1,
+            (hook[i][1] - 4) * WIDTH + hook[i][0] - 1 - n, WIDTH, TURNED, TURNED, 0);
+        PLAY();
     }
     light[0] = 255;
     light[1] = 200 + (k_rnd() & 31);
@@ -792,6 +726,7 @@ static unsigned char pass(void)
 {
     /* the dragon's rows, and the way up of the shells */
     mm_rect(BANKP2, BANDY * WIDTH, WIDTH, BANKP1, BANDY * WIDTH, WIDTH, WIDTH, ROWS - BANDY);
+    PLAY();
     mm_rect(BANKP2, 56 * WIDTH + 40, WIDTH, BANKP1, 56 * WIDTH + 40, WIDTH, 240, BANDY - 56);
     play();
     move_bursts();
@@ -821,14 +756,9 @@ static void load_sprite(unsigned char n, const char* s, unsigned char wide)
         }
         s += wide - 16;
     }
-    k_sprput(n, packed);
-    if (n < PICTURES) {
-        for (x = 0; x < 2; ++x) {
-            k_frect(0, 0, 15, 15, 0);
-            k_sprdraw(n, 0, 0, PAINT | x);
-            mm_rect(BANKP2, 0, WIDTH, BANKTX, PICSAT + ((n + x * PICTURES) << 8), 16, 16, 16);
-        }
-    }
+    k_sprput(n, packed);                /* the lamp, which is turned */
+    pic_load(n, packed, PAINT);
+    pic_load(n + PICTURES, packed, PAINT | 1);
     play();
 }
 
@@ -836,9 +766,6 @@ static void load_art(void)
 {
     unsigned char i;
 
-    for (i = 0; i < ROWS - BANDY; ++i) {
-        rowat[i] = (i + BANDY) * WIDTH;
-    }
     BANKSEL = BANKP2;                   /* it is empty yet */
     for (i = 0; i < 4; ++i) {
         load_sprite(HEAD + i, head_art + (i & 1) * 16 + (i >> 1) * 512, 32);
@@ -852,6 +779,9 @@ static void load_art(void)
     load_sprite(SHELL, shell_art, 16);
     for (i = 0; i < SWINGS; ++i) {
         k_sprturn(LAMP, i, 4 * i - 12);
+        k_frect(0, 0, TURNED - 1, TURNED - 1, 0);
+        k_trndraw(i, 4, 4, SHINING);
+        mm_rect(BANKP2, 0, WIDTH, BANKTX, SWINGAT + i * (TURNED * TURNED), TURNED, TURNED, TURNED);
         play();
     }
 }

@@ -110,3 +110,47 @@ fn a_line_is_fast() {
     let took = u16::from_le_bytes([show.load(0x902), show.load(0x903)]);
     assert!((1000..5600).contains(&took), "{took} cycles");
 }
+
+#[test]
+fn a_panel_has_lines() {
+    assert_same(
+        "k_frect(0, 160, 319, 199, 9); text_keys(4); text_panel(160, 4, 7);
+         text_line(0, \"gone\", 5); text_line(0, \"{M}ove\", 5); text_right(0, \"{a}bc\", 6);
+         text_line(3, \"last\", 1); text_right(2, \"12345678901234567890123456789012345678901\", 1);",
+        "k_frect(0, 160, 319, 199, 9); k_frect(0, 160, 319, 191, 7); HCHFLAG = 0x80; HCHBACK = 7;
+         old(0, 160, \"M\", 4); old(8, 160, \"ove\", 5); old(296, 160, \"a\", 4); old(304, 160, \"bc\", 6);
+         old(0, 184, \"last\", 1); old(0, 176, \"1234567890123456789012345678901234567890\", 1);",
+    );
+}
+
+#[test]
+fn small_letters_have_three_columns() {
+    let show = run("int main(void) { BANKSEL = 2; k_frect(0, 0, 319, 199, 9);
+           text_small(10, 20, \"Ab-1\", 6); text_small(300, 195, \"HHHHHHHH\", 5);
+           text_small(320, 0, \"A\", 5); text_small(0, 196, \"A\", 5);
+           text_small(0, 100, \"00000000000000000000000000000000000000000000000000000000000000000000000000000000\", 5);
+           return 0; }");
+    let rows = |x: usize, y: usize, wide: usize| -> Vec<String> {
+        let row = |y: usize| (x..x + wide).map(move |x| y * 320 + x);
+        let dot = |at: usize| match show.page()[at] {
+            9 => '.',
+            6 => '#',
+            _ => '*',
+        };
+        (y..y + 5).map(|y| row(y).map(dot).collect()).collect()
+    };
+    assert_eq!(
+        rows(10, 20, 15),
+        [
+            ".#..##.......#.",
+            "#.#.#.#.....##.",
+            "###.##.......#.",
+            "#.#.#.#......#.",
+            "#.#.##......###",
+        ]
+    );
+    assert_eq!(rows(300, 195, 20)[0], "*.*.*.*.*.*.*.*.*.*.");
+    assert_eq!(rows(308, 100, 12)[0], "***.***.***.");
+    let drawn = show.page().iter().filter(|&&c| c != 9).count();
+    assert_eq!(drawn, 28 + 5 * 11 + 80 * 12);
+}

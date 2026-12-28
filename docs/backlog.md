@@ -8,27 +8,26 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
-| 2 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 3 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 4 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 5 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 6 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 7 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 8 | item 14, more of `rails` | Large | The game is complete without it |
-| 9 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 10 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 11 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 12 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 13 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 14 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 15 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 1 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
+| 2 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 3 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 4 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 5 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 6 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 7 | item 14, more of `rails` | Large | The game is complete without it |
+| 8 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 9 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 10 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 11 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 12 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 13 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 14 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 15 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it.
 
-9. **Libraries for pictures, panels and outlines.** A cache of byte pictures in bank 1, panels and menus with small text for games, and polygons with a stroke font. Each exists in `xmas`, `lunar` or `rails` in a form of its own. With `.need` a program pays only for what it uses.
 11. **The last lost ticks of `xmas`.** A new note costs 5,000 to 12,000 cycles in one pass. Work it out in the pass before.
 12. **Faster gates.** Measure what `make check` spends where, and whether the C examples could share builds. The first stage of `cc` also runs twice after a build.
 13. **Save a game of `rails`.** Save and load the state as a file, and keep the best results.
@@ -46,3 +45,7 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **The opponent.** Read first: Shannon, *Programming a Computer for Playing Chess* (Philosophical Magazine, 1950), for the value of a position and which moves to look at; a paper on alpha-beta pruning, still to be found; [Microchess](https://benlo.com/microchess/) by Peter Jennings (1976), chess in about 1 KB on a 6502; and the [commented disassembly of Video Chess](https://nanochess.org/video_chess.html). None of them was found to be in the public domain, and copies of Microchess have different licenses. So take ideas, not code or text, and name the sources in `NOTICE`. Moves and search in assembly ([ADR 0177](adr/0177-assembly-and-interrupts-in-c-programs.md)); measure positions a second before the levels are chosen. Test the moves by counting them to a depth against known numbers (perft).
     - **Text.** Pieces as letters on colored squares, moves typed as `e2e4`.
     - **Hires in color.** It looks feasible. 8 squares of 24 pixels make a board of 192 of the 200 rows, and leave 128 columns for moves and clocks with `<text.h>`. The 12 pieces take 7 KB of bank 1 as bytes, and one masked copy of the memory manager draws one, over any color of square. So drawing takes little time, and the search all the rest. The arrows or the mouse choose the squares. The first task is a still board, to confirm it.
+27. **A game of nations like *Conquer*.** *Conquer* by Ed Barlow and Adam Bryant (Usenet, 1987) is a game for many players on Unix terminals. Each leads a nation of humans, elves, dwarves or orcs on a map of sectors: people work farms, mines and towns, gold pays for armies and fleets, food prevents revolts, and there are diplomacy, magic, monsters and sieges. All give orders, then the world is updated for a turn. Here one person mostly plays against nations of the machine.
+    - **What there is.** The [source of version 4](https://github.com/vejeta/conquer) has its rules in the help files `txt0` to `txt5`, and its permissions: the authors agreed to the GPL (Bryant in 2011, Barlow in 2016), and the release is GPL 3 or later. Use the ideas with code, text, name and numbers of our own, so that this license does not come with them; name the game in `NOTICE`. `npc.c` shows what its computer nations think about: which sectors to take, where to defend, and when to make peace or war.
+    - **Feasible, but smaller.** The original is 24,000 lines of C, with up to 35 nations of 50 armies each, and 16 bytes or more for a sector. A map of 64×40 sectors at 8 bytes takes 20 KB, which fits in a bank beside the program; 6 nations of 16 armies at 8 bytes take under 1 KB. A turn may take some seconds, so the search of the machine is no problem. The size of the program is: it needs segments ([ADR 0091](adr/0091-mini-c-overlays.md)) or parts that load each other.
+    - **In steps.** First the map, sectors, food, gold, armies and battles against 3 nations, in text mode with the keys of `vi`, and a saved game. Then diplomacy and sieges. Then fleets, magic and monsters, if the game is good without them. Leave out mail, passwords and the administrator.
