@@ -233,30 +233,24 @@ fn no_city_is_shut_off() {
 /// Track of others is open for a dollar a piece, which its owner gets.
 #[test]
 fn the_track_of_others_costs_a_fee() {
-    // It shows frames on its way, so it leaves what it finds on page 2.
-    let source = "#define main game\n#include \"rails.c\"\n#undef main
-        static unsigned char out[7];
-        int main(void) {
-            TMRPER = JIFFY; TMRCTL = TMRRUN; count = 2; draw_map(); set_up(0);
-            who = 0; me = roads; bit = 1; me->funds = me->cash = 200;
-            search(TO_LAY, 0, post[3]); trace(post[3]); out[0] = steps; lay();
-            who = 1; me = &roads[1]; bit = 2; me->at = post[0]; me->cash = 50; me->moves = 99;
-            roads[0].cash = 10; me->load[0] = me->load[1] = COAL;
-            me->good[0] = me->good[1] = me->good[2] = FISH;
-            out[1] = search(TO_LAY, post[0], post[3]) > 0;
-            out[2] = search(TO_RUN, me->at, post[3]); trace(post[3]); run();
-            out[3] = me->cash; out[4] = roads[0].cash; out[5] = me->at == post[3];
-            out[6] = net[post[4]] & 2;
-            mm_stash(out, BANKP2, 0, 7); TMRCTL = 0; return 0; }";
-    let w = Workshop::with_source(source);
-    w.root.copy("examples/bin/rails.c", "bin/rails.c");
-    let mut s = Show::image(&w.build("").image(), EVENING, Disc::default());
-    s.finish();
-    let steps = s.page_2()[0];
+    let out = page_2_of(
+        "count = 2; draw_map(); set_up(0);\n\
+         who = 0; me = roads; bit = 1; me->funds = me->cash = 200;\n\
+         search(TO_LAY, 0, post[3]); trace(post[3]); out[0] = steps; lay();\n\
+         who = 1; me = &roads[1]; bit = 2; me->at = post[0]; me->cash = 50; me->moves = 99;\n\
+         roads[0].cash = 10; me->load[0] = me->load[1] = COAL;\n\
+         me->good[0] = me->good[1] = me->good[2] = FISH;\n\
+         out[1] = search(TO_LAY, post[0], post[3]) > 0;\n\
+         out[2] = search(TO_RUN, me->at, post[3]); trace(post[3]); run();\n\
+         out[3] = me->cash; out[4] = roads[0].cash; out[5] = me->at == post[3];\n\
+         out[6] = net[post[4]] & 2;\n",
+        7,
+    );
+    let steps = out[0];
     assert!(steps > 5);
     // The way to lay costs money, the way to run counts double and pays by the piece.
     let want = [steps, 1, 2 * steps, 50 - steps, 10 + steps, 1, 0];
-    assert_eq!(s.page_2()[..7], want);
+    assert_eq!(out, want);
 }
 
 /// From a place that a person has chosen all pieces are new, also to one that the
@@ -730,4 +724,90 @@ fn the_best_results_are_kept() {
     for result in results {
         assert_eq!(result[2..], [7, 0, 0xea, 0x07, 12, 24]);
     }
+}
+
+/// Runs rails.c with this for its main, whose output is on page 2, because it shows
+/// frames on its way.
+fn page_2_of(body: &str, n: usize) -> Vec<u8> {
+    let source = format!(
+        "#define main game\n#include \"rails.c\"\n#undef main\nstatic unsigned char out[64];\n#pragma paged\n\
+         static void probe(void) {{\nTMRPER = JIFFY; TMRCTL = TMRRUN;\n{body}\nmm_stash(out, BANKP2, 0, 64); TMRCTL = 0;\n}}\n\
+         #pragma resident\nint main(void) {{ probe(); return 0; }}\n"
+    );
+    let w = Workshop::with_source(&source);
+    w.root.copy("examples/bin/rails.c", "bin/rails.c");
+    let mut s = Show::image(&w.build("").image(), EVENING, Disc::default());
+    s.finish();
+    s.page_2()[..n].to_vec()
+}
+
+/// A strike stops the work in a city, a flood the engines around it, and snow
+/// makes them slow in the mountains. All is over after the round.
+#[test]
+fn events_last_a_round() {
+    let out = page_2_of(
+        "count = 1; draw_map(); set_up(0); me = roads; who = 0; bit = 1;\n\
+         me->good[0] = me->good[1] = me->good[2] = COAL; me->to[0] = me->to[1] = me->to[2] = 0;\n\
+         event = STRIKE; place = 11; call(11); out[0] = me->load[0];\n\
+         place = 12; call(11); out[1] = me->load[0];\n\
+         me->cash = me->funds = 200; search(TO_LAY, 0, post[16]); trace(post[16]); lay();\n\
+         event = FLOOD; place = 11; out[2] = shut(post[11]); out[3] = shut(post[11] + 1); out[4] = shut(post[11] + 2);\n\
+         me->at = post[16]; me->moves = 60; out[5] = go(11); out[6] = apart(me->at, post[11]);\n\
+         me->cash = me->funds = 200; search(TO_JOIN, post[12], post[24]); trace(post[24]); event = 0; lay();\n\
+         event = SNOWED; me->moves = 60; me->at = post[24]; go(12); out[7] = 60 - me->moves; out[8] = steps;\n\
+         { unsigned n = begins; unsigned char i; for (i = 0; i < steps; ++i) { n = onward(n, way[i]); out[9] += land[n] == 3; } }\n\
+         event = 0; me->moves = 60; me->at = post[24]; go(12); out[10] = 60 - me->moves;\n",
+        11,
+    );
+    assert_eq!(out[..5], [255, 0, 1, 1, 0]);
+    assert_eq!(out[5..7], [0, 2], "it stops before the water");
+    let (snow, steps, high) = (out[7], out[8], out[9]);
+    assert!(high > 0);
+    assert_eq!(snow, steps + high);
+    assert_eq!(out[10], steps);
+}
+
+/// Events come in some rounds, of every kind and all over the map, but not at once.
+#[test]
+fn events_are_rare() {
+    let out = with_the_game(
+        "unsigned i;\ncount = 1; draw_map(); set_up(0);\n\
+         for (turn = 1; turn < 3; ++turn) { choose_event(); printf(\"%d %d\\n\", event, place); }\n\
+         for (i = 0; i < 400; ++i) { choose_event(); printf(\"%d %d\\n\", event, place); }\n\
+         { static const unsigned char kinds[3] = { STRIKE, FLOOD, SNOWED };\n\
+         for (i = 0; i < 3; ++i) { event = kinds[i]; place = 2; event_text(); printf(\"%d 0\\n\", strlen(text)); } }\n",
+    );
+    let lines: Vec<_> = out.lines().map(numbers).collect();
+    assert!(lines[..2].iter().all(|l| l[0] == 0));
+    let events: Vec<_> = lines[2..402].iter().filter(|l| l[0] > 0).collect();
+    assert!((25..90).contains(&events.len()), "{}", events.len());
+    let kinds: BTreeSet<_> = events.iter().map(|l| l[0]).collect();
+    let places: BTreeSet<_> = events.iter().map(|l| l[1]).collect();
+    assert!(
+        kinds.len() == 3 && places.len() > 12,
+        "{kinds:?} {places:?}"
+    );
+    assert!(lines[402..].iter().all(|l| l[0] <= 40), "{lines:?}");
+}
+
+/// Of two contracts that are worth the same, a computer takes the one that ends
+/// where the next one begins, and with goods on board it does not go for more.
+#[test]
+fn computers_look_ahead() {
+    // Coal from Pittsburgh to Boston or to Indianapolis. The third contract is for
+    // fish of Boston, and then for grain of Indianapolis.
+    let out = page_2_of(
+        "unsigned char i;\ncount = 1; draw_map(); set_up(0); me = roads; who = 0; bit = 1; me->at = post[11];\n\
+         memset(net, 0, sizeof(net)); net[post[11]] = net[post[6]] = net[post[9]] = net[post[18]] = net[post[16]] = 1;\n\
+         me->cash = 200;\n\
+         for (i = 0; i < 2; ++i) {\n\
+         me->good[0] = me->good[1] = COAL; me->to[0] = 18; me->to[1] = 6; me->pays[0] = 52; me->pays[1] = 40;\n\
+         me->good[2] = i ? GRAIN : FISH; me->to[2] = i ? 9 : 16; me->pays[2] = i ? 40 : 30;\n\
+         think(); out[i] = me->plan; }\n\
+         me->load[0] = CARS; me->good[2] = CARS; me->to[2] = 1; me->pays[2] = 40;\n\
+         me->good[0] = me->good[1] = FISH; me->pays[0] = me->pays[1] = 20;\n\
+         think(); out[2] = me->plan; out[3] = me->source;\n",
+        4,
+    );
+    assert_eq!(out, [0, 1, 2, 255]);
 }

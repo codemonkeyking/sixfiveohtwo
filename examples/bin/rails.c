@@ -204,6 +204,11 @@ static unsigned char quit;      /* somebody has had enough */
 static unsigned char over;      /* the game ends after this round */
 static unsigned char stored;    /* the file of a saved game is of this one */
 static unsigned char resumed;   /* it goes on in the middle of a turn */
+/* What has happened, for one round. */
+#define STRIKE  1               /* no engine is loaded or unloaded at place */
+#define FLOOD   2               /* none runs to it or to the mileposts around */
+#define SNOWED  3               /* each milepost in the mountains counts as two */
+static unsigned char event, place;
 static unsigned cursor;
 static unsigned origin;         /* where a person wants new track to start, or 0 */
 static char text[64];
@@ -347,6 +352,18 @@ static void refresh(unsigned char shown)
             y = row_of(post[i]);
             k_rect(x - 5, y - 5, x + 5, y + 5, KEYS);
             k_rect(x - 4, y - 4, x + 4, y + 4, KEYS);
+        }
+    }
+    if (event == STRIKE || event == FLOOD) {
+        x = column_of(post[place]);
+        y = row_of(post[place]);
+        if (event == STRIKE) {
+            k_line(x - 5, y - 5, x + 5, y + 5, CITY);
+            k_line(x - 5, y + 5, x + 5, y - 5, CITY);
+        } else {
+            for (i = 6; i < 13; i += 2) {
+                k_rect(x - i, y - i, x + i, y + i, WATER);
+            }
         }
     }
     for (i = 0; i < count; ++i) {
@@ -601,6 +618,11 @@ static void tell(const char* s)
     rest(roads[0].human ? 90 : 25);
 }
 
+static unsigned char shut(unsigned n)
+{
+    return event == FLOOD && apart(post[place], n) < 2;
+}
+
 /* Who has the next piece of the way from n on, or who when it is its own. */
 static unsigned char owner(unsigned n, unsigned char d)
 {
@@ -802,12 +824,29 @@ static void load_text(unsigned char good, unsigned char city)
     sprintf(text, "%s loads %s in %s", names[who], goods[good], cities[city].name);
 }
 
+/* Say in text what has happened. */
+static void event_text(void)
+{
+    if (event == STRIKE) {
+        sprintf(text, "Strike: nobody loads in %s.", cities[place].name);
+    } else if (event == FLOOD) {
+        sprintf(text, "Flood: no trains to %s.", cities[place].name);
+    } else {
+        strcpy(text, "Snow: engines are slow in the mountains.");
+    }
+}
+
 /* The engine is in a city: unload what a contract asks for, and load what one
  * needs. */
 static void call(unsigned char city)
 {
     unsigned char i, k, good;
 
+    if (event == STRIKE && city == place) {
+        event_text();
+        tell(text);
+        return;
+    }
     for (i = 0; i < HOLDS; ++i) {
         for (k = 0; k < HANDS; ++k) {
             if (me->load[i] != NONE && me->load[i] == me->good[k] && me->to[k] == city) {
@@ -836,16 +875,26 @@ static void call(unsigned char city)
 static unsigned char run(void)
 {
     unsigned char i, c;
+    unsigned n;
 
     /* The track of another railroad is open to all, for a dollar a piece. */
     if (steps == 0 && land[me->at] >= TOWNS) {
         call(land[me->at] - TOWNS);     /* the goods are where it is */
     }
     for (i = 0; i < steps && me->moves; ++i) {
+        n = onward(me->at, way[i]);
+        if (shut(n)) {
+            event_text();
+            tell(text);
+            return 0;
+        }
         --me->cash;
         ++roads[owner(me->at, way[i])].cash;
-        me->at = onward(me->at, way[i]);
+        me->at = n;
         --me->moves;
+        if (event == SNOWED && land[n] == 3 && me->moves) {
+            --me->moves;
+        }
         refresh(0);
         chuff();
         rest(roads[0].human ? 6 : 2);
@@ -863,41 +912,104 @@ static unsigned char history[ROADS][TURNS + 1];
 #pragma paged
 /* ---- computers ---- */
 
-/* Choose the contract that earns most for the money and the time it takes. The
- * way to a source is known from one search, the rest is a guess: a step costs one
- * and a half. */
 static unsigned char known;             /* the ways of the last think() still hold */
 
-static void think(void)
+static unsigned char carries(unsigned char good)
 {
-    unsigned char i, k, c, d, best = NONE;
+    return me->load[0] == good || me->load[1] == good;
+}
+
+/* What a contract is worth with goods of a city, or of the engine for NONE, when
+ * the engine is at a milepost: the money, less track and time. The track to a
+ * place is known from one search, the rest is a guess: a step costs one and a
+ * half. The factors won most games against others. Returns -1 when the railroad cannot pay for it. */
+static int earns(unsigned char hand, unsigned char source, unsigned n)
+{
+    unsigned to = post[me->to[hand]];
+    unsigned char d;
+    int track;
+
+    if (source != NONE) {
+        d = apart(post[source], to);
+        track = d + (d >> 1);
+        d += apart(n, post[source]);
+    } else {
+        d = apart(n, to);
+        track = FAR;
+    }
+    if (cost[to] != FAR && track > (int)cost[to]) {
+        track = cost[to];
+    }
+    if (source != NONE) {
+        track += cost[post[source]];
+    }
+    if (track > me->cash + 10) {
+        return -1;
+    }
+    return me->pays[hand] * 4 - track * 3 - d * 7 + 500;
+}
+
+/* What the best contract but one is worth with the engine at a milepost, or -1. */
+static int best(unsigned char but, unsigned n)
+{
+    unsigned char i, c;
     int value, most = -1;
 
-    search(TO_REACH, 0, 0);
     for (i = 0; i < HANDS; ++i) {
-        k = me->to[i];
-        for (c = 0; c < CITIES; ++c) {
-            if (!makes(c, me->good[i]) || cost[post[c]] == FAR) {
-                continue;
-            }
-            d = apart(post[c], post[k]);
-            value = d + (d >> 1);
-            if (cost[post[k]] != FAR && value > (int)cost[post[k]]) {
-                value = cost[post[k]];
-            }
-            value += cost[post[c]];             /* what the track costs */
-            if (value > me->cash + 10) {
-                continue;
-            }
-            value = me->pays[i] * 4 - value * 3 - d - apart(me->at, post[c]) + 100;
+        if (i == but) {
+            continue;
+        }
+        if (carries(me->good[i])) {
+            value = earns(i, NONE, n);
             if (value > most) {
                 most = value;
-                best = i;
-                me->source = c;
+            }
+            continue;
+        }
+        for (c = 0; c < CITIES; ++c) {
+            if (makes(c, me->good[i]) && cost[post[c]] != FAR) {
+                value = earns(i, c, n);
+                if (value > most) {
+                    most = value;
+                }
             }
         }
     }
-    me->plan = best;
+    return most;
+}
+
+/* Choose the contract to work on: the one that is worth most together with half of
+ * the one that could come after it, from where the first one ends. */
+static void think(void)
+{
+    unsigned char i, c, source;
+    int value, more, most = -1;
+
+    search(TO_REACH, 0, 0);
+    me->plan = NONE;
+    for (i = 0; i < HANDS; ++i) {
+        more = best(i, post[me->to[i]]);
+        more = more > 0 ? more >> 1 : 0;
+        for (c = 0; c <= CITIES; ++c) {
+            source = c;
+            if (carries(me->good[i])) {
+                source = NONE;
+                c = CITIES;             /* once */
+            } else if (c == CITIES || !makes(c, me->good[i]) || cost[post[c]] == FAR) {
+                continue;
+            }
+            value = earns(i, source, me->at);
+            if (value < 0) {
+                continue;
+            }
+            value += more;
+            if (value > most) {
+                most = value;
+                me->plan = i;
+                me->source = source;
+            }
+        }
+    }
     known = 1;
 }
 
@@ -917,11 +1029,6 @@ static void expand(void)
         lay();
         refresh(0);
     }
-}
-
-static unsigned char carries(unsigned char good)
-{
-    return me->load[0] == good || me->load[1] == good;
 }
 
 /* Lay track to a city and run there. Returns 1 when the engine has arrived. */
@@ -1101,7 +1208,7 @@ static void show_place(void)
     const struct city* p;
 
     if (c < TOWNS) {
-        sprintf(text, "%s", lands[c]);
+        strcpy(text, c == 3 && event == SNOWED ? "snow, $4" : lands[c]);
     } else {
         p = &cities[c - TOWNS];
         strcpy(text, p->name);
@@ -1408,6 +1515,13 @@ static void person(void)
 
     cursor = me->at;
     origin = 0;
+    if (event) {
+        text_panel(PANEL, 5, PAPER);
+        refresh(0);
+        event_text();
+        tell(text);
+        text_line(4, "", INK);
+    }
     for (;;) {
         if (all) {
             head();
@@ -1533,6 +1647,8 @@ static unsigned char store(unsigned char write)
         part(&turn, 1);
         part(&over, 1);
         part(&newest, 1);
+        part(&event, 1);
+        part(&place, 1);
         part(&seed, 2);
         part(roads, sizeof(roads));
         part(history, sizeof(history));
@@ -1544,7 +1660,7 @@ static unsigned char store(unsigned char write)
     if (fclose(disk)) {
         broken = 1;
     }
-    if (broken || count == 0 || count > ROADS || who >= count || turn == 0 || turn > TURNS) {
+    if (broken || count == 0 || count > ROADS || who >= count || turn == 0 || turn > TURNS || place >= CITIES) {
         return 0;
     }
     RNDSEED = seed;
@@ -1694,7 +1810,7 @@ static void draw_track(void)
 
 static void pack_engine(void)
 {
-    static unsigned char packed[128];
+    unsigned char* packed = open;       /* nothing searches yet */
     const char* s = engine_art;
     unsigned char i, c, d, rgba[4];
 
@@ -1726,7 +1842,7 @@ static void set_up(unsigned char persons)
     memset(roads, 0, sizeof(roads));
     memset(net, 0, sizeof(net));
     memset(track, 0, sizeof(track));
-    newest = over = 0;
+    newest = over = event = 0;
     turn = 1;
     who = 0;
     for (i = 0; i < count; ++i) {
@@ -1816,11 +1932,21 @@ static void note_prices(void)
     }
 }
 
+static void choose_event(void)
+{
+    event = 0;
+    if (turn > 2 && k_rnd() % 8 == 0) {
+        event = 1 + k_rnd() % 3;
+        place = k_rnd() % CITIES;
+    }
+}
+
 static void play(void)
 {
     for (; turn <= TURNS && !over; ++turn, who = 0) {
         if (!resumed) {
             note_prices();
+            choose_event();
         }
         for (; who < count; ++who) {
             me = &roads[who];
