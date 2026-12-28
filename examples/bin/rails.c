@@ -28,6 +28,7 @@
 #include <string.h>
 #include <six.h>
 #include <text.h>
+#include <pics.h>
 
 #define BANKP1  2               /* BANKSEL: hires page 1, shown */
 #define BANKP2  3               /* and page 2, the map */
@@ -276,26 +277,6 @@ static unsigned char row_of(unsigned n)
 /* The panel has five lines of 40 characters. What stands in braces is a key that
  * can be used. */
 #define PANEL   160
-static void line(unsigned char n, const char* s, unsigned char color)
-{
-    unsigned char y = PANEL + 8 * n;
-
-    mm_fill(BANKP1, y * WIDTH, 8 * WIDTH, PAPER);
-    text_paper(PAPER);
-    text_put(0, y, s, color);
-}
-
-/* Write at the right end of a line, over what is there. */
-static void say_right(unsigned char n, const char* s, unsigned char color)
-{
-    text_put(WIDTH - text_width(s), PANEL + 8 * n, s, color);
-}
-
-static void clear_panel(void)
-{
-    mm_fill(BANKP1, PANEL * WIDTH, 40 * WIDTH, PAPER);
-}
-
 /* What a railroad is worth: its money, its shares and half its engine. */
 static int worth(struct road* r)
 {
@@ -349,7 +330,7 @@ static void refresh(unsigned char shown)
         }
     }
     for (i = 0; i < count; ++i) {
-        k_sprdraw(0, column_of(roads[i].at) - 7, row_of(roads[i].at) - 11, ENGINES + (i << 4));
+        pic_put(i, column_of(roads[i].at) - 7, row_of(roads[i].at) - 11);
     }
     if (shown) {
         if (origin) {
@@ -365,31 +346,11 @@ static void refresh(unsigned char shown)
     }
 }
 
-/* Letters of three columns and five rows for the map, three bits a row. */
-static const unsigned letters[26] = {
-    0x2BED, 0x6BAE, 0x3923, 0x6B6E, 0x79A7, 0x79A4, 0x396B, 0x5BED, 0x7497, 0x126A, 0x5BAD, 0x4927,
-    0x5FED, 0x6B6D, 0x2B6A, 0x6BA4, 0x2B73, 0x6BAD, 0x388E, 0x7492, 0x5B6F, 0x5B6A, 0x5BFD, 0x5AAD,
-    0x5A92, 0x7297
-};
-
+/* A short name in small letters on a slip of paper. */
 static void tag(unsigned x, unsigned char y, const char* s)
 {
-    unsigned bits;
-    unsigned char i, j;
-
     k_frect(x - 1, y - 1, x + 11, y + 5, PAPER);
-    for (; *s; ++s) {
-        bits = letters[*s - 'A'] << 1;
-        for (j = 0; j < 5; ++j) {
-            for (i = 0; i < 3; ++i) {
-                if (bits & 0x8000) {
-                    k_hplot(x + i, y + j, INK);
-                }
-                bits <<= 1;
-            }
-        }
-        x += 4;
-    }
+    text_small(x, y, s, INK);
 }
 
 /* ---- the map ---- */
@@ -749,17 +710,17 @@ static void show_hands(void)
 
     for (i = 0; i < HANDS; ++i) {
         sprintf(text, "%d %s to %s $%d", i + 1, goods[me->good[i]], cities[me->to[i]].name, me->pays[i]);
-        line(i, text, INK);
+        text_line(i, text, INK);
     }
     /* What is loaded, one below the other: a contract can take 29 characters. */
     n = 0;
     for (i = 0; i < HOLDS; ++i) {
         if (me->load[i] != NONE) {
             if (n == 0) {
-                say_right(0, "Loaded:", CITY);
+                text_right(0, "Loaded:", CITY);
             }
             ++n;
-            say_right(n, goods[me->load[i]], CITY);
+            text_right(n, goods[me->load[i]], CITY);
         }
     }
 }
@@ -786,7 +747,7 @@ static void show_keys(void)
     keys_shown = can;
     sprintf(text, "%s %s %s {C}ards {S}hares {L}oco {E}nd {?}", can & CAN_MOVE ? "{M}ove" : "Move",
             can & CAN_BUILD ? "{B}uild" : "Build", can & CAN_START ? "{F}rom" : "From");
-    line(4, text, DIM);
+    text_line(4, text, DIM);
 }
 
 /* Say what is at the cursor: the city and its goods, or the land. */
@@ -810,15 +771,15 @@ static void show_place(void)
             }
         }
     }
-    line(3, text, ROAD + 1);
+    text_line(3, text, ROAD + 1);
     sprintf(text, "%d miles $%d", me->moves * 25, me->funds);
-    say_right(3, text, INK);
+    text_right(3, text, INK);
 }
 
 /* A message for everybody. A person reads it until a key, or for a while. */
 static void tell(const char* s)
 {
-    line(4, s, CITY);
+    text_line(4, s, CITY);
     rest(roads[0].human ? 90 : 25);
 }
 
@@ -831,14 +792,14 @@ static void deliver(unsigned char hand, unsigned char hold)
 
     me->load[hold] = NONE;
     whistle(24);
-    clear_panel();
+    text_panel(PANEL, 5, PAPER);
     sprintf(text, "%s brings %s", names[who], goods[me->good[hand]]);
-    line(0, text, INK);
+    text_line(0, text, INK);
     sprintf(text, "to %s for $%d.", cities[me->to[hand]].name, pays);
-    line(1, text, INK);
+    text_line(1, text, INK);
     if (me->human) {
-        line(2, "{K}eep it all, and the shares lose?", INK);
-        line(3, "Or {P}ay a tenth a share, and they gain?", INK);
+        text_line(2, "{K}eep it all, and the shares lose?", INK);
+        text_line(3, "Or {P}ay a tenth a share, and they gain?", INK);
         do {
             share = key();
         } while (share != 'k' && share != 'p');
@@ -846,7 +807,7 @@ static void deliver(unsigned char hand, unsigned char hold)
     } else {
         /* A computer keeps what it needs for track. */
         share = me->cash > 45 && me->holds[who] > 4;
-        line(2, share ? "The shares are paid, and gain." : "It keeps the money.", INK);
+        text_line(2, share ? "The shares are paid, and gain." : "It keeps the money.", INK);
         rest(roads[0].human ? 100 : 25);
     }
     settle(pays, share);
@@ -1025,9 +986,9 @@ static void computer(void)
     unsigned char i, k, best;
 
     known = 0;
-    clear_panel();
+    text_panel(PANEL, 5, PAPER);
     sprintf(text, "%s is thinking.", names[who]);
-    line(4, text, DIM);
+    text_line(4, text, DIM);
     k_frame();
     if (me->engine + 1 < KINDS && me->cash > engines[me->engine + 1].price + (old(me) ? 5 : 40)) {
         if (order()) {
@@ -1105,7 +1066,7 @@ static void build(void)
     trace(cursor);
     preview(HINT);
     sprintf(text, "Lay track for $%d? $%d this turn ({y}/{n})", price, me->funds);
-    line(4, text, CITY);
+    text_line(4, text, CITY);
     if (yes()) {
         lay();
         if (origin) {
@@ -1156,12 +1117,12 @@ static void shares(void)
                         i + 1, names[i], price);
                 sprintf(text + strlen(text), me->holds[i] ? "  {%c} you %d  free %d" : "  %c you %d  free %d",
                         'a' + i, me->holds[i], k);
-                line(i, text, ROAD + i);
+                text_line(i, text, ROAD + i);
             } else {
-                line(i, "", INK);
+                text_line(i, "", INK);
             }
         }
-        line(4, "A number buys, a letter sells, {Esc}", DIM);
+        text_line(4, "A number buys, a letter sells, {Esc}", DIM);
         k = key();
         if (k >= '1' && k < '1' + count) {
             if (!buy(k - '1')) {
@@ -1191,19 +1152,19 @@ static void shop(void)
 {
     const struct engine* e = &engines[me->engine];
 
-    clear_panel();
+    text_panel(PANEL, 5, PAPER);
     engine_text();
-    line(0, text, INK);
+    text_line(0, text, INK);
     if (me->engine + 1 == KINDS) {
         tell("There is no better one.");
         return;
     }
     ++e;
     sprintf(text, "A %s goes %d and costs $%d.", e->name, e->speed * 25, e->price);
-    line(1, text, INK);
-    line(2, "The first of a new kind makes engines", INK);
-    line(3, "two kinds before it old and slow.", INK);
-    line(4, "Buy it? ({y}/{n})", CITY);
+    text_line(1, text, INK);
+    text_line(2, "The first of a new kind makes engines", INK);
+    text_line(3, "two kinds before it old and slow.", INK);
+    text_line(4, "Buy it? ({y}/{n})", CITY);
     if (yes()) {
         if (order()) {
             whistle(20);
@@ -1242,7 +1203,7 @@ static void help(void)
 
     for (k = 0; k < PAGES; ++k) {
         for (i = 0; i < 5; ++i) {
-            line(i, pages[k][i], INK);
+            text_line(i, pages[k][i], INK);
         }
         key();
     }
@@ -1332,7 +1293,7 @@ static void person(void)
             help();
             break;
         case 'c':
-            line(4, "Three new contracts, and end? ({y}/{n})", CITY);
+            text_line(4, "Three new contracts, and end? ({y}/{n})", CITY);
             if (yes()) {
                 for (i = 0; i < HANDS; ++i) {
                     deal(me, i);
@@ -1344,7 +1305,7 @@ static void person(void)
         case 'e':
             return;
         case 'q':
-            line(4, "Leave the game? ({y}/{n})", CITY);
+            text_line(4, "Leave the game? ({y}/{n})", CITY);
             if (yes()) {
                 quit = 1;
                 return;
@@ -1368,8 +1329,8 @@ static void pack_engine(void)
         d = *s++;
         packed[i] = (c == '.' ? 0 : c - '0') << 4 | (d == '.' ? 0 : d - '0');
     }
-    k_sprput(0, packed);
     for (i = 0; i < ROADS; ++i) {
+        pic_load(i, packed, ENGINES + (i << 4));
         k_setpal(ENGINES + (i << 4) + 1, colors[INK - WATER]);
         k_setpal(ENGINES + (i << 4) + 2, colors[ROAD - WATER + i]);
         for (c = 0; c < 3; ++c) {
@@ -1410,7 +1371,7 @@ static unsigned char ask(const char* s, unsigned char least, unsigned char most)
     unsigned char k;
 
     sprintf(text, "%s, {%d} to {%d}?", s, least, most);
-    line(3, text, INK);
+    text_line(3, text, INK);
     do {
         k = key();
         if (k == 'q' || k == KESC) {
@@ -1443,13 +1404,13 @@ static void finish(void)
     bit = 1 << who;
     head();
     refresh(0);
-    clear_panel();
+    text_panel(PANEL, 5, PAPER);
     for (i = 0; i < count; ++i) {
         sprintf(text, "%s: worth $%d, %d big cities", names[i], worth(&roads[i]), joined(1 << i));
-        line(i, text, ROAD + i);
+        text_line(i, text, ROAD + i);
     }
     sprintf(text, "%s wins after %d turns. {Any key}", names[who], turn);
-    line(4, text, CITY);
+    text_line(4, text, CITY);
     whistle(60);
     if (roads[0].human) {
         KEYLAT = 0;
@@ -1530,11 +1491,11 @@ int main(int argc, char* argv[])
     BANKSEL = BANKP1;
     k_bcls();
     mm_rect(BANKP2, 0, WIDTH, BANKP1, 0, WIDTH, WIDTH, PANEL);
-    clear_panel();
+    text_panel(PANEL, 5, PAPER);
     k_graph();
     if (argc == 1) {
-        line(0, "LAKES & TIDEWATER", CITY);
-        line(1, "a railroad game", INK);
+        text_line(0, "LAKES & TIDEWATER", CITY);
+        text_line(1, "a railroad game", INK);
         whistle(40);
         persons = ask("How many people play", 0, ROADS);
         if (!quit && persons < ROADS) {

@@ -183,3 +183,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0177](0177-assembly-and-interrupts-in-c-programs.md) | Assembly and interrupt handlers in C programs | Accepted |
 | [0178](0178-a-player-for-tunes.md) | A player for tunes, and abc notation | Accepted |
 | [0179](0179-fast-hires-text.md) | Fast text on the hires pages | Accepted |
+| [0180](0180-pictures-panels-and-outlines.md) | Libraries for pictures, panels and outlines | Accepted |

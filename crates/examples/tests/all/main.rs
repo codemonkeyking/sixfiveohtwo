@@ -11,6 +11,7 @@ mod carols;
 mod limits;
 mod lunar;
 mod paged;
+mod pics;
 mod rails;
 mod random;
 mod scene;

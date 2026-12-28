@@ -114,6 +114,9 @@ TXPLACE:
 F_text_paper:
   LDY #$00
   LDA (MCSP),Y
+
+; Text covers what is below it with A.
+TXPAPR:
   LDX #$01
   CPX TXKIND
   BNE TXPA1
@@ -170,6 +173,9 @@ TXDYE:
 ; unsigned text_width(const char* s): in pixels, without braces that mark keys.
 F_text_width:
   JSR TXTEXT
+
+; MCAC = the width of the text at MCZA. Y is 0.
+TXMEAS:
   LDA #$00
   STA MCAC
   STA MCACH
@@ -211,39 +217,17 @@ TXTEXT:
 ; on the page of BANKSEL. MCZB is the place on the page, MCZA the text, MCT2 the
 ; characters that fit in the row, and MCT3 those of a run of one color.
 F_text_put:
+  JSR TXAT
   LDY #$04
   LDA (MCSP),Y          ; y
+
+; The same, with y in A and x in MCT2.
+TXPUT:
   CMP #193
   BCS TXPU0
-  STA MCZB+1
-  INY
-  INY
-  LSR A                 ; y * 320 + x
-  ROR MCZB
-  LSR A
-  ROR MCZB
-  CLC
-  ADC MCZB+1
-  STA MCZB+1
-  LDA MCZB
-  AND #$C0
-  CLC
-  ADC (MCSP),Y          ; x
-  STA MCZB
-  INY
-  LDA MCZB+1
-  ADC (MCSP),Y
-  STA MCZB+1
-  DEY
-  SEC                   ; (320 - x) / 8 characters
-  LDA #$40
-  SBC (MCSP),Y
-  STA MCT2
-  INY
-  LDA #$01
-  SBC (MCSP),Y
+  JSR TXWHERE
   BCC TXPU0
-  LSR A
+  LSR A                 ; 8 columns to a character
   ROR MCT2
   LSR MCT2
   LSR MCT2
@@ -251,24 +235,7 @@ F_text_put:
 TXPU0:
   RTS
 TXPU2:
-  LDY #$03
-  LDA (MCSP),Y
-  STA MCZA+1
-  DEY
-  LDA (MCSP),Y
-  STA MCZA
-  LDY #$00
-  LDA (MCSP),Y
-  STA TXINK
-  STY TXLEN+1
-  STY TXSSTR+1
-  LDA #$40
-  STA TXDSTR
-  LDA #$01
-  STA TXDSTR+1
-  LDA TXPAGE
-  AND #$03
-  STA TXTOB
+  JSR TXSETUP
 TXRUN:                  ; count what comes in one color
   LDY #$00
 TXRU1:
@@ -411,6 +378,278 @@ TXRUC:
 TXRUX:
   RTS
 
+; MCT2 = the argument x of text_put and text_small.
+TXAT:
+  LDY #$06
+  LDA (MCSP),Y
+  STA MCT2
+  INY
+  LDA (MCSP),Y
+  STA MCT2+1
+  RTS
+
+; For column MCT2 of row A: MCZB = the place on the page, and A and MCT2 = the
+; columns from there to the edge. Carry is clear when it is behind the edge.
+TXWHERE:
+  STA MCZB+1
+  LSR A                 ; row * 320 + column
+  ROR MCZB
+  LSR A
+  ROR MCZB
+  CLC
+  ADC MCZB+1
+  STA MCZB+1
+  LDA MCZB
+  AND #$C0
+  CLC
+  ADC MCT2
+  STA MCZB
+  LDA MCZB+1
+  ADC MCT2+1
+  STA MCZB+1
+  SEC
+  LDA #$40
+  SBC MCT2
+  STA MCT2
+  LDA #$01
+  SBC MCT2+1
+  RTS
+
+; And MCZA = the text, TXINK the color, and the page.
+TXSETUP:
+  LDY #$03
+  LDA (MCSP),Y
+  STA MCZA+1
+  DEY
+  LDA (MCSP),Y
+  STA MCZA
+  LDY #$00
+  LDA (MCSP),Y
+  STA TXINK
+  STY TXLEN+1
+  STY TXSSTR+1
+TXTOPAG:                ; the page is where copies go
+  LDA #$40
+  STA TXDSTR
+  LDA #$01
+  STA TXDSTR+1
+  LDA TXPAGE
+  AND #$03
+  STA TXTOB
+  RTS
+
+; void text_panel(unsigned char y, unsigned char lines, unsigned char paper): clear
+; so many lines from row y on. text_line and text_right count from there.
+F_text_panel:
+  LDY #$04
+  LDA (MCSP),Y
+  STA TXTOP
+  LDY #$00
+  LDA (MCSP),Y
+  STA TXPAPER
+  LDY #$02
+  LDA (MCSP),Y
+  TAX
+  LDA TXTOP
+
+; Clear X lines from row A on with the paper of the panel.
+TXBLANK:
+  CPX #$1A              ; no more than the page has
+  BCS TXBL0
+  PHA
+  TXA                   ; 2,560 bytes for each
+  ASL A
+  STA TXLEN+1
+  ASL A
+  ASL A
+  CLC
+  ADC TXLEN+1
+  STA TXLEN+1
+  LDA #$00
+  STA TXLEN
+  STA MCT2
+  STA MCT2+1
+  PLA
+  JSR TXWHERE
+  LDA MCZB
+  STA TXOFF
+  LDA MCZB+1
+  STA TXOFF+1
+  LDA TXPAGE
+  AND #$03
+  STA TXBANK
+  LDA TXPAPER
+  STA TXFILL
+  LDA #$02              ; fill
+  STA TXCMD
+TXBL0:
+  RTS
+
+; void text_line(unsigned char n, const char* s, unsigned char color): line n of the
+; panel is this text and nothing else.
+F_text_line:
+  JSR TXROW
+  LDX #$01
+  JSR TXBLANK
+  LDA TXPAPER
+  JSR TXPAPR
+  LDA #$00
+  STA MCT2
+  STA MCT2+1
+  JSR TXROW
+  JMP TXPUT
+
+; void text_right(unsigned char n, const char* s, unsigned char color): at the right
+; end of line n, over what is there.
+F_text_right:
+  LDA TXPAPER
+  JSR TXPAPR
+  LDY #$03
+  LDA (MCSP),Y
+  STA MCZA+1
+  DEY
+  LDA (MCSP),Y
+  STA MCZA
+  LDY #$00
+  JSR TXMEAS
+  SEC
+  LDA #$40
+  SBC MCAC
+  STA MCT2
+  LDA #$01
+  SBC MCACH
+  STA MCT2+1
+  BCS TXRI1
+  LDA #$00              ; wider than the page: from the left
+  STA MCT2
+  STA MCT2+1
+TXRI1:
+  JSR TXROW
+  JMP TXPUT
+
+; A = the first row of the line that is the argument at 4.
+TXROW:
+  LDY #$04
+  LDA (MCSP),Y
+  ASL A
+  ASL A
+  ASL A
+  CLC
+  ADC TXTOP
+  RTS
+
+; void text_small(unsigned x, unsigned char y, const char* s, unsigned char color):
+; capital letters and digits of 3 by 5 pixels, 4 columns apart, over the picture.
+F_text_small:
+  JSR TXAT
+  LDY #$04
+  LDA (MCSP),Y
+  CMP #196
+  BCC TXSM1
+TXSM0:
+  RTS
+TXSM1:
+  JSR TXWHERE
+  BCC TXSM0
+  STA MCT2+1
+  JSR TXSETUP
+TXSM3:
+  LDA MCT2+1            ; does another one fit?
+  BNE TXSM2
+  LDA MCT2
+  CMP #$03
+  BCC TXSM0
+TXSM2:
+  LDY #$00
+  LDA (MCZA),Y
+  BEQ TXSM0
+  CMP #$61              ; small letters look like the large ones
+  BCC TXSM4
+  SBC #$20
+TXSM4:
+  SEC
+  SBC #$30
+  CMP #$0A
+  BCC TXSM5
+  SBC #$07
+  CMP #$0A
+  BCC TXSM9
+  CMP #$24
+  BCS TXSM9
+TXSM5:
+  ASL A
+  TAX
+  LDA TXTINY,X
+  STA MCT1
+  LDA TXTINY+1,X
+  STA MCT1+1
+  LDX #$00
+TXSM6:
+  ASL MCT1+1            ; its pixels, 15 bits from the left
+  ROL MCT1
+  LDA TXINK
+  BCS TXSM7
+  EOR #$FF              ; what is left out
+TXSM7:
+  STA TXCELL,X
+  INX
+  CPX #$0F
+  BNE TXSM6
+  LDA TXINK
+  EOR #$FF
+  STA TXMKEY
+  LDA #<TXCELL
+  STA TXOFF
+  LDA #>TXCELL
+  STA TXOFF+1
+  LDA MCZB
+  STA TXTO
+  LDA MCZB+1
+  STA TXTO+1
+  LDA #$00
+  STA TXBANK            ; main memory
+  LDA #$03
+  STA TXLEN
+  STA TXSSTR
+  LDA #$05
+  STA TXROWS
+  LDA #$08              ; copy but for the key
+  STA TXCMD
+TXSM9:
+  CLC
+  LDA MCZB
+  ADC #$04
+  STA MCZB
+  BCC TXSMA
+  INC MCZB+1
+TXSMA:
+  SEC
+  LDA MCT2
+  SBC #$04
+  STA MCT2
+  LDA MCT2+1
+  SBC #$00
+  STA MCT2+1
+  BCC TXSMB
+  INC MCZA
+  BNE TXSMC
+  INC MCZA+1
+TXSMC:
+  JMP TXSM3
+TXSMB:
+  RTS
+
+TXTOP:
+  .byte 0
+TXPAPER:
+  .byte 0
+TXTINY:                 ; 0 to 9 and A to Z, three bits a row
+  .byte $F6, $DE, $59, $2E, $E7, $CE, $E7, $9E, $B7, $92, $F3, $9E
+  .byte $F3, $DE, $E4, $A4, $F7, $DE, $F7, $9E, $57, $DA, $D7, $5C
+  .byte $72, $46, $D6, $DC, $F3, $4E, $F3, $48, $72, $D6, $B7, $DA
+  .byte $E9, $2E, $24, $D4, $B7, $5A, $92, $4E, $BF, $DA, $D6, $DA
+  .byte $56, $D4, $D7, $48, $56, $E6, $D7, $5A, $71, $1C, $E9, $24
+  .byte $B6, $DE, $B6, $D4, $B7, $FA, $B5, $5A, $B5, $24, $E5, $2E
 TXKIND:                 ; what the dyed font is for: 1 paper, 2 over a picture
   .byte 0
 TXCOLOR:                ; and its color
