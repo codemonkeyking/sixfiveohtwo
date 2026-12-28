@@ -757,16 +757,112 @@ fn wildcards_that_do_not_fit_drop_the_queue() {
     assert!(!s.root.exists("made") && count(&s, "d") == 60);
 }
 
-/// A source is built in the machine through the queue, whose lines hold 79
-/// characters.
+/// The command waits beside the queue, so it may be longer than a line of that.
 #[test]
-fn a_line_too_long_for_the_queue_says_so() {
+fn a_long_line_builds_its_program() {
     let mut s = building(root_with(&[("p.asm", "  RTS\n")]));
-    let long = format!("./p.asm {}", "x".repeat(71));
-    s.want(&format!("{long}x"), "too many arguments\n");
-    assert!(!s.root.exists("p.img"));
+    let long = format!("./p.asm {}", "x".repeat(200));
     let stages = "run -l /p.asm\n1/1 asm p.asm 1 bytes\n";
     s.want(&long, &format!("{stages}{long}\n"));
+}
+
+/// The names of the kernal and the OS for a program that the machine builds.
+const FEW: &str = "KCOUT = $FDED\nPATHPTR = $A0\nPATHPTRH = $A1\nEXITST = $AD\nSYSQUEUE = $D933\n";
+
+/// A shell that builds, with programs that print a letter, one that fails, one
+/// that does not build, and a program q that queues these lines.
+fn building_queue(lines: &[&str]) -> Session {
+    let say = |letter: char| {
+        format!("{FEW}* = $0A00\n  LDA #'{letter}'\n  JSR KCOUT\n  LDA #$0D\n  JMP KCOUT\n")
+    };
+    let q = queue(lines, "").replace(NAMES, FEW);
+    let (a, b) = (say('A'), say('B'));
+    let s = building(root_with(&[
+        ("a.asm", &*a),
+        ("b.asm", &b),
+        ("bad.asm", "  LDA (\n"),
+        (
+            "fails.asm",
+            &format!("{FEW}* = $0A00\n  LDA #3\n  STA EXITST\n  RTS\n"),
+        ),
+        ("q.asm", &q),
+    ]));
+    s.root.write("bin/echo", binary_of("examples/bin/echo.asm"));
+    s
+}
+
+/// What the lines print, without what is echoed and what the build says.
+fn printed(got: &str) -> String {
+    got.lines()
+        .filter(|line| ["A", "B", "one", "two", "0", "1", "3"].contains(line))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// What follows a command waits for its build, in the line and in the queue.
+#[test]
+fn a_queue_waits_for_a_build() {
+    for (lines, want) in [
+        (&["./a.asm ; echo one"][..], "A one"),
+        (&["./a.asm", "echo one"], "A one"),
+        (
+            &["./a.asm && ./b.asm && echo one", "echo two"],
+            "A B one two",
+        ),
+        (&["echo one ; ./a.asm ; echo two", "./b.asm"], "one A two B"),
+        // A build that fails is a command that fails.
+        (&["./bad.asm ; echo one", "echo two"], "one two"),
+        (&["./bad.asm || echo one", "echo two"], "one two"),
+        (&["./bad.asm && echo one", "echo two"], ""),
+        (&["./bad.asm", "echo two"], ""),
+        (&["./fails.asm ; echo $?"], "3"),
+    ] {
+        let got = building_queue(lines).enter("./q.asm");
+        assert_eq!(printed(&got), want, "{lines:?}: {got}");
+    }
+}
+
+/// The build does not change the status that the command sees.
+#[test]
+fn a_built_command_sees_the_status_before_it() {
+    let echo = program("echo");
+    for line in [
+        "./fails.asm ; ./say.asm $?",
+        "./fails.asm || ./say.asm $?",
+        "./fails.asm ; echo x | ./say.asm $?",
+    ] {
+        let mut s = building_queue(&[]);
+        s.root.write("say.asm", &*echo);
+        let got = s.enter(line);
+        assert_eq!(printed(&got), "3", "{line}: {got}");
+    }
+    let mut s = building_queue(&["./fails.asm ; ./say.asm $?"]);
+    s.root.write("say.asm", &*echo);
+    let got = s.enter("./q.asm");
+    assert_eq!(printed(&got), "3", "{got}");
+}
+
+/// 13 lines and the three of a build are as many as the queue has.
+#[test]
+fn a_build_needs_room_in_the_queue() {
+    for (after, want) in [(13, true), (14, false)] {
+        let mut lines = vec!["./a.asm"];
+        lines.extend(vec!["echo one"; after]);
+        let got = building_queue(&lines).enter("./q.asm");
+        assert_eq!(got.contains("too many commands"), !want, "{got}");
+        assert_eq!(got.matches("\none\n").count(), if want { after } else { 0 });
+    }
+}
+
+/// Ctrl+C in a build ends the line and the queue with it.
+#[test]
+fn a_stopped_build_ends_the_queue() {
+    let mut s = building_queue(&["./frames.asm ; echo one", "echo two"]);
+    s.root.write("frames.asm", FRAMES);
+    s.enter("./q.asm");
+    let got = s.keys("\x03");
+    assert_eq!(printed(&got), "", "{got}");
+    s.want("echo ok", "ok\n");
 }
 
 /// After the build it runs as it was typed, and its arguments are not expanded

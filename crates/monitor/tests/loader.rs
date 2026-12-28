@@ -46,7 +46,9 @@ fn loads(s: &mut Session, name: &str, entry: &str) {
 
 #[track_caller]
 fn refuses(s: &mut Session, name: &str, want: &str) {
-    s.enter("cd nope"); // the status that the shell keeps is 1 before it, too
+    // The shell keeps the status, and the one before the command: both are 1.
+    s.enter("cd nope");
+    s.enter("cd nope");
     let before = state(s);
     s.want(&format!("mon {name}"), &format!("mon: {name}: {want}\n"));
     assert!(state(s) == before, "{name} changed memory");

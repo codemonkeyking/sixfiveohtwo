@@ -53,7 +53,7 @@ In lines typed to `cat`, the keys work too, but Tab inserts spaces and there is 
 
 - A pattern that matches nothing stays as typed, so `rm *.o` prints `rm: *.o: No such file or directory`.
 - Names that start with `.` need a pattern that does too. A name with a space is one word.
-- If the names do not fit the 254 characters of a line, or the 79 of a line that first builds its program in the machine, the shell prints `too many arguments` and runs nothing.
+- If the names do not fit the 254 characters of a line, the shell prints `too many arguments` and runs nothing.
 - A path after `<` or `>` takes no wildcard: `misplaced wildcard`.
 - In quotes they are text. `mv` still moves one file.
 
@@ -148,7 +148,7 @@ milk
 | 130 | Ctrl+C |
 | 132 | An unknown opcode |
 
-A pipeline has the status of the last stage that ran, a script that of its last command, and a program that queued lines that of the last line that ran. An empty line, a comment and `exit` in a script change nothing.
+A pipeline has the status of the last stage that ran, a script that of its last command, and a program that queued lines that of the last line that ran. An empty line, a comment and `exit` in a script change nothing. Neither does the build of a program: it sees the `$?` of the command before it, and what follows it in a line or a queue waits until it has run ([ADR 0189](adr/0189-a-build-has-its-own-queue.md)).
 
 ### Scripts
 
