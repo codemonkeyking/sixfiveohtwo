@@ -7,7 +7,7 @@ mod opcodes;
 mod scan;
 mod source;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 
@@ -121,6 +121,67 @@ pub fn assemble_overlays<B: Bus>(
     let segments = program.segments.into_iter();
     let segments = segments.map(|(n, bytes)| Segment { n, bytes }).collect();
     Ok((program.origin, segments))
+}
+
+/// A part of a program that is called: its name and where it starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Routine {
+    pub name: String,
+    pub addr: u16,
+}
+
+/// The routines of a program, by their address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Routines {
+    pub origin: u16,
+    /// Behind the last byte.
+    pub end: usize,
+    pub list: Vec<Routine>,
+}
+
+/// Assembles a source and finds the labels that it calls, or whose address it
+/// takes, the one at its origin, and those that another routine jumps to. Those
+/// of overlays are left out, since they share their addresses.
+pub fn routines(source: &[u8], options: &Options) -> Result<Routines, Error> {
+    let program = build(source, options)?;
+    let last = program.writes.last();
+    let first = program
+        .labels
+        .first()
+        .filter(|(_, at)| *at == program.origin);
+    let called = |label: &&(Vec<u8>, u16)| program.called.contains(&label.0);
+    let labels = program.labels.iter();
+    let mut found: BTreeMap<u16, &[u8]> = BTreeMap::new();
+    for (name, addr) in labels.filter(called).chain(first) {
+        found.insert(*addr, name);
+    }
+    let addrs: HashMap<&[u8], u16> = program.labels.iter().map(|(n, at)| (&n[..], *at)).collect();
+    loop {
+        let before = found.len();
+        for (from, name) in &program.jumps {
+            let Some((name, &to)) = addrs.get_key_value(&name[..]) else {
+                continue;
+            };
+            // Another routine starts between the two.
+            let (low, high) = ((*from).min(to), (*from).max(to));
+            let crosses = found.range(low..=high).any(|(&at, _)| at > low);
+            if crosses && !found.contains_key(&to) {
+                found.insert(to, name);
+            }
+        }
+        if found.len() == before {
+            break;
+        }
+    }
+    let routine = |(addr, name)| Routine {
+        name: String::from_utf8_lossy(name).into_owned(),
+        addr,
+    };
+    Ok(Routines {
+        origin: program.origin,
+        end: last.map_or(0, |(addr, bytes)| usize::from(*addr) + bytes.len()),
+        list: found.into_iter().map(routine).collect(),
+    })
 }
 
 /// The section that lines belong to: main memory, or a segment, whose position
@@ -325,6 +386,12 @@ struct Program {
     writes: Vec<(u16, Vec<u8>)>,
     segments: BTreeMap<u8, Vec<u8>>,
     go: Option<u16>,
+    /// The labels in main memory, in order.
+    labels: Vec<(Vec<u8>, u16)>,
+    /// The names that a JSR has, and those whose address is taken.
+    called: HashSet<Vec<u8>>,
+    /// Jumps and branches in main memory, and the names that they have.
+    jumps: Vec<(u16, Vec<u8>)>,
 }
 
 impl Program {
@@ -407,6 +474,9 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
         writes: Vec::new(),
         segments: BTreeMap::new(),
         go: None,
+        labels: Vec::new(),
+        called: HashSet::new(),
+        jumps: Vec::new(),
     };
     let mut first_origin = None;
     let mut last_origin = DEFAULT_ORIGIN;
@@ -420,6 +490,7 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
             pc = next;
             continue;
         }
+        program.note(line, pc, sections.segment.is_none());
         let emitted = match instruction(line).map(|(name, operand)| encode::grown(name, operand)) {
             Some(Ok(Some((op, target)))) => {
                 Emit::Bytes(branches.encode(op, pc, value(&target, &labels)?))
@@ -451,6 +522,30 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
 }
 
 impl Program {
+    /// Remembers the label on a line, and what it calls.
+    fn note(&mut self, line: &[u8], pc: u16, main: bool) {
+        if let Some((name, [b':', ..])) = scan::word(line)
+            && main
+        {
+            self.labels.push((name.to_vec(), pc));
+        }
+        if let Some((name, operand)) = instruction(line) {
+            let taken = operand.strip_prefix(b"#<");
+            let jumps = name.eq_ignore_ascii_case(b"JSR").then_some(operand);
+            let called = taken.or(jumps).map(|name| scan::trim(name).to_vec());
+            self.called.extend(called);
+            let upper = name.to_ascii_uppercase();
+            if main && (upper == b"JMP" || opcodes::find(opcodes::REL, &upper).is_some()) {
+                self.jumps.push((pc, operand.to_vec()));
+            }
+        } else if let Some(list) = scan::prefix(line, ".byte").and_then(scan::spaced) {
+            let parts = source::split_args(list).into_iter();
+            let taken = parts.filter_map(|part| scan::trim(part).strip_prefix(b"<"));
+            self.called
+                .extend(taken.map(|name| scan::trim(name).to_vec()));
+        }
+    }
+
     /// Main memory is written upward from the origin, as in an image, and up to
     /// its end.
     fn check_order(&self) -> Result<(), Error> {

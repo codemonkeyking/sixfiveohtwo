@@ -1,14 +1,16 @@
 use std::any::Any;
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use six_clock::Clock;
 use six_computer::bank::first_firmware_change;
-use six_computer::{Computer, HostedOptions, KEY_WAIT};
-use six_cpu::Stop;
+use six_computer::{Computer, Devices, HostedOptions, KEY_WAIT};
+use six_cpu::{Cpu, Stop};
 use six_display::{Sink, format_plain_page};
 use six_keyboard::{Device as Keyboard, Try};
 use six_monitor::Output;
@@ -21,10 +23,13 @@ use crate::audio::{Audio, Movie, Recording, create_wav};
 use crate::interrupt;
 use crate::live::Live;
 use crate::options::{Build, Launch};
-use crate::screenshot::{self, MODE};
+use crate::profile::Profile;
+use crate::screenshot::{self, MODE, Shots};
 
 /// How often, in instructions, a run with a cycle limit checks it.
 const SLICE: u64 = 10_000;
+/// How often one with pictures at ticks looks for them.
+const SHOT_SLICE: u64 = 1_000;
 
 /// Starts a video at a path.
 pub type CreateMovie = Box<dyn FnOnce(&Path) -> Result<Box<dyn Movie>, String>>;
@@ -92,6 +97,32 @@ impl Sound for Silence {
     }
 }
 
+/// What is noted in a run besides its recordings.
+#[derive(Default)]
+pub(crate) struct Watch {
+    pub shots: Option<Rc<RefCell<Shots>>>,
+    pub profile: Option<Rc<RefCell<Profile>>>,
+}
+
+impl Watch {
+    /// Prints the profile, and tells whether pictures are missing.
+    pub(crate) fn end(&self, computer: &Computer, out: &Output) -> Result<(), String> {
+        if let Some(profile) = &self.profile {
+            let report = profile.borrow_mut().report(computer.cpu.core.cycles);
+            // Nobody can be told that the output is gone.
+            let _ = out.borrow_mut().write_all(report.as_bytes());
+        }
+        let shots = self.shots.as_ref();
+        shots.map_or(Ok(()), |shots| shots.borrow_mut().end())
+    }
+}
+
+/// All that a run leaves besides its output.
+pub(crate) struct Notes {
+    pub recording: Recording,
+    pub watch: Watch,
+}
+
 /// The sink of a window.
 pub(crate) fn sink(window: &Arc<Screen>) -> Box<dyn Sink> {
     Box::new(Painter(window.clone()))
@@ -129,6 +160,10 @@ impl Launch {
             Some(root) => Some(self.mount(root, &system)?),
             None => None,
         };
+        let watch = Watch {
+            shots: self.shots().map(RefCell::new).map(Rc::new),
+            profile: self.profile(&system)?.map(RefCell::new).map(Rc::new),
+        };
         let mut computer = Computer::new();
         // Before anything runs or is recorded.
         let line = self.serial.as_deref().map(Tcp::open).transpose();
@@ -136,20 +171,35 @@ impl Launch {
         let clock = self.clock(&mut system)?;
         let recording = self.record(&mut system)?;
         if self.files.is_empty() {
-            return self.session(computer, fs, line, clock, recording, system);
+            let notes = Notes { recording, watch };
+            return self.session(computer, fs, line, clock, notes, system);
         }
         if let Some(line) = line {
             computer.cpu.bus.serial().attach(Some(Box::new(line)));
         }
-        self.program(&mut computer, clock, recording, system)?;
+        self.program(&mut computer, clock, recording, &watch, system)?;
         Ok(computer)
+    }
+
+    fn shots(&self) -> Option<Shots> {
+        let path = self.screenshot.as_ref()?;
+        (!self.ticks.is_empty()).then(|| Shots::new(path, &self.ticks))
+    }
+
+    /// The program that is profiled, as the shell names it.
+    pub(crate) fn profiled(&self) -> String {
+        let name = self.profile.as_ref().and_then(|path| path.file_stem());
+        let name = name.unwrap_or_default().to_string_lossy();
+        // `cc` hides the assembly that it makes.
+        name.trim_start_matches('.').to_owned()
     }
 
     fn clock(&self, system: &mut System) -> Result<Clock, String> {
         let sleep = std::mem::replace(&mut system.sleep, Box::new(|_| {}));
-        // Nobody watches a headless recording of piped input, so it goes as
-        // fast as it can. Its timing comes from the cycles.
-        let mut clock = if self.video.is_some() && self.no_window(system) && !system.in_tty {
+        // Nobody watches a headless recording or profile of piped input, so it
+        // goes as fast as it can. Its timing comes from the cycles.
+        let measures = self.video.is_some() || self.profile.is_some() || !self.ticks.is_empty();
+        let mut clock = if measures && self.no_window(system) && !system.in_tty {
             Clock::with_sleep(|_| {})
         } else {
             Clock::with_sleep(sleep)
@@ -195,6 +245,7 @@ impl Launch {
         computer: &mut Computer,
         clock: Clock,
         recording: Recording,
+        watch: &Watch,
         mut system: System,
     ) -> Result<(), String> {
         let origin = match self.load(computer) {
@@ -223,7 +274,7 @@ impl Launch {
             window.set_pad(computer.cpu.bus.pad());
         }
         let mut front = Front { live, keys, window };
-        let ran = self.run_program(computer, origin, clock, &mut front, &audio);
+        let ran = self.run_program(computer, origin, clock, &mut front, &audio, watch);
         if let Some(window) = &front.window {
             window.close();
         }
@@ -233,6 +284,7 @@ impl Launch {
         }
         // What was sent goes out.
         computer.cpu.bus.serial().attach(None);
+        let ran = ran.and(watch.end(computer, &system.out));
         self.finish(computer, audio, ran)
     }
 
@@ -258,24 +310,45 @@ impl Launch {
         mut clock: Clock,
         front: &mut Front,
         audio: &Audio,
+        watch: &Watch,
     ) -> Result<(), String> {
         // Slices also keep a tone that no store interrupts coming. A timer halt
         // comes back here to be paced and shown.
-        let slice = if self.cycles != 0 || audio.is_on() {
+        let slice = if watch.shots.is_some() {
+            SHOT_SLICE
+        } else if self.cycles != 0 || audio.is_on() {
             SLICE
         } else {
             0
         };
-        let options = || HostedOptions {
-            slice,
-            halts: true,
-            ..HostedOptions::default()
+        let run = |computer: &mut Computer, call: Option<u16>| {
+            let profile = watch.profile.as_ref();
+            let mut see = |cpu: &mut Cpu<Devices>| {
+                if let Some(profile) = profile {
+                    profile.borrow_mut().see(&cpu.core, true);
+                }
+            };
+            let mut options = HostedOptions {
+                slice,
+                halts: true,
+                ..HostedOptions::default()
+            };
+            if profile.is_some() {
+                options.trace = Some(&mut see);
+            }
+            match call {
+                Some(origin) => computer.call(origin, &mut options),
+                None => computer.run_hosted(0, &mut options),
+            }
         };
         let first = computer.cpu.core.cycles;
         clock.start(first);
-        let mut result = computer.call(origin, &mut options());
+        let mut result = run(computer, Some(origin));
         loop {
             let cycles = computer.cpu.core.cycles;
+            if let Some(shots) = &watch.shots {
+                shots.borrow_mut().see(computer, cycles - first);
+            }
             // A slice made only for sound must not start pacing a program that
             // runs unpaced.
             if result.stop != Stop::Slice || self.cycles != 0 {
@@ -307,7 +380,7 @@ impl Launch {
                 }
                 stop => return Err(format!("program stopped: {stop}")),
             }
-            result = computer.run_hosted(0, &mut options());
+            result = run(computer, None);
         }
     }
 }

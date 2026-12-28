@@ -25,6 +25,10 @@ pub struct Launch {
     pub include: Option<PathBuf>,
     pub headless: bool,
     pub screenshot: Option<PathBuf>,
+    /// The ticks at which there is a screenshot too, upward.
+    pub ticks: Vec<u64>,
+    /// The source whose routines are timed.
+    pub profile: Option<PathBuf>,
     pub wav: Option<PathBuf>,
     pub video: Option<PathBuf>,
     /// Ends the run after about this many, unless 0.
@@ -45,7 +49,7 @@ enum Kind {
 }
 
 /// In the order of the help.
-const OPTIONS: [(&str, Kind, &str); 11] = [
+const OPTIONS: [(&str, Kind, &str); 13] = [
     (
         "build",
         Kind::Text,
@@ -73,6 +77,11 @@ const OPTIONS: [(&str, Kind, &str); 11] = [
         "boot the OS shell in a window without the startup screen",
     ),
     (
+        "profile",
+        Kind::Text,
+        "print the cycles that each routine of this .asm or .c file took, when the run ends",
+    ),
+    (
         "root",
         Kind::Text,
         "boot the OS shell with this host directory mounted as /",
@@ -88,6 +97,11 @@ const OPTIONS: [(&str, Kind, &str); 11] = [
         "attach the serial line to this TCP address, host:port, or wait for callers on this computer at :port",
     ),
     (
+        "ticks",
+        Kind::Text,
+        "with -screenshot file.png, also write file-60.png at tick 60 of the run, and so on for each number of a list such as 60,300; a tick is 17050 cycles",
+    ),
+    (
         "video",
         Kind::Text,
         "record the run's screen and sound to this MP4 file (needs ffmpeg)",
@@ -96,7 +110,7 @@ const OPTIONS: [(&str, Kind, &str); 11] = [
 ];
 
 const USAGE: &str = "\
-Usage: six [-hz n] [-headless] [-screenshot file.png] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-root dir | file.asm ...]
+Usage: six [-hz n] [-headless] [-screenshot file.png] [-ticks n,n] [-profile file] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-root dir | file.asm ...]
 Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.
 ";
 
@@ -118,6 +132,7 @@ fn help() -> String {
 struct Pending {
     cycles: Option<i64>,
     build: OsString,
+    ticks: OsString,
 }
 
 fn path(value: &OsStr) -> Option<PathBuf> {
@@ -206,11 +221,13 @@ impl Launch {
             }
             Kind::Text => match name {
                 "build" => pending.build = value.to_owned(),
+                "profile" => self.profile = path(value),
                 "root" => self.root = path(value),
                 "screenshot" => self.screenshot = path(value),
                 "serial" => {
                     self.serial = Some(text.into()).filter(|text: &String| !text.is_empty())
                 }
+                "ticks" => pending.ticks = value.to_owned(),
                 "video" => self.video = path(value),
                 _ => self.wav = path(value),
             },
@@ -235,11 +252,30 @@ impl Launch {
             }
             self.cycles = cycles.unsigned_abs();
         }
+        self.ticks = ticks(&pending.ticks.to_string_lossy())?;
+        if !self.ticks.is_empty() && self.screenshot.is_none() {
+            return Err("-ticks needs -screenshot".into());
+        }
         if self.root.is_some() && !self.files.is_empty() {
             return Err("-root cannot be combined with .asm files".into());
         }
         Ok(())
     }
+}
+
+/// Reads a list of ticks, which may be empty.
+fn ticks(text: &str) -> Result<Vec<u64>, String> {
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let number = |n: &str| n.parse().ok().filter(|&n: &u64| n > 0);
+    let ticks: Option<Vec<_>> = text.split(',').map(number).collect();
+    let mut ticks = ticks.ok_or_else(|| {
+        format!("-ticks must be numbers from 1 with commas between, got {text:?}")
+    })?;
+    ticks.sort_unstable();
+    ticks.dedup();
+    Ok(ticks)
 }
 
 /// Splits an option into its name and the value after an equals sign. "--"

@@ -53,3 +53,19 @@ The shell JSRs `$0A00`. Startup sets the stack, zeroes the globals and calls `ma
 - `k_rdkey()` reads a key, or the redirected input. `KEYLAT` has a key latched at a frame (`k_frame()`).
 - `fopen` with `r`, `w` or `a`, `fread`, `fwrite`, `fputc`, `fputs`, `fprintf`, `fclose`, `remove` and `rename` work on paths in the mounted root. Up to four files can be open at once. `/dev/stdin`, `/dev/stdout`, `/dev/stderr` and `/dev/tty` are files too.
 - `fopen` returns `NULL` when it fails; there is no `errno`.
+
+## Where the time goes
+
+`-profile` names a source and prints, when the run ends, the cycles that each function took ([ADR 0176](adr/0176-profile-and-pictures-at-ticks.md)):
+
+```bash
+printf 'rails\n' | six -headless -root examples -profile examples/bin/rails.c -cycles 60000000 -screenshot r.png -ticks 600,2000
+```
+
+```
+      cycles      %   with calls     calls
+         171  86.4%          171         3 work
+           9   4.5%          123         1 twice
+```
+
+The first number is of the function's own code, the third also of all that it calls. `(ROM)` is the kernal, and interrupts. The library's routines have their names in `/lib/mcc`. A program is timed each time it starts under the name of the source, from its first instruction to its return. A wait for a tick counts for the function that waits. `-ticks` writes `r-600.png` and `r-2000.png` beside `r.png`; ticks count from the start of the session, as `-cycles` does. A program built with `-overlay` has its segments together in the row `(elsewhere)`.

@@ -237,6 +237,8 @@ impl Host {
         }
         self.core().memory[ENTRY..ENTRY + 2].fill(0); // the loader sets it
         self.set_title(&path);
+        let trace = self.trace.as_ref();
+        self.traced = trace.is_some_and(|trace| trace.program == title(&path));
         self.program = Some(path);
         self.start_hooks();
         errno

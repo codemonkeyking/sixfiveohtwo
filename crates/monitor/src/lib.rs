@@ -12,8 +12,10 @@ use std::cell::RefCell;
 use std::io::{Read, sink};
 use std::rc::Rc;
 
-use six_computer::{Computer, HOST_LIMIT, HostedOptions, KEY_WAIT, REQ_BYTE, YIELD, fill_key};
-use six_cpu::{Core, Outcome, RunOptions, Stop};
+use six_computer::{
+    Computer, Devices, HOST_LIMIT, HostedOptions, KEY_WAIT, REQ_BYTE, YIELD, fill_key,
+};
+use six_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
 use six_keyboard::Try;
 use six_osfs::Fs;
 
@@ -39,6 +41,8 @@ const GO_LIMIT: u64 = 1_048_576;
 const SLICE: u64 = 1 << 20;
 /// How often, in instructions, a session with a cycle limit checks it.
 const LIMIT_SLICE: u64 = 10_000;
+/// How often one that is watched stops.
+const WATCH_SLICE: u64 = 1_000;
 
 /// Lets the launcher pace a shell program and stop it.
 pub trait RunHooks {
@@ -54,6 +58,20 @@ pub trait RunHooks {
 
 /// Is told or shown something as it happens.
 pub type Listener<T> = Box<dyn FnMut(&T)>;
+
+/// Sees the processor before an instruction, and whether the program runs.
+pub type Follow = dyn FnMut(&Core, bool);
+
+/// Sees the computer, and the cycles since the start.
+pub type Watch = dyn FnMut(&Computer, u64);
+
+/// Follows a program of the shell.
+pub struct Trace {
+    /// Its name, without directory and extension.
+    pub program: String,
+    /// Sees the processor before each instruction, and whether the program runs.
+    pub see: Box<Follow>,
+}
 
 /// How a session is set up. Without a root there are no files.
 #[derive(Default)]
@@ -81,6 +99,10 @@ pub struct Options {
     /// Sees the computer each time a screen is ready to be seen: at a program's
     /// BRK, a timer halt, and a wait for a key.
     pub frame: Option<Listener<Computer>>,
+    /// Sees the computer, and the cycles since the start, at each stop. There is
+    /// one at least every `WATCH_SLICE` instructions.
+    pub watch: Option<Box<Watch>>,
+    pub trace: Option<Trace>,
 }
 
 /// The processor without its memory.
@@ -169,6 +191,10 @@ pub struct Host {
     title: Option<Listener<str>>,
     advance_sound: Option<Box<dyn FnMut(u64)>>,
     frame: Option<Listener<Computer>>,
+    watch: Option<Box<Watch>>,
+    trace: Option<Trace>,
+    /// The program that runs is the one to trace.
+    traced: bool,
     meter: Meter,
     closed: bool,
 }
@@ -230,7 +256,11 @@ impl Host {
             keyboard: options.keyboard,
             waits: false,
             full: false,
-            slice: if meter.limit == 0 { SLICE } else { LIMIT_SLICE },
+            slice: match (&options.watch, meter.limit) {
+                (Some(_), _) => WATCH_SLICE,
+                (None, 0) => SLICE,
+                _ => LIMIT_SLICE,
+            },
         }));
         let fs = options.fs.map(|fs| Rc::new(RefCell::new(fs)));
         if let Some(fs) = &fs {
@@ -248,6 +278,9 @@ impl Host {
             title: options.title,
             advance_sound: options.advance_sound,
             frame: options.frame,
+            watch: options.watch,
+            trace: options.trace,
+            traced: false,
             meter,
             closed: false,
         }
@@ -295,7 +328,13 @@ impl Host {
     fn run_hosted(&mut self) -> Outcome {
         let terminal = &self.terminal;
         let slice = terminal.borrow().slice;
-        let mut trace = |cpu: &mut _| terminal::mirror(terminal, cpu);
+        let (follower, traced) = (&mut self.trace, self.traced);
+        let mut trace = |cpu: &mut Cpu<Devices>| {
+            if let Some(follower) = follower {
+                (follower.see)(&cpu.core, traced);
+            }
+            terminal::mirror(terminal, cpu);
+        };
         let mut read_key = || terminal.borrow_mut().queue.pop_front();
         let mut options = HostedOptions {
             limit: HOST_LIMIT,
@@ -314,7 +353,11 @@ impl Host {
         while !self.closed {
             let result = self.run_hosted();
             let cycles = self.core().cycles;
-            if self.meter.count(cycles) {
+            let ends = self.meter.count(cycles);
+            if let Some(watch) = &mut self.watch {
+                watch(&self.computer, self.meter.elapsed);
+            }
+            if ends {
                 self.closed = true;
                 return;
             }
@@ -446,6 +489,7 @@ impl Host {
 
     /// Forgets the running program, if any, and tells the hooks.
     fn end_program(&mut self) {
+        self.traced = false;
         if self.program.take().is_some()
             && let Some(hooks) = &mut self.hooks
         {

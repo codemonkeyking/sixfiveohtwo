@@ -52,7 +52,18 @@ impl Compiler {
         Ok(image)
     }
 
+    /// The assembly that a C source becomes.
+    pub fn assembly(&self, source: &Path) -> Result<Vec<u8>, String> {
+        let files = gather(&self.root, source)?;
+        self.make(&files, 2, ".six.asm")
+    }
+
     fn build(&self, files: &Files) -> Result<Vec<u8>, String> {
+        self.make(files, TOOLS.len(), ".six")
+    }
+
+    /// Runs the first `stages` of the tools, and gives a file that they made.
+    fn make(&self, files: &Files, stages: usize, made: &str) -> Result<Vec<u8>, String> {
         let temp = TempDir::new("six-cc-").map_err(|err| format!("six-cc: {err}"))?;
         for (name, body) in &files.bodies {
             let path = temp.path().join(name);
@@ -73,14 +84,14 @@ impl Compiler {
             b"mcc /.six.i".to_vec(),
             b"asm -o /.six /.six.asm".to_vec(),
         ];
-        for line in lines {
+        for line in lines.into_iter().take(stages) {
             // The tools say nothing unless they fail.
             let said = session.enter(&line);
             if let Some(error) = said.lines().map(str::trim).find(|line| !line.is_empty()) {
                 return Err(error.to_owned());
             }
         }
-        fs::read(temp.path().join(".six")).map_err(|err| format!("no program: {err}"))
+        fs::read(temp.path().join(made)).map_err(|err| format!("no program: {err}"))
     }
 }
 

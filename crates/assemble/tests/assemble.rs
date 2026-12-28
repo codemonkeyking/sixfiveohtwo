@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use six_assemble::{
     OVERLAY_BASE, OVERLAY_SIZE, Options, assemble, assemble_file, assemble_overlays, assemble_with,
+    routines,
 };
 use six_cpu::Cpu;
 
@@ -538,4 +539,23 @@ fn what_cannot_be_encoded_is_refused() {
 #[test]
 fn a_source_without_an_origin_starts_at_its_default() {
     assert_eq!(ok("LDA #$01\n").core.memory[0x0a00..0x0a02], [0xa9, 1]);
+}
+
+#[test]
+fn routines_are_what_a_program_calls() {
+    let source = b"* = $A000\nmain:\n JSR sub\n LDA #<late\n JSR $FFD2\nloop: BNE loop\nsub: RTS\nlate: RTS\ntable:\n.byte <held, >held\nheld: RTS\n JMP tail\nother: JSR other\ntail: RTS\n.overlay 1\nfar: JSR far\n JSR sub\n.overlay\n RTS\n";
+    let found = routines(source, &Options::default()).unwrap();
+    let names: Vec<_> = found.list.iter().map(|r| (&r.name[..], r.addr)).collect();
+    assert_eq!(
+        names,
+        [
+            ("main", 0xa000),
+            ("sub", 0xa00a),
+            ("late", 0xa00b),
+            ("held", 0xa00e),
+            ("other", 0xa012),
+            ("tail", 0xa015)
+        ]
+    );
+    assert_eq!((found.origin, found.end), (0xa000, 0xa017));
 }
