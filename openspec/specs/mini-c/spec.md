@@ -867,3 +867,11 @@ When a constant initializer has bits that its type has no room for, mcc MUST pri
 #### Scenario: Over a byte
 - **WHEN** `mcc` compiles `unsigned char c = 300;` in line 2
 - **THEN** it prints `file.c:2: warning: 300 does not fit`, and `c` starts with 44
+
+### Requirement: Random programs print what they should
+A test MUST compile and run programs from a fixed seed with functions, parameters, loops, `switch`, arrays, structs and pointers, in main memory, in segments and paged, and MUST compare all that they print with values worked out by the host.
+
+#### Scenario: A wrong routine
+- **GIVEN** a routine of the library that gives a wrong value
+- **WHEN** the test runs
+- **THEN** it fails, and shows the seed and the source of the program

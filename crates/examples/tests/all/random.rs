@@ -2,6 +2,7 @@
 //! `RANDOM_SEED=n` in the environment looks further.
 
 use std::env;
+use std::ops::Range;
 use std::sync::Mutex;
 use std::thread;
 
@@ -14,13 +15,13 @@ use six_testroot::Random;
 const PROGRAMS: u64 = 40;
 const STATEMENTS: usize = 14;
 
-fn seed() -> u64 {
+pub fn seed() -> u64 {
     let seed = env::var("RANDOM_SEED").ok();
     seed.map_or(6502, |seed| seed.parse().expect("RANDOM_SEED is a number"))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Type {
+pub enum Type {
     Char,
     SChar,
     Int,
@@ -29,12 +30,12 @@ enum Type {
     ULong,
 }
 
-use Type::*;
+pub use Type::*;
 
-const TYPES: [Type; 6] = [Char, SChar, Int, UInt, Long, ULong];
+pub const TYPES: [Type; 6] = [Char, SChar, Int, UInt, Long, ULong];
 
 impl Type {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Char => "char",
             SChar => "signed char",
@@ -45,7 +46,7 @@ impl Type {
         }
     }
 
-    fn size(self) -> u32 {
+    pub fn size(self) -> u32 {
         match self {
             Char | SChar => 1,
             Int | UInt => 2,
@@ -54,7 +55,7 @@ impl Type {
     }
 
     /// The value that is left of `v` in this type.
-    fn cut(self, v: i64) -> i64 {
+    pub fn cut(self, v: i64) -> i64 {
         match self {
             Char => i64::from(v as u8),
             SChar => i64::from(v as i8),
@@ -65,12 +66,12 @@ impl Type {
         }
     }
 
-    fn promote(self) -> Type {
+    pub fn promote(self) -> Type {
         if self.size() == 1 { Int } else { self }
     }
 
     /// The type that an operator works in.
-    fn usual(self, other: Type) -> Type {
+    pub fn usual(self, other: Type) -> Type {
         let both = [self.promote(), other.promote()];
         // A long holds every unsigned, as an int has 16 bits.
         let first = [ULong, Long, UInt].into_iter().find(|t| both.contains(t));
@@ -97,11 +98,11 @@ struct Writer {
     variables: Vec<Variable>,
 }
 
-const BINARY: [&str; 8] = ["*", "/", "%", "+", "-", "&", "^", "|"];
-const COMPARE: [&str; 6] = ["<", ">", "<=", ">=", "==", "!="];
+pub const BINARY: [&str; 8] = ["*", "/", "%", "+", "-", "&", "^", "|"];
+pub const COMPARE: [&str; 6] = ["<", ">", "<=", ">=", "==", "!="];
 
 /// The value of a binary operator in type `t`, but for the shifts.
-fn work_out(op: &str, t: Type, a: i64, b: i64) -> i64 {
+pub fn work_out(op: &str, t: Type, a: i64, b: i64) -> i64 {
     let (a, b) = (t.cut(a), t.cut(b));
     t.cut(match op {
         "*" => a.wrapping_mul(b),
@@ -116,7 +117,7 @@ fn work_out(op: &str, t: Type, a: i64, b: i64) -> i64 {
     })
 }
 
-fn shift(op: &str, t: Type, a: i64, by: i64) -> i64 {
+pub fn shift(op: &str, t: Type, a: i64, by: i64) -> i64 {
     let a = t.cut(a);
     t.cut(if op == "<<" { a << by } else { a >> by })
 }
@@ -443,10 +444,9 @@ fn check(seed: u64) -> Vec<String> {
     wrong
 }
 
-#[test]
-fn random_expressions_have_their_values() {
-    let first = seed().wrapping_mul(1000);
-    let left = Mutex::new(first..first + PROGRAMS);
+/// Gives each seed to `check` on several threads, and fails with what is wrong.
+pub fn check_all(seeds: Range<u64>, check: impl Fn(u64) -> Vec<String> + Sync) {
+    let left = Mutex::new(seeds);
     let wrong = Mutex::new(Vec::new());
     let workers = thread::available_parallelism().map_or(4, |n| n.get().div_ceil(2));
     thread::scope(|scope| {
@@ -463,6 +463,12 @@ fn random_expressions_have_their_values() {
     });
     let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn random_expressions_have_their_values() {
+    let first = seed().wrapping_mul(1000);
+    check_all(first..first + PROGRAMS, check);
 }
 
 /// The lines of a random source for the assemblers.
