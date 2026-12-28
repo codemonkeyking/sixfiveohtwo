@@ -426,6 +426,9 @@ const STEPS: &[(&str, Action)] = &[
     }),
     ("editor row {d} is \"{s}\"", row_is),
     ("screen row {d} is \"{s}\"", row_is),
+    ("screen row {d} contains \"{s}\"", |w, a| {
+        has(&w.screen_row(a.number(0)), a.text(1));
+    }),
     ("the editor status shows \"{s}\"", |w, a| {
         has(&w.screen_row(23), a.text(0));
     }),

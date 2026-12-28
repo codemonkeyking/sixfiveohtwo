@@ -11,8 +11,8 @@ use six_osfs::{HANDLES, MODE_WRITE};
 
 use crate::repository;
 
-/// Where a program may write files.
-const SAVES: &[u8] = b"/lib/rails/";
+/// Where programs may write files: what these begin with.
+const SAVES: [&[u8]; 2] = [b"/lib/rails/", b"/lib/quarry.best"];
 const SONG_FILE: &[u8] = b"/lib/carols/songs";
 pub const SCENE_FILE: &str = "/lib/xmas/scene";
 /// Where a program with segments in its image is.
@@ -29,7 +29,7 @@ pub struct Disc {
     pub songs: Option<Vec<u8>>,
     pub scene: Option<Vec<u8>>,
     pub image: Option<Vec<u8>>,
-    /// What programs wrote under /lib/rails, or `None` when nothing can be written.
+    /// What programs wrote at these places, or `None` when nothing can be written.
     pub saves: Option<BTreeMap<Vec<u8>, Vec<u8>>>,
     /// The names of the files that are open to be written.
     pub writing: [Option<Vec<u8>>; HANDLES],
@@ -73,7 +73,7 @@ impl Port {
 impl FileDev for Port {
     fn open(&mut self, path: &[u8], mode: u8) -> Result<(u8, FileInfo), Errno> {
         let disc = &mut *self.0.borrow_mut();
-        let saved = path.starts_with(SAVES);
+        let saved = SAVES.iter().any(|place| path.starts_with(place));
         if saved && mode == MODE_WRITE {
             let saves = disc.saves.as_mut().ok_or(ENOENT)?;
             saves.insert(path.to_vec(), Vec::new());

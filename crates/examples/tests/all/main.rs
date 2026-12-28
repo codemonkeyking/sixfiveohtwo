@@ -12,6 +12,7 @@ mod limits;
 mod lunar;
 mod paged;
 mod pics;
+mod quarry;
 mod rails;
 mod random;
 mod scene;

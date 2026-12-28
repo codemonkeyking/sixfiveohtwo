@@ -98,7 +98,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), a breakpoint,
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is built by `cpp`, `mcc` and `asm` ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `play`, `splash`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `play`, `splash`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `quarry.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs are built inside the machine, by programs in `/bin` that are written in C themselves ([ADR 0159](docs/adr/0159-no-more-cc65.md)). `#include <six.h>` reaches the kernal and the memory manager, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md) and [docs/six-h.md](docs/six-h.md).
 
@@ -202,6 +202,7 @@ flowchart LR
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
 | `examples/bin/sort.c`, `diff.c` | Commands in C: lines in order, and what changed between two files ([docs/os.md](docs/os.md#commands)) |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
+| `examples/bin/quarry.c` | Stones of four blocks fall into a pit, and full rows go away: a text-mode game with ten levels and a list of best scores (arrows or WASD, space drops, P pauses, Esc quits) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (hold an arrow to fly, or in a terminal A/D steer and S stops; space fires, Esc quits) |
 | `docs/c.md`, `docs/six-h.md`, `docs/mini-c.md` | C: building and running, the kernal from C, and the language |
 | `rom/monext.asm` | Monitor extension at `$D000`: opcode tables, D listing, one-line assembler, CLS |

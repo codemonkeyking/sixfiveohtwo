@@ -58,6 +58,11 @@ Lakes & Tidewater (examples/bin/rails.c, ADR 0168)
   with crayons and about railroad shares, and is not affiliated with or
   endorsed by the owners of any of them.
 
+Quarry (examples/bin/quarry.c, ADR 0195)
+  The name, look, numbers and code were made for this game. It borrows the idea
+  of falling blocks from Tetris and its many relatives, and is not affiliated
+  with or endorsed by The Tetris Company, whose trademark Tetris is.
+
 nanomp3 (the package nanomp3-core, used by crates/sound)
   https://github.com/robbie01/nanomp3, under the MIT license or the Apache
   License 2.0. A port of minimp3, https://github.com/lieff/minimp3, which is

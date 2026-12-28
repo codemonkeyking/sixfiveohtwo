@@ -13,5 +13,7 @@ target/
 # Games that rails saved
 examples/lib/rails/game
 examples/lib/rails/best
+# The best scores of quarry
+examples/lib/quarry.best
 # What tdd keeps while it runs
 examples/**/.tdd*
