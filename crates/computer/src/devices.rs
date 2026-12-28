@@ -30,6 +30,12 @@ pub struct Devices {
     lost: u64,
 }
 
+/// The timer and the switches of a program that waits in the monitor.
+pub struct Suspended {
+    timer: Timer,
+    mapper: Mapper,
+}
+
 impl Devices {
     pub(crate) fn new() -> Self {
         Devices {
@@ -106,6 +112,26 @@ impl Devices {
     /// Stops the timer and clears its registers.
     pub fn reset_timer(&mut self) {
         self.timer = Timer::default();
+    }
+
+    /// Takes the timer and the switches for loads and stores from a program that
+    /// stops for a while, so that the monitor runs as without it.
+    pub fn suspend(&mut self) -> Suspended {
+        let (bank_sel, page_2) = (self.mapper.bank_sel, self.mapper.page_2);
+        let plain = Mapper {
+            bank_sel,
+            page_2,
+            ..Mapper::new()
+        };
+        Suspended {
+            timer: std::mem::take(&mut self.timer),
+            mapper: std::mem::replace(&mut self.mapper, plain),
+        }
+    }
+
+    /// Puts them back.
+    pub fn resume(&mut self, program: Suspended) {
+        (self.timer, self.mapper) = (program.timer, program.mapper);
     }
 
     /// The joystick and the mouse, for whoever sees the operator's hands.

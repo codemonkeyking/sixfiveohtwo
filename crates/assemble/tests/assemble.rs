@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use six_assemble::{
     OVERLAY_BASE, OVERLAY_SIZE, Options, assemble, assemble_file, assemble_overlays, assemble_with,
-    routines,
+    names, routines,
 };
 use six_cpu::Cpu;
 
@@ -539,6 +539,19 @@ fn what_cannot_be_encoded_is_refused() {
 #[test]
 fn a_source_without_an_origin_starts_at_its_default() {
     assert_eq!(ok("LDA #$01\n").core.memory[0x0a00..0x0a02], [0xa9, 1]);
+}
+
+#[test]
+fn names_are_labels_and_constants_that_can_be_addresses() {
+    let source = b"KOUT = $FFD2\nCOUNT = $10\n* = $A000\nmain:\n JSR KOUT\nloop: BNE loop\n.overlay 1\nfar: RTS\n.overlay\n";
+    let found = names(source, &Options::default()).unwrap();
+    let pairs = |names: &[(String, u16)]| -> Vec<String> {
+        let texts = names.iter().map(|(name, at)| format!("{name} {at:04X}"));
+        texts.collect()
+    };
+    assert_eq!(pairs(&found.labels), ["main A000", "loop A003"]);
+    assert_eq!(pairs(&found.constants), ["KOUT FFD2"]);
+    assert_eq!(found.end, 0xa005);
 }
 
 #[test]

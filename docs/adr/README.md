@@ -190,3 +190,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0184](0184-start-jobs-without-a-runner-again.md) | Jobs without a runner start again | Accepted |
 | [0185](0185-blocks-in-the-shell.md) | Blocks in the shell: `if` and `for` | Accepted |
 | [0186](0186-sort-and-diff.md) | `sort` and `diff` in C, with the texts of `diff` in the banks | Accepted |
+| [0187](0187-debugger-in-the-monitor.md) | Breakpoints, steps and names in the monitor, which the host runs | Accepted |

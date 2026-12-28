@@ -512,3 +512,28 @@ fn system_includes_are_below_slash_include() {
     f.include_dir = None;
     assert_eq!(contents(&mut f, "/include/sys.inc"), None);
 }
+
+#[test]
+fn sources_have_names() {
+    let (mut f, _root) = mount(&[
+        ("a.asm", &b".include \"sub.asm\"\nmain: JSR sub\n RTS\n"[..]),
+        ("sub.asm", b"* = $0A00\nsub: RTS\n"),
+        ("b.c", b"int main(void) { return 0; }"),
+        ("bad.asm", b" JSR nowhere\n"),
+        ("tool", TOOL),
+    ]);
+    let names = |f: &Fs, path: &str| {
+        let names = f.names(path.as_bytes())?;
+        Some(names.labels.into_iter().map(|(name, _)| name).collect())
+    };
+    let none: Option<Vec<String>> = None;
+    assert_eq!(names(&f, "a.asm"), Some(vec!["sub".into(), "main".into()]));
+    for path in ["b.c", "bad.asm", "tool", "nothing.asm"] {
+        assert_eq!(names(&f, path), none, "{path}");
+    }
+    // Those of a C program are its functions and the library's.
+    f.assembly = Some(Box::new(|_| {
+        Ok(b"F_main: RTS\nL_0: RTS\nE_main: RTS\nS_0: RTS\nMCEND: RTS\n".to_vec())
+    }));
+    assert_eq!(names(&f, "/b.c"), Some(vec!["main".into(), "MCEND".into()]));
+}

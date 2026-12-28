@@ -89,3 +89,36 @@ Code that calls a routine by a name can get another one in a test: `num8_test.as
 ## What they print
 
 [TAP](https://testanything.org): `ok 1 - adds`, `not ok 2 - breaks`, and `1..2` at the end. Lines with `#` are what was wrong. Any program that prints this can be run by `tdd`.
+
+## The debugger
+
+The monitor runs a program step by step ([ADR 0187](adr/0187-debugger-in-the-monitor.md)). `mon` with a source, in assembly or C, loads the program and its names:
+
+```
+/$ mon hello.c
+$0A00
+* BP @puts
+$0BEA puts
+* G A00
+A=$02 N=0 Z=0 PC=$0BEA CYC=585
+break
+X=$F7 Y=$01 S=$F9 V=0 D=0 I=0 C=1
+puts:
+$0BEA: A0 00     LDY #$00
+* S
+```
+
+| Command | What it does |
+| --- | --- |
+| `BP addr` | Sets a breakpoint, or takes it away. `BP` lists them; there can be 8 |
+| `G addr`, `G` | Runs from an address; goes on after a stop |
+| `S`, `S addr` | Runs one instruction, the next or the one at an address |
+| `N`, `N addr` | The same, but a `JSR` runs to its return |
+| `D @main.@done` | Lists instructions with their labels |
+
+- `@name` is a label of the program, a function of a C program, or a constant of an assembly program from `$0100` up. Capitals count.
+- A stop shows the instruction that comes next. `main+5` is 5 bytes behind `main`.
+- Memory can be read and changed while the program waits. The monitor itself uses `$1F`–`$23`, `$27`–`$59`, `$90`–`$9F`, the stack and `$0200`–`$02FF`: there it shows its own bytes, and the program gets its own back when it goes on.
+- The timer stops with the program, and the sound ends. The program and the monitor share the screen.
+- A program that waits for a key gets the next one that is typed. It has no arguments, and `BRK`, the end of a frame, is a stop.
+- `X`, a new `G addr`, and another `mon file` end a program that waits. Breakpoints and names stay until the next `mon file`.

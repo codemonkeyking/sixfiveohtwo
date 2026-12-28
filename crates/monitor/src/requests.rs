@@ -7,8 +7,6 @@ use six_osfs::{Bank, Errno, Fs, Program, Refusal, is_shell};
 
 use crate::Host;
 
-/// The monitor's G.
-pub(crate) const REQ_GO: u8 = 1;
 /// The monitor's X and Q.
 pub(crate) const REQ_EXIT: u8 = 4;
 pub(crate) const REQ_SCREEN_ON: u8 = 9;
@@ -224,6 +222,10 @@ impl Host {
         let errno = self.find(&path, Fs::load);
         if errno == EIMAGE && !is_shell(&path) {
             self.set_title(&path);
+        }
+        if errno == EIMAGE {
+            let names = self.fs.as_ref().and_then(|fs| fs.borrow().names(&path));
+            self.debugger.load(names.unwrap_or_default());
         }
         errno
     }

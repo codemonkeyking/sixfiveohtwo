@@ -2,6 +2,7 @@
 //! they print, and serves their requests. Command parsing is in the ROM
 //! (ADR 0138).
 
+mod debug;
 mod files;
 mod keys;
 mod requests;
@@ -12,13 +13,12 @@ use std::cell::RefCell;
 use std::io::{Read, sink};
 use std::rc::Rc;
 
-use six_computer::{
-    Computer, Devices, HOST_LIMIT, HostedOptions, KEY_WAIT, REQ_BYTE, YIELD, fill_key,
-};
+use six_computer::{Computer, Devices, HOST_LIMIT, HostedOptions, KEY_WAIT, REQ_BYTE, fill_key};
 use six_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
 use six_keyboard::Try;
 use six_osfs::Fs;
 
+use debug::Debugger;
 pub use keys::*;
 use requests::*;
 pub use screen::{AnsiScreen, Screen};
@@ -196,6 +196,7 @@ pub struct Host {
     /// The program that runs is the one to trace.
     traced: bool,
     meter: Meter,
+    debugger: Debugger,
     closed: bool,
 }
 
@@ -282,6 +283,7 @@ impl Host {
             trace: options.trace,
             traced: false,
             meter,
+            debugger: Debugger::default(),
             closed: false,
         }
     }
@@ -502,54 +504,21 @@ impl Host {
         let request = self.core().memory[REQ_BYTE];
         match request {
             // The monitor's X or Q, after the shell's mon: back to the shell.
-            REQ_EXIT if self.fs.is_some() => self.core().pc = SHELL_WARM,
+            REQ_EXIT if self.fs.is_some() => {
+                self.debugger.forget();
+                self.core().pc = SHELL_WARM;
+            }
             REQ_EXIT | REQ_SHELL_EXIT => {
                 self.closed = true;
                 return false;
             }
-            REQ_GO => self.go(),
             REQ_SCREEN_ON => self.set_full(true),
             REQ_SCREEN_OFF => self.set_full(false),
+            _ if self.serve_debugger(request) => {}
             _ => self.core().memory[ERRNO] = self.serve_shell(request),
         }
         self.core().memory[REQ_BYTE] = 0;
         true
-    }
-
-    /// Runs the monitor's G: the user's registers, a call, and back to the
-    /// monitor after its YIELD with its stack as it was.
-    fn go(&mut self) {
-        debug_assert_eq!(self.core().pc, YIELD);
-        let shadow = self.shadow;
-        let core = self.core();
-        let addr = word(core, 0x29);
-        let s = core.s;
-        let mut stack = [0; 0x100];
-        stack.copy_from_slice(&core.memory[0x0100..0x0200]);
-        let ret = [1, 2].map(|n| stack[usize::from(s.wrapping_add(n))]);
-        shadow.restore(core);
-        let options = RunOptions {
-            limit: GO_LIMIT,
-            ..RunOptions::default()
-        };
-        let result = self.computer.cpu.call_from_memory(addr, options);
-        let core = self.core();
-        let shadow = Registers::of(core);
-        core.memory[0x0100..0x0200].copy_from_slice(&stack);
-        core.s = s.wrapping_add(2);
-        core.pc = u16::from_le_bytes(ret).wrapping_add(1);
-        core.memory[0x2d] = match result.stop {
-            Stop::Brk => 1,
-            Stop::Unknown => 2,
-            Stop::Break | Stop::Limit => 3,
-            _ => 0,
-        };
-        core.memory[0x2e] = result.opcode;
-        shadow.show(core);
-        let cycles = core.cycles;
-        self.shadow = shadow;
-        self.meter.count(cycles);
-        self.reset_devices();
     }
 
     fn set_full(&mut self, on: bool) {

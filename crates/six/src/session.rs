@@ -138,7 +138,9 @@ impl Launch {
         let mut fs = Fs::open(root).map_err(|err| format!("-root: {err}"))?;
         fs.include_dir = self.include_dir(system);
         let compiler = compiler(root, fs.include_dir.clone(), var)?;
+        let names = compiler.clone();
         fs.compile = Some(Box::new(move |source| compiler.compile(source)));
+        fs.assembly = Some(Box::new(move |source| names.assembly(source)));
         fs.native_build = self.native_build(system);
         Ok(fs)
     }

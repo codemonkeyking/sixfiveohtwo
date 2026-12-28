@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use six_assemble::{Options, Segment, assemble_overlays, hostfile};
+use six_assemble::{Names, Options, Segment, assemble_overlays, hostfile};
 use six_computer::bank::{first_firmware, first_firmware_change};
 use six_cpu::Cpu;
 use six_text::Bank;
@@ -276,6 +276,45 @@ impl Fs {
         Ok(build_image(first as u16, main, origin, &segments))
     }
 
+    fn sources<'a>(&'a self, dir: &'a Path, allow: &'a dyn Fn(&Path) -> bool) -> Options<'a> {
+        Options {
+            dir: Some(dir),
+            root: Some(&self.host_dir),
+            allow: Some(allow),
+        }
+    }
+
+    /// The names of the program at a path, if that is a source. Those of a C
+    /// program are its functions, and what the library has.
+    pub fn names(&self, path: &[u8]) -> Option<Names> {
+        let abs = self.resolve(path);
+        let c = extension(&abs) == b".c";
+        let body = match extension(&abs) {
+            b".asm" => self.root.read(rel(&abs)).ok()?,
+            b".c" => self.assembly.as_ref()?(&hostfile::join(&self.host_dir, rel(&abs))).ok()?,
+            _ => return None,
+        };
+        let dir = hostfile::join(&self.host_dir, rel(parent(&abs)));
+        let allow = |path: &Path| self.include_allowed(path);
+        let mut names = six_assemble::names(&body, &self.sources(&dir, &allow)).ok()?;
+        if c {
+            // The compiler makes the others.
+            let own = |name: &str| {
+                ["L_", "E_", "S_"]
+                    .iter()
+                    .any(|start| name.starts_with(start))
+            };
+            names.labels.retain(|(name, _)| !own(name));
+            names.constants.clear();
+            for (name, _) in &mut names.labels {
+                if let Some(function) = name.strip_prefix("F_") {
+                    *name = function.into();
+                }
+            }
+        }
+        Some(names)
+    }
+
     fn assemble_over(
         &self,
         memory: &Bank,
@@ -287,12 +326,9 @@ impl Fs {
         })?;
         let mut c = Cpu::new();
         c.core.memory.copy_from_slice(memory);
-        let options = Options {
-            dir: Some(&hostfile::join(&self.host_dir, rel(parent(abs)))),
-            root: Some(&self.host_dir),
-            allow: Some(&|path| self.include_allowed(path)),
-        };
-        let built = assemble_overlays(&mut c, &body, &options);
+        let dir = hostfile::join(&self.host_dir, rel(parent(abs)));
+        let allow = |path: &Path| self.include_allowed(path);
+        let built = assemble_overlays(&mut c, &body, &self.sources(&dir, &allow));
         let (origin, segments) = built.map_err(|err| refuse(err.0))?;
         match forbidden(memory, &c.core.memory, is_shell(abs)) {
             Some(text) => Err(refuse(text)),

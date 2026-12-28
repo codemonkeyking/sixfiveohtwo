@@ -65,10 +65,14 @@ echo xmas | six -headless -root examples -cycles 720000000 -video xmas.mp4
 | `R` | Print A, N, Z, PC, and cycle total |
 | `CLS` | Clear the screen in the monitor color, back to text mode, then print the registers and the prompt |
 | `G 800` or `800G` | Run from that address |
-| `D 800` or `D 800.80F` | List instructions at an address or range |
+| `D 800` or `D 800.80F` | List instructions at an address or range, with the names of the program that `mon` loaded |
+| `BP 812` | Stop there, or no longer if it stopped there before; `BP` lists up to 8 breakpoints |
+| `S` or `S 800` | Run one instruction, and show the registers and the next one; `N` runs a whole call |
+| `G` | Go on after a stop |
+| `@main` | The address of a name, anywhere an address goes: `BP @main`, `D @loop.@done` |
 | `X` or `Q` | Quit (back to the OS shell when entered with its `mon`) |
 
-GO returns to the `*` prompt on RTS (as if the call had returned), BRK, an unknown opcode, or Ctrl+C (`SIGINT`). Ctrl+C at the `*` prompt ends the session.
+GO returns to the `*` prompt on RTS (as if the call had returned), a breakpoint, BRK, an unknown opcode, or 1,048,576 instructions. After a stop that is not an unknown opcode, `G`, `S` and `N` go on ([docs/testing.md](docs/testing.md#the-debugger)). Ctrl+C at the `*` prompt ends the session.
 
 ## OS shell
 

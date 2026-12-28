@@ -1,7 +1,8 @@
 ; Monitor extension at $D000 (ADR 0063, 0064). The $F000 monitor is full, so the
 ; work it used to hand to the host lives here: the D listing, one-line
 ; assembly and line-entry deposits, and the screen clear for CLS and the
-; cold entry. The monitor calls the jump table below; nothing here yields.
+; cold entry. The monitor calls the jump table below. The only thing here that
+; yields is a listing, to ask for names.
 ;
 ; In:  line $0200 length $3B, scan position $3C, address $29/$2A, end
 ;      $2B/$2C, line-entry flag $1F and next address $20/$21.
@@ -78,6 +79,8 @@ NMNEM  = 56
   JMP coldclr
   JMP asmcont
   JMP rdkey_cur
+  JMP disline
+  JMP prbuf
 
 ; ---------------------------------------------------------------- output
 
@@ -223,6 +226,15 @@ dislist:
 dl_lp:
   JSR inrange
   BCS dl_out
+  LDA ADRLO
+  LDX ADRHI
+  JSR getname
+  BEQ dl_row
+  JSR prbuf
+  LDA #$3A
+  JSR mout
+  JSR mcr
+dl_row:
   JSR disline
   LDA ADRLO
   CMP ORGLO
@@ -376,6 +388,19 @@ dn_suf:
   LDA msuf,X
   TAX
   JSR pstr
+  LDX MODE
+  LDA mval,X
+  CMP #2          ; a word, or 3 for the target of a branch
+  BCC dn_end
+  LDA B1
+  LDX B2
+  JSR getname
+  BEQ dn_end
+  JSR msp
+  LDA #$3B
+  JSR mout
+  JSR msp
+  JSR prbuf
 dn_end:
   JSR mcr
   CLC
@@ -385,6 +410,31 @@ dn_end:
   BCC dn_out
   INC ADRHI
 dn_out:
+  RTS
+
+; Ask the host for the name of the address in A (lo) and X (hi): it writes it
+; to the line buffer. Z=1: there is none.
+getname:
+  STA VALLO
+  STX VALHI
+  LDA #0
+  STA buffer
+  LDA #37
+  STA MONREQ
+  JSR YIELD
+  LDA buffer
+  RTS
+
+; Print the text in the line buffer up to its NUL.
+prbuf:
+  LDX #0
+pb_lp:
+  LDA buffer,X
+  BEQ pb_out
+  JSR mout
+  INX
+  BNE pb_lp
+pb_out:
   RTS
 
 ; ---------------------------------------------------------------- assembly
