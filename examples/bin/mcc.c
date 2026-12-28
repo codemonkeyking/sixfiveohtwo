@@ -82,6 +82,9 @@ static void finish(void)
         errline = 1;
         fail("no main function");
     }
+    if (marks) {
+        fputs(";@0\n", outf); /* no line of the source is behind what follows */
+    }
     if (overlay) {
         fputs(".overlay\n", outf); /* the rest is resident */
     }
@@ -167,6 +170,8 @@ int main(int argc, char* argv[])
         } else if (strcmp(argv[i], "-paged") == 0) {
             overlay = 1;
             nseg = FILESEG;
+        } else if (strcmp(argv[i], "-g") == 0) {
+            marks = 1;
         } else if (strcmp(argv[i], "-segsize") == 0 && i + 1 < argc) {
             ++i;
             segcap = 0;
@@ -184,7 +189,7 @@ int main(int argc, char* argv[])
         }
     }
     if (src == 0) {
-        puts("usage: mcc [-overlay|-paged] [-segsize bytes] [-p place] file.c|file.i");
+        puts("usage: mcc [-g] [-overlay|-paged] [-segsize bytes] [-p place] file.c|file.i");
         return 1;
     }
     if (strlen(src) > MAXPATH - 8 || strlen(src) < 3 || (strcmp(src + strlen(src) - 2, ".c") != 0 && strcmp(src + strlen(src) - 2, ".i") != 0)) {

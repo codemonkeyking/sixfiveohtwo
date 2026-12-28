@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use six_assemble::{
     OVERLAY_BASE, OVERLAY_SIZE, Options, assemble, assemble_file, assemble_overlays, assemble_with,
-    names, routines,
+    listing, names, routines,
 };
 use six_cpu::Cpu;
 
@@ -571,4 +571,66 @@ fn routines_are_what_a_program_calls() {
         ]
     );
     assert_eq!((found.origin, found.end), (0xa000, 0xa017));
+}
+
+/// The file, line, address and segment of each instruction; `?` for a branch.
+fn spots(source: &str, dir: &Path) -> Vec<String> {
+    let options = Options {
+        dir: Some(dir),
+        ..Options::default()
+    };
+    let found = listing(source.as_bytes(), &dir.join("top.asm"), &options).unwrap();
+    let text = |spot: &six_assemble::Spot| {
+        let file = found.files[spot.file].strip_prefix(dir).unwrap();
+        let segment = spot.segment.map_or(String::new(), |n| format!("/{n}"));
+        let branch = if spot.branch { "?" } else { "" };
+        format!(
+            "{}:{} {:04X}{segment}{branch}",
+            file.display(),
+            spot.line,
+            spot.addr
+        )
+    };
+    found.spots.iter().map(text).collect()
+}
+
+#[test]
+fn a_listing_says_where_each_instruction_comes_from() {
+    let dir = Dir::new("listing");
+    fs::write(dir.0.join("sub.asm"), "; a comment\n\nsub:\n  RTS\n").unwrap();
+    let source = "; first\n.macro twice n\n  LDA #n\n  LDX #n\n.endmacro\n* = $A000\nmain: NOP ; here\n  twice 3\n.include \"sub.asm\"\n.byte 1, 2\n.text \"ab\"\nloop: BNE loop\n  JEQ main\n.need none\n  INX\n.endneed\n.overlay 1\n  INY\n.overlay\n  RTS\n";
+    assert_eq!(
+        spots(source, &dir.0),
+        [
+            "top.asm:7 A000",
+            "top.asm:8 A001",
+            "top.asm:8 A003",
+            "sub.asm:4 A005",
+            "top.asm:12 A00A?",
+            "top.asm:13 A00C?",
+            "top.asm:18 7800/1",
+            "top.asm:20 A00E"
+        ]
+    );
+}
+
+/// `mcc -g` says so in comments, for its own file only.
+#[test]
+fn marks_name_the_lines_of_another_source() {
+    let dir = Dir::new("marks");
+    fs::create_dir_all(dir.0.join("lib")).unwrap();
+    fs::write(dir.0.join("sub.asm"), "  RTS\n").unwrap();
+    let source = "* = $A000\n  NOP\n;@7 p.c\n  NOP\n  NOP\n;@9 x/../lib/h.h\n  NOP\n.include \"sub.asm\"\n  NOP\n;@0\n  NOP\n";
+    assert_eq!(
+        spots(source, &dir.0),
+        [
+            "top.asm:2 A000",
+            "p.c:7 A001",
+            "p.c:7 A002",
+            "lib/h.h:9 A003",
+            "sub.asm:1 A004",
+            "lib/h.h:9 A005",
+            "top.asm:11 A006"
+        ]
+    );
 }

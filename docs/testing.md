@@ -18,6 +18,7 @@ A bug starts with a test that shows it. To make code easy to test, keep rules ap
 | `make tdd T=test/num8_test.asm` | One file |
 | `/$ tdd` | In the machine: `*_test.c` and `*_test.asm` of this directory and of `test/` |
 | `/$ tdd a_test.c b_test.asm` | These files |
+| `make coverage` | The same as `make tdd`, and which lines they ran; `T=` works too |
 | `make test` | Everything, and also these suites, one machine each |
 
 `tdd` shows a line for each file, and of one that fails what was wrong. It goes on after a file that fails, does not build or ends early. Its exit status is 1 if anything failed.
@@ -85,6 +86,24 @@ tests:
 The checks keep the registers and the flags, so several can follow one call. `test` begins a test and ends the one before. A failed check is told by its number in the test. Texts have at most 39 characters with the quotes and no comma. The framework uses `$FC`–`$FF`, and `$0E`–`$0F` when it prints.
 
 Code that calls a routine by a name can get another one in a test: `num8_test.asm` has a `TCOUT` of its own that keeps what is printed.
+
+## What they reach
+
+`make coverage` prints which lines the tests ran, all together or one with `T=` ([ADR 0190](adr/0190-coverage-of-c-and-assembly.md)):
+
+```
+       %      lines  file
+ 65.5%  97 of 148      bin/sort.c
+        never: 30-33, 53-89, 108, 160, 229-262
+        one way only: 107, 159
+```
+
+- Only lines with instructions count, so a range goes over comments and declarations between them. The code of a statement belongs to its first line.
+- `one way only` has the lines with a branch that always or never went: an `if` whose other case no test has, or a loop that always runs once.
+- Test files and the frameworks are left out. The files of `lib/mcc` are the packed library, and only what a test uses of it is there.
+- There is no minimum. What Rust and `features/` test, such as most of `rails`, does not count here.
+
+It is `six -coverage`, which also works for any other program: `six -headless -root examples -coverage examples/bin/wc.asm`. Several files have commas between them, and no two may have the same name.
 
 ## What they print
 

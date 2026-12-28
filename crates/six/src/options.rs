@@ -3,6 +3,7 @@ use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
+use crate::coverage::paths;
 use crate::number::{boolean, integer};
 
 /// Where the shell's .asm and .c programs are built (ADR 0100).
@@ -29,6 +30,8 @@ pub struct Launch {
     pub ticks: Vec<u64>,
     /// The source whose routines are timed.
     pub profile: Option<PathBuf>,
+    /// The sources whose lines are looked for.
+    pub coverage: Vec<PathBuf>,
     pub wav: Option<PathBuf>,
     pub video: Option<PathBuf>,
     /// Ends the run after about this many, unless 0.
@@ -49,11 +52,16 @@ enum Kind {
 }
 
 /// In the order of the help.
-const OPTIONS: [(&str, Kind, &str); 13] = [
+const OPTIONS: [(&str, Kind, &str); 14] = [
     (
         "build",
         Kind::Text,
         "build .asm programs, and .c programs out of sight, with the host (host), or all of them in the session (native); default host with -headless, else native",
+    ),
+    (
+        "coverage",
+        Kind::Text,
+        "print which lines of these .asm and .c files, with commas between them, ran and which never did, when the run ends",
     ),
     (
         "cycles",
@@ -110,7 +118,7 @@ const OPTIONS: [(&str, Kind, &str); 13] = [
 ];
 
 const USAGE: &str = "\
-Usage: six [-hz n] [-headless] [-screenshot file.png] [-ticks n,n] [-profile file] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-root dir | file.asm ...]
+Usage: six [-hz n] [-headless] [-screenshot file.png] [-ticks n,n] [-profile file] [-coverage file,file] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-root dir | file.asm ...]
 Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.
 ";
 
@@ -221,6 +229,7 @@ impl Launch {
             }
             Kind::Text => match name {
                 "build" => pending.build = value.to_owned(),
+                "coverage" => self.coverage = paths(&text),
                 "profile" => self.profile = path(value),
                 "root" => self.root = path(value),
                 "screenshot" => self.screenshot = path(value),
@@ -255,6 +264,9 @@ impl Launch {
         self.ticks = ticks(&pending.ticks.to_string_lossy())?;
         if !self.ticks.is_empty() && self.screenshot.is_none() {
             return Err("-ticks needs -screenshot".into());
+        }
+        if !self.coverage.is_empty() && self.profile.is_some() {
+            return Err("-coverage cannot be combined with -profile".into());
         }
         if self.root.is_some() && !self.files.is_empty() {
             return Err("-root cannot be combined with .asm files".into());

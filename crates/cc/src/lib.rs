@@ -54,17 +54,32 @@ impl Compiler {
 
     /// The assembly that a C source becomes.
     pub fn assembly(&self, source: &Path) -> Result<Vec<u8>, String> {
+        self.first_stages(source, b"mcc .six.i")
+    }
+
+    /// The same, with the lines of the source in comments (ADR 0190).
+    pub fn assembly_with_lines(&self, source: &Path) -> Result<Vec<u8>, String> {
+        self.first_stages(source, b"mcc -g .six.i")
+    }
+
+    fn first_stages(&self, source: &Path, mcc: &[u8]) -> Result<Vec<u8>, String> {
         let files = gather(&self.root, source)?;
         let made = files.source.with_file_name(".six.asm");
-        self.make(&files, 2, &made)
+        self.make(&files, mcc, 2, &made)
     }
 
     fn build(&self, files: &Files) -> Result<Vec<u8>, String> {
-        self.make(files, TOOLS.len(), Path::new(".six"))
+        self.make(files, b"mcc .six.i", TOOLS.len(), Path::new(".six"))
     }
 
     /// Runs the first `stages` of the tools, and gives a file that they made.
-    fn make(&self, files: &Files, stages: usize, made: &Path) -> Result<Vec<u8>, String> {
+    fn make(
+        &self,
+        files: &Files,
+        mcc: &[u8],
+        stages: usize,
+        made: &Path,
+    ) -> Result<Vec<u8>, String> {
         let temp = TempDir::new("six-cc-").map_err(|err| format!("six-cc: {err}"))?;
         for (name, body) in &files.bodies {
             let path = temp.path().join(name);
@@ -82,7 +97,7 @@ impl Compiler {
         session.enter(&[b"cd /", &dir[..]].concat());
         let lines = [
             [b"cpp ", &name[..], b" > .six.i"].concat(),
-            b"mcc .six.i".to_vec(),
+            mcc.to_vec(),
             b"asm -o /.six .six.asm".to_vec(),
         ];
         for line in lines.into_iter().take(stages) {

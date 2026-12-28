@@ -1603,6 +1603,17 @@ static void pushloop(unsigned brk, unsigned cont, unsigned char isloop)
     lleft[nloop] = 0;
 }
 
+/* mark writes the line of the source that the code after it is made from, as a
+ * comment (mcc -g, ADR 0190). */
+static unsigned char marks;
+
+static void mark(unsigned line)
+{
+    if (marks && !dry) {
+        fprintf(outf, ";@%u %s\n", line, ins[depth - 1].name);
+    }
+}
+
 /* endless says whether the test at hand is a constant other than 0. */
 static unsigned char endless(void)
 {
@@ -1652,9 +1663,11 @@ static void statement(void)
     unsigned c;
     unsigned char i;
     unsigned char v;
+    unsigned line = errline; /* what is left to do after a statement in this one is of its line */
 
     deeper(NSTMT);
     g_fits();
+    mark(line);
     unsupported();
     if (tok == T_ID && peek() == ':') {
         i = findlabel(tokname);
@@ -1697,6 +1710,7 @@ static void statement(void)
             v = dead;
             dead = 0;
             b = newlabel();
+            mark(line);
             g_jump(b);
             g_label(a);
             next();
@@ -1721,6 +1735,7 @@ static void statement(void)
         statement();
         dead = v && !(lleft[nloop] & 1);
         --nloop;
+        mark(line);
         g_jump(a);
         g_label(b);
     } else if (tok == T_DO) {
@@ -1732,6 +1747,7 @@ static void statement(void)
         pushloop(c, b, 1);
         statement();
         --nloop;
+        mark(errline);
         expect(T_WHILE, "'while'");
         expect('(', "'('");
         g_label(b);
@@ -1783,6 +1799,7 @@ static void statement(void)
         statement();
         dead = v && !(lleft[nloop] & 1);
         --nloop;
+        mark(line);
         g_jump(b);
         g_label(d);
         unused(saved);
@@ -1841,6 +1858,7 @@ static void statement(void)
         dead &= swhasdef[nsw - 1] && !lleft[nloop];
         --nloop;
         --nsw;
+        mark(line);
         g_jump(b);
         g_label(a);
         g_load(v);
@@ -1898,6 +1916,7 @@ static void statement(void)
 static void function(unsigned char rtype, const char* name)
 {
     unsigned char i;
+    unsigned line = errline;
 
     if (isarr(rtype) || isfunc(rtype)) {
         fail("a function cannot return that type");
@@ -1914,6 +1933,7 @@ static void function(unsigned char rtype, const char* name)
     strcpy(curfunc, name);
     currtype = rtype;
     g_funcstart(name);
+    mark(line);
     g_prologue(name);
     dead = 0;
     block(0);
@@ -1925,6 +1945,7 @@ static void function(unsigned char rtype, const char* name)
             fail2("undefined label: ", LNAME(i));
         }
     }
+    mark(errline); /* of its last brace */
     next();
     g_epilogue(name, curlocals);
 }

@@ -2,15 +2,16 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use six_assemble::hostfile::absolute;
 use six_clock::Clock;
 use six_computer::bank::first_firmware_change;
 use six_computer::{Computer, Devices, HostedOptions, KEY_WAIT};
-use six_cpu::{Cpu, Stop};
+use six_cpu::{Core, Cpu, Stop};
 use six_display::{Sink, format_plain_page};
 use six_keyboard::{Device as Keyboard, Try};
 use six_monitor::Output;
@@ -20,6 +21,7 @@ use six_video::MODE_BITMAP;
 use six_window::{Painter, Screen};
 
 use crate::audio::{Audio, Movie, Recording, create_wav};
+use crate::coverage::{self, Coverage};
 use crate::interrupt;
 use crate::live::Live;
 use crate::options::{Build, Launch};
@@ -98,18 +100,40 @@ impl Sound for Silence {
 }
 
 /// What is noted in a run besides its recordings.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Watch {
     pub shots: Option<Rc<RefCell<Shots>>>,
     pub profile: Option<Rc<RefCell<Profile>>>,
+    pub coverage: Option<Rc<RefCell<Coverage>>>,
+    /// The mounted root, or the directory of the run.
+    pub root: PathBuf,
 }
 
 impl Watch {
-    /// Prints the profile, and tells whether pictures are missing.
+    /// Sees the processor before an instruction, and which of the programs that
+    /// are followed runs.
+    pub(crate) fn see(&self, core: &Core, runs: Option<usize>) {
+        if let Some(profile) = &self.profile {
+            profile.borrow_mut().see(core, runs.is_some());
+        }
+        if let Some(coverage) = &self.coverage {
+            coverage.borrow_mut().see(core, runs);
+        }
+    }
+
+    pub(crate) fn follows(&self) -> bool {
+        self.profile.is_some() || self.coverage.is_some()
+    }
+
+    /// Prints the profile or the coverage, and tells whether pictures are missing.
     pub(crate) fn end(&self, computer: &Computer, out: &Output) -> Result<(), String> {
         if let Some(profile) = &self.profile {
             let report = profile.borrow_mut().report(computer.cpu.core.cycles);
             // Nobody can be told that the output is gone.
+            let _ = out.borrow_mut().write_all(report.as_bytes());
+        }
+        if let Some(coverage) = &self.coverage {
+            let report = coverage.borrow().report(&self.root);
             let _ = out.borrow_mut().write_all(report.as_bytes());
         }
         let shots = self.shots.as_ref();
@@ -163,6 +187,8 @@ impl Launch {
         let watch = Watch {
             shots: self.shots().map(RefCell::new).map(Rc::new),
             profile: self.profile(&system)?.map(RefCell::new).map(Rc::new),
+            coverage: self.coverage(&system)?.map(RefCell::new).map(Rc::new),
+            root: absolute(self.root.as_deref().unwrap_or(Path::new("."))).unwrap_or_default(),
         };
         let mut computer = Computer::new();
         // Before anything runs or is recorded.
@@ -186,19 +212,20 @@ impl Launch {
         (!self.ticks.is_empty()).then(|| Shots::new(path, &self.ticks))
     }
 
-    /// The program that is profiled, as the shell names it.
-    pub(crate) fn profiled(&self) -> String {
-        let name = self.profile.as_ref().and_then(|path| path.file_stem());
-        let name = name.unwrap_or_default().to_string_lossy();
-        // `cc` hides the assembly that it makes.
-        name.trim_start_matches('.').to_owned()
+    /// The programs that are followed, as the shell names them.
+    pub(crate) fn followed(&self) -> Vec<String> {
+        let paths = self.profile.iter().chain(&self.coverage);
+        paths.map(|path| coverage::name(path)).collect()
     }
 
     fn clock(&self, system: &mut System) -> Result<Clock, String> {
         let sleep = std::mem::replace(&mut system.sleep, Box::new(|_| {}));
         // Nobody watches a headless recording or profile of piped input, so it
         // goes as fast as it can. Its timing comes from the cycles.
-        let measures = self.video.is_some() || self.profile.is_some() || !self.ticks.is_empty();
+        let measures = self.video.is_some()
+            || self.profile.is_some()
+            || !self.coverage.is_empty()
+            || !self.ticks.is_empty();
         let mut clock = if measures && self.no_window(system) && !system.in_tty {
             Clock::with_sleep(|_| {})
         } else {
@@ -322,18 +349,13 @@ impl Launch {
             0
         };
         let run = |computer: &mut Computer, call: Option<u16>| {
-            let profile = watch.profile.as_ref();
-            let mut see = |cpu: &mut Cpu<Devices>| {
-                if let Some(profile) = profile {
-                    profile.borrow_mut().see(&cpu.core, true);
-                }
-            };
+            let mut see = |cpu: &mut Cpu<Devices>| watch.see(&cpu.core, Some(0));
             let mut options = HostedOptions {
                 slice,
                 halts: true,
                 ..HostedOptions::default()
             };
-            if profile.is_some() {
+            if watch.follows() {
                 options.trace = Some(&mut see);
             }
             match call {

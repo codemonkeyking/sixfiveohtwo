@@ -9,11 +9,12 @@ mod source;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use branches::Branches;
 use encode::{Labels, byte, encode, name_in, name_used, parse_value, value};
 use six_cpu::{Bus, Cpu, MEMORY_SIZE, RunOptions};
+use source::{Line, Reader};
 
 /// Programs start here if they do not say where (ADR 0067).
 const DEFAULT_ORIGIN: u16 = 0x0a00;
@@ -211,6 +212,50 @@ pub fn names(source: &[u8], options: &Options) -> Result<Names, Error> {
         labels,
         constants,
         end: last.map_or(0, |(addr, bytes)| usize::from(*addr) + bytes.len()),
+    })
+}
+
+/// An instruction of a program, and the line that it comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spot {
+    /// The overlay that it is in, or none for main memory.
+    pub segment: Option<u8>,
+    pub addr: u16,
+    /// Of the listing's files.
+    pub file: usize,
+    /// From 1. A line can have several, as a macro or a line of C does.
+    pub line: usize,
+    /// It is a conditional branch.
+    pub branch: bool,
+}
+
+/// Where the instructions of a program come from (ADR 0190).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Listing {
+    pub files: Vec<PathBuf>,
+    pub spots: Vec<Spot>,
+    /// The labels in main memory.
+    pub labels: HashMap<String, u16>,
+}
+
+impl Listing {
+    /// Forgets the instructions of the first file itself, which no mark is for.
+    pub fn drop_unmarked(&mut self) {
+        self.spots.retain(|spot| spot.file != 0);
+    }
+}
+
+/// Assembles the source of a file and finds the line of each instruction. Those
+/// of a macro belong to the line that has its name.
+pub fn listing(source: &[u8], path: &Path, options: &Options) -> Result<Listing, Error> {
+    let mut reader = Reader::default();
+    reader.read(source, path.to_owned(), options.dir, options)?;
+    let program = build_lines(reader.lines)?;
+    let text = |(name, at): &(Vec<u8>, u16)| (String::from_utf8_lossy(name).into_owned(), *at);
+    Ok(Listing {
+        files: reader.files,
+        spots: program.spots,
+        labels: program.labels.iter().map(text).collect(),
     })
 }
 
@@ -424,6 +469,7 @@ struct Program {
     called: HashSet<Vec<u8>>,
     /// Jumps and branches in main memory, and the names that they have.
     jumps: Vec<(u16, Vec<u8>)>,
+    spots: Vec<Spot>,
 }
 
 impl Program {
@@ -492,8 +538,14 @@ fn define(lines: &[Vec<u8>], branches: &mut Branches) -> Result<(Labels, Needs),
 }
 
 fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
-    let expanded = source::expand_includes(source, options.dir, options, &mut Vec::new())?;
-    let lines = source::expand_macros(source::normalize(&expanded))?;
+    let mut reader = Reader::default();
+    reader.read(source, PathBuf::new(), options.dir, options)?;
+    build_lines(reader.lines)
+}
+
+fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
+    let lines = source::expand_macros(lines)?;
+    let (lines, places): (Vec<_>, Vec<_>) = lines.into_iter().unzip();
     let mut branches = Branches::default();
     let (labels, mut needs) = loop {
         let (labels, needs) = define(&lines, &mut branches)?;
@@ -510,12 +562,13 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
         constants: Vec::new(),
         called: HashSet::new(),
         jumps: Vec::new(),
+        spots: Vec::new(),
     };
     let mut first_origin = None;
     let mut last_origin = DEFAULT_ORIGIN;
     let mut sections = Sections::default();
     let mut pc = DEFAULT_ORIGIN;
-    for line in &lines {
+    for (line, place) in lines.iter().zip(places) {
         if needs.drops(line, None)? {
             continue;
         }
@@ -544,6 +597,16 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
             Emit::Go(addr) => program.go = Some(addr.unwrap_or(last_origin)),
             Emit::Bytes(bytes) if bytes.is_empty() => {}
             Emit::Bytes(bytes) => {
+                if instruction(line).is_some() {
+                    program.spots.push(Spot {
+                        segment: sections.segment,
+                        addr: pc,
+                        file: place.file,
+                        line: place.line,
+                        // $10, $30 and so on to $F0
+                        branch: bytes[0] & 0x1f == 0x10,
+                    });
+                }
                 let next = pc.wrapping_add(bytes.len() as u16);
                 if let Some(n) = sections.segment {
                     program.add_to_segment(n, pc, &bytes)?;

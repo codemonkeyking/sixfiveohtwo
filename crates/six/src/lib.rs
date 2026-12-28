@@ -3,6 +3,7 @@
 
 mod app;
 mod audio;
+mod coverage;
 mod install;
 mod interrupt;
 mod live;

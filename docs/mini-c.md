@@ -102,6 +102,8 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Warnings
 
+`mcc -g` writes `;@12 prog.c` before the code of line 12, and so on. These are comments, so the program stays the same. `six -coverage` reads them ([ADR 0190](adr/0190-coverage-of-c-and-assembly.md)).
+
 `mcc` goes on after a warning, such as `prog.c:3: warning: 300 does not fit`. It warns of a constant that an initializer or `=` cuts, of `no return at the end of f` when a function that has a value can end without one, and of an `unused variable: n`. A cast says that a value is meant to be cut.
 
 ## Limits

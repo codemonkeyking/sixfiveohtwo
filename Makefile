@@ -41,7 +41,7 @@ ICON_HELP := 📖
 
 EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin paint ttt
 
-.PHONY: help tools library test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
+.PHONY: help tools library coverage test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -155,6 +155,11 @@ run: ## Boot the OS shell with examples/ mounted as / (six -root examples)
 
 tdd: ## Run the tests in C and assembly of examples/test, or T=test/rails_test.c alone (ADR 0183)
 	@printf 'tdd $(T)\n' | $(SIX) -headless -root examples | tee /dev/stderr | grep -q ', 0 failed$$'
+
+coverage: ## Which lines of examples/ the tests in C and assembly run, or T=test/rails_test.c alone (ADR 0190)
+	@list="$(T)"; [ -n "$$list" ] || list="$$(cd examples && echo test/*_test.*)"; \
+	list="$$(for file in $$list; do printf ',examples/%s' "$$file"; done)"; \
+	printf 'tdd $(T)\n' | $(SIX) -headless -root examples -coverage "$${list#,}"
 
 dmg: ## Build the macOS app and its disk image into target/dmg (ADR 0150)
 	@CARGO="$(CARGO)" scripts/dmg.sh

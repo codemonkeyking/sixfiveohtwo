@@ -57,6 +57,7 @@ fn every_option_is_taken() {
         screenshot: Some("s.png".into()),
         ticks: vec![5, 60],
         profile: Some("p.c".into()),
+        coverage: vec![],
         wav: Some("a.wav".into()),
         video: Some("a.mp4".into()),
         cycles: 500,
@@ -172,6 +173,6 @@ fn help_names_every_option() {
             assert!(out.contains(want), "no {want:?} in {out}");
         }
         let names = out.lines().filter(|line| line.starts_with("  -"));
-        assert_eq!(names.count(), 13);
+        assert_eq!(names.count(), 14);
     }
 }
