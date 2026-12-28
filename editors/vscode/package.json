@@ -1,0 +1,77 @@
+{
+  "name": "six-debug",
+  "displayName": "sixfiveohtwo debugger",
+  "description": "Debugs C and assembly programs that run in the 6502 simulator sixfiveohtwo",
+  "version": "0.1.0",
+  "publisher": "sixfiveohtwo",
+  "private": true,
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Debuggers"],
+  "main": "./extension.js",
+  "activationEvents": ["onDebugResolve:six"],
+  "contributes": {
+    "breakpoints": [
+      { "language": "c" },
+      { "language": "asm" },
+      { "language": "six-asm" }
+    ],
+    "languages": [
+      { "id": "six-asm", "aliases": ["6502 assembly"], "extensions": [".asm"] }
+    ],
+    "debuggers": [
+      {
+        "type": "six",
+        "label": "sixfiveohtwo",
+        "languages": ["c", "asm", "six-asm"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The .c or .asm file to run, below the root of six"
+              },
+              "args": {
+                "type": ["array", "string"],
+                "items": { "type": "string" },
+                "description": "Its arguments: a list, or a line as in the shell",
+                "default": []
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the first line",
+                "default": false
+              },
+              "port": {
+                "type": "number",
+                "description": "The port of six -debug",
+                "default": 4711
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "six",
+            "request": "launch",
+            "name": "Run this file in six",
+            "program": "${file}",
+            "args": []
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "sixfiveohtwo: run a program",
+            "body": {
+              "type": "six",
+              "request": "launch",
+              "name": "Run this file in six",
+              "program": "^\"\\${file}\"",
+              "args": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

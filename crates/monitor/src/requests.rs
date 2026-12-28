@@ -12,7 +12,7 @@ pub(crate) const REQ_EXIT: u8 = 4;
 pub(crate) const REQ_SCREEN_ON: u8 = 9;
 pub(crate) const REQ_SCREEN_OFF: u8 = 10;
 /// Closes every file, before a prompt.
-const REQ_CLOSE: u8 = 16;
+pub(crate) const REQ_CLOSE: u8 = 16;
 /// Finds the program of a command.
 const REQ_EXEC: u8 = 21;
 /// Turns the full screen on or off.
@@ -25,7 +25,7 @@ const REQ_LOAD: u8 = 24;
 /// the flags in OMODE (ADR 0068, 0101).
 const REQ_LINE: u8 = 27;
 /// Ends one stage. The shell runs the queue itself (ADR 0106).
-const REQ_STAGE_DONE: u8 = 28;
+pub(crate) const REQ_STAGE_DONE: u8 = 28;
 // The numbers of system calls that the file port serves now (ADR 0099).
 const FIRST_CALL: u8 = 13;
 const REQ_REMOVE: u8 = 26;
@@ -33,8 +33,8 @@ const LAST_CALL: u8 = 30;
 
 // The zero page and the buffer of a request.
 const PATH: u16 = 0xa0;
-const MODE: usize = 0xa3;
-const COUNT: u16 = 0xa4;
+pub(crate) const MODE: usize = 0xa3;
+pub(crate) const COUNT: u16 = 0xa4;
 pub(crate) const ERRNO: usize = 0xa6;
 /// The exit status of a program.
 pub(crate) const EXIT_STATUS: usize = 0xad;
@@ -42,12 +42,12 @@ pub(crate) const EXIT_STATUS: usize = 0xad;
 pub(crate) const STATUS_INTERRUPTED: u8 = 130;
 pub(crate) const STATUS_CRASHED: u8 = 132;
 const DIR_FLAG: usize = 0xa7;
-const ENTRY: usize = 0xab;
+pub(crate) const ENTRY: usize = 0xab;
 pub(crate) const IO_BUF: u16 = 0x0400;
 
 /// Tells the shell that the host found an image: its path is the text, and the
 /// shell's loader reads it (ADR 0108). It is not a Linux error.
-const EIMAGE: u8 = 201;
+pub(crate) const EIMAGE: u8 = 201;
 /// Tells the shell that a source must be built by run (ADR 0100). It is not a
 /// Linux error.
 const EBUILD: u8 = 200;
@@ -71,7 +71,7 @@ pub(crate) fn word(core: &Core, addr: u16) -> u16 {
 
 /// Reads the string that the pointer at `pointer` has, up to its NUL and at
 /// most 255 bytes.
-fn string(core: &Core, pointer: u16) -> Vec<u8> {
+pub(crate) fn string(core: &Core, pointer: u16) -> Vec<u8> {
     let from = word(core, pointer);
     let bytes = (0..255).map(|i| core.memory[usize::from(from.wrapping_add(i))]);
     bytes.take_while(|&b| b != 0).collect()
@@ -211,7 +211,7 @@ impl Host {
         errno
     }
 
-    fn set_title(&mut self, path: &[u8]) {
+    pub(crate) fn set_title(&mut self, path: &[u8]) {
         if let Some(set) = &mut self.title {
             set(&title(path));
         }
@@ -231,8 +231,14 @@ impl Host {
     }
 
     fn exec(&mut self) -> u8 {
+        self.launch = Some(self.core().clone());
         let path = string(self.core(), PATH);
-        let errno = self.find(&path, Fs::exec);
+        let staged = self.stage_edited(&path);
+        let errno = if staged {
+            EIMAGE
+        } else {
+            self.find(&path, Fs::exec)
+        };
         if errno != EIMAGE {
             self.close_files();
             return errno;

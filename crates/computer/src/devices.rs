@@ -134,6 +134,14 @@ impl Devices {
         (self.timer, self.mapper) = (program.timer, program.mapper);
     }
 
+    /// Puts them back for a program that stood still while the processor's count
+    /// went on, so that its timer has not moved. The screen is drawn again.
+    pub fn resume_after(&mut self, mut program: Suspended, cycles: u64) {
+        program.timer.delay(cycles);
+        self.resume(program);
+        self.picture_changed();
+    }
+
     /// The joystick and the mouse, for whoever sees the operator's hands.
     pub fn pad(&self) -> Pad {
         self.pad.pad.clone()

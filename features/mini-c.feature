@@ -1086,6 +1086,63 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "./t.asm"
     Then the shell shows "first\na b last"
 
+  Scenario: The variables and types stand in the assembly on request
+    Given I write the file "t.c":
+      """
+      struct node { char tag; struct node* next; int v[3]; };
+      union num { long l; signed char c; };
+      struct node first;
+      static unsigned n = 5;
+      extern int errno;
+      int add(char a, long b)
+      {
+        static int calls;
+        int sum = a;
+        {
+          char big[100];
+          union num sum, *p = &sum;
+          big[0] = 1; p->l = b;
+        }
+        for (int i = 0; i < 2; ++i) ++calls;
+        return sum;
+      }
+      int main(void)
+      {
+        void (*f)(void) = 0;
+        struct { unsigned long x; } s;
+        s.x = 1;
+        return add(1, 2L) + (f == 0);
+      }
+      """
+    When I enter the shell command "cpp t.c > t.i"
+    And I enter the shell command "mcc -g t.i"
+    Then the file "t.asm" contains ";@s 7 node 0\n;@s 7 node 9\n;@m 0 tag c 0\n;@m 0 next *{7} 1\n;@m 0 v [3]i 3\n"
+    And the file "t.asm" contains " num 4\n;@m 0 l l 0\n;@m 0 c a 0\n"
+    And the file "t.asm" contains ";@e 0\n;@7 t.c\n;@p 0 a c 6\n;@p 1 b l 2\nF_add:\n"
+    And the file "t.asm" contains ";@v 2 calls i "
+    And the file "t.asm" contains ";@l 3 sum i 0\n"
+    And the file "t.asm" contains ";@b 4 big [100]c 100\n"
+    And the file "t.asm" contains ";@l 5 sum {"
+    And the file "t.asm" contains ";@l 6 p *{"
+    And the file "t.asm" contains ";@e 4\n"
+    And the file "t.asm" contains ";@l 4 i i "
+    And the file "t.asm" contains " f *fv "
+    And the file "t.asm" contains ";@m 0 x m 0\n"
+    And the file "t.asm" contains ";@g 0 first {7} 0\n"
+    And the file "t.asm" contains ";@g 0 n u 0\n"
+    Given the root has the file "bin/asm" from "examples/bin/asm"
+    When I enter the shell command "asm -o with t.asm"
+    And I enter the shell command "mcc t.i"
+    Then the file "t.asm" does not contain ";@"
+    When I enter the shell command "asm -o without t.asm"
+    Then the file "with" is the same as "without"
+
+  Scenario: A declaration with a value has a line
+    Given I write text "int f(void);\nint main(void)\n{\n  int b;\n  int a = f();\n  b = a;\n  return b;\n}\n" to "t.c"
+    When I enter the shell command "cpp t.c > t.i"
+    And I enter the shell command "mcc -g t.i"
+    Then the file "t.asm" contains ";@5 t.c\n;@l 1 a i 2\n  LDA #$00\n  JSR F_f"
+
   Scenario: The lines of the source stand in the assembly on request
     Given I write the file "t.c":
       """

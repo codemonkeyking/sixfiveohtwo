@@ -1769,6 +1769,7 @@ dependencies = [
  "six-clock",
  "six-computer",
  "six-cpu",
+ "six-dap",
  "six-display",
  "six-keyboard",
  "six-load",
@@ -1846,6 +1847,29 @@ name = "six-cpu"
 version = "0.1.0"
 
 [[package]]
+name = "six-dap"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-cc",
+ "six-computer",
+ "six-cpu",
+ "six-debug",
+ "six-testroot",
+]
+
+[[package]]
+name = "six-debug"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-cc",
+ "six-computer",
+ "six-cpu",
+ "six-testroot",
+]
+
+[[package]]
 name = "six-display"
 version = "0.1.0"
 dependencies = [
@@ -1906,8 +1930,10 @@ name = "six-monitor"
 version = "0.1.0"
 dependencies = [
  "six-assemble",
+ "six-cc",
  "six-computer",
  "six-cpu",
+ "six-debug",
  "six-display",
  "six-keyboard",
  "six-osfs",

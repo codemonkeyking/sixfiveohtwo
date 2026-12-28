@@ -18,6 +18,7 @@
 #define MAXNAME 32
 
 static FILE* outf;
+static unsigned char marks; /* comments tell of the source (mcc -g, ADR 0190 and 0191) */
 static char outpath[MAXPATH];
 static char tmppath[MAXPATH + 4];
 
@@ -25,6 +26,8 @@ static void fail2(const char* msg, const char* arg);
 static void fail(const char* msg);
 static void fits(unsigned char bytes, long v);
 static void warn(unsigned line, const char* msg, const char* arg);
+static void note(char kind, unsigned char slot, const char* name, unsigned char type, unsigned pos);
+static void noteagg(unsigned char t);
 
 #include "../src/cc/log.c"
 #include "../src/mcc/bank.c"
@@ -84,6 +87,11 @@ static void finish(void)
     }
     if (marks) {
         fputs(";@0\n", outf); /* no line of the source is behind what follows */
+        for (i = 0; i < nglobs; ++i) {
+            if (GNAME(i)[0] != '0') { /* no static local */
+                note('g', 0, GNAME(i), GTYPE(i), 0);
+            }
+        }
     }
     if (overlay) {
         fputs(".overlay\n", outf); /* the rest is resident */

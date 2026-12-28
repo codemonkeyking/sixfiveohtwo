@@ -43,6 +43,11 @@ pub(crate) struct Timer {
 }
 
 impl Timer {
+    /// Goes on after the processor's count went on without the program.
+    pub fn delay(&mut self, cycles: u64) {
+        self.start += cycles;
+    }
+
     fn ticks(&self, core: &Core) -> u64 {
         if self.ctl & RUN == 0 {
             return self.stopped;

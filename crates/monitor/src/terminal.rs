@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::Write;
 use std::rc::Rc;
+use std::time::Duration;
 
 use six_computer::stdio::STD_OUT;
 use six_computer::{Devices, HOST_LIMIT, HostedOptions, call_routine};
@@ -51,6 +52,21 @@ impl Terminal {
         }
         let keyboard = self.keyboard.as_mut().filter(|_| self.waits)?;
         keyboard.wait().map(normalize_key)
+    }
+
+    /// The same, but waits only so long. It is closed when there is nothing to
+    /// wait for.
+    pub fn wait_key_for(&mut self, most: Duration) -> Try {
+        if let Some(key) = self.queue.pop_front() {
+            return Try::Key(key);
+        }
+        let Some(keyboard) = self.keyboard.as_mut().filter(|_| self.waits) else {
+            return Try::Closed;
+        };
+        match keyboard.wait_for(most) {
+            Try::Key(key) => Try::Key(normalize_key(key)),
+            other => other,
+        }
     }
 
     /// Takes a key that is there. Ctrl+C is the end.

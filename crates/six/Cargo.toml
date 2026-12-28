@@ -18,6 +18,7 @@ six-cc = { path = "../cc" }
 six-clock = { path = "../clock" }
 six-computer = { path = "../computer" }
 six-cpu = { path = "../cpu" }
+six-dap = { path = "../dap" }
 six-display = { path = "../display" }
 six-keyboard = { path = "../keyboard" }
 six-load = { path = "../load" }

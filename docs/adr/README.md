@@ -194,3 +194,5 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0188](0188-mouse-in-vi-and-gamepads.md) | A wheel, a mouse that types a key, and gamepads through `gilrs` | Accepted |
 | [0189](0189-a-build-has-its-own-queue.md) | A build has a queue of its own, and what follows the command waits | Accepted |
 | [0190](0190-coverage-of-c-and-assembly.md) | Coverage of C and assembly: `six -coverage`, and lines from `mcc -g` | Accepted |
+| [0191](0191-a-debugger-for-c.md) | A debugger for C, `dbx`, and variables from `mcc -g` | Accepted |
+| [0192](0192-an-editor-debugs-a-program.md) | An editor debugs a program: `six -debug`, with JSON of our own | Accepted |

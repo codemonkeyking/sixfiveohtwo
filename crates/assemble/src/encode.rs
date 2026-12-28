@@ -25,6 +25,13 @@ impl Labels {
         self.values.contains_key(name)
     }
 
+    /// All names and what they stand for.
+    pub fn all(&self) -> HashMap<String, i64> {
+        let text = |name: &[u8]| String::from_utf8_lossy(name).into_owned();
+        let all = self.values.iter();
+        all.map(|(name, &value)| (text(name), value)).collect()
+    }
+
     /// A name has one value: with two, the passes would not agree.
     pub fn define(&mut self, name: &[u8], value: i64) -> Result<(), Error> {
         match self.values.insert(name.to_vec(), value) {

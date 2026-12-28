@@ -22,6 +22,8 @@ pub struct Launch {
     pub root: Option<PathBuf>,
     /// Whom the serial line calls, or `:port` to wait for callers.
     pub serial: Option<String>,
+    /// The port at which it waits for an editor that debugs.
+    pub debug: Option<u16>,
     /// The system's include files, which an app has with it. No option sets it.
     pub include: Option<PathBuf>,
     pub headless: bool,
@@ -52,7 +54,7 @@ enum Kind {
 }
 
 /// In the order of the help.
-const OPTIONS: [(&str, Kind, &str); 14] = [
+const OPTIONS: [(&str, Kind, &str); 15] = [
     (
         "build",
         Kind::Text,
@@ -67,6 +69,11 @@ const OPTIONS: [(&str, Kind, &str); 14] = [
         "cycles",
         Kind::Number,
         "end a .asm run or a -root session after about this many CPU cycles",
+    ),
+    (
+        "debug",
+        Kind::Text,
+        "with -root, let an editor on this computer debug programs of the shell over the Debug Adapter Protocol at this TCP port, such as :4711",
     ),
     (
         "headless",
@@ -118,7 +125,7 @@ const OPTIONS: [(&str, Kind, &str); 14] = [
 ];
 
 const USAGE: &str = "\
-Usage: six [-hz n] [-headless] [-screenshot file.png] [-ticks n,n] [-profile file] [-coverage file,file] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-root dir | file.asm ...]
+Usage: six [-hz n] [-headless] [-screenshot file.png] [-ticks n,n] [-profile file] [-coverage file,file] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-debug :port] [-root dir | file.asm ...]
 Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.
 ";
 
@@ -141,6 +148,7 @@ struct Pending {
     cycles: Option<i64>,
     build: OsString,
     ticks: OsString,
+    debug: OsString,
 }
 
 fn path(value: &OsStr) -> Option<PathBuf> {
@@ -230,6 +238,7 @@ impl Launch {
             Kind::Text => match name {
                 "build" => pending.build = value.to_owned(),
                 "coverage" => self.coverage = paths(&text),
+                "debug" => pending.debug = value.to_owned(),
                 "profile" => self.profile = path(value),
                 "root" => self.root = path(value),
                 "screenshot" => self.screenshot = path(value),
@@ -261,6 +270,10 @@ impl Launch {
             }
             self.cycles = cycles.unsigned_abs();
         }
+        self.debug = port(&pending.debug.to_string_lossy())?;
+        if self.debug.is_some() && self.root.is_none() {
+            return Err("-debug needs -root".into());
+        }
         self.ticks = ticks(&pending.ticks.to_string_lossy())?;
         if !self.ticks.is_empty() && self.screenshot.is_none() {
             return Err("-ticks needs -screenshot".into());
@@ -273,6 +286,18 @@ impl Launch {
         }
         Ok(())
     }
+}
+
+/// Reads the port of -debug. There is no host, as only this computer can reach
+/// it.
+fn port(text: &str) -> Result<Option<u16>, String> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let port = text.strip_prefix(':').and_then(|port| port.parse().ok());
+    let port = port.filter(|&port: &u16| port > 0);
+    let port = port.ok_or_else(|| format!("-debug must be a port such as :4711, got {text:?}"))?;
+    Ok(Some(port))
 }
 
 /// Reads a list of ticks, which may be empty.

@@ -12,7 +12,6 @@ use six_computer::Computer;
 use six_keyboard::{Source, Try};
 use six_monitor::{self as monitor, Keyboard, Options, RunHooks, SHELL, Trace};
 use six_osfs::Fs;
-use six_serial::Tcp;
 use six_window::Screen;
 
 use crate::audio::Audio;
@@ -21,7 +20,7 @@ use crate::interrupt::Interrupt;
 use crate::live::Live;
 use crate::options::Launch;
 use crate::profile::Profile;
-use crate::run::{Notes, System, sink};
+use crate::run::{Notes, Ports, System, sink};
 
 /// The system's include files for .asm programs in a mounted root.
 const INCLUDE: &str = "include";
@@ -208,7 +207,13 @@ impl Launch {
         let compiler = compiler(root, fs.include_dir.clone(), var)?;
         let names = compiler.clone();
         fs.compile = Some(Box::new(move |source| compiler.compile(source)));
-        fs.assembly = Some(Box::new(move |source| names.assembly(source)));
+        fs.assembly = Some(Box::new(move |source, lines| {
+            if lines {
+                names.assembly_with_lines(source)
+            } else {
+                names.assembly(source)
+            }
+        }));
         fs.native_build = self.native_build(system);
         Ok(fs)
     }
@@ -219,12 +224,13 @@ impl Launch {
         &self,
         mut computer: Computer,
         fs: Option<Fs>,
-        line: Option<Tcp>,
+        ports: Ports,
         clock: Clock,
         notes: Notes,
         mut system: System,
     ) -> Result<Computer, String> {
         let Notes { recording, watch } = notes;
+        let Ports { line, editor } = ports;
         computer.cpu.core.pc = monitor::MON;
         let window = self.window(&mut system);
         let mut options = Options {
@@ -267,6 +273,7 @@ impl Launch {
             computer.cpu.bus.serial().attach(Some(Box::new(line)));
         }
         options.fs = fs;
+        options.editor = editor.map(|editor| Box::new(editor) as _);
         let audio = Audio::listen(&mut computer, clock.hz(), recording, speaker);
         if !self.no_beep {
             // The beep leaves the processor and its cycles as they were.

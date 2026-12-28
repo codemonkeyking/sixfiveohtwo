@@ -203,6 +203,9 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
     if (curlocals + 2 + curpbytes > 250) {
         fail("too many variables for one function");
     }
+    if (!isparam) {
+        note(vparam[nvars] ? 'b' : 'l', nvars, name, type, vpos[nvars]);
+    }
     return nvars++;
 }
 
@@ -214,6 +217,7 @@ static void addalias(const char* name, unsigned char g)
     vtype[nvars] = GTYPE(g);
     vglob[nvars] = (unsigned char)(g + 1);
     vpos[nvars] = 0;
+    note('v', nvars, name, vtype[nvars], g);
     ++nvars;
 }
 

@@ -51,6 +51,9 @@ impl Args<'_> {
     }
 }
 
+/// A quote, which a step cannot have inside its own.
+const QUOTE: &str = "\"";
+
 /// Writes out the names that the feature files have for control characters.
 fn unescape(text: &str) -> String {
     let names = [
@@ -62,6 +65,7 @@ fn unescape(text: &str) -> String {
         ("^F", "\x06"),
         ("^B", "\x02"),
         ("^D", "\x04"),
+        ("^Q", QUOTE),
     ];
     let mut out = String::new();
     let mut rest = text;
@@ -372,14 +376,19 @@ const STEPS: &[(&str, Action)] = &[
         w.mini_c_source(&format!("{}/", a.text(0)));
     }),
     ("the root has the C tools", |w, _| w.c_programs()),
+    ("the root has the debugger", |w, _| w.dbx()),
     ("native build is on with the toolchain installed", |w, _| {
         w.native_build();
     }),
     ("native build is on", |w, _| w.native_on()),
     // The shell
     ("I enter the shell command \"{s}\"", |w, a| {
-        w.command(a.text(0));
+        w.command(&a.text(0).replace("^Q", QUOTE));
     }),
+    (
+        "I enter the shell command \"{s}\" and press Ctrl+C",
+        |w, a| w.interrupted_command(a.text(0)),
+    ),
     // The program finds the keys when it starts.
     (
         "I enter the shell command \"{s}\" and type \"{s}\"",

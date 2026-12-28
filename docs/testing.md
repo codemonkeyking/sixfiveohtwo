@@ -111,7 +111,7 @@ It is `six -coverage`, which also works for any other program: `six -headless -r
 
 ## The debugger
 
-The monitor runs a program step by step ([ADR 0187](adr/0187-debugger-in-the-monitor.md)). `mon` with a source, in assembly or C, loads the program and its names:
+For a program with a source there is `dbx` ([c.md](c.md#the-debugger)), and [an editor](../editors/vscode/README.md) with `six -debug :4711`. The monitor runs any program step by step ([ADR 0187](adr/0187-debugger-in-the-monitor.md)). `mon` with a source, in assembly or C, loads the program and its names:
 
 ```
 /$ mon hello.c

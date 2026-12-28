@@ -46,8 +46,11 @@ fn every_option_is_taken() {
         "-ticks=60,5,60",
         "-profile",
         "p.c",
+        "-debug",
+        ":4711",
     ]);
     let want = Launch {
+        debug: Some(4711),
         files: vec![],
         hz: 16,
         root: Some("disk".into()),
@@ -173,6 +176,21 @@ fn help_names_every_option() {
             assert!(out.contains(want), "no {want:?} in {out}");
         }
         let names = out.lines().filter(|line| line.starts_with("  -"));
-        assert_eq!(names.count(), 14);
+        assert_eq!(names.count(), 15);
     }
+}
+
+#[test]
+fn an_editor_needs_a_port_and_a_root() {
+    assert_eq!(launch(&["-root", "d", "-debug=:80"]).debug, Some(80));
+    assert_eq!(launch(&["-root", "d", "-debug="]).debug, None);
+    for bad in ["host:80", "80", ":", ":0", ":x", ":65536", "0.0.0.0:80"] {
+        let err = parse(&["-root", "d", "-debug", bad]).unwrap_err();
+        assert_eq!(
+            err,
+            format!("-debug must be a port such as :4711, got {bad:?}")
+        );
+    }
+    let err = parse(&["-debug", ":80"]).unwrap_err();
+    assert_eq!(err, "-debug needs -root");
 }

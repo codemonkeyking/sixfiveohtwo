@@ -46,6 +46,10 @@ fn include_path(line: &[u8]) -> Option<&[u8]> {
 pub struct Place {
     pub file: usize,
     pub line: usize,
+    /// The number of the mark that it is behind, from 1, or 0.
+    pub mark: usize,
+    /// How many notes stand before it.
+    pub notes: usize,
 }
 
 /// A line without its comment and the white space around it.
@@ -58,6 +62,11 @@ pub struct Reader {
     pub files: Vec<PathBuf>,
     /// The lines that are not empty.
     pub lines: Vec<Line>,
+    /// What `mcc -g` says about variables and types: the text of each `;@`
+    /// comment that is no mark (ADR 0191).
+    pub notes: Vec<String>,
+    /// The marks so far.
+    marks: usize,
     /// Those that are being read.
     stack: Vec<PathBuf>,
 }
@@ -70,6 +79,13 @@ fn mark(line: &[u8]) -> Option<(usize, &[u8])> {
     let (number, name) = rest.split_at(digits);
     let number = str::from_utf8(number).ok()?.parse().ok()?;
     Some((number, scan::trim(name)))
+}
+
+/// The text of a `;@` comment that starts with a letter.
+fn note(line: &[u8]) -> Option<String> {
+    let rest = line.strip_prefix(b";@")?;
+    let text = rest.first()?.is_ascii_alphabetic().then_some(rest)?;
+    Some(String::from_utf8_lossy(scan::trim(text)).into_owned())
 }
 
 impl Reader {
@@ -96,12 +112,25 @@ impl Reader {
             if self.stack.is_empty()
                 && let Some((line, name)) = mark(line)
             {
+                self.marks += 1;
                 marked = (line > 0).then(|| {
                     let name = Path::new(OsStr::from_bytes(name));
                     let file = dir.map_or(name.to_owned(), |dir| hostfile::join(dir, name));
                     let file = self.file(file);
-                    Place { file, line }
+                    let mark = self.marks;
+                    Place {
+                        file,
+                        line,
+                        mark,
+                        ..Place::default()
+                    }
                 });
+                continue;
+            }
+            if self.stack.is_empty()
+                && let Some(note) = note(line)
+            {
+                self.notes.push(note);
                 continue;
             }
             let stripped = strip_comment(line);
@@ -109,8 +138,14 @@ impl Reader {
             if let Some(name) = include_path(text) {
                 self.include(name, dir, options)?;
             } else if !text.is_empty() {
-                let place = marked.unwrap_or(Place { file, line: n + 1 });
-                self.lines.push((text.to_vec(), place));
+                let own = Place {
+                    file,
+                    line: n + 1,
+                    ..Place::default()
+                };
+                let notes = self.notes.len();
+                let place = marked.unwrap_or(own);
+                self.lines.push((text.to_vec(), Place { notes, ..place }));
             }
         }
         Ok(())

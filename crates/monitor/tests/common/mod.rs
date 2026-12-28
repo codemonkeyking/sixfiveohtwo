@@ -70,7 +70,7 @@ pub fn monitor() -> Session {
     boot(Root::empty(), Options::default())
 }
 
-fn boot(root: Root, options: Options) -> Session {
+pub fn boot(root: Root, options: Options) -> Session {
     let out = output();
     let mut h = Host::new(Computer::new(), out.clone(), options);
     h.keys(b"");

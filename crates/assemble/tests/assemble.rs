@@ -634,3 +634,40 @@ fn marks_name_the_lines_of_another_source() {
         ]
     );
 }
+
+/// A mark can stand before several instructions, and a line of assembly has one
+/// start. Notes are counted, so that a reader knows which came before.
+#[test]
+fn a_listing_says_where_lines_start() {
+    let dir = Dir::new("starts");
+    let source = "* = $A000\n.macro two\n  NOP\n  INX\n.endmacro\n  two\n;@7 p.c\n;@l 0 n i 0\nF_main:\n  NOP\n  NOP\n;@7 p.c\n  NOP\n;@e 0\n  NOP\n;@8 p.c\n.overlay 1\nF_far:\n  RTS\nFS_far = $04\n";
+    let options = Options {
+        dir: Some(&dir.0),
+        ..Options::default()
+    };
+    let found = listing(source.as_bytes(), &dir.0.join("top.asm"), &options).unwrap();
+    let starts: Vec<_> = found
+        .spots
+        .iter()
+        .map(|s| (s.line, s.starts, s.notes))
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            (6, true, 0),
+            (6, false, 0),
+            (7, true, 1),
+            (7, false, 1),
+            (7, true, 1),
+            (7, false, 2),
+            (8, true, 2),
+        ]
+    );
+    assert_eq!(found.notes, ["l 0 n i 0", "e 0"]);
+    assert!(!found.spots[0].marked && found.spots[2].marked);
+    let value = |name: &str| found.values.get(name).copied();
+    assert_eq!(value("F_main"), Some(0xa002));
+    assert_eq!((value("F_far"), value("FS_far")), (Some(0x7800), Some(4)));
+    assert_eq!(found.segments.get("F_far"), Some(&1));
+    assert_eq!(found.segments.get("F_main"), None);
+}
