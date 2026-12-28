@@ -79,13 +79,15 @@ static const int step[2 * WAYS] = {
     1, COLS + 1, COLS, -1, -COLS, 1 - COLS,     /* from a line that is moved over, */
     1, COLS, COLS - 1, -1, -COLS - 1, -COLS     /* and from the others */
 };
-/* Who has the track that leaves a milepost in each direction, a bit for each
- * railroad. A piece is there twice, once for each end, because the search looks
- * here most. Only a piece that touches a city can have more than one owner, or a
- * city could be shut off. */
+/* Who has the track that leaves a milepost in each direction, as the bit of the
+ * railroad, or 0. A piece is there twice, once for each end, because the search
+ * looks here most. */
 static unsigned char track[WAYS * POSTS];
 static unsigned char toll[POSTS];               /* what track to a milepost costs, 0 in water */
-#define CITYFEE 3                               /* the same for each city, and for nothing else */
+#define CITYFEE 3                               /* the same for each city, and for nothing else, */
+#define NOENTRY 0x80                            /* with what gates() finds: no new track in, */
+#define NOSTART 0x40                            /* none out of a city that has been reached before, */
+#define NOPASS  0x20                            /* and none out of one that new track came into */
 static unsigned char net[POSTS];                /* a bit for each railroad that has it */
 
 #define COAL    0
@@ -429,18 +431,71 @@ static void draw_city(unsigned char i)
 
 #define FAR     255             /* no way leads there */
 #define TO_LAY  0               /* over any land, at the price of new track */
-#define TO_RUN  1               /* over own track only, a step a milepost */
+#define TO_RUN  1               /* over track, where that of others counts twice */
 #define TO_JOIN 2               /* over any land, but not over own track: all of it is new */
+#define TO_REACH 3              /* as TO_LAY, but also over the track of others */
 static unsigned char cost[POSTS];       /* from the start, or FAR */
 static unsigned char from[POSTS];       /* the direction in which the way comes in */
 
 static unsigned char open[POSTS];       /* for search */
 
+static unsigned onward(unsigned n, unsigned char d)
+{
+    return n + step[n & COLS ? d + WAYS : d];
+}
+
+/* A piece of track has one owner, so rivals could shut a city off. Therefore who
+ * has track at a city may lay more there only while a piece stays free for each
+ * railroad that has none, and nobody takes the last one of a railroad's home.
+ * Pieces between two cities do not count, and everybody can lay those. Mark in
+ * toll[] what this railroad must not do at each city. */
+static void gates(void)
+{
+    unsigned char i, d, k, have, spare, kept, home, *t;
+    unsigned n, m;
+
+    for (i = 0; i < CITIES; ++i) {
+        n = post[i];
+        have = spare = kept = home = 0;
+        t = track + n;
+        for (d = 0; d < WAYS; ++d) {
+            m = onward(n, d);
+            have |= *t;
+            if (*t == 0 && land[m] && land[m] < TOWNS) {
+                ++spare;
+            }
+            t += POSTS;
+        }
+        for (d = 0, k = 1; d < count; ++d, k <<= 1) {
+            if (d != who && !(have & k)) {
+                ++kept;
+                home |= homes[d] == i;
+            }
+        }
+        d = CITYFEE;
+        if (spare <= ((have & bit) ? kept : home)) {
+            d |= NOENTRY | NOSTART;
+        }
+        if (spare <= kept + 1) {
+            d |= NOPASS;
+        }
+        toll[n] = d;
+    }
+}
+
 /* Find the ways from all that the railroad has, or from one milepost, until the one
  * to goal is known. Returns what it costs, or FAR. It is in assembly, because the
  * computers wait for nothing else (ADR 0177). */
 #include "../lib/rails/search.asm"
-unsigned char search(unsigned char kind, unsigned start, unsigned goal);
+unsigned char find(unsigned char kind, unsigned start, unsigned goal);
+
+static unsigned char search(unsigned char kind, unsigned start, unsigned goal)
+{
+    if (kind != TO_RUN) {
+        gates();
+    }
+    return find(kind, start, goal);
+}
 
 /* The way that search found, from its start to goal, as directions. */
 #define LONGEST 90
@@ -470,11 +525,6 @@ static void trace(unsigned goal)
     }
 }
 
-static unsigned onward(unsigned n, unsigned char d)
-{
-    return n + step[n & COLS ? d + WAYS : d];
-}
-
 static void rail(unsigned a, unsigned b, unsigned char color)
 {
     unsigned x = column_of(a), z = column_of(b);
@@ -502,8 +552,8 @@ static unsigned char lay(void)
         d = way[i];
         m = onward(n, d);
         t = &track[d * POSTS + n];
-        if (!(*t & bit)) {
-            c = toll[m];
+        if (*t == 0) {
+            c = toll[m] & 7;            /* without the marks of gates() */
             if (c > me->funds || (int)c > me->cash) {
                 break;
             }
@@ -511,6 +561,7 @@ static unsigned char lay(void)
             me->cash -= c;
             *t |= bit;
             track[(d < 3 ? d + 3 : d - 3) * POSTS + m] |= bit;
+            net[n] |= bit;
             net[m] |= bit;
             rail(n, m, ROAD + who);
             a = land[n];
@@ -866,16 +917,33 @@ static void call(unsigned char city)
     }
 }
 
+/* Who has the next piece of the way from n on, or who when it is its own. */
+static unsigned char owner(unsigned n, unsigned char d)
+{
+    unsigned char t = track[d * POSTS + n], i = 0;
+
+    if (t & bit) {
+        return who;
+    }
+    while (t >>= 1) {
+        ++i;
+    }
+    return i;
+}
+
 /* Run along the way, as far as the engine goes this turn. Returns 1 when it is
  * there. */
 static unsigned char run(void)
 {
     unsigned char i, c;
 
+    /* The track of another railroad is open to all, for a dollar a piece. */
     if (steps == 0 && land[me->at] >= TOWNS) {
         call(land[me->at] - TOWNS);     /* the goods are where it is */
     }
     for (i = 0; i < steps && me->moves; ++i) {
+        --me->cash;
+        ++roads[owner(me->at, way[i])].cash;
         me->at = onward(me->at, way[i]);
         --me->moves;
         refresh(0);
@@ -901,7 +969,7 @@ static void think(void)
     unsigned char i, k, c, d, best = NONE;
     int value, most = -1;
 
-    search(TO_LAY, 0, 0);
+    search(TO_REACH, 0, 0);
     for (i = 0; i < HANDS; ++i) {
         k = me->to[i];
         for (c = 0; c < CITIES; ++c) {
@@ -959,7 +1027,7 @@ static unsigned char go(unsigned char city)
 
     if (!(net[goal] & bit)) {
         if (!known) {
-            search(TO_LAY, 0, goal);
+            search(TO_REACH, 0, goal);
         }
         known = 0;
         if (cost[goal] == FAR) {
@@ -1056,7 +1124,7 @@ static void build(void)
     }
     price = search(origin ? TO_JOIN : TO_LAY, origin, cursor);
     if (price == FAR) {
-        tell("No way leads there.");
+        tell("No way that is free leads there.");
         return;
     }
     if (price == 0) {
@@ -1090,15 +1158,29 @@ static void choose_start(void)
 
 static void travel(void)
 {
+    unsigned n;
+    unsigned char i, fee = 0;
+
     if (me->moves == 0) {
         tell("The engine rests until the next turn.");
         return;
     }
     if (search(TO_RUN, me->at, cursor) == FAR) {
-        tell("Your track does not lead there.");
+        tell("No track leads there.");
         return;
     }
     trace(cursor);
+    for (i = 0, n = me->at; i < steps && i < me->moves; ++i) {
+        fee += owner(n, way[i]) != who;
+        n = onward(n, way[i]);
+    }
+    if (fee) {
+        sprintf(text, "Pay $%d for the track of others? ({y}/{n})", fee);
+        text_line(4, text, CITY);
+        if (!yes()) {
+            return;
+        }
+    }
     run();
     cursor = me->at;
 }
@@ -1180,14 +1262,14 @@ static const char* const pages[PAGES][5] = {
         "{Arrows} or the mouse point. {Tab} goes to",
         "the cities of your contracts. {B}uild lays",
         "track there from the nearest of yours,",
-        "{M}ove runs there. Goods load and unload",
-        "by themselves.                 {Any key}"
+        "{M}ove runs there, for $1 a milepost over",
+        "track of others. Cities load goods. {Key}"
     }, {
         "{F}rom: track starts here, until {F} again.",
         "So you choose its way, and close loops.",
         "Plain costs $1, hills 2, mountains 4 and",
         "a city 3. $20 a turn go into track.",
-        "                               {Any key}"
+        "Cities keep a way in for each. {Any key}"
     }, {
         "{C}ards: new contracts, ends the turn.",
         "{S}hares: buy and sell. {L}oco: new engine.",

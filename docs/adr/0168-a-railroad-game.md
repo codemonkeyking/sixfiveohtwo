@@ -4,7 +4,7 @@ Date: 2026-12-27
 
 ## Status
 
-Accepted
+Accepted. ADR 0181 replaces "Track that touches a city can be shared"
 
 ## Context
 
