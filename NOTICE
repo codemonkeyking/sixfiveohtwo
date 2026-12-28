@@ -44,7 +44,7 @@ Steam train and whistle (examples/bin/whistle.mp3)
       -ac 1 -ar 22050 -c:a pcm_s16le -bitexact whistle.wav
   and then made an MP3 of 80 kbit/s.
 
-Tunes of the Lunar New Year card (examples/lib/lunar/tunes.h, ADR 0167)
+Tunes of the Lunar New Year card (examples/lib/lunar/tunes.abc and tunes.h, ADR 0167)
   Traditional Chinese melodies, without their words. Fengyang Flower Drum (HAN1
   508), Bai Xinnian (Shanxi 668), Da Qi Luozi Ying Xinnian (HAN2 94) and Zizhu
   Diao (HAN1 513) follow the Essen folk song collection, in the abc notation of

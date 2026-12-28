@@ -1064,7 +1064,7 @@ static void start_song(unsigned char at)
     carol_start(order[at]);
     finale = at + 1 == songs;
     if (at + 2 == songs) {
-        sheet = parts[0].at;
+        sheet = carol_notes;
     } else if (songs == 1) {
         until = 0;              /* the next train is the last one */
     }
@@ -1105,24 +1105,6 @@ static unsigned char read_songs(int argc, char* argv[])
 #define OUTSIDE 0       /* SNDROOM: no room */
 #define FULL    15      /* SNDVOL and SMPVOL: as loud as it was recorded */
 
-static unsigned char tick, last;        /* the ticks of this pass and the last one with music */
-static signed char owed;        /* ticks that the music is behind */
-
-/* A pass with much to draw takes more than a tick. Play the ticks that it
- * missed, so that the music keeps its time. Returns 1 when the song is over. */
-static unsigned char catch_up(void)
-{
-    owed += (signed char)(tick - last);
-    last = tick;
-    while (owed > 0) {
-        --owed;
-        if (carol_tick()) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 int main(int argc, char* argv[])
 {
     unsigned char at = 0, pause = 0, ticks = 0, step = 0, turn = 0, puffs = 2, closed = CLOSED;
@@ -1158,7 +1140,6 @@ int main(int argc, char* argv[])
                 SNDROOM = VENUE;
                 SNDVOL = LOUD;
                 start_song(0);
-                last = TMRCNT;
             }
         } else if (pause) {
             if (--pause == 0) {
@@ -1166,9 +1147,8 @@ int main(int argc, char* argv[])
                     break;              /* the curtain is down and the room silent */
                 }
                 start_song(at);
-                last = TMRCNT;
             }
-        } else if (over || carol_tick() || ((tick = TMRCNT) != ++last && catch_up())) {
+        } else if (over || tune_run()) {
             pause = FADED;
             if (!over && ++at == songs) {
                 over = 1;
@@ -1227,7 +1207,7 @@ int main(int argc, char* argv[])
         }
     }
     k_wavstop();
-    carol_close();
+    tune_close();
     KEYLAT = 0;
     k_text();
     return 0;

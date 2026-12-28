@@ -173,7 +173,7 @@ fn carols_plays_what_it_did() {
     assert!(took.abs_diff(46_100_273) <= JIFFY, "it takes {took} cycles");
     assert!(sounded, "no notes");
     assert_eq!(
-        heard.0, 0xa498_744d_256b_f357,
+        heard.0, 0xb711_5541_d765_0901,
         "carols plays something else: {:#018x}",
         heard.0
     );

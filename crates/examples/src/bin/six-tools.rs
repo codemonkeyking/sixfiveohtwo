@@ -1,6 +1,7 @@
 //! `make tools`: packs the library of mini-C (ADR 0164), then builds the tools of examples/bin that are written in C with
 //! themselves, until the images they build are their own (ADR 0159), and then
-//! the ROM with them (ADR 0161).
+//! the ROM with them (ADR 0161). `make library` only packs, in a second, to try an
+//! edit of the library.
 
 use std::fs;
 use std::process::ExitCode;
@@ -15,6 +16,9 @@ fn main() -> ExitCode {
     for (name, text) in library() {
         let path = repository().join("examples/lib/mcc").join(name);
         fs::write(path, text).unwrap();
+    }
+    if std::env::args().nth(1).as_deref() == Some("library") {
+        return ExitCode::SUCCESS;
     }
     let mut tools = committed();
     for round in 1..=ROUNDS {

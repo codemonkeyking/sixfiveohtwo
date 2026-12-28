@@ -181,3 +181,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0175](0175-progress-of-a-build.md) | Progress of a build | Accepted |
 | [0176](0176-profile-and-pictures-at-ticks.md) | A profile, and pictures at ticks | Accepted |
 | [0177](0177-assembly-and-interrupts-in-c-programs.md) | Assembly and interrupt handlers in C programs | Accepted |
+| [0178](0178-a-player-for-tunes.md) | A player for tunes, and abc notation | Accepted |

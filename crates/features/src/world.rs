@@ -18,27 +18,6 @@ use six_testroot::{Root, install_shell, repository};
 
 use crate::sound::{Listener, Recorder};
 
-/// The library that mcc links programs with.
-const LIBRARY: [&str; 18] = [
-    "irq.asm",
-    "irq.h",
-    "start.asm",
-    "crt.asm",
-    "stdio.asm",
-    "stdio.h",
-    "stdio.def",
-    "string.asm",
-    "string.h",
-    "stdlib.asm",
-    "stdlib.h",
-    "six.asm",
-    "six.h",
-    "six.def",
-    "sixsys.asm",
-    "sixsys.h",
-    "ovfile.asm",
-    "ovnone.asm",
-];
 const MCC: [&str; 10] = [
     "bin/mcc.c",
     "src/cc/log.c",
@@ -291,14 +270,12 @@ impl World {
         self.tools(&["cpp", "mcc", "asm"]);
     }
 
+    /// Puts the library that mcc links programs with where it expects it.
     fn library(&self) {
-        self.examples(
-            &LIBRARY
-                .map(|name| format!("lib/mcc/{name}"))
-                .each_ref()
-                .map(|s| &**s),
-            "",
-        );
+        for file in fs::read_dir(repository().join("examples/lib/mcc")).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            self.examples(&[&format!("lib/mcc/{name}")], "");
+        }
     }
 
     /// Puts the compiler and its library where they expect each other (ADR

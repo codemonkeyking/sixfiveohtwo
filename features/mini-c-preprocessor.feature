@@ -64,8 +64,8 @@ Feature: The mini-C preprocessor (ADR 0093)
       """
     When I enter the shell command "cpp t.c > t.i"
     Then the shell does not show "too long"
-    And the file "t.i" contains "periods[]"
-    And the file "t.i" contains "carol_tick(void)"
+    And the file "t.i" contains "pipes[3"
+    And the file "t.i" contains "carol_open(void)"
 
   Scenario: The pragmas for mcc pass through and the others do not
     Given I write text "#pragma resident\n#pragma static-locals (push, on)\nint a;\n#pragma paged\n" to "t.c"

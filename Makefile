@@ -41,7 +41,7 @@ ICON_HELP := 📖
 
 EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin paint ttt
 
-.PHONY: help tools test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
+.PHONY: help tools library test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -53,6 +53,9 @@ help: ## Show available targets
 
 tools: ## Build the C tools of examples/bin with themselves, and the ROM image with asm (ADR 0159, ADR 0161)
 	@$(CARGO) run --quiet --locked --release --package six-examples --bin six-tools
+
+library: ## Pack the library of mini-C only, to try an edit of it (make tools before a commit)
+	@$(CARGO) run --quiet --locked --release --package six-examples --bin six-tools library
 
 # The parts of a gate run at once; cargo makes those that share a build wait.
 # Their output stays in target/gate until the next run.
