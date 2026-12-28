@@ -8,27 +8,26 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 2 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 3 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 4 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 5 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 6 | item 14, more of `rails` | Large | The game is complete without it |
-| 7 | item 28, the macOS job that gets no runner | Small | `main` looks broken when nothing is |
-| 8 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 9 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 10 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 11 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 12 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 13 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 14 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
-| 15 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 1 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 2 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 3 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 4 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 5 | item 14, more of `rails` | Large | The game is complete without it |
+| 6 | item 28, the macOS job that gets no runner | Small | `main` looks broken when nothing is |
+| 7 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 8 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 9 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 10 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 11 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 12 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 13 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 14 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 15 | item 29, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it.
 
-12. **Faster gates.** Measure what `make check` spends where, and whether the C examples could share builds. The first stage of `cc` also runs twice after a build.
 13. **Save a game of `rails`.** Save and load the state as a file, and keep the best results.
 14. **More of `rails`.** Computers that plan more than one delivery ahead, track of others for a fee, and events such as floods and strikes.
 15. **Other years in `lunar`.** The other eleven animals, chosen by the clock, with the date of the new year from a table.
@@ -51,3 +50,8 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
 28. **The macOS job that gets no runner.** Now and then the checks fail with "The job was not acquired by Runner of type hosted even after multiple attempts", an internal server error, and a note on the capacity of macOS arm64 runners.
     - **What is known.** It is not our code. In the three failed runs of 2026-12-27 (52142219256, 52149421441 and 52216981053, two of them on `main`) the job `macos` was cancelled after 15 minutes without a runner or a single step, and all other jobs passed. Other projects [report the same](https://github.com/orgs/community/discussions/211885) since November 2026, also [for `macos-15`](https://github.com/actions/runner-images/issues/15291), and another label for arm64 does not reliably help. No statement of GitHub on the cause was found. The ruleset does not require this job, so a merge is not blocked, but the run is red.
     - **What to do.** By hand, `gh run rerun <run> --failed` starts only that job again. To decide: a small workflow that does this when `macos` ended without a step, at most twice for a run; or the job only on `main` and before a release. An Intel runner is no way out, as the app is for arm64, and a runner of our own on a public repository would run the code of strangers. Try first how often a second attempt gets a runner.
+29. **DCC signals of a model railroad.** A program that receives what goes over the track of a layout with Digital Command Control, shows it, and has rules that answer: when this comes, send that, or display something. [JMRI](https://www.jmri.org/) does this on large computers, with its LogixNG rules, and is the model for what a rule can be.
+    - **What there is.** The standards of the NMRA describe the signal: [S-9.2](https://dccwiki.com/images/3/3c/NMRA_s-9.2_communications_standards_2004.pdf) the packets (a preamble of ones, bytes with a zero before each, and one to check them) and [S-9.2.1](https://nmra.com/sites/default/files/standards/sandrp/DCC/S/s-9.2.1_dcc_extended_packet_formats.pdf) what they say to engines and to accessories such as turnouts. The times of the bits are in S-9.1, still to be read. [DCC-EX](https://dcc-ex.com/reference/software/command-reference.html) is an open command station with commands as text between `<` and `>` on a serial line, and JMRI can drive it too.
+    - **The way in and out.** The serial port ([ADR 0160](adr/0160-serial-port.md)) with text commands comes first: `six -serial host:port` to a command station or to a small bridge in front of its USB port, so nothing new is needed in the machine. To find out: whether a DCC-EX station also passes on packets that it did not send itself, or whether that needs a separate sniffer on the track. Reading the bits themselves is for the paper hardware ([hardware.md](hardware.md)): a half of a bit lasts about as long as 20 instructions, so a chip should do it and hand over whole packets. The rails never connect to the computer without an optocoupler, and the answers go through the command station, not onto the track.
+    - **The program.** A core that turns packets into events (engine, speed, direction, functions, turnout) and is tested with recorded ones; a screen of what was heard last; and a file of rules in text, for example `when turnout 12 thrown then turnout 13 closed` or `then show "Yard full"`. A rule must not set itself off forever, and a key stops everything. A second step draws the track plan with `<shape.h>` and `<text.h>`.
+    - **First task.** A recorded session and a fake command station in the tests, so that no layout is needed to build it, and nothing is sent to a real one until its owner says so.

@@ -52,10 +52,15 @@ pub const HIRES_2: u8 = 3;
 pub const BANK_SEL_RESET: u8 = 0x02;
 
 /// The zero-page address of the display mode.
-const VIDEO_MODE: u16 = 0x28;
+pub(crate) const VIDEO_MODE: u16 = 0x28;
 
 /// The RAM under the ROM, from $D000 up.
 pub(crate) type HighRam = [u8; 0x3000];
+
+#[inline]
+pub(crate) fn in_io_page(addr: u16) -> bool {
+    addr & 0xfe00 == IO_BASE
+}
 
 pub(crate) fn flag(on: bool) -> u8 {
     if on { 0x80 } else { 0 }
@@ -82,6 +87,18 @@ impl Mapper {
             page_2: false,
             bank_sel: BANK_SEL_RESET,
         }
+    }
+
+    /// Whether all loads but those of the I/O page are of main memory.
+    #[inline]
+    pub fn loads_main(&self) -> bool {
+        !(self.ram_rd | self.high_rd)
+    }
+
+    /// The same for stores below the ROM.
+    #[inline]
+    pub fn stores_main(&self) -> bool {
+        !self.ram_wrt
     }
 
     /// Maps a $2000-$9FFF address to the BANKSEL bank and offset.

@@ -70,11 +70,15 @@ impl Terminal {
 
 /// Copies the text of a kernal print entry that is about to run to the
 /// session's output, unless a program has the screen or a file has the text.
+#[inline]
 pub(crate) fn mirror(terminal: &Shared<Terminal>, cpu: &mut Cpu<Devices>) {
-    let Cpu { core, bus } = cpu;
-    if !matches!(core.pc, COUT | CHROUT | PRINT | PRINT_N) {
-        return;
+    if matches!(cpu.core.pc, COUT | CHROUT | PRINT | PRINT_N) {
+        copy_text(terminal, cpu);
     }
+}
+
+fn copy_text(terminal: &Shared<Terminal>, cpu: &mut Cpu<Devices>) {
+    let Cpu { core, bus } = cpu;
     let terminal = terminal.borrow();
     if terminal.full || bus.std_status() & STD_OUT != 0 {
         return;

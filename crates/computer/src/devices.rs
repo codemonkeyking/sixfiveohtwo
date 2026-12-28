@@ -158,8 +158,10 @@ impl Devices {
     }
 }
 
-impl Bus for Devices {
-    fn load(&mut self, core: &mut Core, addr: u16) -> u8 {
+impl Devices {
+    /// A load that a switch or a device may answer.
+    #[inline(never)]
+    fn mapped_load(&mut self, core: &Core, addr: u16) -> u8 {
         if let IO_BASE..=IO_LAST = addr {
             return self.io_load(core, addr);
         }
@@ -167,7 +169,9 @@ impl Bus for Devices {
         window.unwrap_or_else(|| self.main_load(core, addr))
     }
 
-    fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
+    /// A store that a switch, a device or the picture may see.
+    #[inline(never)]
+    fn mapped_store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
         let Cpu { core, bus } = &mut *cpu;
         match addr {
             FILE_CMD => run_command(cpu, value),
@@ -180,6 +184,31 @@ impl Bus for Devices {
         if cpu.bus.video_store(addr) {
             cpu.bus.picture_changed();
         }
+    }
+}
+
+impl Bus for Devices {
+    // Nearly every load and store is one of plain memory. Those are told first,
+    // because the processor makes some three for each instruction.
+    #[inline]
+    fn load(&mut self, core: &mut Core, addr: u16) -> u8 {
+        if self.mapper.loads_main() && !in_io_page(addr) {
+            return core.memory[usize::from(addr)];
+        }
+        self.mapped_load(core, addr)
+    }
+
+    #[inline]
+    fn store(cpu: &mut Cpu<Self>, addr: u16, value: u8) {
+        if cpu.bus.mapper.stores_main()
+            && addr < ROM_BASE
+            && !in_io_page(addr)
+            && addr != VIDEO_MODE
+        {
+            cpu.core.memory[usize::from(addr)] = value;
+            return;
+        }
+        Self::mapped_store(cpu, addr, value);
     }
 
     fn irq(&mut self, core: &mut Core) -> bool {
