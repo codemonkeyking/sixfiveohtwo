@@ -15,40 +15,41 @@
 ; The melodies are traditional or from the 19th century, and the harmony and
 ; bass were written for this demo.
 
-; Notes count semitones up from C3; an S is a sharp. RR is a rest.
+; Notes count semitones as in tune.h (ADR 0178), where C1 is 1; an S is a sharp.
+; RR is a rest. The program plays the bass an octave lower than it is here.
 RR  = 0
-C3  = 1
-CS3 = 2
-D3  = 3
-DS3 = 4
-E3  = 5
-F3  = 6
-FS3 = 7
-G3  = 8
-GS3 = 9
-A3  = 10
-AS3 = 11
-B3  = 12
-C4  = 13
-CS4 = 14
-D4  = 15
-DS4 = 16
-E4  = 17
-F4  = 18
-FS4 = 19
-G4  = 20
-GS4 = 21
-A4  = 22
-AS4 = 23
-B4  = 24
-C5  = 25
-CS5 = 26
-D5  = 27
-DS5 = 28
-E5  = 29
-F5  = 30
-FS5 = 31
-G5  = 32
+C3  = 25
+CS3 = 26
+D3  = 27
+DS3 = 28
+E3  = 29
+F3  = 30
+FS3 = 31
+G3  = 32
+GS3 = 33
+A3  = 34
+AS3 = 35
+B3  = 36
+C4  = 37
+CS4 = 38
+D4  = 39
+DS4 = 40
+E4  = 41
+F4  = 42
+FS4 = 43
+G4  = 44
+GS4 = 45
+A4  = 46
+AS4 = 47
+B4  = 48
+C5  = 49
+CS5 = 50
+D5  = 51
+DS5 = 52
+E5  = 53
+F5  = 54
+FS5 = 55
+G5  = 56
 
 ; Lengths in sixteenths.
 S   = 1

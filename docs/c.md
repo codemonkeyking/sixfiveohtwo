@@ -17,6 +17,7 @@ make run          # mounts examples/ as /
 /$ xmas -n 1      # the same with one song by chance, 1 to 20
 /$ rails          # Lakes & Tidewater, a railroad game for one to four on a map of the Northeast; it asks how many people and computers play
 /$ rails 1 3      # one person against three computers; rails 0 4 plays by itself
+/$ abc -s t.abc   # turns a tune in abc notation into a table for <tune.h>, here as asm source
 /$ lunar          # a Lunar New Year card: red doors open on a gold goat, lanterns, fireworks and a dragon dance, to five traditional tunes; any key quits
 ```
 

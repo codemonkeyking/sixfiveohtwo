@@ -8,27 +8,25 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 8, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
-| 2 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
-| 3 | item 10, hires text that is faster | Medium | Games redraw much of it |
-| 4 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 5 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 6 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 7 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 8 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 9 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 10 | item 14, more of `rails` | Large | The game is complete without it |
-| 11 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 12 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 13 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 14 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 15 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 1 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
+| 2 | item 10, hires text that is faster | Medium | Games redraw much of it |
+| 3 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
+| 4 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 5 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 6 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 7 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 8 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 9 | item 14, more of `rails` | Large | The game is complete without it |
+| 10 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 11 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 12 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 13 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 14 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it.
 
-8. **A library that plays tunes.** One player with voices, envelopes and a table of notes, and a tool that turns abc notation into that table. The tunes of `lunar` came from abc and were turned by hand.
 9. **Libraries for pictures, panels and outlines.** A cache of byte pictures in bank 1, panels and menus with small text for games, and polygons with a stroke font. Each exists in `xmas`, `lunar` or `rails` in a form of its own. With `.need` a program pays only for what it uses.
 10. **Hires text that is faster.** A character costs about 2,200 cycles, so a line of 40 takes five ticks. A path for whole bytes on a plain background would be the common case.
 11. **The last lost ticks of `xmas`.** A new note costs 5,000 to 12,000 cycles in one pass. Work it out in the pass before.

@@ -1,6 +1,7 @@
 //! The tests of the C examples. They are one program, so that they run at once
 //! and build each example once.
 
+mod abc;
 mod beside;
 mod common;
 
@@ -18,4 +19,5 @@ mod swarm;
 mod tools;
 mod train;
 mod tree;
+mod tune;
 mod whole;

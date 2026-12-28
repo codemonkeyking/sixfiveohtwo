@@ -77,7 +77,7 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `"a"`), `fclose`, `fread`, `fwrite`, `fgetc`, `getc`, `fgets`, `fputc`, `fputs`, `fprintf`, `sprintf`, `remove` and `rename`. Four streams may be open at once. `stdin` is one of them once it is used, and reads the keyboard, a pipe or a file, with a return as `\n`. `stdout` and `stderr` write to the screen at once, and `stderr` does so past a redirect. These three, `EOF` and `getc` are macros, so a program that uses them goes through `cpp`, as `cc` does by itself. `fclose` and `exit` write out what a stream holds, and so does the end of `main`.
 
-`<string.h>` gives `strlen strcpy strncpy strcat strcmp strncmp strchr strrchr strstr strcspn memcpy memcmp memchr memset`, `<stdlib.h>` gives `exit`, `atoi`, `malloc`, `calloc` and `free` ([ADR 0166](adr/0166-a-heap-for-c.md)), and `<six.h>` gives the kernal: every `k_` and `mm_` function of [six-h.md](six-h.md) ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
+`<string.h>` gives `strlen strcpy strncpy strcat strcmp strncmp strchr strrchr strstr strcspn memcpy memcmp memchr memset`, `<stdlib.h>` gives `exit`, `atoi`, `malloc`, `calloc` and `free` ([ADR 0166](adr/0166-a-heap-for-c.md)), and `<six.h>` gives the kernal: every `k_` and `mm_` function of [six-h.md](six-h.md) ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). `<sixsys.h>` has only `mm_stash`, `mm_fetch`, `six_stat` and `six_queue`; include one or the other. `<tune.h>` plays music ([tune-h.md](tune-h.md)). `main(int argc, char* argv[])` gets the command word and up to 126 arguments ([ADR 0128](adr/0128-shell-wildcards.md)).
 
 `examples/mcc/macros.c`, `args.c`, `library.c` and `many.c` print one line for each rule.
 
@@ -110,7 +110,7 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Fast code
 
-`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. A local or a global takes about 27 cycles to read, and a struct member through a local pointer about 60, which is less than an array element. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. `examples/bin/carols.h` is written that way: on most ticks it looks at one counter and no voice.
+`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. A local or a global takes about 27 cycles to read, and a struct member through a local pointer about 60, which is less than an array element. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. What has to be faster still can be [assembly](#assembly-of-your-own).
 
 ## Assembly of your own
 
@@ -148,7 +148,7 @@ least_kept:
   RTS
 ```
 
-- A function `f` is the label `F_f`, and a global `g` is `GV_g`. For other names, do not start with `MC`, `KB`, `IRQ`, or one or two capitals and `_`: the compiler and the library have those.
+- A function `f` is the label `F_f`, and a global `g` is `GV_g`. For other names, do not start with `MC`, `KB`, `TN`, `IRQ`, or one or two capitals and `_`: the compiler and the library have those.
 - Each argument is a word on the soft stack, the last one at `(MCSP)`. The caller takes them off. The result goes to `MCAC` and `MCACH`; a `char` needs 0 in `MCACH`.
 - `$D8`–`$FF` of the zero page is yours. `$C0`–`$D7` may be changed too, but for `MCSP` and `MCFP`, and so may A, X and Y.
 - The name is taken from the file that has the `#include`, which may be a header. The code is always in main memory, also with overlays. A program can have four such files. They can use `.include`, but an edit of what that names does not build the program again.
@@ -167,7 +167,7 @@ static void tick(void) { ++ticks; }
 int main(void) { irq_every(17050, tick); /* ... */ irq_stop(); return 0; }
 ```
 
-It adds about 800 cycles to each call. The function may use `int` and `char`, globals, and functions of the program that do the same. It must not use `long`, call through a pointer, or call a library or the kernal, and it must be in main memory, not in an overlay. Read a global of two bytes twice, or keep it to a `char`: a tick can fall between its bytes. The function has a page of its own at `$C800`, so the program's soft stack has 1,792 bytes then.
+It adds about 800 cycles to each call. The function may use `int` and `char`, globals, and functions of the program that do the same. It must not use `long`, call through a pointer, or call the kernal or a library, but for `tune_tick`, and it must be in main memory, not in an overlay. Read a global of two bytes twice, or keep it to a `char`: a tick can fall between its bytes. The function has a page of its own at `$C800`, so the program's soft stack has 1,792 bytes then.
 
 ## Compiling itself
 

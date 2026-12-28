@@ -17,11 +17,13 @@
  * slots, 32 bytes a step.
  *
  * The music must not wait for the picture. So the drawing calls play() again and
- * again, which plays the ticks that have passed. Voice 1 has the tune. Voice 2
- * plucks its note at every beat an octave lower, as players of one tune
- * do, and voice 3 is the drum and the cymbals. */
+ * again, which plays the ticks that have passed. Voice 1 has the tune, which
+ * tune.h plays from the tables that abc made (ADR 0178). Voice 2 plucks its note
+ * at every beat an octave lower, as players of one tune do, and voice 3 is the
+ * drum and the cymbals. */
 
 #include <six.h>
+#include <tune.h>
 #include "../lib/lunar/art.h"
 #include "../lib/lunar/tunes.h"
 
@@ -30,7 +32,6 @@
 #define BANKP2  3       /* and page 2, the square */
 #define WIDTH   320u
 #define ROWS    200
-#define JIFFY   17050   /* cycles in a tick */
 
 /* Palette slots from 16 up, so the text colors stay as they are. */
 #define NIGHT   16
@@ -79,39 +80,35 @@ struct tune {
     unsigned char tempo;                /* ticks of a unit of length */
     unsigned char beat;                 /* units of a beat */
     unsigned char times;
-    unsigned char wave;                 /* of the voice that has the tune */
+    unsigned char sound;                /* of the voice that has the tune */
     const char* drums;                  /* eight quarters of beats, twice */
 };
 static const char quick[] = "D.d.D.ddD.d.C.dd";
 static const char calm[] = "D.......d...d...";
 static const char loud[] = "C.ddD.d.C.ddDdDd";
+#define BOW     0
+#define FLUTE   1
+/* A bowed string, or a flute. Their long notes sway. */
+static const struct tune_voice sounds[2] = {
+    { SNDSAW, 0x50, 0x34, 0xA6, 0, 0, 0, 14, 0 },
+    { SNDPUL, 0x50, 0x34, 0xA6, 0, 0, 0, 14, 0 }
+};
 #define TUNES 5
 static const struct tune tunes[TUNES] = {
-    { fengyang, 7, 4, 2, SNDSAW, quick },
-    { bai, 8, 4, 2, SNDPUL, loud },
-    { molihua, 21, 2, 1, SNDSAW, calm },
-    { ying, 7, 4, 2, SNDPUL, loud },
-    { zizhu, 5, 8, 1, SNDPUL, calm }
+    { fengyang, fengyang_tempo, 4, 2, BOW, quick },
+    { bai_xinnian, bai_xinnian_tempo, 4, 2, FLUTE, loud },
+    { mo_li_hua, mo_li_hua_tempo, 2, 1, BOW, calm },
+    { ying_xinnian, ying_xinnian_tempo, 4, 2, FLUTE, loud },
+    { zizhu_diao, zizhu_diao_tempo, 8, 1, FLUTE, calm }
 };
 #define PAUSE   100     /* ticks between tunes */
 
-/* Period of each note in cycles, 1,023,000 / Hz, from FS3 up. */
-static const unsigned periods[] = {
-    0, 5530, 5219, 4927, 4650, 4389, 4143, 3910, 3691, 3484, 3288, 3104, 2929,
-    2765, 2610, 2463, 2325, 2195, 2071, 1955, 1845, 1742, 1644, 1552, 1465, 1382, 1305
-};
-/* How far a long note sways, in 1/256 of its period. */
-static const signed char sway[8] = { 0, 1, 2, 1, 0, -1, -2, -1 };
-
 static const struct tune* tune;         /* the one that plays, or 0 */
-static const unsigned char* at;         /* its next note */
 static const char* drums;
-static unsigned char tempo, beat, quarter, wave, rounds;
+static unsigned char tempo, beat, quarter;
 static unsigned char ticks;             /* left of this unit */
-static unsigned char units;             /* left of this note */
 static unsigned char count, stroke;     /* units and quarters of beats since the start */
-static unsigned char held;              /* ticks since the note began */
-static unsigned period, plucked;
+static unsigned plucked;                /* the period of the plucked part */
 static unsigned skin;                   /* the drum's period while it falls, or 0 */
 static unsigned char clock;             /* the timer's count that has been played */
 static unsigned char bars;              /* every four beats, for the fireworks */
@@ -136,33 +133,15 @@ static void drum(char c)
     SNDCTL3 = SNDTRI | SNDGATE;
 }
 
-/* The next unit of the tune. */
+/* The next unit of what goes with the tune. */
 static void unit(void)
 {
     unsigned char n;
 
-    if (units == 0) {
-        if (at[1] == 0) {
-            if (--rounds == 0) {
-                tune = 0;
-                SNDCTL = wave;
-                return;
-            }
-            at = tune->notes;
-        }
-        n = *at;
-        units = at[1];
-        at += 2;
-        SNDCTL = wave;                  /* so that opening the gate starts it anew */
-        if (n) {
-            period = periods[n];
-            plucked = period << 1;
-            SNDPER = period;
-            SNDCTL = wave | SNDGATE;
-        }
-        held = 0;
+    n = tune_note(1);
+    if (n) {
+        plucked = tune_period(n - 12);
     }
-    --units;
     if ((count & (beat - 1)) == 0 || (count & (beat - 1)) == beat >> 1 && (count & beat)) {
         SNDCTL2 = SNDPUL;
         SNDPER2 = count & (beat - 1) ? plucked >> 1 : plucked;
@@ -186,14 +165,13 @@ static void tick(void)
     if (!tune) {
         return;
     }
+    if (tune_tick()) {
+        tune = 0;
+        return;
+    }
     if (ticks == 0) {
         ticks = tempo;
         unit();
-    } else if (++held > 14) {
-        SNDPER = period + sway[(held >> 1) & 7] * (int)(period >> 8);
-        if (held > 250) {
-            held -= 128;
-        }
     }
     --ticks;
 }
@@ -211,21 +189,18 @@ static void play(void)
 static void start(unsigned char n)
 {
     tune = &tunes[n];
-    at = tune->notes;
     tempo = tune->tempo;
     beat = tune->beat;
     quarter = beat > 4 ? beat >> 2 : 1;
-    rounds = tune->times;
-    wave = tune->wave;
     drums = tune->drums;
-    units = ticks = count = stroke = 0;
+    ticks = count = stroke = 0;
+    tune_voice(1, &sounds[tune->sound]);
+    tune_part(1, tune->notes);
+    tune_start(tempo, tune->times);
 }
 
 static void open_sound(void)
 {
-    SNDDUTY = 0x50;
-    SNDAD = 0x34;                       /* a bowed string, or a flute */
-    SNDSR = 0xA6;
     SNDDUTY2 = 0x28;                    /* a plucked one: it only fades */
     SNDAD2 = 0x09;
     SNDSR2 = 0x08;
@@ -235,15 +210,8 @@ static void open_sound(void)
     SNDFLT = SNDLOW | 3;
     SNDROOM = 0x43;
     SNDVOL = 10;
-    TMRPER = JIFFY;
-    TMRCTL = TMRRUN;
+    tune_open();
     clock = TMRCNT;
-}
-
-static void close_sound(void)
-{
-    SNDCTL = SNDCTL2 = SNDCTL3 = 0;
-    TMRCTL = 0;
 }
 
 /* ---- the picture that stands still ---- */
@@ -962,7 +930,7 @@ int main(void)
     draw_square();
     drum('C');
     show();
-    close_sound();
+    tune_close();
     KEYLAT = 0;
     k_text();
     return 0;

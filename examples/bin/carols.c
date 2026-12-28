@@ -41,7 +41,7 @@ static void play(void)
         } while ((unsigned char)(TMRCNT - from) < READY);
         for (;;) {
             sleep_tick();
-            if (carol_tick()) {
+            if (tune_tick()) {
                 break;
             }
             if (key()) {
@@ -61,7 +61,7 @@ int main(void)
 {
     carol_open();
     play();
-    carol_close();
+    tune_close();
     KEYLAT = 0;
     return 0;
 }
