@@ -98,9 +98,9 @@ fn every_example_loads_at_the_program_address() {
             }
             count += 1;
             let origin = file(&mut Cpu::new(), &path);
-            // The image of the shell starts with its third part (ADR 0156).
+            // The image of the shell starts with its fourth part (ADR 0185).
             let shell = path.ends_with("sh.asm");
-            let want = if shell { 0xb800 } else { PROGRAM };
+            let want = if shell { 0xb400 } else { PROGRAM };
             assert_eq!(origin, Ok(want), "{}", path.display());
         }
     }

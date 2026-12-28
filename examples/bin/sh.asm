@@ -64,7 +64,8 @@ CPLEN    = $B8 ;   characters they share,
 CPCMD    = $B9 ;   1 when the word is a command,
 CPDIR    = $BA ;   and $80 when the first match is a directory
 VNAME    = $B2 ; variables: offset of a name in the line
-SDEP     = $5A ; how many scripts are running
+SDEP     = $5A ; how many scripts are running,
+BDEP     = $5B ;   and how many blocks are open (ADR 0185)
 TEMPA    = $47
 TEMPB    = $48
 TEMPC    = $49
@@ -122,6 +123,23 @@ SCRPG    = $F6 ; scripts: 4 records of 128 bytes from bank 1 $F600, each the
 SCRPATH  = 4   ;   position of its next line (3 bytes) and its path from byte 4;
 SDEPLO   = $02 ;   how many are running is at $F502
 SCRMAX   = 4
+BLOCKS   = 8     ; blocks in each other, in all scripts
+FORS     = 3     ; loops of those
+B_IF     = 0     ; states of a block: the condition of an if runs,
+B_THEN   = 1     ;   its branch does,
+B_ELSE   = 2     ;   none has yet, so elif and else count,
+B_OVER   = 3     ;   the rest is passed over,
+B_PASS   = 4     ;   a loop does not run,
+B_FOR    = 5     ;   a do has to come,
+B_LOOP   = 6     ;   the loop runs,
+B_NONE   = 7     ;   and there is no block
+DO_NEW   = $10   ; begin a block in the state of the low digit
+DO_IF    = $20   ; ask the status
+DO_FOR   = $40   ; less is to end the block, and more to go round
+FORREST  = $0603 ; the page of a loop, in ARGBUF
+FORTEXT  = $0604
+FORLINE  = 4
+FORLEN   = 252
 KLEFT    = $08
 KRIGHT   = $15
 KUP      = $10
@@ -135,10 +153,14 @@ WORDPG   = $EB   ; bank 1 $EB00: the last word of the previous command, for $_, 
 PART2    = $C800 ; the second part of the shell, 2,048 bytes (ADR 0144)
 PART2LEN = $0800
 PART2AT  = $1700 ; where it waits in the text bank
-PART3    = $B800 ; the third part, 768 bytes at most
+PART3    = $B800 ; the third part, 768 bytes at most (ADR 0156),
+PART4    = $B400 ;   and the fourth, 1,024 (ADR 0185)
 PART3PG  = $03
-PART3AT  = $DF   ; where it waits in bank 1, and what was there while it is here:
-PART3SV  = $E2   ;   $DF00 and $E200 (ADR 0156)
+PART4PG  = $04
+PART3AT  = $E2   ; where they wait in bank 1, and what was there while one of them
+PART4AT  = $DE   ;   is here: $E200, $DE00, and $B400 of the slots of SYSSLOT
+PARTSV   = $B4
+SLOTS    = 240   ; slots before that
 RESTPG   = $E5   ; bank 1 $E500: what is left of a line, a page for the prompt, for
 RESTQ    = 5     ;   each script and for the queue: an operator and the text
 QCODES   = 11    ; codes for protected characters, from 1 (qtab)
@@ -152,11 +174,568 @@ PLENT    = $0310 ; 16 entries of cmd, in, out offsets; paths follow from $0340
 
 
 ; ---------------------------------------------------------------------------
+; The fourth part (ADR 0185): quotes, and the blocks of if and for. It waits in
+; bank 1, and is here only while a line is read. The image starts here, so its
+; first bytes are the entry.
+; ---------------------------------------------------------------------------
+* = $B400
+  JMP shell
+
+; Block 0 is there when no other is. These arrays stay in the first 256 bytes,
+; which go back to bank 1 after every command.
+bstate:           ; B_IF to B_NONE
+  .byte B_NONE, 0, 0, 0, 0, 0, 0, 0, 0
+blevel:           ; how many scripts were running when it began
+  .byte 0, 0, 0, 0, 0, 0, 0, 0, 0
+bnext:            ; for: offset of the next word in its page
+  .byte 0, 0, 0, 0, 0, 0, 0, 0, 0
+forpg:            ; pages of bank 1 for loops in each other: 252 bytes from byte 4
+  .byte $F5, $FE, $FF
+
+; What a word does in the innermost block: a B_ state to go to, or a DO_.
+; Columns: B_IF, B_THEN, B_ELSE, B_OVER, B_PASS, B_FOR, B_LOOP, B_NONE.
+bwhat:
+  .byte $10, $10, $13, $13, $13, $80, $10, $10 ; if
+  .byte $20, $80, $02, $03, $80, $80, $80, $80 ; then
+  .byte $80, $03, $00, $03, $80, $80, $80, $80 ; elif
+  .byte $80, $03, $01, $03, $80, $80, $80, $80 ; else
+  .byte $80, $30, $30, $30, $80, $80, $80, $80 ; fi
+  .byte $40, $40, $14, $14, $14, $80, $40, $40 ; for
+  .byte $80, $80, $80, $80, $04, $06, $80, $80 ; do
+  .byte $80, $80, $80, $80, $30, $80, $50, $80 ; done
+bwords:
+  .text "if"
+  .byte 0
+  .text "then"
+  .byte 0
+  .text "elif"
+  .byte 0
+  .text "else"
+  .byte 0
+  .text "fi"
+  .byte 0
+  .text "for"
+  .byte 0
+  .text "do"
+  .byte 0
+  .text "done"
+  .byte 0, 0
+W_FI     = 18     ; offsets in bwords
+W_DO     = 25
+W_DONE   = 28
+t_mpl:
+  .text "misplaced "
+  .byte 0
+bword:
+  .byte 0         ; offset of the word in bwords,
+bafter:
+  .byte 0         ;   and of what follows it in LINE
+
+; The one entry. A = 0: take the quotes of LINE away. A = 1: LINE is a command;
+; carry set when it is not to be run. A = 2: there are no more lines at the
+; prompt or in the script. Uses SDEP and BDEP as scget left them.
+part4in:
+  TAX
+  BNE bl_drop
+  JMP qt_start
+bl_drop:
+  LDY BDEP        ; exit may have left blocks of its script
+  LDA SDEP
+  CMP blevel,Y
+  BCS bl_ask
+  DEC BDEP
+  JMP bl_drop
+bl_ask:
+  DEX
+  BEQ bl_line
+  JSR btop
+  CPX #B_NONE
+  BNE bl_open
+  JMP bl_run
+bl_open:
+  LDY #W_FI
+  CPX #B_PASS
+  BCC bl_miss
+  LDY #W_DONE
+bl_miss:
+  STY bword
+  LDA #<t_quote
+  LDX #>t_quote
+  JMP bl_err
+
+; A command, or what is left of one after a word such as then.
+bl_line:
+  JSR find
+  BCS bl_none
+  JSR btop
+  STX TEMPA
+  TYA             ; the row of the word
+  ASL A
+  ASL A
+  ASL A
+  ORA TEMPA
+  TAX
+  LDA bwhat,X
+  BPL bl_does
+  JMP bl_bad
+bl_does:
+  LDX BDEP
+  CMP #DO_NEW
+  BCC bl_state
+  CMP #DO_IF
+  BCC bl_new
+  BEQ bl_if
+  CMP #DO_FOR
+  BCC bl_end
+  BNE bl_round
+  JMP bl_for
+bl_round:
+  JMP bl_done
+bl_if:
+  LDA status
+  BEQ bl_yes
+  LDA #1
+bl_yes:
+  CLC
+  ADC #B_THEN     ; or B_ELSE
+bl_state:
+  STA bstate,X
+bl_more:
+  LDY bafter
+  JSR strip
+  JMP bl_line
+bl_new:
+  AND #7
+  JSR bpush
+  JMP bl_more
+
+; fi and the done of a loop that did not run: nothing may follow.
+bl_end:
+  JSR alone
+  LDX BDEP
+  DEC BDEP
+  LDA bstate,X
+  CMP #B_ELSE
+  BNE bl_skip
+  LDA #0          ; no branch ran
+  STA status
+  BEQ bl_skip
+
+; No word of a block: it runs unless it is in one that does not.
+bl_none:
+  JSR btop
+  CPX #B_ELSE
+  BCC bl_run
+  CPX #B_FOR
+  BCC bl_skip
+  BNE bl_run
+  LDA SHLEN
+  BEQ bl_skip
+  LDY #W_DO
+  JMP bl_miss
+bl_run:
+  CLC
+  BCC bl_keep
+bl_skip:
+  SEC
+bl_keep:
+  PHP
+  JSR scput
+  LDA #>PART4
+  LDX #0
+  JSR mmset
+  LDA #MMSTASH
+  LDY #PART4AT
+  JSR mmrun
+  PLP
+  RTS
+
+bl_deep:
+  LDA #<t_two
+  LDX #>t_two
+  JSR plerr
+  JMP bl_stop
+bl_bad:
+  LDA #<t_mpl
+  LDX #>t_mpl
+bl_err:           ; the text at A (low) and X (high), and the word
+  JSR plerr
+  LDX bword
+be_1:
+  LDA bwords,X
+  STA IOBUF,Y
+  INX
+  INY
+  CMP #0
+  BNE be_1
+bl_stop:          ; it ends the scripts and the line, as Ctrl+C does
+  JSR scdrop
+  LDY #RESTPG
+  JSR pgzero
+  JMP pr_bad
+
+; for name in words: they are expanded now, and wait with the rest of the line
+; and the place in the script. The page has that place (3 bytes), the offset of
+; the rest, the line without its for, and the rest.
+bl_for:
+  LDY bafter
+  JSR strip
+  JSR vexp
+  JSR glob
+  BCS bl_stop
+  LDX #0
+  LDA LINE
+  JSR vfirst
+  BCC bf_bad
+  JSR vend
+  LDY #0
+  BEQ bf_in
+bf_bad:
+  JMP bl_bad
+bf_in:            ; " in" and the end of the word
+  LDA LINE,X
+  CMP s_in,Y
+  BNE bf_bad
+  INX
+  INY
+  CPY #3
+  BNE bf_in
+  LDA LINE,X
+  AND #$DF        ; a space or the end
+  BNE bf_bad
+  TXA
+  CLC
+  ADC #FORLINE
+  PHA
+  LDA #B_FOR
+  JSR bpush
+  PLA
+  STA bnext,X
+  LDA SDEP
+  BEQ bf_line     ; at the prompt the place does not matter
+  LDA #MMFETCH
+  JSR screc
+  LDX #2
+bf_pos:
+  LDA NEWLINE,X
+  STA ARGBUF,X
+  DEX
+  BPL bf_pos
+bf_line:
+  LDX #0
+  LDY #FORLINE
+bf_1:
+  LDA LINE,X
+  STA ARGBUF,Y
+  INX
+  INY
+  CPY #FORLEN
+  BCS bf_long
+  CMP #0
+  BNE bf_1
+  STY FORREST
+  TYA
+  PHA
+  JSR rs_page
+  LDA #>NEWLINE
+  JSR pg_to
+  PLA
+  TAY
+  LDX #0
+bf_2:
+  LDA NEWLINE,X
+  STA ARGBUF,Y
+  BEQ bf_put
+  INX
+  INY
+  CPY #FORLEN
+  BCC bf_2
+bf_long:
+  LDA #<t_args
+  LDX #>t_args
+  JSR plerr
+  JMP bl_stop
+bf_put:
+  LDA #MMSTASH
+  JSR forpage
+  JSR fornext
+  BCS bf_skip
+  LDX BDEP        ; no words
+  LDA #B_PASS
+  STA bstate,X
+  LDA #0
+  STA status
+bf_skip:
+  JMP bl_skip
+
+; done: the next word, and back to what follows the for.
+bl_done:
+  JSR alone
+  LDA #MMFETCH
+  JSR forpage
+  JSR fornext
+  BCS bd_go
+  DEC BDEP
+  JMP bl_skip
+bd_go:
+  LDX BDEP
+  LDA #B_FOR
+  STA bstate,X
+  LDX FORREST
+  LDY #0
+bd_1:
+  LDA ARGBUF,X
+  STA NEWLINE,Y
+  INX
+  INY
+  CMP #0
+  BNE bd_1
+  JSR rs_page
+  LDA #<NEWLINE
+  LDX #>NEWLINE
+  JSR pgput
+  LDA SDEP
+  BEQ bf_skip
+  LDA #MMFETCH
+  JSR screc
+  LDX #2
+bd_pos:
+  LDA ARGBUF,X
+  STA NEWLINE,X
+  DEX
+  BPL bd_pos
+  LDA #MMSTASH
+  JSR screc
+  JMP bl_skip
+
+; Set the variable of the loop whose page is in ARGBUF to its next word. Carry
+; clear when there is none.
+fornext:
+  LDX BDEP
+  LDA bnext,X
+  TAX
+fn_sp:
+  LDA ARGBUF,X
+  BEQ fn_none
+  INX
+  CMP #$20
+  BEQ fn_sp
+  DEX
+  LDY #$FF
+fn_name:
+  INY
+  LDA FORTEXT,Y
+  STA LINE,Y
+  CMP #$20
+  BNE fn_name
+  LDA #$3D
+  BNE fn_put
+fn_word:
+  LDA ARGBUF,X
+  BEQ fn_set
+  CMP #$20
+  BEQ fn_set
+  INX
+fn_put:
+  STA LINE,Y
+  INY
+  BNE fn_word
+fn_set:
+  LDA #0
+  STA LINE,Y
+  TXA
+  LDX BDEP
+  STA bnext,X
+  JSR vset        ; carry set
+  RTS
+fn_none:
+  CLC
+  RTS
+
+; Begin a block in state A. X = its number.
+bpush:
+  LDX BDEP
+  CPX #BLOCKS
+  BEQ bp_deep
+  INX
+  STX BDEP
+  STA bstate,X
+  LDA SDEP
+  STA blevel,X
+  RTS
+bp_deep:
+  JMP bl_deep
+
+; Stash ARGBUF as the page of the innermost loop, or fetch it (A).
+forpage:
+  PHA
+  LDX BDEP
+  LDY #$FF
+fp_1:
+  LDA bstate,X
+  CMP #B_FOR
+  BCC fp_2        ; block 0 is B_NONE, but not looked at
+  INY
+fp_2:
+  DEX
+  BNE fp_1
+  CPY #FORS
+  BCS bp_deep
+  LDA forpg,Y
+  TAY
+  LDA #>ARGBUF
+  LDX #FORLEN
+  JSR mmset
+  PLA
+  LDX #4
+  JMP mmrun
+
+; X = the state of the innermost block of this script or of the prompt.
+btop:
+  LDX BDEP
+  LDA blevel,X
+  CMP SDEP
+  BEQ bt_1
+  LDX #0
+bt_1:
+  LDA bstate,X
+  TAX
+  RTS
+
+; Y = the number of the word that LINE starts with, and bword, bafter. Carry
+; set when it is none of a block.
+find:
+  LDX #$FF
+fi_sp:
+  INX
+  LDA LINE,X
+  CMP #$20
+  BEQ fi_sp
+  STX TEMPA       ; where it starts
+  LDX #0
+  STX TEMPB
+fi_try:
+  STX bword
+  LDY TEMPA
+fi_ch:
+  LDA bwords,X
+  BEQ fi_fits
+  CMP LINE,Y
+  BNE fi_next
+  INX
+  INY
+  BNE fi_ch
+fi_fits:
+  LDA LINE,Y
+  AND #$DF
+  BEQ fi_got
+fi_next:
+  LDA bwords,X
+  INX
+  CMP #0
+  BNE fi_next
+  INC TEMPB
+  LDA bwords,X
+  BNE fi_try
+  SEC
+  RTS
+fi_got:
+  STY bafter
+  LDY TEMPB
+  CLC
+  RTS
+
+; Nothing but spaces may follow the word.
+alone:
+  LDY bafter
+  JSR strip
+  TYA
+  BNE al_bad
+  RTS
+al_bad:
+  JMP bl_bad
+
+s_in:
+  .text " in"
+
+; Put what is in quotes into codes and take the quotes away (ADR 0156), and cut
+; the comment of a script's line. NEWLINE = the line after a ;.
+qt_start:
+  LDX #0
+  STX QCHAR
+  LDY #1
+  LDA #$3B
+  STA NEWLINE
+qt_next:
+  LDA LINE,X
+  BEQ qt_end
+  INX
+  STA TEMPA
+  CMP #$22
+  BEQ qt_mark
+  CMP #$27
+  BEQ qt_mark
+  CMP #$23
+  BNE qt_char
+  LDA QCHAR       ; # begins a comment at the start of a word
+  ORA queued
+  BNE qt_char
+  LDA SDEP
+  BEQ qt_char
+  CPY #1
+  BEQ qt_end
+  LDA NEWM1,Y
+  CMP #$20
+  BEQ qt_end
+qt_char:
+  LDA QCHAR
+  BEQ qt_plain
+  CMP #$22
+  BNE qt_code
+  LDA TEMPA
+  CMP #$24
+  BNE qt_code
+  LDA #QDOLLAR
+  BNE qt_put
+qt_mark:
+  LDA QCHAR
+  BEQ qt_open
+  EOR TEMPA
+  BNE qt_code     ; the other quote is text
+  BEQ qt_set
+qt_open:
+  LDA TEMPA
+qt_set:
+  STA QCHAR
+  JMP qt_next
+qt_code:
+  LDA TEMPA
+  JSR encode
+  JMP qt_put
+qt_plain:
+  LDA TEMPA
+qt_put:
+  STA NEWLINE,Y
+  INY
+  BNE qt_next
+qt_end:
+  LDA #0
+  STA NEWLINE,Y
+  LDA QCHAR
+  BEQ qt_rts
+  STA PLOPR
+  LDA #<t_quote
+  LDX #>t_quote
+  JSR plerrop
+  JMP pr_bad
+qt_rts:
+  RTS
+
+; ---------------------------------------------------------------------------
 ; The third part (ADR 0156): completion. It waits in bank 1, and is here only
-; while Tab works. The image starts here, so its first bytes are the entry.
+; while Tab works.
 ; ---------------------------------------------------------------------------
 * = $B800
-  JMP shell
 
 ; Complete the word left of the cursor (ADR 0145). The names that match are
 ; stashed for SHCOLS as ls does; NEWLINE holds the first of them, of which
@@ -476,7 +1055,7 @@ ls_put:
   STY COLW
 ls_stash:
   LDA COLN
-  CMP #255
+  CMP #SLOTS
   BCS ls_end
   JSR SYSSLOT
   LDA #MMSTASH
@@ -544,9 +1123,7 @@ syscall:
 shell:
   LDA #MMSTASH    ; keep the other parts before anything overwrites them
   JSR part2
-  LDA #MMSTASH
-  LDY #PART3AT
-  JSR part3
+  JSR stash34
   JSR qdrop       ; start with an empty command queue
   JSR KTEXT
   LDA #SHCOL
@@ -627,6 +1204,8 @@ pr_line:
   STA LINE,Y
   JSR quote       ; protect what is in quotes, and take the first command
 pr_seg:
+  JSR block       ; if and for
+  BCS prj
   LDA #<LINE      ; it runs again if its program has to be built first
   LDX #>LINE
   LDY #SEGPG
@@ -3107,10 +3686,11 @@ screc:
   LDY #SCRPG
   JMP rec
 
-; SDEP waits in bank 1.
+; SDEP and BDEP wait in bank 1.
 scdrop:
   LDA #0
   STA SDEP
+  STA BDEP
 scput:
   LDA #MMSTASH
   BEQ sc_go
@@ -3122,6 +3702,7 @@ sc_go:
   LDX #0
   STX MMMAIN+1
   STX PLLEN+1
+  INX
   INX
   STX PLLEN
   LDX #SDEPLO
@@ -3138,8 +3719,7 @@ scnext:
 sn_line:
   LDA SDEP
   BNE sn_go
-  CLC
-  RTS
+  JMP ended
 sn_go:
   LDA #MMFETCH
   JSR screc
@@ -3165,6 +3745,7 @@ sn_pos:
   LDA COUNT
   ORA COUNTH
   BNE sn_some
+  JSR ended
   DEC SDEP        ; its end: go on with the one that ran it
   JSR scput
   JMP scnext
@@ -3227,77 +3808,57 @@ sn_put:
   SEC
   RTS
 
-; Put what is in quotes into codes and take the quotes away (ADR 0156), and cut
-; the comment of a script's line. Then take the first command.
+; Take the quotes of LINE away and its first command, or see whether the command
+; in LINE runs, or whether a block is open at the end. All of that is in the fourth
+; part, which is here for so long only.
 quote:
   JSR scget
-  LDX #0
-  STX QCHAR
-  LDY #1
-  LDA #$3B
-  STA NEWLINE
-qt_next:
-  LDA LINE,X
-  BEQ qt_end
-  INX
-  STA TEMPA
-  CMP #$22
-  BEQ qt_mark
-  CMP #$27
-  BEQ qt_mark
-  CMP #$23
-  BNE qt_char
-  LDA QCHAR       ; # begins a comment at the start of a word
-  ORA queued
-  BNE qt_char
-  LDA SDEP
-  BEQ qt_char
-  CPY #1
-  BEQ qt_end
-  LDA NEWM1,Y
-  CMP #$20
-  BEQ qt_end
-qt_char:
-  LDA QCHAR
-  BEQ qt_plain
-  CMP #$22
-  BNE qt_code
-  LDA TEMPA
-  CMP #$24
-  BNE qt_code
-  LDA #QDOLLAR
-  BNE qt_put
-qt_mark:
-  LDA QCHAR
-  BEQ qt_open
-  EOR TEMPA
-  BNE qt_code     ; the other quote is text
-  BEQ qt_set
-qt_open:
-  LDA TEMPA
-qt_set:
-  STA QCHAR
-  JMP qt_next
-qt_code:
-  LDA TEMPA
-  JSR encode
-  JMP qt_put
-qt_plain:
-  LDA TEMPA
-qt_put:
-  STA NEWLINE,Y
-  INY
-  BNE qt_next
-qt_end:
   LDA #0
-  STA NEWLINE,Y
-  LDA QCHAR
-  BEQ segment
-  STA PLOPR
-  LDA #<t_quote
-  LDX #>t_quote
-  JSR plerrop
-  JMP pr_bad
+  JSR in4
+  JMP segment
+ended:
+  LDA #2
+  BNE in4
+block:
+  LDA #1
+in4:
+  PHA
+  LDA #MMSTASH
+  LDY #PARTSV
+  JSR part4
+  LDA #MMFETCH
+  LDY #PART4AT
+  JSR part4
+  PLA
+  JSR part4in
+  PHP
+  LDA #MMFETCH
+  LDY #PARTSV
+  JSR part4
+  PLP
+  RTS
+
+; LINE := its text from Y on, without spaces before it. Y = SHLEN = its length.
+strip:
+  TYA
+  TAX
+st_sp:
+  LDA LINE,X
+  INX
+  CMP #$20
+  BEQ st_sp
+  DEX
+  LDY #0
+st_1:
+  LDA LINE,X
+  STA LINE,Y
+  BEQ st_end
+  INX
+  INY
+  BNE st_1
+st_end:
+  STY SHLEN
+  RTS
 
 ; What is left of the line: carry set when LINE has a command of it to run.
 rest:
@@ -3503,26 +4064,42 @@ ua_next:
 ua_rts:
   RTS
 
+stash34:
+  LDA #MMSTASH
+  LDY #PART4AT
+  JSR part4
+  LDA #MMSTASH
+  LDY #PART3AT
+  BNE part3
+
 ; Tab: put the third part in place of what a program left there, and back.
 tab:
   LDA #MMSTASH
-  LDY #PART3SV
+  LDY #PARTSV
   JSR part3
   LDA #MMFETCH
   LDY #PART3AT
   JSR part3
   JSR complete
   LDA #MMFETCH
-  LDY #PART3SV
+  LDY #PARTSV
 part3:
   PHA
   LDA #>PART3
   LDX #0
   JSR mmset
   LDA #PART3PG
+pt_go:
   STA PLLEN+1
   PLA
   JMP pg_run
+part4:
+  PHA
+  LDA #>PART4
+  LDX #0
+  JSR mmset
+  LDA #PART4PG
+  BNE pt_go
 
 ; A source file: the host left its path in IOBUF. Queue "run -l <path>" (made in
 ; CWDBUF) and then the command as it was typed. run puts what builds the program

@@ -188,3 +188,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0182](0182-rails-in-segments-and-saved-games.md) | rails is in segments, and a saved game is its memory | Accepted |
 | [0183](0183-tests-in-the-machine.md) | Tests in C and assembly run in the machine | Accepted |
 | [0184](0184-start-jobs-without-a-runner-again.md) | Jobs without a runner start again | Accepted |
+| [0185](0185-blocks-in-the-shell.md) | Blocks in the shell: `if` and `for` | Accepted |

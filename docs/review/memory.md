@@ -11,8 +11,8 @@ Sizes of images are from loading each program with `mon /bin/name.c` in `six -he
 | `$0000`–`$00FF` | 256 | Zero page | Nothing in `rom/`, `include/` or the shell names `$61`–`$63`, `$67`–`$6A`, `$6C`–`$6F`, `$71`–`$76`, `$78`–`$7F`, `$81`–`$85`, `$87`–`$8F`: 39 bytes for programs, of which vi uses most. `$C0`–`$FF` is cc65's |
 | `$0200`–`$07FF` | 1,536 | Line, tables and buffers of the OS | None while the shell reads a line |
 | `$0A00`–`$BAFF` | 45,312 | Programs | See below |
-| `$BB00`–`$C7FF` | 3,328 | Resident shell | 1,088 after this review, 0 before; 232 after [ADR 0145](../adr/0145-shell-comforts.md); 41 after ADR 0153; 39 after ADR 0156 |
-| `$C800`–`$CFFF` | 2,048 | C stack, and the second part of the shell | 925 of the shell's part; 82 after ADR 0145; 213 after [ADR 0153](../adr/0153-shell-routines-out-of-the-rom.md); 99 after [ADR 0154](../adr/0154-errors-by-number.md); 13 after [ADR 0156](../adr/0156-quotes-and-lists.md) |
+| `$BB00`–`$C7FF` | 3,328 | Resident shell | 1,088 after this review, 0 before; 232 after [ADR 0145](../adr/0145-shell-comforts.md); 41 after ADR 0153; 39 after ADR 0156; 1 after [ADR 0185](../adr/0185-blocks-in-the-shell.md) |
+| `$C800`–`$CFFF` | 2,048 | C stack, and the second part of the shell | 925 of the shell's part; 82 after ADR 0145; 213 after [ADR 0153](../adr/0153-shell-routines-out-of-the-rom.md); 99 after [ADR 0154](../adr/0154-errors-by-number.md); 13 after [ADR 0156](../adr/0156-quotes-and-lists.md); 35 after ADR 0185 |
 | `$D000`–`$FFFF` | 12,288 | ROM | 27, in gaps of 15 (`$F7F1`) and 12 (`$FD00`); 829 in all after ADR 0153 |
 | `$D000`–`$FFFF` | 12,288 | RAM under the ROM ([ADR 0158](../adr/0158-ram-under-the-rom.md)) | All, for a program; `mcc` uses 11,942 |
 
@@ -37,7 +37,7 @@ Only `mcc` is short of memory. The ROM was full until ADR 0153.
 | --- | --- | --- |
 | 1 | `$0000`–`$03FF` | 1,024, now the shell's history |
 | 1 | `$1700`–`$1FFF` | 2,304, now the shell's second part and variables |
-| 1 | `$B800`–`$EFFF` | 14,336; `xmas` keeps pictures up to `$EAFF`, and the shell now has `$EB00`–`$EFFF` for arguments ([ADR 0152](../adr/0152-special-parameters-of-the-shell.md)) |
+| 1 | `$B800`–`$EFFF` | 14,336; the shell now has all from `$DE00` for its parts, lines and arguments ([ADR 0185](../adr/0185-blocks-in-the-shell.md)), and `xmas` keeps pictures up to `$D6FF` |
 | 1 | `$F502`–`$F7FF`, `$FB00`–`$FBFF` | 766 and 256; the shell now has `$F600`–`$F7FF` for scripts |
 | 2, 3 | `$FA00`–`$FFFF` of each | 1,536 each, behind the hires pages |
 

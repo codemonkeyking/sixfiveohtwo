@@ -236,18 +236,23 @@ fn the_monitor_does_not_call_the_shell() {
 #[test]
 fn the_shell_of_bin_fits() {
     let source = shell();
-    let third = used(&source).iter().position(|&used| used).unwrap();
-    assert_eq!(third, 0xb800);
+    let fourth = used(&source).iter().position(|&used| used).unwrap();
+    assert_eq!(fourth, 0xb400);
     let mut marked = source;
-    let bounds = [usize::from(SHELL_BASE), usize::from(SHELL_END), 0xd000];
-    for at in &bounds[..2] {
+    let bounds = [
+        0xb800,
+        usize::from(SHELL_BASE),
+        usize::from(SHELL_END),
+        0xd000,
+    ];
+    for at in &bounds[..3] {
         let origin = format!("\n* = ${at:04X}\n");
         assert_eq!(marked.matches(&origin).count(), 1);
         marked = marked.replace(&origin, "\n  .byte $FB, $F3, $FB, $F3\n");
     }
     let mut c = Cpu::new();
     assemble(&mut c, marked.as_bytes()).unwrap();
-    let image = &c.core.memory[third..0xe000];
+    let image = &c.core.memory[fourth..0xe000];
     let end = image.iter().rposition(|&b| b != 0).unwrap() + 1;
     let mut parts = vec![];
     let mut rest = &image[..end];
@@ -256,8 +261,8 @@ fn the_shell_of_bin_fits() {
         rest = &rest[at + 4..];
     }
     parts.push(rest.len());
-    println!("the third, resident and second part of the shell are {parts:?} bytes");
-    let mut start = third;
+    println!("the fourth, third, resident and second part of the shell are {parts:?} bytes");
+    let mut start = fourth;
     for (size, end) in parts.into_iter().zip(bounds) {
         assert!(start + size <= end, "{size} bytes at ${start:04X}");
         start = end;
