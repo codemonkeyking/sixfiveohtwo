@@ -191,6 +191,7 @@ flowchart LR
 | `crates/cc` | Builds a C source out of sight, with the root's tools in a second machine |
 | `crates/bundle`, `scripts/dmg.sh` | Prepare the macOS app and make its disk image (`make dmg`) |
 | `examples/hello.c` | `puts("HELLO")` from the shell as `./hello.c` |
+| `examples/bin/sort.c`, `diff.c` | Commands in C: lines in order, and what changed between two files ([docs/os.md](docs/os.md#commands)) |
 | `examples/bin/cecho.c`, `cplot.c`, `snake.c`, `clock.c` | C argv demo; hires XOR pattern until a key; text-mode snake game (arrows or WASD, Esc quits); hires analog clock with a digital date and time (any key quits) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (hold an arrow to fly, or in a terminal A/D steer and S stops; space fires, Esc quits) |
 | `docs/c.md`, `docs/six-h.md`, `docs/mini-c.md` | C: building and running, the kernal from C, and the language |

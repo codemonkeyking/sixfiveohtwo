@@ -1211,7 +1211,7 @@ MCFR1:
   LDA MCFCNT
   ORA MCFCNT+1
   BEQ MCFR0
-  JSR MCFGETC
+  JSR MCFGETT
   BCS MCFR0
   LDY #$00
   STA (MCZA),Y
@@ -1228,6 +1228,9 @@ MCFR3:
   DEC MCFCNT+1
 MCFR4:
   DEC MCFCNT
+  LDY #$06
+  LDA (MCZB),Y
+  BNE MCFR1       ; stdin: each byte may be a return
 ; That byte had the block read in. The rest of the block goes at once: from its
 ; position in MCT2 to the end in MCT3, or as far as is asked for.
   LDY #$04

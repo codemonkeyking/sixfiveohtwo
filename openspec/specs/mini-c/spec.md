@@ -985,3 +985,10 @@ A string literal MAY have `\0` inside, and MUST NOT change what other literals a
 #### Scenario: Three strings
 - **WHEN** a program has `"a\0b"` and then prints `"first"`
 - **THEN** `first` is printed
+
+### Requirement: Blocks from standard input are text
+`fread` from `stdin` MUST give a new line for each return, as `fgetc` does.
+
+#### Scenario: Lines from a pipe
+- **WHEN** a program reads two lines from a pipe with one `fread`
+- **THEN** both end with a new line

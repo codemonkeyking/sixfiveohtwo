@@ -72,3 +72,26 @@ Feature: Commands that are programs of /bin (ADR 0151)
     When I enter the shell command "./q.asm"
     Then the shell shows "rm: nope: No such file or directory"
     And the shell does not show "three"
+
+  Scenario: sort puts lines in order
+    Given the root has the C tools
+    And the root has the file "bin/sort.c" from "examples/bin/sort.c"
+    And I write text "10 b\n9 a\n10 b\n" to "n"
+    When I enter the shell command "sort n a.txt"
+    Then the shell shows "sort n a.txt\n10 b\n10 b\n9 a\none two\nthree\n/$ "
+    When I enter the shell command "cat n | sort -nu"
+    Then the shell shows "9 a\n10 b\n/$ "
+    When I enter the shell command "sort bin || cat a.txt"
+    Then the shell shows "sort: bin: cannot read\none two\nthree\n/$ "
+
+  Scenario: diff tells what changed
+    Given the root has the C tools
+    And the root has the file "bin/diff.c" from "examples/bin/diff.c"
+    And I write text "a\nb\nc\nd\ne\n" to "old"
+    And I write text "a\nB\nc\ne\nf\ng" to "new"
+    When I enter the shell command "diff old new"
+    Then the shell shows "diff old new\n2c2\n< b\n---\n> B\n4d3\n< d\n5a5,6\n> f\n> g\n\ No newline at end of file\n/$ "
+    When I enter the shell command "diff old old && cat a.txt"
+    Then the shell shows "diff old old && cat a.txt\none two\nthree\n/$ "
+    When I enter the shell command "cat new | diff -q old - || cat a.txt"
+    Then the shell shows "Files old and - differ\none two\n"
