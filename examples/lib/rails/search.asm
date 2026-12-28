@@ -292,6 +292,15 @@ RSREACH:
   STA RSTRACK+1
   LDY #$00
   LDA (RSTRACK),Y       ; who has the track there
+  LDY RSDIR,X
+  CPY #$03
+  BCC RSLOW
+  LSR A                 ; the other three directions are in the high half
+  LSR A
+  LSR A
+  LSR A
+RSLOW:
+  AND #$0F
   LDY RSOFF,X
   TAX
   AND GV_bit
@@ -371,6 +380,6 @@ RSDIR:
   .byte 0, 3, 1, 2, 4, 5
 ; The track of a direction, all mileposts together.
 RSTRKLO:
-  .byte <GV_track, <GV_track+608, <GV_track+1216, <GV_track+1824, <GV_track+2432, <GV_track+3040
+  .byte <GV_track, <GV_track+608, <GV_track+1216, <GV_track, <GV_track+608, <GV_track+1216
 RSTRKHI:
-  .byte >GV_track, >GV_track+608, >GV_track+1216, >GV_track+1824, >GV_track+2432, >GV_track+3040
+  .byte >GV_track, >GV_track+608, >GV_track+1216, >GV_track, >GV_track+608, >GV_track+1216

@@ -185,3 +185,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0179](0179-fast-hires-text.md) | Fast text on the hires pages | Accepted |
 | [0180](0180-pictures-panels-and-outlines.md) | Libraries for pictures, panels and outlines | Accepted |
 | [0181](0181-track-has-one-owner.md) | Track in rails has one owner, and others pay to use it | Accepted |
+| [0182](0182-rails-in-segments-and-saved-games.md) | rails is in segments, and a saved game is its memory | Accepted |
