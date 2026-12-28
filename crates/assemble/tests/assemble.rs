@@ -102,8 +102,7 @@ fn every_addressing_mode() {
 #[test]
 fn a_label_known_later_takes_the_long_form() {
     let c = ok("* = $0A00\nLDA later\nlater = $10\n");
-    // Its size was taken as three bytes, but it is encoded as two.
-    assert_eq!(c.core.memory[0x0a00..0x0a03], [0xa5, 0x10, 0x00]);
+    assert_eq!(c.core.memory[0x0a00..0x0a03], [0xad, 0x10, 0x00]);
 }
 
 #[test]
@@ -392,6 +391,42 @@ fn needs_keep_what_is_used() {
     // A use that comes too late finds nothing.
     let late = "* = $0A00\n.need a\na:\n  NOP\n.endneed\n  JSR a\n";
     assert_eq!(refused(late), "undefined label: a");
+}
+
+/// A name keeps the length that the first pass gave it (ADR 0171).
+#[test]
+fn a_constant_below_its_use_does_not_move_the_labels() {
+    let c =
+        ok("* = $0A00\n  LDA late\n  LDA late,X\n  JMP end\nlate = $10\n  LDA late\nend: RTS\n");
+    assert_eq!(
+        c.core.memory[0x0a00..0x0a0d],
+        [
+            0xad, 0x10, 0, 0xbd, 0x10, 0, 0x4c, 0x0c, 0x0a, 0xad, 0x10, 0, 0x60
+        ]
+    );
+    let c = ok("* = $0A00\n  LDA <end+1\n  JMP end\nend: RTS\n");
+    assert_eq!(
+        c.core.memory[0x0a00..0x0a07],
+        [0xad, 7, 0, 0x4c, 6, 0x0a, 0x60]
+    );
+    // Other uses above do not count.
+    let c = ok("* = $0A00\n  LDA #late\n  LDA (late),Y\nlate = $10\n  LDA late\n");
+    assert_eq!(
+        c.core.memory[0x0a00..0x0a06],
+        [0xa9, 0x10, 0xb1, 0x10, 0xa5, 0x10]
+    );
+    let below = "STY late,X\nlate = $10\n";
+    assert_eq!(refused(below), "must be defined above: late");
+}
+
+#[test]
+fn a_name_has_one_value() {
+    assert_eq!(refused("a = 1\n  LDA a\na = $1000\n"), "defined twice: a");
+    assert_eq!(refused("a: NOP\na: NOP\n"), "defined twice: a");
+    assert_eq!(
+        ok("a = 1\na = 1\n  LDA a\n").core.memory[0x0a00..0x0a02],
+        [0xa5, 1]
+    );
 }
 
 /// What the assembler of the machine refuses, this one does too (ADR 0169).

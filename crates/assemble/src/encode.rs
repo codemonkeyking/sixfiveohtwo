@@ -1,11 +1,55 @@
 //! Values, operands and instructions.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::opcodes::{self, find};
 use crate::{Error, fail, scan};
 
-pub type Labels = HashMap<Vec<u8>, i64>;
+/// The names of a source.
+#[derive(Default)]
+pub struct Labels {
+    values: HashMap<Vec<u8>, i64>,
+    /// Those that the operand of an instruction used above their definition,
+    /// when they counted as a long address. They stay one everywhere, so that
+    /// both passes agree on the length (ADR 0171).
+    long: HashSet<Vec<u8>>,
+}
+
+impl Labels {
+    pub fn has(&self, name: &[u8]) -> bool {
+        self.values.contains_key(name)
+    }
+
+    /// A name has one value: with two, the passes would not agree.
+    pub fn define(&mut self, name: &[u8], value: i64) -> Result<(), Error> {
+        match self.values.insert(name.to_vec(), value) {
+            Some(old) if old != value => Err(fail("defined twice: ", name)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Notes the name in an address that has no value yet.
+    pub fn note(&mut self, mnemonic: &[u8], operand: &[u8]) {
+        if find(opcodes::REL, &mnemonic.to_ascii_uppercase()).is_some() {
+            return;
+        }
+        let squeezed = squeeze(operand);
+        let (kind, expr) = classify(&squeezed);
+        let name = base(expr);
+        if matches!(kind, Operand::X | Operand::Y | Operand::Address)
+            && matches!(parse_number(name), Ok(None))
+            && !self.has(name)
+        {
+            self.long.insert(name.to_vec());
+        }
+    }
+}
+
+fn squeeze(operand: &[u8]) -> Vec<u8> {
+    let mut squeezed = operand.to_vec();
+    squeezed.retain(|b| !b.is_ascii_whitespace());
+    squeezed
+}
 
 /// A number, or `None` for any other text. One over 16 bits is an error.
 fn parse_number(text: &[u8]) -> Result<Option<i64>, Error> {
@@ -40,7 +84,7 @@ pub fn parse_value(text: &[u8], labels: &Labels) -> Result<Option<i64>, Error> {
         },
         _ => (raw, 0),
     };
-    let Some(value) = parse_number(base)?.or_else(|| labels.get(base).copied()) else {
+    let Some(value) = parse_number(base)?.or_else(|| labels.values.get(base).copied()) else {
         return Ok(None);
     };
     let value = value.wrapping_add(extra) & 0xffff;
@@ -99,15 +143,20 @@ fn classify(text: &[u8]) -> (Operand, &[u8]) {
     }
 }
 
-/// The name in a value, without `<`, `>` and `+offset`.
-pub fn name_in(text: &[u8]) -> Option<&[u8]> {
+/// A value without `<`, `>` and `+offset`.
+fn base(text: &[u8]) -> &[u8] {
     let text = scan::trim(text);
     let text = text
         .strip_prefix(b"<")
         .or(text.strip_prefix(b">"))
         .unwrap_or(text);
     let end = text.iter().position(|&b| b == b'+').unwrap_or(text.len());
-    let name = &text[..end];
+    &text[..end]
+}
+
+/// The name in a value.
+pub fn name_in(text: &[u8]) -> Option<&[u8]> {
+    let name = base(text);
     let first = name.first()?;
     (first.is_ascii_alphabetic() || *first == b'_').then_some(name)
 }
@@ -117,9 +166,7 @@ pub fn name_used(mnemonic: &[u8], operand: &[u8]) -> Option<Vec<u8>> {
     if find(opcodes::REL, &mnemonic.to_ascii_uppercase()).is_some() {
         return None;
     }
-    let mut squeezed = operand.to_vec();
-    squeezed.retain(|b| !b.is_ascii_whitespace());
-    name_in(classify(&squeezed).1).map(<[u8]>::to_vec)
+    name_in(classify(&squeeze(operand)).1).map(<[u8]>::to_vec)
 }
 
 /// Encodes an instruction. Without `resolve` only the length counts: names
@@ -136,11 +183,7 @@ pub fn encode(
     if !opcodes::is_mnemonic(&name) {
         return Err(unknown());
     }
-    let squeezed: Vec<u8> = operand
-        .iter()
-        .copied()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
+    let squeezed = squeeze(operand);
     let (kind, expr) = if operand.is_empty() {
         (Operand::Implied, &b""[..])
     } else {
@@ -207,8 +250,11 @@ pub fn encode(
     } else {
         parse_value(expr, labels)?.unwrap_or(-1)
     };
+    let fits = (0..=0xff).contains(&known);
+    let long_name = labels.long.contains(base(expr));
     match (zero_page, absolute) {
-        (Some(op), _) if (0..=0xff).contains(&known) => short(op),
+        (Some(op), _) if fits && !long_name => short(op),
+        (Some(_), None) if fits && resolve => Err(fail("must be defined above: ", base(expr))),
         (_, Some(op)) => long(op),
         (_, None) if resolve => Err(unknown()),
         (_, None) => long(0),
