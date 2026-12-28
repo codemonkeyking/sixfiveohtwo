@@ -203,6 +203,7 @@ static unsigned char quit;      /* somebody has had enough */
 static unsigned cursor;
 static unsigned origin;         /* where a person wants new track to start, or 0 */
 static char text[64];
+static unsigned char sought = NONE;     /* the goods that the map shows, if any */
 
 /* ---- time, keys and sound ---- */
 
@@ -325,10 +326,18 @@ static void refresh(unsigned char shown)
 
     mm_rect(BANKP2, 10 * WIDTH, WIDTH, BANKP1, 10 * WIDTH, WIDTH, WIDTH, PANEL - 10);
     for (i = 0; i < HANDS; ++i) {       /* where contracts want something */
-        if (me->human) {
+        if (me->human && (sought == NONE || me->good[i] == sought)) {
             x = column_of(post[me->to[i]]);
             y = row_of(post[me->to[i]]);
             k_rect(x - 6, y - 6, x + 6, y + 6, HINT);
+        }
+    }
+    for (i = 0; sought != NONE && i < CITIES; ++i) {
+        if (cities[i].makes[0] == sought || cities[i].makes[1] == sought) {
+            x = column_of(post[i]);
+            y = row_of(post[i]);
+            k_rect(x - 5, y - 5, x + 5, y + 5, KEYS);
+            k_rect(x - 4, y - 4, x + 4, y + 4, KEYS);
         }
     }
     for (i = 0; i < count; ++i) {
@@ -760,7 +769,7 @@ static void show_hands(void)
     unsigned char i, n;
 
     for (i = 0; i < HANDS; ++i) {
-        sprintf(text, "%d %s to %s $%d", i + 1, goods[me->good[i]], cities[me->to[i]].name, me->pays[i]);
+        sprintf(text, "{%d} %s to %s $%d", i + 1, goods[me->good[i]], cities[me->to[i]].name, me->pays[i]);
         text_line(i, text, INK);
     }
     /* What is loaded, one below the other: a contract can take 29 characters. */
@@ -774,6 +783,45 @@ static void show_hands(void)
             text_right(n, goods[me->load[i]], CITY);
         }
     }
+}
+
+/* Show on the map where goods are made, and which contracts want them. */
+static char lines[2][64];
+
+static void show_goods(unsigned char good)
+{
+    unsigned char i, n = 0;
+
+    sought = good;
+    refresh(0);
+    text_panel(PANEL, 5, PAPER);
+    sprintf(text, "%s: cities that have it", goods[good]);
+    text_line(0, text, CITY);
+    lines[0][0] = lines[1][0] = 0;
+    for (i = 0; i < CITIES; ++i) {
+        if (makes(i, good)) {
+            if (lines[n][0]) {
+                strcat(lines[n], ", ");
+            }
+            if (strlen(lines[n]) + strlen(cities[i].name) > 39) {
+                n = 1;
+            }
+            strcat(lines[n], cities[i].name);
+        }
+    }
+    text_line(1, lines[0], INK);
+    text_line(2, lines[1], INK);
+    strcpy(text, "No contract asks for it.");
+    for (i = 0, n = 0; i < HANDS; ++i) {
+        if (me->good[i] == good) {
+            if (n == 0) {
+                strcpy(text, "Wanted: ");
+            }
+            sprintf(text + strlen(text), n ? ", %s $%d" : "%s $%d", cities[me->to[i]].tag, me->pays[i]);
+            n = 1;
+        }
+    }
+    text_line(3, text, INK);
 }
 
 /* The line of the keys: those that do something at the cursor stand out. */
@@ -1101,6 +1149,27 @@ static void computer(void)
 
 /* ---- persons ---- */
 
+/* Look at the goods of contracts and at others, until any other key. */
+static void look(unsigned char k)
+{
+    unsigned char good = GOODS - 1;
+
+    for (;;) {
+        if (k >= '1' && k < '1' + HANDS) {
+            good = me->good[k - '1'];
+        } else if (k == 'g') {
+            good = good + 1 == GOODS ? 0 : good + 1;
+        } else {
+            break;
+        }
+        show_goods(good);
+        text_line(4, "{1} {2} {3} contracts  {G} next goods  {Esc}", DIM);
+        k = key();
+    }
+    sought = NONE;
+    text_panel(PANEL, 5, PAPER);
+}
+
 /* The way to the cursor, on page 1 only. */
 static void preview(unsigned char color)
 {
@@ -1260,10 +1329,10 @@ static void shop(void)
 static const char* const pages[PAGES][5] = {
     {
         "{Arrows} or the mouse point. {Tab} goes to",
-        "the cities of your contracts. {B}uild lays",
-        "track there from the nearest of yours,",
+        "cities of contracts, {1} {2} {3} {G} show who",
+        "makes goods. {B}uild lays track there,",
         "{M}ove runs there, for $1 a milepost over",
-        "track of others. Cities load goods. {Key}"
+        "track of others. Cities load. {Any key}"
     }, {
         "{F}rom: track starts here, until {F} again.",
         "So you choose its way, and close loops.",
@@ -1363,6 +1432,12 @@ static void person(void)
         case 'm':
         case ' ':
             travel();
+            break;
+        case '1':
+        case '2':
+        case '3':
+        case 'g':
+            look(k);
             break;
         case 's':
             shares();

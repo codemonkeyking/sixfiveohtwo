@@ -75,3 +75,11 @@ What the panel says about keys MUST show those that can be used in a color that 
 - **GIVEN** the cursor is on land that the railroad has no track to
 - **WHEN** the panel is shown
 - **THEN** the key to build has the color, and those to move and to choose a start do not
+
+### Requirement: Where goods are made
+In a person's turn the number of a contract MUST mark the cities on the map that make its goods, name them in the panel, and tell which contracts want them where and for how much. `g` MUST show the next kind of goods, and any other key MUST go back to the turn.
+
+#### Scenario: Goods of a contract
+- **GIVEN** the second contract is for beer
+- **WHEN** the person presses `2`
+- **THEN** Milwaukee and Cincinnati are marked and named

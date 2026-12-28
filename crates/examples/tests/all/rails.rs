@@ -515,3 +515,55 @@ fn a_person_closes_a_loop() {
     }
     assert!(track(&s)[0] > beyond, "the loop is open");
 }
+
+/// How many pixels of the map show where goods are made.
+fn sources(s: &Show) -> usize {
+    let map = &s.page()[10 * 320..160 * 320];
+    map.iter().filter(|&&b| b == KEYS).count()
+}
+
+/// The number of a contract shows where its goods are made, G goes to the next
+/// goods, and Esc back to the turn.
+#[test]
+fn the_map_shows_where_goods_are_made() {
+    let mut s = Show::with_args(&image(&bin("rails.c")), EVENING, Disc::default(), "1 0");
+    s.ready();
+    enter(&mut s, 0);
+    assert_eq!(sources(&s), 0);
+    let mut seen = BTreeSet::new();
+    for key in *b"123" {
+        assert!(keys(&s, 0) > 0, "nothing shows that 1 is a key");
+        enter(&mut s, key);
+        assert!(sources(&s) > 0, "no city for {key}");
+        enter(&mut s, 0x1b);
+        assert_eq!(sources(&s), 0);
+    }
+    enter(&mut s, b'g');
+    for _ in 0..10 {
+        let page = s.page()[10 * 320..200 * 320].to_vec();
+        assert!(sources(&s) > 0);
+        seen.insert(page);
+        enter(&mut s, b'g');
+    }
+    assert_eq!(seen.len(), 10, "ten kinds of goods");
+}
+
+/// Its texts have room, and each city that makes the goods is marked and named.
+#[test]
+fn each_source_is_marked_and_named() {
+    let out = with_the_game(
+        "unsigned char g, i, c;\ncount = 1; me = roads; bit = 1;\ndraw_map();\nset_up(1);\nBANKSEL = BANKP1;\n\
+         for (i = 0; i < HANDS; ++i) me->pays[i] = 50;\n\
+         for (g = 0; g < GOODS; ++g) {\nfor (i = 0; i < HANDS; ++i) me->good[i] = g;\n\
+         show_goods(g);\nfor (i = 0; i < CITIES; ++i) {\n\
+         mm_fetch(&c, BANKP1, (row_of(post[i]) - 5) * WIDTH + column_of(post[i]) - 5, 1);\n\
+         printf(\"%d \", (c == KEYS) == makes(i, g));\n}\n\
+         printf(\"%d %d %d\\n\", strlen(lines[0]), strlen(lines[1]), strlen(text));\n}\n",
+    );
+    assert_eq!(out.lines().count(), 10);
+    for line in out.lines().map(numbers) {
+        assert_eq!(line[..26], [1; 26], "{line:?}");
+        assert!(line[26..].iter().all(|&n| n <= 40), "{line:?}");
+        assert!(line[26] > 0);
+    }
+}
