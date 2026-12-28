@@ -40,6 +40,7 @@ static unsigned char errd;
 static void die(const char* msg, const char* arg);
 
 #include "../src/cc/list.c"
+#include "../src/cc/log.c"
 #include "../src/asm/optab.c"
 #include "../src/asm/sym.c"
 #include "../src/asm/read.c"
@@ -105,6 +106,7 @@ static void die(const char* msg, const char* arg)
         fclose(outf);
         remove(tmppath);
     }
+    logbreak();
     if (depth > 0) {
         printf("%s:%u: %s%s\n", pathof(errd), errline, msg, arg);
     } else {
@@ -132,6 +134,7 @@ static void runpass(const char* src)
     pc = 0x0A00;
     while (progline()) {
         doline();
+        LOGLINE(1024);
     }
     while (depth > 0) {
         fclose(srcf[depth - 1]);
@@ -158,6 +161,9 @@ int main(int argc, char* argv[])
             out = argv[n];
         } else if (strcmp(argv[n], "-d") == 0) {
             list = 1;
+        } else if (strcmp(argv[n], "-p") == 0 && n + 1 < (unsigned)argc) {
+            ++n;
+            logplace = argv[n];
         } else if (src == NULL) {
             src = argv[n];
         } else {
@@ -166,12 +172,12 @@ int main(int argc, char* argv[])
         }
     }
     if (src == NULL) {
-        puts("usage: asm [-d] [-o out] file.asm");
+        puts("usage: asm [-d] [-p place] [-o out] file.asm");
         return 1;
     }
     n = strlen(src);
     if (n > MAXPATH - 8 || n < 5 || strcmp(src + n - 4, ".asm") != 0 || (out != NULL && strlen(out) > MAXPATH)) {
-        puts("usage: asm [-d] [-o out] file.asm");
+        puts("usage: asm [-d] [-p place] [-o out] file.asm");
         return 1;
     }
     if (out != NULL) {
@@ -191,12 +197,14 @@ int main(int argc, char* argv[])
     if (list) {
         startlist(src, 4);
     }
+    logstart("asm", src);
     pass = 1;
     runpass(src);
     note(".");
 
     outf = fopen(tmppath, "w");
     if (outf == NULL) {
+        logbreak();
         printf("asm: cannot write %s\n", tmppath);
         return 1;
     }
@@ -225,8 +233,13 @@ int main(int argc, char* argv[])
     outf = NULL;
     if (rename(tmppath, outpath) != 0) {
         remove(tmppath);
+        logbreak();
         printf("asm: cannot write %s\n", outpath);
         return 1;
     }
+    for (n = 0; n < SEGS; ++n) {
+        outpc += segpc[n] - OVBASE;
+    }
+    logend(outpc - origin, "bytes");
     return 0;
 }

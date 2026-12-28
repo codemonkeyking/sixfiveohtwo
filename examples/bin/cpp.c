@@ -95,6 +95,7 @@ static unsigned dline;             /* the line a directive began on, for __LINE_
 static unsigned char indir;        /* 1 while a directive is handled: errors and __LINE__ use dline */
 
 #include "../src/cc/list.c"
+#include "../src/cc/log.c"
 
 static void fail2(const char* msg, const char* arg);
 static void fail(const char* msg);
@@ -121,6 +122,7 @@ static void fail2(const char* msg, const char* arg)
         fclose(fs[i].f);
     }
     nfiles = 0;
+    logbreak();
     e = fopen("/dev/stderr", "w");
     if (e != NULL) {
         fprintf(e, "%s:%u: %s%s\n", name, ln, msg, arg);
@@ -237,6 +239,7 @@ static int fch(void)
         }
         if (c == '\n') {
             ++in->line;
+            LOGLINE(128);
         }
         return c;
     }
@@ -1871,12 +1874,23 @@ int main(int argc, char* argv[])
     unsigned char slash;
     struct file* in;
 
-    i = (unsigned char)(argc == 3 && strcmp(argv[1], "-d") == 0);
-    if (argc != 2 + i) {
-        puts("usage: cpp [-d] file.c");
+    unsigned char list = 0;
+
+    for (i = 1; i + 1 < argc; ++i) {
+        if (strcmp(argv[i], "-d") == 0) {
+            list = 1;
+        } else if (strcmp(argv[i], "-p") == 0) {
+            ++i;
+            logplace = argv[i];
+        } else {
+            break;
+        }
+    }
+    if (i + 1 != argc) {
+        puts("usage: cpp [-d] [-p place] file.c");
         return 1;
     }
-    src = argv[1 + i];
+    src = argv[i];
     if (strlen(src) >= MAXPATH) {
         puts("cpp: the path is too long");
         return 1;
@@ -1887,9 +1901,10 @@ int main(int argc, char* argv[])
         printf("cpp: cannot open %s\n", src);
         return 1;
     }
-    if (argc == 3) {
+    if (list) {
         startlist(src, 2);
     }
+    logstart("cpp", src);
     slash = 0;
     for (i = 0; src[i] != 0; ++i) {
         if (src[i] == '/') {
@@ -1912,5 +1927,6 @@ int main(int argc, char* argv[])
     }
     fclose(in->f);
     note(".");
+    logend(loglines, "lines");
     return 0;
 }

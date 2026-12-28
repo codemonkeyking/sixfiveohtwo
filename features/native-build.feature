@@ -18,7 +18,7 @@ Feature: Native build (ADR 0100)
     And native build is on with the toolchain installed
     When I enter the shell command "hello"
     Then the shell shows "H"
-    And the shell shows "run -l /bin/hello.asm\nasm -d -o /bin/hello.img /bin/hello.asm\nhello\n"
+    And the shell shows "run -l /bin/hello.asm\n1/1 asm hello.asm 6 bytes\nhello\n"
     And the file "bin/hello.img" holds the bytes "00 0A A9 48 20 D2 FF 60"
     And there is no file "bin/hello"
 
@@ -260,6 +260,35 @@ Feature: Native build (ADR 0100)
     Then there is a file "hi.asm"
     And there is no file "a.out"
 
+  Scenario: cc tells how far it is
+    Given I write the file "src/hi.c":
+      """
+      #define N 1
+      int main(void) { return N - 1; }
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -o hi src/hi.c"
+    Then the shell shows "cc -o hi src/hi.c\n1/3 cpp hi.c 2 lines\n2/3 mcc hi.c "
+    And the shell shows " lines\n3/3 asm hi.c "
+    And the shell shows " bytes\n/$ "
+    When I enter the shell command "cc -q -o hi src/hi.c"
+    Then the shell prompt is "/$ "
+    And the shell shows "cc -q -o hi src/hi.c\n/$ "
+    When I enter the shell command "cc -S src/hi.c"
+    Then the shell shows "2/2 mcc hi.i "
+
+  Scenario: An error starts on a line of its own
+    Given I write the file "bad.c":
+      """
+      int main(void) {
+        int n;
+        return m;
+      }
+      """
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc bad.c"
+    Then the shell shows "\n2/3 mcc bad.c\nbad.c:3: undeclared: m\n/$ "
+
   Scenario: cc names the image and reports bad usage
     Given I write the file "hello.asm":
       """
@@ -272,7 +301,7 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "cc hello.asm"
     Then the file "a.out" holds the bytes "00 0A 60"
     When I enter the shell command "cc -E hello.asm"
-    Then the shell shows "usage: cc [-E] [-S] [-u] [-overlay|-paged] [-o out] file.c|file.asm"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-q] [-overlay|-paged] [-o out] file.c|file.asm"
 
   Scenario: A full build leaves a hand-written .asm beside the source alone
     Given I write the file "hi.asm":
@@ -357,7 +386,7 @@ Feature: Native build (ADR 0100)
     Given the root has the file "many.c" from "examples/mcc/many.c"
     And native build is on with the toolchain installed
     When I enter the shell command "cc -paged -overlay many.c"
-    Then the shell shows "usage: cc [-E] [-S] [-u] [-overlay|-paged] [-o out] file.c|file.asm"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-q] [-overlay|-paged] [-o out] file.c|file.asm"
     And there is no file "a.out"
 
   Scenario: A program that is built keeps its redirects and pipes

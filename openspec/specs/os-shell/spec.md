@@ -958,3 +958,10 @@ The value of `NAME=value` MAY hold spaces and special characters when they are q
 #### Scenario: A quoted value
 - **WHEN** the operator enters `F='a b'` and then `cat $F`
 - **THEN** the file `a b` is printed
+
+### Requirement: A queued line may be hidden
+The shell MUST run a queued line that starts with a space without showing it.
+
+#### Scenario: The stages of cc
+- **WHEN** `cc hi.c` queues its stages
+- **THEN** none of their commands is shown

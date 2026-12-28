@@ -748,6 +748,9 @@ echoq:
   BEQ eq_go
   JSR crout
 eq_go:
+  LDA LINE        ; one that starts with a space is not shown (ADR 0175)
+  CMP #$20
+  BEQ eq_end
   LDY #0
 eq_ch:
   LDA LINE,Y
@@ -758,6 +761,8 @@ eq_ch:
   BNE eq_ch
 eq_cr:
   JMP crout
+eq_end:
+  RTS
 
 ; Close every handle, leave full screen, and start a fresh text row in
 ; the shell color.
