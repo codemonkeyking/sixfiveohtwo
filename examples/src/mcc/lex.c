@@ -187,18 +187,20 @@ static int peek(void)
     return c;
 }
 
-static void add_lib(const char* base)
+/* add_lib remembers a library, and returns 0 if it was known. */
+static unsigned char add_lib(const char* base)
 {
     unsigned char i;
     for (i = 0; i < nlibs; ++i) {
         if (strcmp(libs[i], base) == 0) {
-            return;
+            return 0;
         }
     }
     if (nlibs == MAXLIBS) {
         fail("too many libraries");
     }
     strcpy(libs[nlibs++], base);
+    return 1;
 }
 
 /* rest reads up to stop, or to the end of the line for '\n', into buf, which has
@@ -304,6 +306,14 @@ static void directive(void)
     do {
         c = getch();
     } while (c >= 0 && c != '\n');
+    if (n < 3 || strcmp(name + n - 2, ".h") != 0) {
+        fail2("not a header: ", name);
+    }
+    name[n - 2] = 0;
+    if (!add_lib(name)) {
+        return;                 /* it has been read */
+    }
+    name[n - 2] = '.';
     if (depth >= MAXDEPTH) {
         fail("#include nested too deep");
     }
@@ -322,11 +332,6 @@ static void directive(void)
     in->len = 0;
     in->line = 1;
     ++depth;
-    if (n < 3 || strcmp(name + n - 2, ".h") != 0) {
-        fail2("not a header: ", name);
-    }
-    name[n - 2] = 0;
-    add_lib(name);
 }
 
 static int hexval(int c)
@@ -507,6 +512,9 @@ static void string(void)
         }
         if (c == '\\') {
             c = escape();
+            if (c == 0) {
+                ++nstr;         /* main() ends each label at a NUL */
+            }
         }
         pool_put((unsigned char)c);
     }

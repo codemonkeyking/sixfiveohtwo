@@ -13,3 +13,5 @@ target/
 # Games that rails saved
 examples/lib/rails/game
 examples/lib/rails/best
+# What tdd keeps while it runs
+examples/**/.tdd*

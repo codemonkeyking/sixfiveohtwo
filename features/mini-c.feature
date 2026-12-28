@@ -1051,3 +1051,37 @@ Feature: The mini-C compiler (ADR 0086)
       | return (((((((((((((((((((((x)))))))))))))))))))));                  |
       | return f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(f(x))))))))))))))))))));  |
       | {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{ |
+
+  Scenario: A header that is included again changes nothing
+    Given I write the file "own.h":
+      """
+      #include <stdio.h>
+      static FILE* log;
+      """
+    And I write the file "t.c":
+      """
+      #include <stdio.h>
+      #include "own.h"
+      #include <stdio.h>
+      int main(void) { puts("once"); return log != NULL; }
+      """
+    When I enter the shell command "cpp t.c > t.i"
+    And I enter the shell command "mcc t.i"
+    And I enter the shell command "./t.asm"
+    Then the shell shows "once"
+
+  Scenario: A string with a NUL inside leaves the others alone
+    Given I write the file "t.c":
+      """
+      #include <stdio.h>
+      int main(void) {
+        char* s = "a\0b\x00";
+        puts("first");
+        printf("%s %c %s\n", s, s[2], "last");
+        return 0;
+      }
+      """
+    When I enter the shell command "cpp t.c > t.i"
+    And I enter the shell command "mcc t.i"
+    And I enter the shell command "./t.asm"
+    Then the shell shows "first\na b last"

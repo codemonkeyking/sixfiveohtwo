@@ -50,8 +50,10 @@ impl Workshop {
             copy_all(&root, &examples.join(dir), dir, ".c");
         }
         let out = Rc::<RefCell<Vec<u8>>>::default();
+        let mut fs = Fs::open(root.path()).unwrap();
+        fs.native_build = true;
         let options = Options {
-            fs: Some(Fs::open(root.path()).unwrap()),
+            fs: Some(fs),
             start: Some(SHELL),
             cycle_limit: cycles,
             ..Options::default()
