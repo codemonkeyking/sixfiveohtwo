@@ -188,40 +188,27 @@ MCCOM:
 MCBOOL:
   LDA MCAC
   ORA MCACH
-  BEQ MCBOO1
-  LDA #$01
-MCBOO1:
-  STA MCAC
-  LDA #$00
-  STA MCACH
-  RTS
+  BEQ MCFALSE
+  BNE MCTRUE
 
 ; MCLNOT is logical ! on MCAC.
 MCLNOT:
   LDA MCAC
   ORA MCACH
-  BEQ MCLNO1
-  LDA #$00
-  BEQ MCLNO2
-MCLNO1:
-  LDA #$01
-MCLNO2:
-  STA MCAC
-  LDA #$00
-  STA MCACH
-  RTS
+  BEQ MCTRUE
 
-; MCFALSE and MCTRUE set MCAC to 0 and 1.
+; MCFALSE and MCTRUE set MCAC to 0 and 1. All compares, MCBOOL and MCLNOT end
+; here, and the zero flag has the value too: mcc tests it (ADR 0173).
 MCFALSE:
   LDA #$00
   STA MCAC
   STA MCACH
   RTS
 MCTRUE:
-  LDA #$01
-  STA MCAC
   LDA #$00
   STA MCACH
+  LDA #$01
+  STA MCAC
   RTS
 
 ; Signed compares. MCLT is left < right, MCGT is left > right.
@@ -349,7 +336,12 @@ MCPK:
   JSR MCIW
   JMP MCPUSH
 
-; MCKB sets MCAC to the byte in A; the MCxxB forms apply an operator to it.
+; MCKB sets MCAC to the byte in A, MCKZ and MCKO to 0 and 1; the MCxxB forms apply an operator to it.
+MCKZ:
+  LDA #$00
+  BEQ MCKB
+MCKO:
+  LDA #$01
 MCKB:
   STA MCAC
   LDA #$00
@@ -406,6 +398,16 @@ MCMV:
   STA MCT0
   LDA MCACH
   STA MCT0+1
+  RTS
+; MCMVA does so for a word in A and X.
+MCMVA:
+  TAY
+  LDA MCAC
+  STA MCT0
+  LDA MCACH
+  STA MCT0+1
+  STY MCAC
+  STX MCACH
   RTS
 MCADDD:
   LDA MCT0
