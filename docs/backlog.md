@@ -8,22 +8,21 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 4, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 2 | item 5, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 3 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
-| 4 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 5 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
-| 6 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 7 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
-| 8 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
-| 9 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
+| 1 | item 5, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 2 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 3 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 4 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 5 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 6 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
+| 7 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
+| 8 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
+| 9 | item 13, coverage of the C and assembly tests | Medium | Asked for on 2026-12-27; research first |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed.
 
 1. **Other years in `lunar`.** The other eleven animals, chosen by the clock, with the date of the new year from a table.
-4. **Breakpoints and steps in the monitor.** Stop at an address, run one instruction, and show names from the symbols that `asm` knows. The ROM has little room, so it could be a program in `/bin`.
 5. **The mouse in `vi`, and a gamepad.** `vi` could place the cursor and scroll by the mouse. The joystick port could take a gamepad of the host, which needs a dependency and so an ADR.
 6. **A game of falling blocks in text mode.** Inspired by Tetris, like the many versions for terminals that Unix systems had in the early 1990s: pieces of four blocks fall into a well on the 80×24 text page, and full rows go away. Keys to move, turn and drop, the next piece, a score, levels that get faster, and a list of the best scores in a file. In C beside `snake`, with a name, look and code of its own.
 7. **Chess against the machine.** The Atari 2600 had it as a cartridge, *Video Chess* (1979), with 4 KB of ROM and 128 bytes of RAM. A person plays against the machine, with all rules (castling, en passant, promotion, draws) and levels that take longer. One opponent, two boards: text and hires.
@@ -45,3 +44,8 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **To solve by hand.** A board with the notations that are common in solving: small candidate numbers in a cell, set by the person or filled in, and marks such as a highlighted number or a wrong entry. Hints on request, which name the next step and why it holds before they give the number away.
     - **The solver.** It reasons as a person does, so that it does not rely only on brute force: single candidates, the only place in a row, column or box, pairs and triples, pointing pairs, and perhaps X-wings. Only when none of these helps does it guess and go back. The same steps give the hints and the grade.
     - **First task.** The solver, with tests of its own in C ([ADR 0183](adr/0183-tests-in-the-machine.md)): one puzzle for each kind of step, and a measure of how long a hard one takes.
+13. **Coverage of the C and assembly tests.** Research how to measure which code of `examples/` its tests run. There are few unit tests so far, and nothing tells how many of the code paths they cover; the 90% of `make test` is for the Rust code in `crates/` only.
+    - **What there is.** `six -profile` ([ADR 0176](adr/0176-profile-and-pictures-at-ticks.md)) already sees the processor before each instruction, and the host assembler knows the address of each label. `make tdd` runs the tests in the machine ([ADR 0183](adr/0183-tests-in-the-machine.md)).
+    - **To find out.** How to get from an address back to a line of the source: for assembly through includes and macros, and for C through `mcc`, which would have to note its lines in the assembly. Whether to count lines, or also both ways of each branch, since a line can run without all its paths. How to count code in overlays, which share addresses, and code that a test includes from a program. How to add up the runs of many tests, and what it costs in time.
+    - **What should come out.** A percentage for each file and the lines that never ran, in a form that a person can read in the terminal. Then decide whether a gate should ask for a minimum.
+    - **First task.** Coverage of one assembly file by its test, as a list of lines that did not run, before anything is changed in `mcc`.

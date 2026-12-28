@@ -71,7 +71,7 @@ fn the_loader_ends_below_the_shapes() {
 fn the_rom_holds_nothing_of_the_shell() {
     for (name, source) in IMAGES {
         let used = used(source);
-        for addr in [0xd870, 0xea1c, 0xef33, 0xfc20] {
+        for addr in [0xd8ca, 0xea1c, 0xef33, 0xfc20] {
             assert!(!used[addr], "the {name} writes ${addr:04X}");
         }
         let (c, _) = assembled(source);
@@ -165,15 +165,15 @@ fn sections_do_not_overlap() {
 }
 
 /// The bytes of $D000-$FFFF that no image writes. The minimums only go down
-/// with an ADR: 0114, 0116, 0118 to 0120, 0122, 0126 to 0128. ADR 0153
+/// with an ADR: 0114, 0116, 0118 to 0120, 0122, 0126 to 0128, 0187. ADR 0153
 /// raised them, and so did the change pack-the-rom.
 #[test]
 fn free_rom_does_not_shrink() {
     let all = IMAGES.map(|(_, source)| used(source));
     let free = |addr: &usize| all.iter().all(|used| !used[*addr]);
     for (name, range, least) in [
-        ("ROM", 0xd000..=0xffff, 1292),
-        ("monitor extension window", 0xd000..=0xd8ff, 146),
+        ("ROM", 0xd000..=0xffff, 1105),
+        ("monitor extension window", 0xd000..=0xd8ff, 54),
         ("shell window", 0xd900..=0xe7ff, 120),
         ("loader window", 0xe9c2..=0xedff, 93),
     ] {

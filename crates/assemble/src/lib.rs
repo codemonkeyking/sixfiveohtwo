@@ -184,6 +184,36 @@ pub fn routines(source: &[u8], options: &Options) -> Result<Routines, Error> {
     })
 }
 
+/// What the names of a program stand for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Names {
+    /// The labels in main memory, by their address.
+    pub labels: Vec<(String, u16)>,
+    /// The constants that can be an address outside the zero page, by name.
+    pub constants: Vec<(String, u16)>,
+    /// Behind the last byte.
+    pub end: usize,
+}
+
+/// Assembles a source and gives its names. Those of overlays are left out, since
+/// they share their addresses.
+pub fn names(source: &[u8], options: &Options) -> Result<Names, Error> {
+    let program = build(source, options)?;
+    let text = |name: &[u8]| String::from_utf8_lossy(name).into_owned();
+    let labels = program.labels.iter();
+    let mut labels: Vec<_> = labels.map(|(name, at)| (text(name), *at)).collect();
+    labels.sort_by_key(|&(_, at)| at);
+    let constants = program.constants.iter();
+    let mut constants: Vec<_> = constants.map(|(name, at)| (text(name), *at)).collect();
+    constants.sort();
+    let last = program.writes.last();
+    Ok(Names {
+        labels,
+        constants,
+        end: last.map_or(0, |(addr, bytes)| usize::from(*addr) + bytes.len()),
+    })
+}
+
 /// The section that lines belong to: main memory, or a segment, whose position
 /// survives a visit to another section.
 #[derive(Default)]
@@ -388,6 +418,8 @@ struct Program {
     go: Option<u16>,
     /// The labels in main memory, in order.
     labels: Vec<(Vec<u8>, u16)>,
+    /// The constants above the zero page.
+    constants: Vec<(Vec<u8>, u16)>,
     /// The names that a JSR has, and those whose address is taken.
     called: HashSet<Vec<u8>>,
     /// Jumps and branches in main memory, and the names that they have.
@@ -475,6 +507,7 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
         segments: BTreeMap::new(),
         go: None,
         labels: Vec::new(),
+        constants: Vec::new(),
         called: HashSet::new(),
         jumps: Vec::new(),
     };
@@ -491,6 +524,11 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
             continue;
         }
         program.note(line, pc, sections.segment.is_none());
+        if let Some((name, _)) = constant(line)
+            && let Some(addr @ 0x0100..) = labels.address(name)
+        {
+            program.constants.push((name.to_vec(), addr));
+        }
         let emitted = match instruction(line).map(|(name, operand)| encode::grown(name, operand)) {
             Some(Ok(Some((op, target)))) => {
                 Emit::Bytes(branches.encode(op, pc, value(&target, &labels)?))

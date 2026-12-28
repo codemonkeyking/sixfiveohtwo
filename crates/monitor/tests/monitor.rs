@@ -245,7 +245,7 @@ fn line_entry_takes_hex() {
 }
 
 #[test]
-fn listing_and_assembly_make_no_request() {
+fn listing_and_assembly_ask_only_for_names() {
     let mut computer = Computer::new();
     computer.cpu.core.pc = MON;
     let mut keys = b"D A00.A10\rA00: LDA #01\rRTS\r\r".iter().copied();
@@ -254,7 +254,14 @@ fn listing_and_assembly_make_no_request() {
         read_key: Some(&mut next),
         ..HostedOptions::default()
     };
-    let result = computer.run_hosted(0xffff, &mut options);
+    let result = loop {
+        let result = computer.run_hosted(0xffff, &mut options);
+        let request = &mut computer.cpu.core.memory[REQ_BYTE];
+        if *request != 37 {
+            break result;
+        }
+        *request = 0;
+    };
     let core = &computer.cpu.core;
     assert_eq!(
         (result.stop, core.pc, keys.len()),

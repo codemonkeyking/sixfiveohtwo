@@ -69,6 +69,8 @@ pub struct Fs {
     pub temp_dir: PathBuf,
     /// Without it C programs are refused.
     pub compile: Option<Compiler>,
+    /// The assembly of a C source, for the names of its functions.
+    pub assembly: Option<Compiler>,
     /// The host directory of system includes (include/kernal.asm and the like).
     /// An .asm file in the root may include files inside the root and inside
     /// this directory, and nowhere else.
@@ -156,6 +158,7 @@ impl Fs {
             staged: Vec::new(),
             temp_dir: std::env::temp_dir(),
             compile: None,
+            assembly: None,
             include_dir: None,
             serial: Serial::default(),
             now: Box::new(LocalTime::now),

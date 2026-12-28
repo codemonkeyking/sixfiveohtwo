@@ -1,7 +1,8 @@
 ; Resident hex monitor at $F000. Yield RTS at $F7F0.
 ; Line $0200 length $3B. Latch $27. Request $93 (not VIDMOD $28, ADR 0063).
 ; Addrs $29-$2C.
-; Stop $2D opcode $2E. Operator shadow $2F-$36.
+; Stop $2D (0 returned, 1 BRK, 2 unknown opcode, 3 break, 4 a step, 5 nothing to
+; go on with) opcode $2E; a request takes in $2D whether it has an address. Operator shadow $2F-$36.
 ; Assemble continue $1F; next PC $20/$21.
 ; Input cursor (RDKCUR in the monitor extension): color pointer $90/$91,
 ; saved color $92. Only live while get_line waits at RDKEY.
@@ -21,6 +22,8 @@ CLSCMD = $D006
 COLDCLR = $D009
 ASMCONT = $D00C
 RDKCUR = $D00F
+DISROW = $D012
+PRBUF = $D015
 KTEXT = $FFC0
 
 * = $F000
@@ -101,12 +104,37 @@ ds_notr:
   BCS ds_notdcmd
   JMP cmd_d
 ds_notdcmd:
-  JSR is_g_only
-  BCC bad
-  JSR is_g_space
+  LDA #$47        ; G alone goes on
+  JSR is_cmd
   BCS ds_notgs
-  JMP cmd_g
+  LDX #32
+  BNE ds_run
 ds_notgs:
+  LDA #$53        ; S: a step
+  JSR is_cmd
+  BCS ds_nots
+  LDX #33
+  BNE ds_run
+ds_nots:
+  LDA #$4E        ; N: a step over a call
+  JSR is_cmd
+  BCS ds_notn
+  LDX #34
+ds_run:
+  JMP cmd_run
+ds_notn:
+  JSR peek        ; BP: breakpoints
+  JSR toupper
+  CMP #$42
+  BNE ds_notbp
+  INC $3C
+  LDA #$50
+  JSR is_cmd
+  BCS ds_not_p
+  JMP cmd_bp
+ds_not_p:
+  DEC $3C
+ds_notbp:
   JSR try_addr_g
   BCS ds_notag
   JMP do_go
@@ -240,6 +268,8 @@ parse_num:
   BEQ pa_rts
   LDY $3C
   LDA buffer,Y
+  CMP #$40
+  BEQ pa_name
   CMP #$24
   BNE pa_go
   INC $3C
@@ -262,6 +292,9 @@ pa_lp:
   JSR shl4
   INC $3C
   JMP pa_lp
+pa_name:         ; @name: the host knows the names of the program
+  LDA #36
+  JSR ask
 pa_end:
   LDA #0
   CMP $39        ; carry set without a digit
@@ -382,14 +415,14 @@ is_r:
   LDX #W_R
   BNE word_at
 
-is_g_only:
-  LDX #W_G
-  BNE word_at
-
+; Carry clear and $3C behind it when the letter in A is the next word.
 is_d:
+  LDA #$44
+is_cmd:
+  STA $38
   JSR peek
   JSR toupper
-  CMP #$44
+  CMP $38
   BNE flag_no
   LDY $3C
   INY
@@ -408,22 +441,6 @@ s_yes:
   RTS
 flag_no:
   SEC
-  RTS
-
-is_g_space:
-  JSR peek
-  JSR toupper
-  CMP #$47
-  BNE flag_no
-  LDY $3C
-  INY
-  CPY $3B
-  BEQ flag_no
-  LDA buffer,Y
-  CMP #$20
-  BNE flag_no
-  STY $3C
-  CLC
   RTS
 
 ; $3F keeps the line length: parse_addr's shl4 uses $38.
@@ -524,20 +541,31 @@ try_one:
   CLC
   RTS
 
-cmd_g:
-  JSR parse_addr
+; G, S and N, whose request is in X, with an address or without.
+cmd_run:
+  TXA
+  PHA
+  JSR opt_addr
+  PLA
   BCS bad_jmp
-  JSR rest_empty
-  BNE bad_jmp
+  CMP #32
+  BNE do_ask
+  LDX $2D
+  BEQ do_ask
 do_go:
-  LDA #1
-  STA MONREQ
-  JSR YIELD
+  LDA #1          ; G with an address
+do_ask:
+  JSR ask
 go_done:
+  LDA $2D
+  CMP #5
+  BEQ bad_jmp
   JSR KTEXT
   JSR print_state
   LDA $2D
   BEQ cg_out
+  CMP #4
+  BEQ cg_where
   CMP #1
   BEQ cg_brk
   CMP #3
@@ -554,8 +582,45 @@ cg_int:
   LDY #S_INT
 cg_say:
   JSR print_y
-  JMP crout
+  JSR crout
+cg_where:         ; the host wrote the registers and the place
+  JSR PRBUF
+  LDA $32
+  STA $29
+  LDA $33
+  STA $2A
+  JMP DISROW
 cg_out:
+  RTS
+
+; BP lists the breakpoints. With an address it first sets one there, or takes it
+; away.
+cmd_bp:
+  JSR opt_addr
+  BCS bad_jmp
+  LDA #35
+  JSR ask
+  JMP PRBUF
+
+ask:
+  STA MONREQ
+  JMP YIELD
+
+; The rest of the line may be an address: $2D = 1 and the address in $29/$2A. Carry
+; set: it is something else.
+opt_addr:
+  LDA #0
+  STA $2D
+  JSR rest_empty
+  CLC
+  BEQ cg_out
+  JSR parse_addr
+  BCS cg_out
+  INC $2D
+  JSR rest_empty
+  CLC
+  BEQ cg_out
+  SEC
   RTS
 
 bad_jmp:
@@ -806,17 +871,14 @@ print_y:
 W_X      = 0
 W_Q      = 2
 W_R      = 4
-W_G      = 6
-W_QUIT   = 8
-W_EXIT   = 13
+W_QUIT   = 6
+W_EXIT   = 11
 words:
   .text "X"
   .byte 0
   .text "Q"
   .byte 0
   .text "R"
-  .byte 0
-  .text "G"
   .byte 0
   .text "QUIT"
   .byte 0

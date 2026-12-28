@@ -16,6 +16,11 @@ pub struct Labels {
 }
 
 impl Labels {
+    /// The value of a name that can be an address.
+    pub fn address(&self, name: &[u8]) -> Option<u16> {
+        u16::try_from(*self.values.get(name)?).ok()
+    }
+
     pub fn has(&self, name: &[u8]) -> bool {
         self.values.contains_key(name)
     }

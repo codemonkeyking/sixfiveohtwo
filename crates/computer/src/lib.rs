@@ -15,7 +15,7 @@ use six_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
 use six_text::{init_font, init_palette};
 use six_video::Video;
 
-pub use devices::Devices;
+pub use devices::{Devices, Suspended};
 
 pub const RDKEY: u16 = 0xfd0c;
 /// Where RDKEY reads the key latch, after its standard-input check (ADR 0068).
