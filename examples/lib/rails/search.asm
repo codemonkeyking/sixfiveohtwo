@@ -1,6 +1,6 @@
 ; search.asm - the ways from a railroad's track, for ../../bin/rails.c (ADR 0177).
 ;
-; unsigned char search(unsigned char kind, unsigned start, unsigned goal)
+; unsigned char find(unsigned char kind, unsigned start, unsigned goal)
 ;
 ; Finds the ways from all that the railroad has, or from one milepost, until the
 ; one to goal is known. Returns what it costs, or FAR. The mileposts with the
@@ -16,7 +16,12 @@ RSROW   = 33            ; a row and one: what the pointers are before a milepost
 ; GV_name+65503 below is RSROW before the name: a sum has 16 bits.
 RSRUN   = 1             ; TO_RUN
 RSJOIN  = 2             ; TO_JOIN
-RSCITY  = 3             ; CITYFEE
+RSLENT  = 2             ; what a piece of another railroad counts
+RSCITY  = 3             ; CITYFEE, with
+RSFEE   = 7             ; the marks of gates() above these bits:
+RSIN    = $80           ; NOENTRY
+RSOUT   = $40           ; NOSTART
+RSPASS  = $20           ; NOPASS
 
 RSOPEN  = $D8           ; pointers to open[], toll[], from[] and cost[], RSROW before
 RSTOLL  = $DA           ; the milepost
@@ -29,12 +34,12 @@ RSWAIT  = $E6           ; mileposts with a way whose cost is not known
 RSLEVEL = $E8           ; 1 + the cost that is looked at
 RSHOW   = $E9           ; kind
 RSBACK  = $EA           ; a way led back to before the place of the search
-RSHERE  = $EB           ; the toll of the milepost
+RSHERE  = $EB           ; 0 for open land, 1 for a city, $FF for one that no new track leaves
 RSWAY   = $EC           ; index of the neighbor in RSOFF
 RSEND   = $ED           ; and where the neighbors of this row end
 RSVALUE = $EE
 
-F_search:
+F_find:
   LDY #$00
   STY RSBACK
   STY RSWAIT
@@ -225,7 +230,26 @@ RSGOON1:
   ADC RSN+1
   STA RSTOLL+1
   LDA (RSTOLL),Y
-  STA RSHERE
+  LDX #$00
+  TAY
+  AND #RSFEE
+  CMP #RSCITY
+  BNE RSGOON3
+  INX
+  TYA
+  LDY #RSOUT
+  STY RSVALUE
+  LDY RSLEVEL           ; new track came in if this has a cost
+  DEY
+  BEQ RSGOON2
+  LDY #RSPASS
+  STY RSVALUE
+RSGOON2:
+  AND RSVALUE
+  BEQ RSGOON3
+  LDX #$FF
+RSGOON3:
+  STX RSHERE
   LDX #$00              ; a row that is moved to the right
   LDA RSN
   AND #$20
@@ -253,7 +277,7 @@ RSNO:
   RTS
 RSNONE:
   LDA #$FF              ; no way leads to the goal
-  BNE RSDONE
+  JMP RSDONE
 
 ; A way may lead on to the neighbor X, whose place behind the pointers is Y.
 RSREACH:
@@ -272,19 +296,37 @@ RSREACH:
   TAX
   AND GV_bit
   BNE RSOWNER
+  CPX #$00
+  BEQ RSNEW
+  LDA RSHOW             ; another has it: TO_RUN and TO_REACH may use that
+  LSR A
+  BCC RSSKIP
+  LDA #RSLENT
+  CLC
+  ADC RSLEVEL
+  BNE RSBETTER
+RSNEW:
   LDA RSHOW
   CMP #RSRUN
   BEQ RSSKIP
   LDA (RSTOLL),Y
   BEQ RSSKIP            ; water
-  CPX #$00
-  BEQ RSPAY
-  CMP #RSCITY           ; another has it, which only a city allows
-  BEQ RSPAY
-  LDX RSHERE
-  CPX #RSCITY
+  TAX
+  AND #RSFEE
+  CMP #RSCITY
+  BNE RSLAND
+  LDA RSHERE
+  BNE RSPAY             ; from city to city is always free
+  TXA
+  AND #RSIN
   BNE RSSKIP
+  BEQ RSPAY
+RSLAND:
+  LDA RSHERE
+  BMI RSSKIP
 RSPAY:
+  TXA
+  AND #RSFEE
   CLC
   ADC RSLEVEL
 RSBETTER:

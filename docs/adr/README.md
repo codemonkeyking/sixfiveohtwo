@@ -184,3 +184,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0178](0178-a-player-for-tunes.md) | A player for tunes, and abc notation | Accepted |
 | [0179](0179-fast-hires-text.md) | Fast text on the hires pages | Accepted |
 | [0180](0180-pictures-panels-and-outlines.md) | Libraries for pictures, panels and outlines | Accepted |
+| [0181](0181-track-has-one-owner.md) | Track in rails has one owner, and others pay to use it | Accepted |

@@ -21,11 +21,11 @@ fn with_the_game_and(functions: &str, body: &str) -> String {
     );
     let w = Workshop::with_source(&source);
     w.root.copy("examples/bin/rails.c", "bin/rails.c");
-    let out = w.build("").enter("./prog");
-    let out = out
+    let all = w.build("").enter("./prog");
+    let out = all
         .strip_prefix("./prog\n")
         .and_then(|out| out.strip_suffix("/$ "));
-    out.unwrap().to_owned()
+    out.unwrap_or_else(|| panic!("{all:?}")).to_owned()
 }
 
 fn numbers(line: &str) -> Vec<usize> {
@@ -46,8 +46,8 @@ fn neighbors(n: usize) -> [usize; 6] {
 }
 
 /// The cost of the cheapest way to every milepost, 255 where none leads. `price`
-/// says what a step costs, if it is allowed.
-fn cheapest(starts: &[usize], price: impl Fn(usize, usize) -> Option<usize>) -> Vec<usize> {
+/// says what a step costs, if it is allowed, after what the way there costs.
+fn cheapest(starts: &[usize], price: impl Fn(usize, usize, usize) -> Option<usize>) -> Vec<usize> {
     let mut costs = vec![255; POSTS];
     let mut open: BTreeSet<(usize, usize)> = starts.iter().map(|&n| (0, n)).collect();
     while let Some((cost, n)) = open.pop_first() {
@@ -56,10 +56,53 @@ fn cheapest(starts: &[usize], price: impl Fn(usize, usize) -> Option<usize>) -> 
         }
         costs[n] = cost;
         for m in neighbors(n) {
-            open.extend(price(n, m).map(|more| (cost + more, m)));
+            open.extend(price(cost, n, m).map(|more| (cost + more, m)));
         }
     }
     costs
+}
+
+/// Who has each piece of track, a bit for each railroad, by milepost and direction.
+type Owners = Vec<[usize; 6]>;
+
+/// What new track from n to m costs a railroad, or 0 for its own. A piece has one
+/// owner. Who has track at a city may lay more while a piece stays free for each
+/// of the others that has none, and the last one of a home is kept for its
+/// railroad. Pieces between two cities are free.
+fn price(
+    toll: &[usize],
+    owners: &Owners,
+    homes: &[usize],
+    who: usize,
+    cost: usize,
+    (n, m): (usize, usize),
+) -> Option<usize> {
+    let d = neighbors(n).iter().position(|&x| x == m).unwrap();
+    if owners[n][d] >> who & 1 == 1 {
+        return Some(0);
+    }
+    let city = |n: usize| toll[n] == 3;
+    let may = |n: usize, passes: bool| {
+        let free = (0..6).filter(|&d| {
+            let m = neighbors(n)[d];
+            owners[n][d] == 0 && toll[m] > 0 && !city(m)
+        });
+        let has = |k: usize| owners[n].iter().any(|o| o >> k & 1 == 1);
+        let lacks: Vec<_> = (0..homes.len()).filter(|&k| k != who && !has(k)).collect();
+        let at_home = lacks.iter().filter(|&&k| homes[k] == n).count();
+        let kept = if has(who) || passes {
+            lacks.len()
+        } else {
+            at_home
+        };
+        free.count() > kept + usize::from(passes)
+    };
+    let allowed = match (city(n), city(m)) {
+        (true, false) => may(n, cost > 0),
+        (false, true) => may(m, false),
+        _ => true,
+    };
+    (toll[m] > 0 && owners[n][d] == 0 && allowed).then_some(toll[m])
 }
 
 /// The search finds what another one finds, over open land, over track of its own,
@@ -97,20 +140,12 @@ fn the_ways_are_the_cheapest() {
     // Lay the four ways again here, and compare each with the cheapest.
     let mut owners = vec![[0; 6]; POSTS];
     let mut nets = [vec![], vec![]];
+    let homes = [lines[1][1], lines[2][1]];
     for line in &lines[1..5] {
         let (who, home, steps) = (line[0], line[1], &line[3..]);
         assert_eq!(steps.len(), line[2]);
         nets[who].push(home);
-        let price = |n: usize, m: usize| {
-            let d = neighbors(n).iter().position(|&x| x == m).unwrap();
-            let owner = owners[n][d];
-            let shared = toll[n] == 3 || toll[m] == 3;
-            if owner >> who & 1 == 1 {
-                Some(0)
-            } else {
-                (toll[m] > 0 && (owner == 0 || shared)).then_some(toll[m])
-            }
-        };
+        let price = |cost, n, m| price(toll, &owners, &homes, who, cost, (n, m));
         let costs = cheapest(&nets[who], price);
         // It is walked backwards from the goal, which only the game knows: try
         // every place that the railroad has as the start.
@@ -121,7 +156,7 @@ fn the_ways_are_the_cheapest() {
                 if !(32..POSTS - 32).contains(&m) {
                     return None; // off the map
                 }
-                sum += price(n, m)?;
+                sum += price(sum, n, m)?;
                 n = m;
             }
             (costs[n] == sum && toll[n] == 3).then_some(start)
@@ -143,22 +178,85 @@ fn the_ways_are_the_cheapest() {
         }
     }
     let who = 1;
-    let any = cheapest(&nets[who], |n, m| {
-        let d = neighbors(n).iter().position(|&x| x == m).unwrap();
-        let owner = owners[n][d];
-        let shared = toll[n] == 3 || toll[m] == 3;
-        if owner >> who & 1 == 1 {
-            Some(0)
-        } else {
-            (toll[m] > 0 && (owner == 0 || shared)).then_some(toll[m])
-        }
+    let any = cheapest(&nets[who], |cost, n, m| {
+        price(toll, &owners, &homes, who, cost, (n, m))
     });
     assert_eq!(lines[6], any);
-    let run = cheapest(&[nets[who][0]], |n, m| {
+    let run = cheapest(&[nets[who][0]], |_, n, m| {
         let d = neighbors(n).iter().position(|&x| x == m).unwrap();
-        (owners[n][d] >> who & 1 == 1).then_some(1)
+        let own = owners[n][d] >> who & 1 == 1;
+        (owners[n][d] > 0).then_some(if own { 1 } else { 2 })
     });
     assert_eq!(lines[7], run);
+}
+
+/// Four railroads that lay track to every city, in turns and with all the money
+/// they want, share no piece, and each can still run to every city.
+#[test]
+fn no_city_is_shut_off() {
+    let out = with_the_game(
+        "unsigned n; unsigned char i, k; unsigned char left = 0;\ncount = 4;\ndraw_map();\nset_up(0);\n\
+         for (n = 0; n < POSTS; ++n) printf(\"%d \", toll[n]);\nputs(\"\");\n\
+         for (i = 0; i < CITIES; ++i) for (who = 0; who < 4; ++who) {\n\
+         me = &roads[who]; bit = 1 << who; me->funds = me->cash = 200; k = (i * 7 + who * 5) % CITIES;\n\
+         if (search(TO_REACH, 0, post[k]) == FAR) { ++left; } else { trace(post[k]); lay(); } }\n\
+         for (who = 0; who < 4; ++who) {\nbit = 1 << who; search(TO_RUN, post[homes[who]], 0);\n\
+         for (i = 0; i < CITIES; ++i) left += cost[post[i]] == FAR;\n}\n\
+         printf(\"%d\\n\", left);\n\
+         for (n = 0; n < WAYS * POSTS; ++n) printf(\"%d \", track[n]);\nputs(\"\");\n\
+         for (n = 0; n < POSTS; ++n) printf(\"%d \", net[n]);\nputs(\"\");\n",
+    );
+    let lines: Vec<_> = out.lines().map(numbers).collect();
+    let [toll, left, track, net] = &lines[..] else {
+        panic!("{out}")
+    };
+    assert_eq!(left, &[0], "somebody is shut off");
+    let track: Vec<_> = track.chunks(POSTS).collect();
+    let (mut laid, mut there) = (0, 0);
+    for n in (32..POSTS - 32).filter(|&n| toll[n] > 0) {
+        for (d, m) in neighbors(n).into_iter().enumerate() {
+            let owner = track[d][n];
+            assert!(
+                owner == 0 || owner.is_power_of_two(),
+                "{n}, way {d}: {owner}"
+            );
+            assert_eq!(owner, track[(d + 3) % 6][m], "{n}, way {d}");
+            laid += usize::from(owner > 0);
+        }
+        if toll[n] == 3 {
+            there += net[n].count_ones();
+        }
+    }
+    assert!(laid > 400 && there > 40, "{laid} {there}");
+}
+
+/// Track of others is open for a dollar a piece, which its owner gets.
+#[test]
+fn the_track_of_others_costs_a_fee() {
+    // It shows frames on its way, so it leaves what it finds on page 2.
+    let source = "#define main game\n#include \"rails.c\"\n#undef main
+        static unsigned char out[7];
+        int main(void) {
+            TMRPER = JIFFY; TMRCTL = TMRRUN; count = 2; draw_map(); set_up(0);
+            who = 0; me = roads; bit = 1; me->funds = me->cash = 200;
+            search(TO_LAY, 0, post[3]); trace(post[3]); out[0] = steps; lay();
+            who = 1; me = &roads[1]; bit = 2; me->at = post[0]; me->cash = 50; me->moves = 99;
+            roads[0].cash = 10; me->load[0] = me->load[1] = COAL;
+            me->good[0] = me->good[1] = me->good[2] = FISH;
+            out[1] = search(TO_LAY, post[0], post[3]) > 0;
+            out[2] = search(TO_RUN, me->at, post[3]); trace(post[3]); run();
+            out[3] = me->cash; out[4] = roads[0].cash; out[5] = me->at == post[3];
+            out[6] = net[post[4]] & 2;
+            mm_stash(out, BANKP2, 0, 7); TMRCTL = 0; return 0; }";
+    let w = Workshop::with_source(source);
+    w.root.copy("examples/bin/rails.c", "bin/rails.c");
+    let mut s = Show::image(&w.build("").image(), EVENING, Disc::default());
+    s.finish();
+    let steps = s.page_2()[0];
+    assert!(steps > 5);
+    // The way to lay costs money, the way to run counts double and pays by the piece.
+    let want = [steps, 1, 2 * steps, 50 - steps, 10 + steps, 1, 0];
+    assert_eq!(s.page_2()[..7], want);
 }
 
 /// From a place that a person has chosen all pieces are new, also to one that the
@@ -183,7 +281,7 @@ fn a_chosen_start_closes_a_loop() {
     for line in [first, second] {
         let (start, goal) = (line[1], line[2]);
         let old = laid.clone();
-        let costs = cheapest(&[start], |n, m| {
+        let costs = cheapest(&[start], |_, n, m| {
             (toll[m] > 0 && !old.contains(&(n, m))).then_some(toll[m])
         });
         let mut n = start;
