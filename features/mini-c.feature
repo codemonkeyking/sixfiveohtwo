@@ -111,7 +111,7 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: No argument prints the usage
     When I enter the shell command "mcc"
-    Then the shell shows "usage: mcc [-overlay|-paged] [-segsize bytes] [-p place] file.c|file.i"
+    Then the shell shows "usage: mcc [-g] [-overlay|-paged] [-segsize bytes] [-p place] file.c|file.i"
 
   Scenario: Arithmetic and bitwise operators
     Given the root has the file "ops.c" from "examples/mcc/ops.c"
@@ -1085,3 +1085,29 @@ Feature: The mini-C compiler (ADR 0086)
     And I enter the shell command "mcc t.i"
     And I enter the shell command "./t.asm"
     Then the shell shows "first\na b last"
+
+  Scenario: The lines of the source stand in the assembly on request
+    Given I write the file "t.c":
+      """
+      #include "own.h"
+      int main(void)
+      {
+        while (n)
+          --n;
+        return one();
+      }
+      """
+    And I write text "int n;\nint one(void) { return 1; }\n" to "own.h"
+    When I enter the shell command "cpp t.c > t.i"
+    And I enter the shell command "mcc -g t.i"
+    Then the file "t.asm" contains ";@2 own.h\nF_one:\n"
+    And the file "t.asm" contains ";@4 t.c\nL_"
+    And the file "t.asm" contains ";@5 t.c\n"
+    And the file "t.asm" contains ";@3 t.c\nF_main:\n"
+    And the file "t.asm" contains ";@7 t.c\n  LDA #$00\n"
+    Given the root has the file "bin/asm" from "examples/bin/asm"
+    When I enter the shell command "asm -o with t.asm"
+    And I enter the shell command "mcc t.i"
+    Then the file "t.asm" does not contain ";@"
+    When I enter the shell command "asm -o without t.asm"
+    Then the file "with" is the same as "without"

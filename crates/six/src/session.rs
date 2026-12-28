@@ -1,9 +1,11 @@
 use std::ffi::OsString;
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread;
 
 use six_assemble::hostfile::{self, absolute};
-use six_assemble::{Options as Sources, routines};
+use six_assemble::{Options as Sources, listing, routines};
 use six_cc::Compiler;
 use six_clock::Clock;
 use six_computer::Computer;
@@ -14,6 +16,7 @@ use six_serial::Tcp;
 use six_window::Screen;
 
 use crate::audio::Audio;
+use crate::coverage::Coverage;
 use crate::interrupt::Interrupt;
 use crate::live::Live;
 use crate::options::Launch;
@@ -85,6 +88,19 @@ fn cache_dir(var: impl Fn(&str) -> Option<OsString>, mac: bool) -> Option<PathBu
     Some(dir.join("six"))
 }
 
+fn is_c(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension == "c")
+}
+
+/// Where the includes of a source are.
+fn sources<'a>(file: &'a Path, root: Option<&'a Path>) -> Sources<'a> {
+    Sources {
+        dir: file.parent(),
+        root,
+        allow: None,
+    }
+}
+
 /// The tools of a root, for its C programs.
 fn compiler(
     root: &Path,
@@ -99,30 +115,82 @@ fn compiler(
 }
 
 impl Launch {
+    /// Reads the source of a program to follow: its text, and where it is.
+    fn followed_source(
+        &self,
+        path: &Path,
+        include: Option<PathBuf>,
+        lines: bool,
+    ) -> Result<(Vec<u8>, PathBuf), String> {
+        let body = match &self.root {
+            Some(root) if is_c(path) => {
+                let tools = compiler(root, include, |_| None)?;
+                if lines {
+                    tools.assembly_with_lines(path)?
+                } else {
+                    tools.assembly(path)?
+                }
+            }
+            None if is_c(path) => {
+                return Err(format!("a C program needs -root: {}", path.display()));
+            }
+            _ => hostfile::read(path)?,
+        };
+        Ok((body, absolute(path).map_err(|err| err.to_string())?))
+    }
+
     /// Reads the source that is to be profiled.
     pub(crate) fn profile(&self, system: &System) -> Result<Option<Profile>, String> {
         let Some(path) = &self.profile else {
             return Ok(None);
         };
-        let c = path.extension().is_some_and(|extension| extension == "c");
-        let read = match &self.root {
-            Some(root) if c => compiler(root, self.include_dir(system), |_| None)
-                .and_then(|tools| tools.assembly(path)),
-            None if c => Err(format!("a C program needs -root: {}", path.display())),
-            _ => hostfile::read(path),
-        };
         let root = self.root.as_ref().and_then(|root| absolute(root).ok());
-        let file = absolute(path).map_err(|err| format!("-profile: {err}"))?;
-        let options = Sources {
-            dir: file.parent(),
-            root: root.as_deref(),
-            allow: None,
-        };
-        let routines = read.and_then(|body| {
-            routines(&body, &options).map_err(|err| format!("{}: {err}", path.display()))
+        let read = self.followed_source(path, self.include_dir(system), false);
+        let routines = read.and_then(|(body, file)| {
+            let found = routines(&body, &sources(&file, root.as_deref()));
+            found.map_err(|err| format!("{}: {err}", path.display()))
         });
         let routines = routines.map_err(|err| format!("-profile: {err}"))?;
-        Ok(Some(Profile::new(&routines, c)))
+        Ok(Some(Profile::new(&routines, is_c(path))))
+    }
+
+    /// Reads the sources whose lines are looked for.
+    pub(crate) fn coverage(&self, system: &System) -> Result<Option<Coverage>, String> {
+        if self.coverage.is_empty() {
+            return Ok(None);
+        }
+        let root = self.root.as_ref().and_then(|root| absolute(root).ok());
+        let names = self.followed();
+        for (n, name) in names.iter().enumerate() {
+            if names[..n].contains(name) {
+                return Err(format!("-coverage: two programs with the name {name}"));
+            }
+        }
+        let include = self.include_dir(system);
+        let read = |path: &PathBuf| {
+            let (body, file) = self.followed_source(path, include.clone(), true)?;
+            // The marks in assembly made from C name the source itself.
+            let own = if is_c(path) { Path::new("") } else { &file };
+            let found = listing(&body, own, &sources(&file, root.as_deref()));
+            let mut found = found.map_err(|err| format!("{}: {err}", path.display()))?;
+            if is_c(path) {
+                // What `mcc` adds to a program is no line of it.
+                found.drop_unmarked();
+            }
+            Ok(found)
+        };
+        // Compiling takes seconds, so all are read at once.
+        let listings: Result<Vec<_>, String> = thread::scope(|scope| {
+            let read = &read;
+            let all = self.coverage.iter();
+            let all: Vec<_> = all.map(|path| scope.spawn(move || read(path))).collect();
+            let ended = all.into_iter().map(|one| one.join());
+            ended
+                .map(|found| found.unwrap_or_else(|panic| resume_unwind(panic)))
+                .collect()
+        });
+        let listings = listings.map_err(|err| format!("-coverage: {err}"))?;
+        Ok(Some(Coverage::new(listings)))
     }
 
     /// Where the system's include files are.
@@ -218,11 +286,11 @@ impl Launch {
             let see = move |computer: &_, cycles| shots.borrow_mut().see(computer, cycles);
             options.watch = Some(Box::new(see));
         }
-        if let Some(profile) = &watch.profile {
-            let profile = profile.clone();
+        if watch.follows() {
+            let watch = watch.clone();
             options.trace = Some(Trace {
-                program: self.profiled(),
-                see: Box::new(move |core, runs| profile.borrow_mut().see(core, runs)),
+                programs: self.followed(),
+                see: Box::new(move |core, runs| watch.see(core, runs)),
             });
         }
         let out = system.out.clone();

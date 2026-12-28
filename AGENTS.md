@@ -34,7 +34,7 @@ Apply these to the simulator, not as layers for their own sake.
 
 Add functionality test-first (TDD). For each behavior, write the failing test before the code that makes it pass: run it and see it fail for the expected reason, write the smallest change that passes, then refactor with the tests green. The same order applies to the scenarios in `features/` and to bug fixes, which start with a test that reproduces the bug. In an OpenSpec change, order each task's test before its implementation.
 
-C and assembly of `examples/` follow the same order, with tests in their own language: write a test in `examples/test/name_test.c` or `name_test.asm`, see it fail with `make tdd T=test/name_test.c`, make it pass, and run `make tdd` for all ([docs/testing.md](docs/testing.md), [ADR 0183](docs/adr/0183-tests-in-the-machine.md)). Pictures, sound, timing and sessions are tested from Rust and `features/`.
+C and assembly of `examples/` follow the same order, with tests in their own language: write a test in `examples/test/name_test.c` or `name_test.asm`, see it fail with `make tdd T=test/name_test.c`, make it pass, and run `make tdd` for all; `make coverage` shows which lines they reach ([docs/testing.md](docs/testing.md), [ADR 0183](docs/adr/0183-tests-in-the-machine.md)). Pictures, sound, timing and sessions are tested from Rust and `features/`.
 
 Unit tests pin branches and edge cases. Keep them in the `tests/` of their crate, and only tests of what is private in `src/`. Call processor functions directly. Do not spawn the session. Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged. A new step of a feature goes into `crates/features/src/steps.rs`.
 

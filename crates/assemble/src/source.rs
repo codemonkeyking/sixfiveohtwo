@@ -41,22 +41,82 @@ fn include_path(line: &[u8]) -> Option<&[u8]> {
     (usable && !quoted.contains(&b'"')).then_some(quoted)
 }
 
-/// Puts the text of included files in place of their lines. `stack` holds the
-/// files that are being read.
-pub fn expand_includes(
-    source: &[u8],
-    dir: Option<&Path>,
-    options: &Options,
-    stack: &mut Vec<PathBuf>,
-) -> Result<Vec<u8>, Error> {
-    let mut out = Vec::with_capacity(source.len());
-    for line in source.split(|&b| b == b'\n') {
-        let stripped = strip_comment(line);
-        let Some(name) = include_path(scan::trim(&stripped)) else {
-            out.extend(line);
-            out.push(b'\n');
-            continue;
-        };
+/// Where a line comes from: the index of its file, and its number from 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    pub file: usize,
+    pub line: usize,
+}
+
+/// A line without its comment and the white space around it.
+pub type Line = (Vec<u8>, Place);
+
+/// Reads a source and what it includes.
+#[derive(Default)]
+pub struct Reader {
+    /// The files so far. The first is the source itself.
+    pub files: Vec<PathBuf>,
+    /// The lines that are not empty.
+    pub lines: Vec<Line>,
+    /// Those that are being read.
+    stack: Vec<PathBuf>,
+}
+
+/// The line and the file of a `;@12 name.c` comment, with which `mcc -g` says
+/// what the lines after it were made from (ADR 0190). `;@0` ends that.
+fn mark(line: &[u8]) -> Option<(usize, &[u8])> {
+    let rest = line.strip_prefix(b";@")?;
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    let (number, name) = rest.split_at(digits);
+    let number = str::from_utf8(number).ok()?.parse().ok()?;
+    Some((number, scan::trim(name)))
+}
+
+impl Reader {
+    fn file(&mut self, path: PathBuf) -> usize {
+        let known = self.files.iter().position(|file| *file == path);
+        known.unwrap_or_else(|| {
+            self.files.push(path);
+            self.files.len() - 1
+        })
+    }
+
+    /// Takes the lines of a source, with the lines of included files in place
+    /// of those that name them. Marks count in the first one only.
+    pub fn read(
+        &mut self,
+        source: &[u8],
+        path: PathBuf,
+        dir: Option<&Path>,
+        options: &Options,
+    ) -> Result<(), Error> {
+        let file = self.file(path);
+        let mut marked = None;
+        for (n, line) in source.split(|&b| b == b'\n').enumerate() {
+            if self.stack.is_empty()
+                && let Some((line, name)) = mark(line)
+            {
+                marked = (line > 0).then(|| {
+                    let name = Path::new(OsStr::from_bytes(name));
+                    let file = dir.map_or(name.to_owned(), |dir| hostfile::join(dir, name));
+                    let file = self.file(file);
+                    Place { file, line }
+                });
+                continue;
+            }
+            let stripped = strip_comment(line);
+            let text = scan::trim(&stripped);
+            if let Some(name) = include_path(text) {
+                self.include(name, dir, options)?;
+            } else if !text.is_empty() {
+                let place = marked.unwrap_or(Place { file, line: n + 1 });
+                self.lines.push((text.to_vec(), place));
+            }
+        }
+        Ok(())
+    }
+
+    fn include(&mut self, name: &[u8], dir: Option<&Path>, options: &Options) -> Result<(), Error> {
         let path = Path::new(OsStr::from_bytes(name));
         let resolved = match (options.root, dir) {
             // Cleaned first, "/.." stays at "/" and so inside the root.
@@ -70,26 +130,16 @@ pub fn expand_includes(
         if options.allow.is_some_and(|allow| !allow(&file)) {
             return Err(fail("include outside the allowed directories: ", name));
         }
-        if stack.contains(&file) {
+        if self.stack.contains(&file) {
             return Err(fail("include cycle: ", name));
         }
         let body = hostfile::read(&file).map_err(|_| cannot())?;
         let dir = file.parent().map(Path::to_owned);
-        stack.push(file);
-        let inner = expand_includes(&body, dir.as_deref(), options, stack)?;
-        stack.pop();
-        out.extend(inner); // it ends with a line end
+        self.stack.push(file.clone());
+        self.read(&body, file, dir.as_deref(), options)?;
+        self.stack.pop();
+        Ok(())
     }
-    Ok(out)
-}
-
-/// The lines without comments, white space around them, and empty lines.
-pub fn normalize(source: &[u8]) -> Vec<Vec<u8>> {
-    source
-        .split(|&b| b == b'\n')
-        .map(|line| scan::trim(&strip_comment(line)).to_vec())
-        .filter(|line| !line.is_empty())
-        .collect()
 }
 
 /// The parts of a list with commas, without white space around them.
@@ -127,19 +177,20 @@ fn is_macro_end(line: &[u8]) -> bool {
     rest.is_some_and(|rest| !rest.first().is_some_and(|&b| scan::is_word(b)))
 }
 
-pub fn expand_macros(lines: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
+/// Puts the body of a macro where it is called. Its lines belong to that place.
+pub fn expand_macros(lines: Vec<Line>) -> Result<Vec<Line>, Error> {
     let mut macros: HashMap<Vec<u8>, Macro> = HashMap::new();
     let mut out = Vec::with_capacity(lines.len());
     let mut lines = lines.into_iter();
-    while let Some(line) = lines.next() {
+    while let Some((line, place)) = lines.next() {
         if let Some((name, params)) = macro_header(&line) {
             let params = split_args(scan::trim(params));
             let params = params.into_iter().map(<[u8]>::to_vec).collect();
             let mut body = Vec::new();
             loop {
                 match lines.next() {
-                    Some(line) if is_macro_end(&line) => break,
-                    Some(line) => body.push(line),
+                    Some((line, _)) if is_macro_end(&line) => break,
+                    Some((line, _)) => body.push(line),
                     None => return Err(Error("missing .endmacro".into())),
                 }
             }
@@ -151,7 +202,7 @@ pub fn expand_macros(lines: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
             Some((name, called, scan::argument(rest)?))
         });
         let Some((name, called, args)) = call else {
-            out.push(line);
+            out.push((line, place));
             continue;
         };
         let values = split_args(args);
@@ -164,7 +215,7 @@ pub fn expand_macros(lines: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, Error> {
             )));
         }
         let body = called.body.iter();
-        out.extend(body.map(|line| called.substitute(line, &values)));
+        out.extend(body.map(|line| (called.substitute(line, &values), place)));
     }
     Ok(out)
 }

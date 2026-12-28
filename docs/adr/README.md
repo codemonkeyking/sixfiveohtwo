@@ -193,3 +193,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0187](0187-debugger-in-the-monitor.md) | Breakpoints, steps and names in the monitor, which the host runs | Accepted |
 | [0188](0188-mouse-in-vi-and-gamepads.md) | A wheel, a mouse that types a key, and gamepads through `gilrs` | Accepted |
 | [0189](0189-a-build-has-its-own-queue.md) | A build has a queue of its own, and what follows the command waits | Accepted |
+| [0190](0190-coverage-of-c-and-assembly.md) | Coverage of C and assembly: `six -coverage`, and lines from `mcc -g` | Accepted |

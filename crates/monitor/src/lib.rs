@@ -59,17 +59,18 @@ pub trait RunHooks {
 /// Is told or shown something as it happens.
 pub type Listener<T> = Box<dyn FnMut(&T)>;
 
-/// Sees the processor before an instruction, and whether the program runs.
-pub type Follow = dyn FnMut(&Core, bool);
+/// Sees the processor before an instruction, and which program runs.
+pub type Follow = dyn FnMut(&Core, Option<usize>);
 
 /// Sees the computer, and the cycles since the start.
 pub type Watch = dyn FnMut(&Computer, u64);
 
-/// Follows a program of the shell.
+/// Follows programs of the shell.
 pub struct Trace {
-    /// Its name, without directory and extension.
-    pub program: String,
-    /// Sees the processor before each instruction, and whether the program runs.
+    /// Their names, without directory and extension.
+    pub programs: Vec<String>,
+    /// Sees the processor before each instruction, and which of the programs
+    /// runs, if one does.
     pub see: Box<Follow>,
 }
 
@@ -193,8 +194,8 @@ pub struct Host {
     frame: Option<Listener<Computer>>,
     watch: Option<Box<Watch>>,
     trace: Option<Trace>,
-    /// The program that runs is the one to trace.
-    traced: bool,
+    /// Which of the programs to trace it is that runs.
+    traced: Option<usize>,
     meter: Meter,
     debugger: Debugger,
     closed: bool,
@@ -281,7 +282,7 @@ impl Host {
             frame: options.frame,
             watch: options.watch,
             trace: options.trace,
-            traced: false,
+            traced: None,
             meter,
             debugger: Debugger::default(),
             closed: false,
@@ -491,7 +492,7 @@ impl Host {
 
     /// Forgets the running program, if any, and tells the hooks.
     fn end_program(&mut self) {
-        self.traced = false;
+        self.traced = None;
         if self.program.take().is_some()
             && let Some(hooks) = &mut self.hooks
         {
