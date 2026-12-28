@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <six.h>
+#include <text.h>
 
 #define BANKP1  2               /* BANKSEL: hires page 1, shown */
 #define BANKP2  3               /* and page 2, the map */
@@ -272,37 +273,22 @@ static unsigned char row_of(unsigned n)
     return TOP - 9 + (unsigned char)(n >> 5) * 9;
 }
 
-/* Write a text. What stands in braces is a key that can be used. */
-static void say(unsigned x, unsigned char y, const char* s, unsigned char color)
-{
-    HCHINK = color;
-    HCHFLAG = 0;
-    for (; *s; ++s) {
-        if (*s == '{') {
-            HCHINK = KEYS;
-        } else if (*s == '}') {
-            HCHINK = color;
-        } else {
-            k_hchar(x, y, *s);
-            x += 8;
-        }
-    }
-}
-
-/* The panel has five lines of 40 characters. */
+/* The panel has five lines of 40 characters. What stands in braces is a key that
+ * can be used. */
 #define PANEL   160
 static void line(unsigned char n, const char* s, unsigned char color)
 {
     unsigned char y = PANEL + 8 * n;
 
     mm_fill(BANKP1, y * WIDTH, 8 * WIDTH, PAPER);
-    say(0, y, s, color);
+    text_paper(PAPER);
+    text_put(0, y, s, color);
 }
 
 /* Write at the right end of a line, over what is there. */
 static void say_right(unsigned char n, const char* s, unsigned char color)
 {
-    say(320 - 8 * strlen(s), PANEL + 8 * n, s, color);
+    text_put(WIDTH - text_width(s), PANEL + 8 * n, s, color);
 }
 
 static void clear_panel(void)
@@ -338,10 +324,11 @@ static unsigned char joined(unsigned char mask)
 static void head(void)
 {
     mm_fill(BANKP1, 0, 10 * WIDTH, ROAD + who);
+    text_paper(ROAD + who);
     sprintf(text, "%s $%d", names[who], me->cash);
-    say(2, 1, text, TOWN);
+    text_put(2, 1, text, TOWN);
     sprintf(text, "Turn %d Worth %d Big %d", turn, worth(me), joined(bit));
-    say(320 - 8 * strlen(text), 1, text, TOWN);
+    text_put(WIDTH - text_width(text), 1, text, TOWN);
 }
 
 #include "../lib/rails/engine.h"
@@ -1533,6 +1520,8 @@ int main(int argc, char* argv[])
     for (i = 0; i < 19; ++i) {
         k_setpal(WATER + i, colors[i]);
     }
+    text_load();
+    text_keys(KEYS);
     pack_engine();
     draw_map();
     for (i = 0; i < CITIES; ++i) {

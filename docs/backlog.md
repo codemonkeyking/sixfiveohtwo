@@ -9,26 +9,26 @@ What unblocks other items or is itself unblocked comes first, then the least com
 | Order | Item | Size | Why here |
 |---|---|---|---|
 | 1 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
-| 2 | item 10, hires text that is faster | Medium | Games redraw much of it |
-| 3 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 4 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 5 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 6 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 7 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 8 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 9 | item 14, more of `rails` | Large | The game is complete without it |
-| 10 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 11 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 12 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 13 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 14 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 2 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
+| 3 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 4 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 5 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 6 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 7 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 8 | item 14, more of `rails` | Large | The game is complete without it |
+| 9 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 10 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 11 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 12 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 13 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 14 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 15 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it.
 
 9. **Libraries for pictures, panels and outlines.** A cache of byte pictures in bank 1, panels and menus with small text for games, and polygons with a stroke font. Each exists in `xmas`, `lunar` or `rails` in a form of its own. With `.need` a program pays only for what it uses.
-10. **Hires text that is faster.** A character costs about 2,200 cycles, so a line of 40 takes five ticks. A path for whole bytes on a plain background would be the common case.
 11. **The last lost ticks of `xmas`.** A new note costs 5,000 to 12,000 cycles in one pass. Work it out in the pass before.
 12. **Faster gates.** Measure what `make check` spends where, and whether the C examples could share builds. The first stage of `cc` also runs twice after a build.
 13. **Save a game of `rails`.** Save and load the state as a file, and keep the best results.
@@ -41,3 +41,8 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
 20. **One railroad for each piece of track in `rails`.** Pieces that touch a city can have more than one owner today, so that nobody can shut a city off, and they are drawn on top of each other. Let no two railroads use the same piece, as in the crayon rail games. Another rule must then keep cities open, such as a limit on the railroads or pieces at a small city, or a way in that stays free. The computers must follow it too, and the requirement "Track" changes.
 21. **Which cities make which goods in `rails`.** The panel names the goods of a city only while the cursor is on it, and Tab goes round the cities of the contracts, without saying which of them make the goods. Add a helper: a page with each kind of goods and its cities, or a key that marks on the map where the goods of a contract are made and where they go.
 22. **Share prices of `rails` as a picture.** The page of the shares shows only the price of now. Draw the prices of all railroads over the turns, as lines in their colors or as a market with a marker for each.
+25. **A game of falling blocks in text mode.** Inspired by Tetris, like the many versions for terminals that Unix systems had in the early 1990s: pieces of four blocks fall into a well on the 80×24 text page, and full rows go away. Keys to move, turn and drop, the next piece, a score, levels that get faster, and a list of the best scores in a file. In C beside `snake`, with a name, look and code of its own.
+26. **Chess against the machine.** The Atari 2600 had it as a cartridge, *Video Chess* (1979), with 4 KB of ROM and 128 bytes of RAM. A person plays against the machine, with all rules (castling, en passant, promotion, draws) and levels that take longer. One opponent, two boards: text and hires.
+    - **The opponent.** Read first: Shannon, *Programming a Computer for Playing Chess* (Philosophical Magazine, 1950), for the value of a position and which moves to look at; a paper on alpha-beta pruning, still to be found; [Microchess](https://benlo.com/microchess/) by Peter Jennings (1976), chess in about 1 KB on a 6502; and the [commented disassembly of Video Chess](https://nanochess.org/video_chess.html). None of them was found to be in the public domain, and copies of Microchess have different licenses. So take ideas, not code or text, and name the sources in `NOTICE`. Moves and search in assembly ([ADR 0177](adr/0177-assembly-and-interrupts-in-c-programs.md)); measure positions a second before the levels are chosen. Test the moves by counting them to a depth against known numbers (perft).
+    - **Text.** Pieces as letters on colored squares, moves typed as `e2e4`.
+    - **Hires in color.** It looks feasible. 8 squares of 24 pixels make a board of 192 of the 200 rows, and leave 128 columns for moves and clocks with `<text.h>`. The 12 pieces take 7 KB of bank 1 as bytes, and one masked copy of the memory manager draws one, over any color of square. So drawing takes little time, and the search all the rest. The arrows or the mouse choose the squares. The first task is a still board, to confirm it.
