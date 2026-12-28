@@ -226,7 +226,7 @@ impl Needs {
         }
         if let Some(labels) = labels {
             let mut names = names.split(u8::is_ascii_whitespace);
-            let kept = names.any(|name| self.wanted.contains(name) && !labels.contains_key(name));
+            let kept = names.any(|name| self.wanted.contains(name) && !labels.has(name));
             self.kept.push(kept);
         }
         self.skips = !self.kept[self.next];
@@ -242,7 +242,7 @@ impl Needs {
             self.wanted.extend(names.map(<[u8]>::to_vec));
         } else if let Some((name, operand)) = instruction(line)
             && let Some(used) = name_used(name, operand)
-            && !labels.contains_key(&used)
+            && !labels.has(&used)
         {
             self.wanted.insert(used);
         }
@@ -340,7 +340,7 @@ impl Program {
 /// The first pass: the value of every name, and the lines that are needed.
 fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
     let mut needs = Needs::default();
-    let mut labels = Labels::new();
+    let mut labels = Labels::default();
     let mut sections = Sections::default();
     let mut pc = DEFAULT_ORIGIN;
     for line in lines {
@@ -357,13 +357,16 @@ fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
             }
             let value = parse_value(text, &labels)?;
             let value = value.ok_or_else(|| fail("invalid constant: ", line))?;
-            labels.insert(name.to_vec(), value);
+            labels.define(name, value)?;
             continue;
         }
         if let Some((name, [b':', ..])) = scan::word(line) {
-            labels.insert(name.to_vec(), i64::from(pc));
+            labels.define(name, i64::from(pc))?;
         }
         needs.note(line, &labels);
+        if let Some((name, operand)) = instruction(line) {
+            labels.note(name, operand);
+        }
         match emit(line, &labels, pc, false)? {
             Emit::Bytes(bytes) => pc = pc.wrapping_add(bytes.len() as u16),
             Emit::Origin(addr) => pc = addr,

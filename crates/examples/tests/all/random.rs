@@ -602,6 +602,9 @@ fn odd_line(random: &mut Random, modes: &[(String, String)]) -> String {
         "zp",
         "far",
         "late",
+        "low",
+        "low+1",
+        "<low",
         "nowhere",
         "<far",
         ">far",
@@ -699,7 +702,7 @@ fn odd_lines_are_refused_as_on_the_host() {
         let line = odd_line(&mut random, &modes);
         let source = format!(
             "* = $1000\nzp = $20\nfar = $1234\n.macro two a, b\n  LDA #a\n  LDX #b\n.endmacro\n  \
-             NOP\n{line}\nlate:\n  RTS\n"
+             NOP\n{line}\nlate:\n  RTS\nlow = $30\n"
         );
         workshop.root.write("odd.asm", &source);
         let _ = std::fs::remove_file(workshop.root.join("odd"));

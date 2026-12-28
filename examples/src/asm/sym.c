@@ -3,8 +3,10 @@
  * Labels and constants live in two aux banks, so the table takes no main
  * memory beyond 1024 chain heads. Bank 2 holds up to 8191 entries of 8 bytes:
  * next entry (2), name offset in bank 3 (2), value (2), name length (1) and
- * the high byte of the name's hash (1), which skips most name comparisons. Bit 7
- * of the length is set while a name is used but not defined (ADR 0164).
+ * the high byte of the name's hash (1), which skips most name comparisons. The
+ * length has three flags: WANTED while a name is used but not defined (ADR
+ * 0164), KNOWN when it is defined, and LONGONE when an address used it above
+ * its definition (ADR 0171).
  * Bank 3 holds the names. An entry number of 0 means none. */
 
 #define SYMBANK 2
@@ -13,6 +15,8 @@
 #define MAXSYM 31
 #define MAXENT 8191
 #define WANTED 128
+#define LONGONE 64
+#define KNOWN 32
 
 static unsigned heads[NBUCKET];
 static unsigned nent;
@@ -55,7 +59,7 @@ static unsigned symfind(const char* name, unsigned char len, unsigned h)
     idx = heads[h & (NBUCKET - 1)];
     while (idx != 0) {
         fetchent(idx);
-        if ((ebuf[6] & 127) == len && ebuf[7] == (unsigned char)(h >> 8)) {
+        if ((ebuf[6] & 31) == len && ebuf[7] == (unsigned char)(h >> 8)) {
             if (mm_fetch(nb, NAMEBANK, (unsigned)ebuf[2] | ((unsigned)ebuf[3] << 8), len) != 0) {
                 die("cannot use aux bank 3", "");
             }
@@ -69,10 +73,9 @@ static unsigned symfind(const char* name, unsigned char len, unsigned h)
     return 0;
 }
 
-/* symput defines name, or changes its value when it is defined already (the
- * host assembler lets a later definition win). With WANTED it only notes that
- * the name is used. */
-static void symput(const char* name, unsigned v, unsigned char wanted)
+/* symput defines name, whose value may not change after that. With WANTED or
+ * LONGONE it only sets these flags, on a name that is not defined yet. */
+static void symput(const char* name, unsigned v, unsigned char flags)
 {
     unsigned char len;
     unsigned h;
@@ -86,12 +89,16 @@ static void symput(const char* name, unsigned v, unsigned char wanted)
     h = symhash(name);
     idx = symfind(name, len, h);
     if (idx != 0) {
-        if (wanted) {
-            return;
+        if (flags != KNOWN) {
+            ebuf[6] |= flags;
+        } else {
+            if ((ebuf[6] & KNOWN) && (ebuf[4] != (unsigned char)v || ebuf[5] != (unsigned char)(v >> 8))) {
+                die("defined twice: ", name);
+            }
+            ebuf[6] = len | KNOWN | (ebuf[6] & LONGONE);
+            ebuf[4] = (unsigned char)v;
+            ebuf[5] = (unsigned char)(v >> 8);
         }
-        ebuf[6] = len;
-        ebuf[4] = (unsigned char)v;
-        ebuf[5] = (unsigned char)(v >> 8);
         putent(idx);
         return;
     }
@@ -112,7 +119,7 @@ static void symput(const char* name, unsigned v, unsigned char wanted)
     ebuf[3] = (unsigned char)(namefill >> 8);
     ebuf[4] = (unsigned char)v;
     ebuf[5] = (unsigned char)(v >> 8);
-    ebuf[6] = len | wanted;
+    ebuf[6] = len | flags;
     ebuf[7] = (unsigned char)(h >> 8);
     putent(nent);
     heads[b] = nent;
@@ -120,7 +127,7 @@ static void symput(const char* name, unsigned v, unsigned char wanted)
 }
 
 /* symget sets *v to the value of name and returns 1, or returns 0 when name is
- * not defined, and then ebuf[6] has WANTED if it was used. */
+ * not defined. ebuf[6] has its flags, or 0 if there is no such name. */
 static int symget(const char* name, unsigned* v)
 {
     unsigned idx;
@@ -130,7 +137,7 @@ static int symget(const char* name, unsigned* v)
         return 0;
     }
     idx = symfind(name, (unsigned char)strlen(name), symhash(name));
-    if (idx == 0 || (ebuf[6] & WANTED)) {
+    if (idx == 0 || (ebuf[6] & KNOWN) == 0) {
         return 0;
     }
     *v = (unsigned)ebuf[4] | ((unsigned)ebuf[5] << 8);

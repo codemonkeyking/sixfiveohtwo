@@ -4,7 +4,8 @@
  * so that both write the same bytes. The quirks that matter:
  *  - Pass 1 sizes an instruction with a name or number that is known so far:
  *    an operand is zero page only when its value is below 256 right then, so a
- *    forward label is always absolute (the host does the same).
+ *    forward label is always absolute. A name that was once used like that
+ *    is absolute everywhere, so that both passes agree (ADR 0171).
  *  - A value is `<` or `>` and a number or name and `+number`, with no other
  *    arithmetic and no spaces; a name is looked up with its exact spelling.
  *  - `name = value` is a constant, whose value must be known at that line. The
@@ -112,6 +113,9 @@ static int number(const char* s, long* v)
     return 1;
 }
 
+static unsigned char vflags; /* of the name in the last value, or 0 */
+static unsigned char addressed; /* the value is the address of an instruction */
+
 /* value evaluates text. It returns 1 and sets *v, or returns 0 when the name
  * in it is not defined (yet). */
 static int value(const char* text, unsigned* v)
@@ -144,13 +148,21 @@ static int value(const char* text, unsigned* v)
         }
         *plus = 0;
     }
+    vflags = 0;
     if (!number(raw, &base)) {
         if (!symget(raw, &x)) {
-            if (pass == 1 && ebuf[6] == 0 && strlen(raw) <= MAXSYM && (isletter(*raw) || *raw == '_')) {
-                symput(raw, 0, WANTED);
+            if (pass == 1 && *raw != 0 && strlen(raw) <= MAXSYM) {
+                mask = addressed;
+                if (isletter(*raw) || *raw == '_') {
+                    mask |= WANTED;
+                }
+                if ((ebuf[6] & mask) != mask) {
+                    symput(raw, 0, mask);
+                }
             }
             return 0;
         }
+        vflags = ebuf[6];
         base = x;
     }
     x = (unsigned)((base + extra) & 0xFFFF);
@@ -394,13 +406,18 @@ static long peek(const char* e)
     long n;
     unsigned v;
 
+    vflags = 0;
     if (number(e, &n)) {
         return n;
     }
-    if (value(e, &v)) {
-        return v;
+    addressed = LONGONE;
+    if (!value(e, &v)) {
+        n = -1;
+    } else {
+        n = v;
     }
-    return -1;
+    addressed = 0;
+    return n;
 }
 
 static int iszp(long v)
@@ -514,7 +531,7 @@ static void doinst(char* s)
     }
     if (pass == 1) {
         off = peek(expr);
-        if (zop != ABSENT && iszp(off)) {
+        if (zop != ABSENT && iszp(off) && (vflags & LONGONE) == 0) {
             put(0);
             put(0);
         } else {
@@ -526,9 +543,18 @@ static void doinst(char* s)
     }
     v = mustvalue(expr);
     if (zop != ABSENT && v <= 255) {
-        put(zop);
-        put((unsigned char)v);
-        return;
+        if ((vflags & LONGONE) == 0) {
+            put(zop);
+            put((unsigned char)v);
+            return;
+        }
+        if (op == ABSENT) {
+            if (*expr == '<' || *expr == '>') {
+                ++expr;
+            }
+            expr[strcspn(expr, "+")] = 0;
+            die("must be defined above: ", expr);
+        }
     }
     if (op == ABSENT) {
         die("unknown mnemonic: ", s);
@@ -774,7 +800,7 @@ static void doline(void)
                 name[wordn] = wordc;
                 die("invalid constant: ", name);
             }
-            symput(name, v, 0);
+            symput(name, v, KNOWN);
         }
         return;
     }
@@ -784,7 +810,7 @@ static void doline(void)
     if (n > 0 && line[n] == ':') {
         line[n] = 0;
         if (pass == 1) {
-            symput(line, pc, 0);
+            symput(line, pc, KNOWN);
         }
         p = line + n + 1;
         while (isws(*p)) {
