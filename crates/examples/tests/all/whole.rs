@@ -12,6 +12,8 @@ use crate::random::{
 };
 
 const PROGRAMS: u64 = 24;
+/// One that nests deeper than this, as nested counts, mcc may refuse.
+const DEEPEST: usize = 230;
 const FUNCTIONS: usize = 4;
 /// A program that takes more steps than this is not used.
 const STEPS: u32 = 4000;
@@ -1041,11 +1043,32 @@ fn printed(program: &Program) -> Option<Vec<i64>> {
     Some(machine.printed)
 }
 
+/// About the bytes of the stack that mcc takes where the nesting is deepest: 24
+/// for an expression in parentheses or an index, and 6 for a block.
+fn nested(source: &str) -> usize {
+    let deepest = source.lines().map(|line| {
+        let (mut deep, mut most) = (0_usize, 0);
+        for c in line.chars() {
+            match c {
+                '(' | '[' => deep += 1,
+                ')' | ']' => deep -= 1,
+                _ => {}
+            }
+            most = most.max(deep);
+        }
+        most * 24 + (line.len() - line.trim_start().len()) / 2 * 6
+    });
+    deepest.max().unwrap_or(0)
+}
+
 fn check(seed: u64) -> Vec<String> {
     let tries = (0..).map(|n| make(seed.wrapping_mul(1000) + n));
-    let found = tries.filter_map(|program| Some((printed(&program)?, program)));
-    let (wants, program) = { found }.next().unwrap();
-    let source = source(&program);
+    let found = tries.filter_map(|program| {
+        let source = source(&program);
+        (nested(&source) <= DEEPEST).then_some(())?;
+        Some((printed(&program)?, source))
+    });
+    let (wants, source) = { found }.next().unwrap();
     let options = OPTIONS[(seed % OPTIONS.len() as u64) as usize];
     let mut workshop = Workshop::with_risky_source(&source, CYCLES).build(options);
     let out = workshop.enter("./prog");

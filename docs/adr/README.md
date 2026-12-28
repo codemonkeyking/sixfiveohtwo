@@ -176,3 +176,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0170](0170-edited-includes-build-again.md) | A program is built again after an edit of what it includes | Accepted |
 | [0171](0171-names-keep-their-length.md) | A name keeps the length of its first use | Accepted |
 | [0172](0172-branches-that-grow.md) | Branches that grow | Accepted |
+| [0173](0173-smaller-mini-c-code.md) | Smaller code from mini-C | Accepted |

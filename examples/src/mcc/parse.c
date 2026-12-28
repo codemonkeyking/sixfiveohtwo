@@ -531,7 +531,9 @@ static unsigned char binop(unsigned char lv, int t, unsigned char lt, unsigned c
         strcat(opbuf, "U");
     }
     strcat(opbuf, sfx);
+    compares = lv == 4 || lv == 5;
     g_helper(opbuf);
+    compares = 0;
     return lv == 4 || lv == 5 ? TY_INT : ct;
 }
 
@@ -1042,7 +1044,7 @@ static void land(void)
     condval();
     f = newlabel();
     while (tok == T_ANDAND) {
-        g_jumpfalse(f);
+        g_keepskip("JEQ", f);
         next();
         level(8);
         condval();
@@ -1063,7 +1065,7 @@ static void lor(void)
     condval();
     t = newlabel();
     while (tok == T_OROR) {
-        g_jumptrue(t);
+        g_keepskip("JNE", t);
         next();
         land();
         condval();
@@ -1183,6 +1185,7 @@ static void commaexpr(void)
     assign();
     while (tok == ',') {
         rvalue();
+        g_drop();
         next();
         assign();
     }
@@ -1521,6 +1524,7 @@ static unsigned char localinit(const char* name, unsigned char t)
     }
     convert(etype, t);
     g_store(v);
+    g_drop();
     return v;
 }
 
@@ -1726,6 +1730,7 @@ static void statement(void)
             next();
         } else {
             expr();
+            g_drop();
             expect(';', "';'");
         }
         a = newlabel(); /* test */
@@ -1742,6 +1747,7 @@ static void statement(void)
         g_label(b);
         if (tok != ')') {
             expr();
+            g_drop();
         }
         expect(')', "')'");
         g_jump(a);
@@ -1789,6 +1795,7 @@ static void statement(void)
         }
         v = addvar("", 0, TY_INT);
         g_store(v);
+        g_drop();
         a = newlabel();
         b = newlabel();
         g_jump(a);
@@ -1802,10 +1809,7 @@ static void statement(void)
         g_jump(b);
         g_label(a);
         g_load(v);
-        for (i = first; i < ncase; ++i) {
-            g_casejump(cval[i], clab[i]);
-        }
-        g_jump(swhasdef[nsw] ? swdef[nsw] : b);
+        g_cases(cval, clab, first, ncase, swhasdef[nsw] ? swdef[nsw] : b);
         g_label(b);
         ncase = first;
     } else if (tok == T_CASE) {
@@ -1843,7 +1847,7 @@ static void statement(void)
         next();
     } else {
         expr();
-        pend = PEND_NONE; /* the value is not used */
+        g_drop();
         expect(';', "';'");
     }
     nested -= NSTMT;
