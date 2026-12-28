@@ -102,9 +102,23 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Warnings
 
-`mcc -g` writes `;@12 prog.c` before the code of line 12, and so on. These are comments, so the program stays the same. `six -coverage` reads them ([ADR 0190](adr/0190-coverage-of-c-and-assembly.md)).
-
 `mcc` goes on after a warning, such as `prog.c:3: warning: 300 does not fit`. It warns of a constant that an initializer or `=` cuts, of `no return at the end of f` when a function that has a value can end without one, and of an `unused variable: n`. A cast says that a value is meant to be cut.
+
+## What `-g` writes
+
+`mcc -g` tells of the source in comments, so the program stays the same. `six -coverage` reads the lines ([ADR 0190](adr/0190-coverage-of-c-and-assembly.md)), and [the debugger](c.md#the-debugger) all of it ([ADR 0191](adr/0191-a-debugger-for-c.md)).
+
+| Comment | What |
+| --- | --- |
+| `;@12 prog.c` | The code of line 12 follows; `;@0` ends the lines |
+| `;@p slot name type n` | A parameter, `n` bytes above the small locals, which take `FS_function` bytes |
+| `;@l slot name type n`, `;@b slot name type n` | A local, `n` bytes above `MCFP`, and a large one, `n` bytes below it |
+| `;@v slot name type n` | A `static`, or an `extern` in a block |
+| `;@g 0 name type 0` | A global, at `GV_name` |
+| `;@e slot` | The variables from this slot on end |
+| `;@s number tag bytes`, `;@m 0 name type offset` | A struct or union, with 0 bytes until it is defined, and its members |
+
+A type is read from the left: `*` is a pointer to what follows, `[3]` an array, `f` a function that returns it, `{7}` the struct or union with that number, and `i`, `u`, `c`, `a`, `l`, `m`, `v` are `int`, `unsigned`, `char`, `signed char`, `long`, `unsigned long` and `void`. A block's struct may have the number of one in a block before.
 
 ## Limits
 

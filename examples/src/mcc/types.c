@@ -224,6 +224,7 @@ static unsigned char newagg(const char* name, unsigned char isunion)
 
     tflag[t] = isunion ? T_ISUNION : 0;
     SETTTAG(t, name);
+    noteagg(t);
     return t;
 }
 

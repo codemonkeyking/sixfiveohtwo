@@ -158,6 +158,7 @@ static unsigned char aggspec(unsigned char isunion)
     }
     next();
     tflag[t] |= T_ISDONE;
+    noteagg(t);
     return t;
 }
 
@@ -1605,12 +1606,66 @@ static void pushloop(unsigned brk, unsigned cont, unsigned char isloop)
 
 /* mark writes the line of the source that the code after it is made from, as a
  * comment (mcc -g, ADR 0190). */
-static unsigned char marks;
-
 static void mark(unsigned line)
 {
     if (marks && !dry) {
         fprintf(outf, ";@%u %s\n", line, ins[depth - 1].name);
+    }
+}
+
+/* note writes what a debugger wants to know about a variable or a member, as a
+ * comment (ADR 0191): ;@kind slot name type place. A type is a letter for each
+ * step to its end: * for a pointer, [n] for an array, f for a function, and {n}
+ * for the struct or union with that number. */
+static void note(char kind, unsigned char slot, const char* name, unsigned char type, unsigned pos)
+{
+    if (!marks || name[0] == 0) {
+        return;
+    }
+    fprintf(outf, ";@%c %u %s ", kind, slot, name);
+    for (;;) {
+        if (isptr(type)) {
+            fputc('*', outf);
+        } else if (isarr(type)) {
+            fprintf(outf, "[%u]", TCOUNT(type));
+        } else if (isfunc(type)) {
+            fputc('f', outf);
+        } else {
+            break;
+        }
+        type = ttarget[type];
+    }
+    if (isagg(type)) {
+        fprintf(outf, "{%u}", type);
+    } else {
+        fputc("icvualm"[type], outf);
+    }
+    fprintf(outf, " %u\n", pos);
+}
+
+/* noteagg writes the number, tag and size of a struct or union, 0 until it is
+ * defined, and its members. */
+static void noteagg(unsigned char t)
+{
+    unsigned char i;
+
+    if (!marks) {
+        return;
+    }
+    g_endbytes(); /* it may be in the middle of data */
+    fprintf(outf, ";@s %u %s %u\n", t, TTAG(t), tbytes[t]);
+    for (i = 0; i < nmem; ++i) {
+        if (mowner[i] == t) {
+            note('m', 0, MNAME(i), mtype[i], MOFF(i));
+        }
+    }
+}
+
+/* noteend tells that the variables from nvars on cannot be named any more. */
+static void noteend(void)
+{
+    if (marks) {
+        fprintf(outf, ";@e %u\n", nvars);
     }
 }
 
@@ -1684,6 +1739,7 @@ static void statement(void)
     } else if (tok == '{') {
         next();
         block(nvars);
+        noteend();
         next();
     } else if (tok == T_RETURN) {
         next();
@@ -1805,6 +1861,7 @@ static void statement(void)
         unused(saved);
         nvars = saved;
         scopestart = sscope;
+        noteend();
     } else if (tok == T_BREAK) {
         next();
         if (nloop == 0) {
@@ -1933,7 +1990,13 @@ static void function(unsigned char rtype, const char* name)
     strcpy(curfunc, name);
     currtype = rtype;
     g_funcstart(name);
+    if (marks) {
+        fputs(";@e 0\n", outf);
+    }
     mark(line);
+    for (i = 0; i < nvars; ++i) {
+        note('p', i, VNAME(i), vtype[i], 2 + curpbytes - vpos[i]);
+    }
     g_prologue(name);
     dead = 0;
     block(0);

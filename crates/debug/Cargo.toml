@@ -1,0 +1,19 @@
+[package]
+name = "six-debug"
+description = "The lines, calls and variables of a program that runs, for debuggers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+six-assemble = { path = "../assemble" }
+six-cpu = { path = "../cpu" }
+
+[dev-dependencies]
+six-cc = { path = "../cc" }
+six-computer = { path = "../computer" }
+six-testroot = { path = "../testroot" }

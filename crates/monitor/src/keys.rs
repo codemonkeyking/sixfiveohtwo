@@ -1,8 +1,9 @@
 //! Turns what a terminal sends into the key bytes that programs read.
 
 use std::io::{BufRead, BufReader, Read};
-use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, sync_channel};
 use std::thread;
+use std::time::Duration;
 
 use six_keyboard::Try;
 
@@ -28,6 +29,17 @@ pub trait Keyboard {
 
     /// Waits for a key. `None` means there will be no more.
     fn wait(&mut self) -> Option<u8>;
+
+    /// Waits for a key, but only so long.
+    fn wait_for(&mut self, most: Duration) -> Try {
+        match self.poll() {
+            Try::Empty => {
+                thread::sleep(most);
+                self.poll()
+            }
+            found => found,
+        }
+    }
 }
 
 pub(crate) fn normalize_key(b: u8) -> u8 {
@@ -119,6 +131,14 @@ impl Keyboard for Terminals {
 
     fn wait(&mut self) -> Option<u8> {
         self.keys.recv().ok()
+    }
+
+    fn wait_for(&mut self, most: Duration) -> Try {
+        match self.keys.recv_timeout(most) {
+            Ok(key) => Try::Key(key),
+            Err(RecvTimeoutError::Timeout) => Try::Empty,
+            Err(RecvTimeoutError::Disconnected) => Try::Closed,
+        }
     }
 }
 

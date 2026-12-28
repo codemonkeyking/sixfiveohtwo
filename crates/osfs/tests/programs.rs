@@ -532,7 +532,7 @@ fn sources_have_names() {
         assert_eq!(names(&f, path), none, "{path}");
     }
     // Those of a C program are its functions and the library's.
-    f.assembly = Some(Box::new(|_| {
+    f.assembly = Some(Box::new(|_, _| {
         Ok(b"F_main: RTS\nL_0: RTS\nE_main: RTS\nS_0: RTS\nMCEND: RTS\n".to_vec())
     }));
     assert_eq!(names(&f, "/b.c"), Some(vec!["main".into(), "MCEND".into()]));

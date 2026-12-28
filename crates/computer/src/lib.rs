@@ -42,6 +42,9 @@ pub struct Computer {
 /// Sees the processor.
 pub type Tracer<'a> = dyn FnMut(&mut Cpu<Devices>) + 'a;
 
+/// Sees the processor before an instruction, and says whether to stop there.
+pub type StopWhen<'a> = dyn FnMut(&mut Cpu<Devices>) -> bool + 'a;
+
 /// How a hosted run goes. A limit of 0 is `HOST_LIMIT`.
 #[derive(Default)]
 pub struct HostedOptions<'a> {
@@ -55,6 +58,8 @@ pub struct HostedOptions<'a> {
     pub halts: bool,
     /// Sees the processor before each instruction.
     pub trace: Option<&'a mut Tracer<'a>>,
+    /// Asks before each instruction whether to stop there, for a `Stop::Break`.
+    pub stop: Option<&'a mut StopWhen<'a>>,
     /// Gives the next key when the program waits for one.
     pub read_key: Option<&'a mut dyn FnMut() -> Option<u8>>,
 }
@@ -171,7 +176,7 @@ fn hosted(
         limit,
         slice: options.slice,
         halts: options.halts,
-        break_when: None,
+        break_when: options.stop.as_mut().map(|stop| &mut **stop as _),
         pause_when: Some(&mut pause),
     };
     run(cpu, settings)

@@ -41,7 +41,7 @@ ICON_HELP := 📖
 
 EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin paint ttt
 
-.PHONY: help tools library coverage test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run $(EXAMPLES)
+.PHONY: help tools library coverage test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run debug vscode $(EXAMPLES)
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -152,6 +152,14 @@ SIX := $(CARGO) run --quiet --locked --release --package six --
 
 run: ## Boot the OS shell with examples/ mounted as / (six -root examples)
 	@$(SIX) -root examples < /dev/tty
+
+debug: ## The same, for an editor that debugs at port 4711 (ADR 0192)
+	@$(SIX) -root examples -debug :4711 < /dev/tty
+
+vscode: ## Link the debugger of editors/vscode into Visual Studio Code
+	@mkdir -p ~/.vscode/extensions
+	@ln -sfn "$(CURDIR)/editors/vscode" ~/.vscode/extensions/sixfiveohtwo.six-debug-0.1.0
+	@echo 'Reload the window of Visual Studio Code to use it.'
 
 tdd: ## Run the tests in C and assembly of examples/test, or T=test/rails_test.c alone (ADR 0183)
 	@printf 'tdd $(T)\n' | $(SIX) -headless -root examples | tee /dev/stderr | grep -q ', 0 failed$$'

@@ -1,6 +1,6 @@
 //! The machine, the session and the root of one scenario.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Component, Path, PathBuf};
@@ -12,7 +12,7 @@ use six_assemble::{Options as Sources, assemble_overlays};
 use six_cc::Compiler;
 use six_computer::Computer;
 use six_cpu::Cpu;
-use six_monitor::{Host, Options, Registers, SHELL, start};
+use six_monitor::{Host, Options, Registers, RunHooks, SHELL, start};
 use six_osfs::{Fs, build_image};
 use six_testroot::{Root, install_shell, repository};
 
@@ -40,6 +40,22 @@ fn cache() -> PathBuf {
     dir.path().to_owned()
 }
 
+/// Ctrl+C, some slices of a program from now.
+#[derive(Clone, Default)]
+struct Breaks(Rc<Cell<u32>>);
+
+impl RunHooks for Breaks {
+    fn start(&mut self, _: u64) {}
+    fn sync(&mut self, _: u64) {}
+    fn done(&mut self) {}
+
+    fn interrupted(&mut self) -> bool {
+        let left = self.0.get();
+        self.0.set(left.saturating_sub(1));
+        left == 1
+    }
+}
+
 pub struct World {
     /// The machine until a session has it.
     computer: Option<Computer>,
@@ -50,6 +66,7 @@ pub struct World {
     native: bool,
     /// How the shell's session is set up beyond its root.
     pub options: Options,
+    breaks: Breaks,
     pub out: Rc<RefCell<Vec<u8>>>,
     /// Where the output of the last command starts.
     mark: usize,
@@ -67,6 +84,7 @@ impl Default for World {
             root: None,
             native: false,
             options: Options::default(),
+            breaks: Breaks::default(),
             out: Rc::default(),
             mark: 0,
             since: 0,
@@ -84,6 +102,8 @@ impl World {
             if self.mounted {
                 options.fs = Some(self.mount_fs());
                 options.start = Some(SHELL);
+                let breaks = || Box::new(self.breaks.clone()) as _;
+                options.hooks = options.hooks.or_else(|| Some(breaks()));
             }
             let mut host = Host::new(computer, self.out.clone(), options);
             if self.mounted {
@@ -170,7 +190,15 @@ impl World {
             include: fs.include_dir.clone(),
             cache: Some(cache()),
         };
+        let tools = compiler.clone();
         fs.compile = Some(Box::new(move |source| compiler.compile(source)));
+        fs.assembly = Some(Box::new(move |source, lines| {
+            if lines {
+                tools.assembly_with_lines(source)
+            } else {
+                tools.assembly(source)
+            }
+        }));
         fs.native_build = self.native;
         fs
     }
@@ -196,6 +224,18 @@ impl World {
         self.mark = self.out.borrow().len();
         self.since = self.cycles();
         self.host().type_line(line);
+    }
+
+    /// Enters a line, and stops with Ctrl+C the program that it starts.
+    pub fn interrupted_command(&mut self, line: &str) {
+        self.breaks.0.set(3);
+        self.command(line);
+    }
+
+    /// Puts dbx where the shell finds it (ADR 0191).
+    pub fn dbx(&self) {
+        self.c_programs();
+        self.examples(&["bin/dbx.c", "lib/dbx/host.asm"], "");
     }
 
     /// Runs a session of its own on input that ends.

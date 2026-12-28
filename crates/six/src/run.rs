@@ -12,6 +12,7 @@ use six_clock::Clock;
 use six_computer::bank::first_firmware_change;
 use six_computer::{Computer, Devices, HostedOptions, KEY_WAIT};
 use six_cpu::{Core, Cpu, Stop};
+use six_dap::Server;
 use six_display::{Sink, format_plain_page};
 use six_keyboard::{Device as Keyboard, Try};
 use six_monitor::Output;
@@ -141,6 +142,12 @@ impl Watch {
     }
 }
 
+/// Who is at the other end of a session.
+pub(crate) struct Ports {
+    pub line: Option<Tcp>,
+    pub editor: Option<Server>,
+}
+
 /// All that a run leaves besides its output.
 pub(crate) struct Notes {
     pub recording: Recording,
@@ -194,11 +201,15 @@ impl Launch {
         // Before anything runs or is recorded.
         let line = self.serial.as_deref().map(Tcp::open).transpose();
         let line = line.map_err(|err| format!("-serial: {err}"))?;
+        let editor = self
+            .debug
+            .map(|port| Server::listen(port).map_err(|err| format!("-debug: port {port}: {err}")));
+        let editor = editor.transpose()?;
         let clock = self.clock(&mut system)?;
         let recording = self.record(&mut system)?;
         if self.files.is_empty() {
             let notes = Notes { recording, watch };
-            return self.session(computer, fs, line, clock, notes, system);
+            return self.session(computer, fs, Ports { line, editor }, clock, notes, system);
         }
         if let Some(line) = line {
             computer.cpu.bus.serial().attach(Some(Box::new(line)));

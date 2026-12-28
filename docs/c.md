@@ -70,3 +70,39 @@ printf 'rails\n' | six -headless -root examples -profile examples/bin/rails.c -c
 ```
 
 The first number is of the function's own code, the third also of all that it calls. `(ROM)` is the kernal, and interrupts. The library's routines have their names in `/lib/mcc`. A program is timed each time it starts under the name of the source, from its first instruction to its return. A wait for a tick counts for the function that waits. `-ticks` writes `r-600.png` and `r-2000.png` beside `r.png`; ticks count from the start of the session, as `-cycles` does. A program built with `-overlay` has its segments together in the row `(elsewhere)`.
+
+## The debugger
+
+`dbx` runs a program and stops it at lines of its source ([ADR 0191](adr/0191-a-debugger-for-c.md)). It takes `.c` and `.asm` files:
+
+```
+/$ dbx mcc/structs.c
+building mcc/structs.c
+(dbx) stop at 25
+[1] stop at "structs.c":25
+(dbx) run
+points 13 24 9 4
+origin 1 2
+stopped in area at line 25 in "structs.c"
+   25  }
+(dbx) print *r
+*r = {a = {x = 0, y = 0}, b = {x = 5, y = 4}, tag = 114 'r'}
+(dbx) where
+area(r = $CFEE), line 25 in "structs.c"
+main(), line 45 in "structs.c"
+```
+
+| Command | What it does |
+| --- | --- |
+| `run [args]` | Starts the program, from the beginning if it is stopped |
+| `stop at 12`, `stop at "file.h":12` | Stops each time before that line, or the next one with code |
+| `stop in f` | Stops at the first line of a function |
+| `status`, `delete 1` | The stops with their numbers, and one less |
+| `cont` | Goes on until a stop or the end |
+| `step`, `next` | Run a line. `step` goes into a function that it calls, `next` does not |
+| `where` | The calls, the innermost first, with their parameters |
+| `print n` | A variable. `*p`, `&n`, `a[i]`, `s.x` and `p->next->x` work too |
+| `list`, `list 12`, `list 3,9` | The next ten lines, or these |
+| `quit` | Leaves the program and `dbx` |
+
+Ctrl+C stops the program where it is. After a crash the calls and variables can still be seen. The program has the whole memory, and the same files, keys and pace as without `dbx`; its timer stands still at a stop. What it writes to the text screen and what `dbx` prints follow each other. [Visual Studio Code](../editors/vscode/README.md) can do the same in a program's own window.

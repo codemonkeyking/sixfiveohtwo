@@ -30,7 +30,9 @@ pub use dev::{Console, NoConsole};
 use dev::{DEV, Device, is_dev};
 pub use errno::Errno;
 pub use image::{IMAGE_STAGE, build_image};
-pub use program::{COMMANDS, PROGRAM_BASE, Program, Refusal, SHELL_BASE, SHELL_END, is_shell};
+pub use program::{
+    COMMANDS, PROGRAM_BASE, Program, Refusal, SHELL_BASE, SHELL_END, Traced, is_shell,
+};
 use redirect::Redirect;
 pub use six_text::Bank;
 
@@ -57,6 +59,19 @@ enum Handle {
 /// Compiles the C file at a host path into a load image (ADR 0071).
 pub type Compiler = Box<dyn Fn(&Path) -> Result<Vec<u8>, String>>;
 
+/// Compiles the C file at a host path into assembly, with the lines and the
+/// variables of the source in comments if asked to (ADR 0191).
+pub type Assembler = Box<dyn Fn(&Path, bool) -> Result<Vec<u8>, String>>;
+
+/// The files that a program has open.
+pub struct Handles([Option<Handle>; HANDLES]);
+
+impl Default for Handles {
+    fn default() -> Self {
+        Handles([const { None }; HANDLES])
+    }
+}
+
 /// One mounted root and its open handles.
 pub struct Fs {
     root: Dir,
@@ -70,7 +85,7 @@ pub struct Fs {
     /// Without it C programs are refused.
     pub compile: Option<Compiler>,
     /// The assembly of a C source, for the names of its functions.
-    pub assembly: Option<Compiler>,
+    pub assembly: Option<Assembler>,
     /// The host directory of system includes (include/kernal.asm and the like).
     /// An .asm file in the root may include files inside the root and inside
     /// this directory, and nowhere else.
@@ -394,6 +409,11 @@ impl Fs {
     pub fn close_all(&mut self) {
         self.close_handles();
         self.red.end();
+    }
+
+    /// Puts away the files that are open, and has others instead.
+    pub fn exchange(&mut self, handles: Handles) -> Handles {
+        Handles(std::mem::replace(&mut self.handles, handles.0))
     }
 
     fn close_handles(&mut self) {

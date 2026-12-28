@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use branches::Branches;
 use encode::{Labels, byte, encode, name_in, name_used, parse_value, value};
 use six_cpu::{Bus, Cpu, MEMORY_SIZE, RunOptions};
-use source::{Line, Reader};
+use source::{Line, Place, Reader};
 
 /// Programs start here if they do not say where (ADR 0067).
 const DEFAULT_ORIGIN: u16 = 0x0a00;
@@ -227,6 +227,12 @@ pub struct Spot {
     pub line: usize,
     /// It is a conditional branch.
     pub branch: bool,
+    /// It is the first one behind a mark, or of a line of assembly.
+    pub starts: bool,
+    /// The line comes from a mark, so it is one of C.
+    pub marked: bool,
+    /// How many notes of the listing stand before it.
+    pub notes: usize,
 }
 
 /// Where the instructions of a program come from (ADR 0190).
@@ -236,6 +242,12 @@ pub struct Listing {
     pub spots: Vec<Spot>,
     /// The labels in main memory.
     pub labels: HashMap<String, u16>,
+    /// What all names stand for,
+    pub values: HashMap<String, i64>,
+    /// and the overlay of each label that is in one.
+    pub segments: HashMap<String, u8>,
+    /// What `mcc -g` says about variables and types (ADR 0191).
+    pub notes: Vec<String>,
 }
 
 impl Listing {
@@ -256,6 +268,9 @@ pub fn listing(source: &[u8], path: &Path, options: &Options) -> Result<Listing,
         files: reader.files,
         spots: program.spots,
         labels: program.labels.iter().map(text).collect(),
+        values: program.values,
+        segments: program.far,
+        notes: reader.notes,
     })
 }
 
@@ -470,6 +485,9 @@ struct Program {
     /// Jumps and branches in main memory, and the names that they have.
     jumps: Vec<(u16, Vec<u8>)>,
     spots: Vec<Spot>,
+    values: HashMap<String, i64>,
+    /// The overlays of the labels that are in one.
+    far: HashMap<String, u8>,
 }
 
 impl Program {
@@ -563,7 +581,10 @@ fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
         called: HashSet::new(),
         jumps: Vec::new(),
         spots: Vec::new(),
+        values: labels.all(),
+        far: HashMap::new(),
     };
+    let mut started = Place::default();
     let mut first_origin = None;
     let mut last_origin = DEFAULT_ORIGIN;
     let mut sections = Sections::default();
@@ -576,7 +597,7 @@ fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
             pc = next;
             continue;
         }
-        program.note(line, pc, sections.segment.is_none());
+        program.note(line, pc, sections.segment);
         if let Some((name, _)) = constant(line)
             && let Some(addr @ 0x0100..) = labels.address(name)
         {
@@ -598,6 +619,9 @@ fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
             Emit::Bytes(bytes) if bytes.is_empty() => {}
             Emit::Bytes(bytes) => {
                 if instruction(line).is_some() {
+                    let notes = place.notes;
+                    let place = Place { notes: 0, ..place };
+                    let starts = std::mem::replace(&mut started, place) != place;
                     program.spots.push(Spot {
                         segment: sections.segment,
                         addr: pc,
@@ -605,6 +629,9 @@ fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
                         line: place.line,
                         // $10, $30 and so on to $F0
                         branch: bytes[0] & 0x1f == 0x10,
+                        starts,
+                        marked: place.mark != 0,
+                        notes,
                     });
                 }
                 let next = pc.wrapping_add(bytes.len() as u16);
@@ -624,11 +651,16 @@ fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
 
 impl Program {
     /// Remembers the label on a line, and what it calls.
-    fn note(&mut self, line: &[u8], pc: u16, main: bool) {
-        if let Some((name, [b':', ..])) = scan::word(line)
-            && main
-        {
-            self.labels.push((name.to_vec(), pc));
+    fn note(&mut self, line: &[u8], pc: u16, segment: Option<u8>) {
+        let main = segment.is_none();
+        if let Some((name, [b':', ..])) = scan::word(line) {
+            match segment {
+                None => self.labels.push((name.to_vec(), pc)),
+                Some(n) => {
+                    let name = String::from_utf8_lossy(name).into_owned();
+                    self.far.insert(name, n);
+                }
+            }
         }
         if let Some((name, operand)) = instruction(line) {
             let taken = operand.strip_prefix(b"#<");

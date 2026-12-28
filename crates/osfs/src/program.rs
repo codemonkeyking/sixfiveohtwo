@@ -1,8 +1,8 @@
 //! Finds programs, and builds the ones that are sources.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use six_assemble::{Names, Options, Segment, assemble_overlays, hostfile};
+use six_assemble::{Listing, Names, Options, Segment, assemble_overlays, hostfile};
 use six_computer::bank::{first_firmware, first_firmware_change};
 use six_cpu::Cpu;
 use six_text::Bank;
@@ -53,6 +53,31 @@ pub enum Program {
     Image(Vec<u8>),
     /// Build the source at this path with the tools in /bin.
     Build(Vec<u8>),
+}
+
+/// A program that a debugger can follow.
+pub struct Traced {
+    /// Its source in the root, and on the host.
+    pub path: Vec<u8>,
+    pub file: PathBuf,
+    pub image: Vec<u8>,
+    /// Where it starts.
+    pub origin: u16,
+    pub listing: Listing,
+    pub root: PathBuf,
+    /// The directory of the C library, whose lines are not the user's.
+    pub library: PathBuf,
+}
+
+impl Refusal {
+    /// The reason, for a program with this name.
+    pub fn describe(&self, name: &str) -> String {
+        match self.text.as_str() {
+            "" if self.errno == Errno::ENOENT => format!("{name}: no such file"),
+            "" => format!("{name}: error {}", u8::from(self.errno)),
+            text => text.to_owned(),
+        }
+    }
 }
 
 /// Why there is no program. The text is empty when the number says it all: the
@@ -265,15 +290,79 @@ impl Fs {
     /// bytes between the first and the last written one that the source did not
     /// write keep what `memory` holds.
     fn assemble(&self, memory: &Bank, abs: &[u8]) -> Result<Vec<u8>, Refusal> {
-        let (a, origin, segments) = self.assemble_over(memory, abs)?;
+        let body = self.root.read(rel(abs)).map_err(|err| Refusal {
+            text: hostfile::describe("openat", rel(abs), &err),
+            errno: err.into(),
+        })?;
+        Ok(self.assemble_body(memory, abs, &body)?.0)
+    }
+
+    /// The same for the assembly of a source, with where the program starts.
+    fn assemble_body(
+        &self,
+        memory: &Bank,
+        abs: &[u8],
+        body: &[u8],
+    ) -> Result<(Vec<u8>, u16), Refusal> {
+        let (a, origin, segments) = self.assemble_over(memory, abs, body)?;
         let mut opposite = Box::new(*memory);
         opposite.iter_mut().for_each(|b| *b = !*b);
-        let (b, _, _) = self.assemble_over(&opposite, abs)?;
+        let (b, _, _) = self.assemble_over(&opposite, abs, body)?;
         let mut written = (0..a.len()).filter(|&at| a[at] == b[at]);
         let first = written.next().ok_or_else(|| refuse("not an executable"))?;
         let last = written.next_back().unwrap_or(first);
         let main = &a[first..=last];
-        Ok(build_image(first as u16, main, origin, &segments))
+        let image = build_image(first as u16, main, origin, &segments);
+        Ok((image, origin))
+    }
+
+    /// Builds the source at a path for a debugger, which needs to know where
+    /// each instruction comes from (ADR 0191).
+    pub fn build_to_debug(&self, memory: &Bank, path: &[u8]) -> Result<Traced, Refusal> {
+        let abs = self.resolve(path);
+        let file = hostfile::join(&self.host_dir, rel(&abs));
+        let is_c = extension(&abs) == b".c";
+        if !self.is_file(&abs) {
+            self.metadata(&abs)?;
+            return Err(Errno::EISDIR.into());
+        }
+        let body = match extension(&abs) {
+            b".asm" => self.root.read(rel(&abs)).map_err(Errno::from)?,
+            b".c" => {
+                let assembly = self.assembly.as_ref();
+                let assembly = assembly.ok_or_else(|| refuse("no C compiler"))?;
+                assembly(&file, true).map_err(refuse)?
+            }
+            _ => return Err(refuse("not a .c or .asm file")),
+        };
+        let (image, origin) = self.assemble_body(memory, &abs, &body)?;
+        let dir = hostfile::join(&self.host_dir, rel(parent(&abs)));
+        let allow = |path: &Path| self.include_allowed(path);
+        // The marks in assembly made from C name the source itself.
+        let own = if is_c { Path::new("") } else { &file };
+        let listing = six_assemble::listing(&body, own, &self.sources(&dir, &allow));
+        Ok(Traced {
+            path: abs,
+            image,
+            origin,
+            listing: listing.map_err(|err| refuse(err.0))?,
+            root: self.host_dir.clone(),
+            library: self.host_dir.join("lib/mcc"),
+            file,
+        })
+    }
+
+    /// The path that an absolute host path has in the root, if it is there.
+    pub fn path_of(&self, file: &Path) -> Option<Vec<u8>> {
+        let root = self.host_dir.canonicalize().ok()?;
+        let below = file.canonicalize().ok()?;
+        let below = below.strip_prefix(root).ok()?;
+        Some([b"/", below.as_os_str().as_encoded_bytes()].concat())
+    }
+
+    /// Has the loader read this image as `IMAGE_STAGE`.
+    pub fn stage_image(&mut self, image: Vec<u8>) {
+        self.staged = image;
     }
 
     fn sources<'a>(&'a self, dir: &'a Path, allow: &'a dyn Fn(&Path) -> bool) -> Options<'a> {
@@ -291,7 +380,10 @@ impl Fs {
         let c = extension(&abs) == b".c";
         let body = match extension(&abs) {
             b".asm" => self.root.read(rel(&abs)).ok()?,
-            b".c" => self.assembly.as_ref()?(&hostfile::join(&self.host_dir, rel(&abs))).ok()?,
+            b".c" => {
+                let assembly = self.assembly.as_ref()?;
+                assembly(&hostfile::join(&self.host_dir, rel(&abs)), false).ok()?
+            }
             _ => return None,
         };
         let dir = hostfile::join(&self.host_dir, rel(parent(&abs)));
@@ -319,16 +411,13 @@ impl Fs {
         &self,
         memory: &Bank,
         abs: &[u8],
+        body: &[u8],
     ) -> Result<(Box<Bank>, u16, Vec<Segment>), Refusal> {
-        let body = self.root.read(rel(abs)).map_err(|err| Refusal {
-            text: hostfile::describe("openat", rel(abs), &err),
-            errno: err.into(),
-        })?;
         let mut c = Cpu::new();
         c.core.memory.copy_from_slice(memory);
         let dir = hostfile::join(&self.host_dir, rel(parent(abs)));
         let allow = |path: &Path| self.include_allowed(path);
-        let built = assemble_overlays(&mut c, &body, &self.sources(&dir, &allow));
+        let built = assemble_overlays(&mut c, body, &self.sources(&dir, &allow));
         let (origin, segments) = built.map_err(|err| refuse(err.0))?;
         match forbidden(memory, &c.core.memory, is_shell(abs)) {
             Some(text) => Err(refuse(text)),

@@ -2,7 +2,9 @@
 //! they print, and serves their requests. Command parsing is in the ROM
 //! (ADR 0138).
 
+mod dbx;
 mod debug;
+mod editor;
 mod files;
 mod keys;
 mod requests;
@@ -18,10 +20,14 @@ use six_cpu::{Core, Cpu, Outcome, RunOptions, Stop};
 use six_keyboard::Try;
 use six_osfs::Fs;
 
+use dbx::{Debuggee, Halt, REQ_DBX, REQ_DBX_LAST};
 use debug::Debugger;
+use editor::LOOK;
 pub use keys::*;
 use requests::*;
 pub use screen::{AnsiScreen, Screen};
+use six_debug::Editor;
+use std::time::Duration;
 pub use terminal::Output;
 use terminal::{Shared, Terminal};
 
@@ -104,6 +110,8 @@ pub struct Options {
     /// one at least every `WATCH_SLICE` instructions.
     pub watch: Option<Box<Watch>>,
     pub trace: Option<Trace>,
+    /// Debugs programs of the shell.
+    pub editor: Option<Box<dyn Editor>>,
 }
 
 /// The processor without its memory.
@@ -198,6 +206,13 @@ pub struct Host {
     traced: Option<usize>,
     meter: Meter,
     debugger: Debugger,
+    /// The machine as the shell started the last program from it.
+    launch: Option<Core>,
+    /// The program that dbx or an editor watches.
+    debuggee: Option<Debuggee>,
+    editor: Option<Box<dyn Editor>>,
+    /// The editor has asked for a stop.
+    pauses: bool,
     closed: bool,
 }
 
@@ -285,6 +300,10 @@ impl Host {
             traced: None,
             meter,
             debugger: Debugger::default(),
+            launch: None,
+            debuggee: None,
+            editor: options.editor,
+            pauses: false,
             closed: false,
         }
     }
@@ -338,12 +357,19 @@ impl Host {
             }
             terminal::mirror(terminal, cpu);
         };
+        let mut debuggee = self.debuggee.as_mut().filter(|program| program.runs());
+        let watched = debuggee.is_some();
+        let mut see = |cpu: &mut Cpu<Devices>| {
+            let program = debuggee.as_mut();
+            program.is_some_and(|program| program.see(&mut cpu.core))
+        };
         let mut read_key = || terminal.borrow_mut().queue.pop_front();
         let mut options = HostedOptions {
             limit: HOST_LIMIT,
             slice,
             halts: true,
             trace: Some(&mut trace),
+            stop: if watched { Some(&mut see) } else { None },
             read_key: Some(&mut read_key),
         };
         self.computer.run_hosted(0xffff, &mut options)
@@ -380,6 +406,10 @@ impl Host {
                 }
                 Stop::Pause if self.core().pc == KEY_WAIT => self.wait_for_key(),
                 Stop::Pause => self.serve(),
+                Stop::Break => {
+                    self.halt(Halt::Asked);
+                    true
+                }
                 _ if self.program.is_some() => self.step_program(result, wait),
                 _ => {
                     self.closed = true;
@@ -419,7 +449,16 @@ impl Host {
     fn wait_for_key(&mut self) -> bool {
         self.paint();
         self.report_frame();
-        let key = self.terminal.borrow_mut().wait_key();
+        let key = if self.editor.is_some() {
+            match self.wait_for_both() {
+                Try::Key(key) => Some(key),
+                Try::Closed => None,
+                // The editor has changed what comes next.
+                Try::Empty => return true,
+            }
+        } else {
+            self.terminal.borrow_mut().wait_key()
+        };
         if !fill_key(self.core(), key) {
             return false;
         }
@@ -427,6 +466,20 @@ impl Host {
             self.start_hooks();
         }
         true
+    }
+
+    /// Waits for a key while an editor may ask for something.
+    fn wait_for_both(&mut self) -> Try {
+        loop {
+            self.serve_editor(Duration::ZERO);
+            if self.core().pc != KEY_WAIT || self.pause_program() {
+                return Try::Empty;
+            }
+            match self.terminal.borrow_mut().wait_key_for(LOOK) {
+                Try::Empty => {}
+                found => return found,
+            }
+        }
     }
 
     fn start_hooks(&mut self) {
@@ -441,6 +494,8 @@ impl Host {
     }
 
     fn break_program(&mut self) {
+        self.serve_editor(Duration::ZERO);
+        self.pause_program();
         if self.program.is_some() && self.interrupted() {
             self.stop_program("interrupted", STATUS_INTERRUPTED);
         }
@@ -457,6 +512,11 @@ impl Host {
             return true;
         }
         self.show_frame();
+        self.serve_editor(Duration::ZERO);
+        if self.program.is_none() {
+            return true;
+        }
+        self.pause_program();
         let key = self.terminal.borrow_mut().poll_key();
         if key == Try::Closed || self.interrupted() {
             self.stop_program("interrupted", STATUS_INTERRUPTED);
@@ -471,6 +531,17 @@ impl Host {
     /// Abandons the program and resumes the shell where it prints
     /// "name: reason", keeps the status for $? and prompts again.
     fn stop_program(&mut self, reason: &str, status: u8) {
+        let halts = |program: &Debuggee| program.runs() && !(program.edited && program.loads());
+        if self.debuggee.as_ref().is_some_and(halts) {
+            let interrupted = status == STATUS_INTERRUPTED;
+            self.halt(if interrupted {
+                Halt::Interrupted
+            } else {
+                Halt::Crashed(reason)
+            });
+            return;
+        }
+        self.edited_ended(status);
         let name = self.program.clone().unwrap_or_default();
         let text = [&name, &b": "[..], reason.as_bytes()].concat();
         put_string(self.core(), IO_BUF, &text);
@@ -493,6 +564,7 @@ impl Host {
     /// Forgets the running program, if any, and tells the hooks.
     fn end_program(&mut self) {
         self.traced = None;
+        self.debuggee.take_if(|program| !program.edited); // dbx has ended
         if self.program.take().is_some()
             && let Some(hooks) = &mut self.hooks
         {
@@ -513,10 +585,24 @@ impl Host {
                 self.closed = true;
                 return false;
             }
+            REQ_CLOSE | REQ_STAGE_DONE if self.debuggee.as_ref().is_some_and(Debuggee::swaps) => {
+                self.debuggee_ended(request);
+                return true;
+            }
+            REQ_DBX..=REQ_DBX_LAST => {
+                self.serve_dbx(request);
+                return true;
+            }
             REQ_SCREEN_ON => self.set_full(true),
             REQ_SCREEN_OFF => self.set_full(false),
             _ if self.serve_debugger(request) => {}
-            _ => self.core().memory[ERRNO] = self.serve_shell(request),
+            _ => {
+                if matches!(request, REQ_CLOSE | REQ_STAGE_DONE) {
+                    let status = self.core().memory[EXIT_STATUS];
+                    self.edited_ended(status);
+                }
+                self.core().memory[ERRNO] = self.serve_shell(request);
+            }
         }
         self.core().memory[REQ_BYTE] = 0;
         true
