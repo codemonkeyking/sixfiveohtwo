@@ -1216,7 +1216,7 @@ static void ebyte(unsigned char b)
         }
         ibuf[ilen++] = b;
     } else {
-        fprintf(outf, "  .byte $%02X\n", b);
+        g_byte(b);
     }
 }
 
@@ -1234,6 +1234,7 @@ static void eaddr(const char* prefix, unsigned n, const char* name)
     if (ibufmode) {
         fail("not a constant");
     }
+    g_endbytes();
     if (name != 0 && n != 0) {
         fprintf(outf, "  .byte <%s%s+%u, >%s%s+%u\n", prefix, name, n, prefix, name, n);
     } else if (name != 0) {
@@ -1466,6 +1467,7 @@ static void globaldef(const char* name, unsigned char t, unsigned char extrn)
         } else {
             ginit(t, 0);
         }
+        g_endbytes();
         g_dataend();
         addglobal(name, t, G_INIT);
         datasize += tbytes[t];

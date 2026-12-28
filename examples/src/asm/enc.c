@@ -696,8 +696,29 @@ static void dobytes(char* args)
 {
     char* q;
     unsigned char more;
+    int high;
+    int low;
 
     for (;;) {
+        /* $hh, as most values are, needs no more than this */
+        while (args[0] == '$' && (args[3] == ',' || args[3] == 0)) {
+            high = hexv(args[1]);
+            if (high < 0) {
+                break;
+            }
+            low = hexv(args[2]);
+            if (low < 0) {
+                break;
+            }
+            put((unsigned char)(high << 4 | low));
+            if (args[3] == 0) {
+                return;
+            }
+            args += 4;
+            while (isws(*args)) {
+                ++args;
+            }
+        }
         q = args;
         while (*q != 0 && *q != ',') {
             ++q;

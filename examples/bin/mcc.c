@@ -105,11 +105,12 @@ static void finish(void)
         for (;;) {
             pool_read(buf, off, 1);
             ++off;
-            fprintf(outf, "  .byte $%02X\n", buf[0]);
+            g_byte(buf[0]);
             if (buf[0] == 0) {
                 break;
             }
         }
+        g_endbytes();
     }
     fprintf(outf, "MCEND:\n");
     if (nseg > FILESEG) {
