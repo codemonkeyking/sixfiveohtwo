@@ -4,9 +4,9 @@
 <div class="row" style="gap:0;align-items:center">
 <div class="card grow rise" style="--i:0"><p class="addr">KEYS</p><h3>RDKEY</h3><p class="body">Window or terminal keys reach the ROM through the key latch.</p></div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
-<div class="card hl grow rise" style="--i:1"><p class="addr">$F000 ROM</p><h3>Parse and run</h3><p class="body">Examine, deposit, D and R happen entirely in 6502 code.</p></div>
+<div class="card hl grow rise" style="--i:1"><p class="addr">$F000 ROM</p><h3>Parse and run</h3><p class="body">Examine, deposit and R happen entirely in 6502 code. D asks the host only for names.</p></div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
-<div class="card grow rise" style="--i:2"><p class="addr">$93 + JSR $F7F0</p><h3>Yield a request</h3><p class="body">Run and quit store a code and call the yield RTS.</p></div>
+<div class="card grow rise" style="--i:2"><p class="addr">$93 + JSR $F7F0</p><h3>Yield a request</h3><p class="body">Run, step, breakpoints and quit store a code and call the yield RTS.</p></div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
 <div class="card grow rise" style="--i:3"><p class="addr">crates/monitor</p><h3>Host serves it</h3><p class="body">Runs the code until it stops, then resumes the ROM.</p></div>
 </div>
@@ -14,5 +14,5 @@
 <div class="col grow rise" style="--i:4"><p class="addr">$D000 EXTENSION ROM · ADR 0063</p><p class="body">Opcode tables, the D listing, the one-line assembler and CLS moved here when $F000–$F7FF filled up.</p></div>
 <div class="col grow rise" style="--i:5"><p class="addr">ROM IS READ-ONLY · ADR 0064</p><p class="body">Stores to $D000–$FFFF are ignored, and loaders refuse images that would write firmware.</p></div>
 </div>
-<aside>ADR 0034 moved the monitor session into firmware; the host side is only a host adapter that feeds keys and serves requests. Bank lines (n/addr) run in the extension ROM, not on the host (ADR 0107).</aside>
+<aside>ADR 0034 moved the monitor session into firmware; the host side is only a host adapter that feeds keys and serves requests. Bank lines (n/addr) run in the extension ROM, not on the host (ADR 0107). BP, S, N and G without an address are requests 32 to 35, names 36 and 37; what the monitor uses of the zero page and the stack is kept for the program while it is stopped (ADR 0187).</aside>
 </section>
