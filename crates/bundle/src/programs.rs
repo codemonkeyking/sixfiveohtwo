@@ -36,7 +36,10 @@ pub fn tracked(repository: &Path, dir: &str) -> Result<Vec<String>, String> {
     let mut git = Command::new("git");
     git.arg("-C")
         .arg(repository.join(dir))
-        .args(["ls-files", "-z"]);
+        .args(["ls-files", "-z"])
+        // Set in the hook of a commit in a linked worktree, where it would make
+        // `dir` the top of the tree.
+        .env_remove("GIT_DIR");
     let out = git.output().map_err(|err| format!("git: {err}"))?;
     if !out.status.success() {
         return Err(format!("git: {}", String::from_utf8_lossy(&out.stderr)));
