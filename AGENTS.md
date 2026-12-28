@@ -38,6 +38,8 @@ C and assembly of `examples/` follow the same order, with tests in their own lan
 
 Unit tests pin branches and edge cases. Keep them in the `tests/` of their crate, and only tests of what is private in `src/`. Call processor functions directly. Do not spawn the session. Cover flags, memory writes, wraparound, and inputs that must leave the processor unchanged. A new step of a feature goes into `crates/features/src/steps.rs`.
 
+Prefer certainty to assumptions and guesses: check what is so before you rely on it or report it. Never sleep to avoid a race, neither in a test nor in the code. Wait for the event (a channel, a `Condvar`, a blocking read, the end of a thread), or ask for the state until it is right. A timeout may only make a test fail ([ADR 0193](docs/adr/0193-no-sleep-against-races.md)).
+
 The pre-commit hook runs only the gates the staged files can affect ([ADR 0080](docs/adr/0080-path-aware-local-gates.md)); `GATES=all git commit` runs every gate, and CI runs only the jobs the changed files can affect ([ADR 0081](docs/adr/0081-path-aware-ci.md)). The table is in [ADR 0142](docs/adr/0142-rust-is-the-only-host.md) and `scripts/gates.sh`.
 
 Run `make test` (90% of lines in `crates/`, and the C examples), `make lint` (rustfmt and clippy) and `make bdd` (`features/`, and the c-testsuite if it has been fetched), or `make check` for all three at once. `make functional` and `make c-testsuite` fetch and require their tests. `make help` lists targets. Examples run as `cargo run --release -p six -- examples/ttt.asm` (or `make hello` / `make ttt`). `make run` boots the OS shell with `examples/` mounted as `/`; its `mon` command enters the hex monitor.

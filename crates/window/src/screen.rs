@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use six_computer::pad::Pad;
 use six_display::{Cell, Image, Sink};
@@ -34,6 +35,17 @@ pub struct Screen {
     interrupt: Mutex<Option<Interrupt>>,
     pad: Mutex<Pad>,
     wake: Box<dyn Fn() + Send + Sync>,
+}
+
+impl State {
+    /// Takes a key that is there.
+    fn take(&mut self) -> Try {
+        match self.keys.pop_front() {
+            Some(key) => Try::Key(key),
+            None if self.closed => Try::Closed,
+            None => Try::Empty,
+        }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -120,6 +132,16 @@ impl Screen {
     pub fn closed(&self) -> bool {
         lock(&self.state).closed
     }
+
+    /// Waits for a key, but only so long.
+    pub fn read_for(&self, most: Duration) -> Try {
+        let nothing = |state: &mut State| state.keys.is_empty() && !state.closed;
+        let woken = self
+            .keyed
+            .wait_timeout_while(lock(&self.state), most, nothing);
+        let (mut state, _) = woken.unwrap_or_else(PoisonError::into_inner);
+        state.take()
+    }
 }
 
 impl Source for Screen {
@@ -138,12 +160,7 @@ impl Source for Screen {
     }
 
     fn try_read(&self) -> Try {
-        let mut state = lock(&self.state);
-        match state.keys.pop_front() {
-            Some(key) => Try::Key(key),
-            None if state.closed => Try::Closed,
-            None => Try::Empty,
-        }
+        lock(&self.state).take()
     }
 }
 

@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use six_assemble::assemble_file;
 use six_computer::Computer;
@@ -153,6 +154,13 @@ impl<P: FnMut() -> Try, W: FnMut() -> Option<u8>> Keyboard for Keys<P, W> {
 
     fn wait(&mut self) -> Option<u8> {
         self.1()
+    }
+
+    fn wait_for(&mut self, _most: Duration) -> Try {
+        match self.0() {
+            Try::Empty => self.1().map_or(Try::Closed, Try::Key),
+            found => found,
+        }
     }
 }
 

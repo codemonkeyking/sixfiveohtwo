@@ -65,6 +65,10 @@ Continue, next, step in, step out and pause MUST work as `cont`, `next`, `step` 
 - **WHEN** the editor pauses a program that waits for a key
 - **THEN** it is told of a stop, and of the line
 
+#### Scenario: Pause before the program runs
+- **WHEN** the editor asks for a pause after the launch, before the program runs
+- **THEN** the program stops at its first line
+
 ### Requirement: The editor sees the state
 At a stop the editor MUST get the calls with files and lines, the local variables of each call, the globals, the registers, and any part of main memory. Structs, arrays and pointers MUST open step by step.
 

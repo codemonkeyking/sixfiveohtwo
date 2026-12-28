@@ -3,6 +3,7 @@ use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use six_assemble::hostfile::{self, absolute};
 use six_assemble::{Options as Sources, listing, routines};
@@ -46,6 +47,10 @@ impl Keyboard for Keys {
 
     fn wait(&mut self) -> Option<u8> {
         self.0.read()
+    }
+
+    fn wait_for(&mut self, most: Duration) -> Try {
+        self.0.read_for(most)
     }
 }
 
