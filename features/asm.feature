@@ -175,6 +175,26 @@ Feature: The 6502 assembler (ADR 0096)
     Then the shell prompt is "/$ "
     And the image "modes" matches the host assembler on "modes.asm"
 
+  Scenario: Branches with a J are as long as they must be
+    Given I write the file "far.asm":
+      """
+      .macro gap
+        .text "0123456789012345678901234567890123456789012345678901234567890123"
+      .endmacro
+      * = $0B00
+      near:
+        JEQ near
+        JNE far
+        gap
+        gap
+      far:
+        RTS
+        JMP far
+      """
+    When I enter the shell command "asm far.asm"
+    Then the shell prompt is "/$ "
+    And the image "far" matches the host assembler on "far.asm"
+
   Scenario: Character literals give the same image as the host assembler
     Given I write the file "chars.asm":
       """

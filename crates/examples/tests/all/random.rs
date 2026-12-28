@@ -473,8 +473,10 @@ fn random_expressions_have_their_values() {
 
 /// The lines of a random source for the assemblers.
 const LINES: usize = 1500;
-/// A branch goes at most this many lines, of 3 bytes each.
-const REACH: usize = 40;
+/// Every third line has a label.
+const LABELS: u64 = 3;
+/// A branch goes at most this many lines, of up to 5 bytes each.
+const REACH: usize = 22;
 
 /// The mnemonic and the operand of every legal opcode, with zeros in it.
 fn modes() -> Vec<(String, String)> {
@@ -516,11 +518,13 @@ fn random_lines(seed: u64) -> String {
             Some(mode) => mode.clone(),
             None => modes[w.random.below(modes.len() as u64) as usize].clone(),
         };
-        let any = w.random.below(LINES as u64);
+        let any = w.random.below(LINES as u64) / LABELS * LABELS;
         let name = w.random.below(16);
         let near = (i as u64 + w.random.below(2 * REACH as u64))
             .saturating_sub(REACH as u64)
-            .min(LINES as u64 - 1);
+            .min(LINES as u64 - 1)
+            .next_multiple_of(LABELS)
+            .min((LINES as u64 - 1) / LABELS * LABELS);
         let byte = w.random.below(256);
         let word = w.random.below(0x1_0000);
         let branch = mnemonic.starts_with('B') && mnemonic != "BIT" && mnemonic != "BRK";
@@ -558,8 +562,22 @@ fn random_lines(seed: u64) -> String {
         } else {
             mnemonic.to_lowercase()
         };
+        // Some of these reach and others do not (ADR 0172).
+        let (mnemonic, operand) = if branch && byte & 2 == 0 {
+            let far =
+                (i as u64 + w.random.below(8 * REACH as u64)).saturating_sub(4 * REACH as u64);
+            (
+                mnemonic.replace('B', "J").replace('b', "j"),
+                format!("L{}", far.min(LINES as u64 - 1) / LABELS * LABELS),
+            )
+        } else {
+            (mnemonic, operand)
+        };
         let comment = if name == 0 { " ; a comment" } else { "" };
-        out += &format!("L{i}:\n  {mnemonic} {operand}{comment}\n");
+        if (i as u64).is_multiple_of(LABELS) {
+            out += &format!("L{i}:\n");
+        }
+        out += &format!("  {mnemonic} {operand}{comment}\n");
     }
     out
 }
@@ -681,6 +699,10 @@ fn odd_line(random: &mut Random, modes: &[(String, String)]) -> String {
         ".include x",
         ".include \"gone.asm\"",
         ".what",
+        "JEQ late",
+        "JNE V",
+        "JCC V,X",
+        "jpl = V",
         "LDAX",
         "LD",
         "LDA#1",

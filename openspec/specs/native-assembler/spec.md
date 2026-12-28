@@ -143,3 +143,11 @@ Both assemblers MUST accept `.need` with one or more names. The lines that follo
 - **GIVEN** odd lines that use a zero-page constant from the end of the source
 - **WHEN** both assemblers get each of them
 - **THEN** both refuse it for the same reason, or both write the same bytes
+
+### Requirement: Branches grow as on the host
+`asm` MUST make the same branches long as the host assembler. It MAY refuse a source with over 4,096 of them, or with over 128 labels between branches that wait for theirs.
+
+#### Scenario: Random lines
+- **GIVEN** random lines with branches of up to 88 lines in both directions
+- **WHEN** both assemblers get them
+- **THEN** the images are equal

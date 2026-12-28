@@ -429,6 +429,73 @@ fn a_name_has_one_value() {
     );
 }
 
+/// A branch with a J is as long as it must be (ADR 0172).
+#[test]
+fn branches_grow_when_they_must() {
+    let c = ok("* = $0A00\nup:\n  JEQ end\n  jne up\nend: RTS\n");
+    assert_eq!(c.core.memory[0x0a00..0x0a05], [0xf0, 2, 0xd0, 0xfc, 0x60]);
+
+    let filled = |n: usize| {
+        let nops = "NOP\n".repeat(n);
+        ok(&format!(
+            "* = $0A00\nup:\n  JCS end\n{nops}end: RTS\n  JMP end\n"
+        ))
+    };
+    assert_eq!(filled(127).core.memory[0x0a00..0x0a03], [0xb0, 127, 0xea]);
+    let c = filled(128);
+    assert_eq!(
+        c.core.memory[0x0a00..0x0a06],
+        [0x90, 3, 0x4c, 0x85, 0x0a, 0xea]
+    );
+    // The label behind it has moved.
+    assert_eq!(c.core.memory[0x0a85..0x0a89], [0x60, 0x4c, 0x85, 0x0a]);
+
+    // The inner one grows, and then the outer one does not reach either.
+    let (few, many) = ("NOP\n".repeat(60), "NOP\n".repeat(128));
+    let c = ok(&format!(
+        "* = $0A00\n  JMI a\n{few}  JPL b\n{few}  NOP\n  NOP\n  NOP\na:\n{many}b: RTS\n"
+    ));
+    assert_eq!(c.core.memory[0x0a00..0x0a05], [0x10, 3, 0x4c, 0x85, 0x0a]);
+    assert_eq!(c.core.memory[0x0a41..0x0a44], [0x30, 3, 0x4c]);
+
+    // Backward too.
+    let c = ok(&format!("* = $0A00\nup:\n{many}  JVC up\n"));
+    assert_eq!(c.core.memory[0x0a80..0x0a85], [0x70, 3, 0x4c, 0, 0x0a]);
+}
+
+/// Where a value or a place must be known, a branch whose target is not is long.
+#[test]
+fn a_branch_is_long_where_a_value_must_be_known() {
+    let long = [0xd0, 3, 0x4c];
+    for between in ["n = here", "* = $0A20", ".overlay 1\n  NOP\n.overlay"] {
+        let source = format!("* = $0A00\n  JEQ end\nhere:\n{between}\nend: RTS\n");
+        let mut c = Cpu::new();
+        assemble_overlays(&mut c, source.as_bytes(), &Options::default()).unwrap();
+        assert_eq!(c.core.memory[0x0a00..0x0a03], long, "{between}");
+    }
+    for operand in ["end+1", "9end"] {
+        let source = format!("* = $0A00\n  JEQ {operand}\nend:\n9end: RTS\n");
+        assert_eq!(ok(&source).core.memory[0x0a00..0x0a03], long, "{operand}");
+    }
+    assert_eq!(
+        ok("* = $0A00\n  JEQ end\nn = 5\nend: RTS\n").core.memory[0x0a00],
+        0xf0
+    );
+    assert_eq!(
+        ok("* = $01F0\n  JEQ end\nend: RTS\n").core.memory[0x01f0],
+        0xd0
+    );
+    assert_eq!(refused("  JEQ nowhere\n"), "undefined label: nowhere");
+    assert_eq!(refused("  JEQ $10,X\n"), "unknown mnemonic: JEQ");
+    assert_eq!(
+        refused("JEQ = 1\n"),
+        "a name cannot be an instruction: JEQ = 1"
+    );
+    // It can be all that uses a routine.
+    let c = ok("* = $0A00\n  JEQ a\n.need a\na: RTS\n.endneed\n");
+    assert_eq!(c.core.memory[0x0a00..0x0a03], [0xf0, 0, 0x60]);
+}
+
 /// What the assembler of the machine refuses, this one does too (ADR 0169).
 #[test]
 fn what_cannot_be_encoded_is_refused() {

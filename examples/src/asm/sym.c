@@ -1,7 +1,7 @@
 /* sym.c: the symbol table (ADR 0096).
  *
  * Labels and constants live in two aux banks, so the table takes no main
- * memory beyond 1024 chain heads. Bank 2 holds up to 8191 entries of 8 bytes:
+ * memory. Its 1024 chain heads are in the RAM under the ROM (ADR 0158). Bank 2 holds up to 8191 entries of 8 bytes:
  * next entry (2), name offset in bank 3 (2), value (2), name length (1) and
  * the high byte of the name's hash (1), which skips most name comparisons. The
  * length has three flags: WANTED while a name is used but not defined (ADR
@@ -18,10 +18,33 @@
 #define LONGONE 64
 #define KNOWN 32
 
-static unsigned heads[NBUCKET];
+/* Stores to the RAM under the ROM always go there: initsym turns that on. Loads do
+ * only between LCRDO and LCRDF, where nothing may be called. */
+#define LCRDF (*(volatile unsigned char*)0x0808)
+#define LCRDO (*(volatile unsigned char*)0x0809)
+#define LCWRO (*(volatile unsigned char*)0x080B)
+#define HEADS ((unsigned*)0xD000u)
+
 static unsigned nent;
 static unsigned namefill;
 static unsigned char ebuf[8];
+static unsigned symidx; /* the entry that symfind found or symput made */
+
+static void initsym(void)
+{
+    LCWRO = 0;
+    memset(HEADS, 0, NBUCKET * 2);
+}
+
+static unsigned head(unsigned b)
+{
+    unsigned idx;
+
+    LCRDO = 0;
+    idx = HEADS[b];
+    LCRDF = 0;
+    return idx;
+}
 
 static unsigned symhash(const char* s)
 {
@@ -56,7 +79,7 @@ static unsigned symfind(const char* name, unsigned char len, unsigned h)
     unsigned idx;
     char nb[MAXSYM + 1];
 
-    idx = heads[h & (NBUCKET - 1)];
+    idx = head(h & (NBUCKET - 1));
     while (idx != 0) {
         fetchent(idx);
         if ((ebuf[6] & 31) == len && ebuf[7] == (unsigned char)(h >> 8)) {
@@ -64,6 +87,7 @@ static unsigned symfind(const char* name, unsigned char len, unsigned h)
                 die("cannot use aux bank 3", "");
             }
             if (memcmp(nb, name, len) == 0) {
+                symidx = idx;
                 return idx;
             }
         }
@@ -113,8 +137,10 @@ static void symput(const char* name, unsigned v, unsigned char flags)
     }
     b = h & (NBUCKET - 1);
     ++nent;
-    ebuf[0] = (unsigned char)heads[b];
-    ebuf[1] = (unsigned char)(heads[b] >> 8);
+    symidx = nent;
+    idx = head(b);
+    ebuf[0] = (unsigned char)idx;
+    ebuf[1] = (unsigned char)(idx >> 8);
     ebuf[2] = (unsigned char)namefill;
     ebuf[3] = (unsigned char)(namefill >> 8);
     ebuf[4] = (unsigned char)v;
@@ -122,7 +148,7 @@ static void symput(const char* name, unsigned v, unsigned char flags)
     ebuf[6] = len | flags;
     ebuf[7] = (unsigned char)(h >> 8);
     putent(nent);
-    heads[b] = nent;
+    HEADS[b] = nent;
     namefill += len;
 }
 
