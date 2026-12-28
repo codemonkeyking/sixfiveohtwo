@@ -764,6 +764,11 @@ static void move_meteor(void)
     mm_rectkey(0, (unsigned)tail, TAILW, BANKP1, sky_at, WIDTH, TAILW, TAILH, 0);
 }
 
+/* The next tick is here before this pass is done. That is made up for by the
+ * passes after it, unless one more tick comes. So what can wait does: a step of
+ * the sky, and the pictures of Santa's team. */
+#define BEHIND  (TMRSTAT & 0x80)
+
 /* Santa flies across the greeting, now and then and from either side, both by
  * chance. He stays above the star on the tree, in rows that nothing else moves
  * in. One copy from page 2 erases the whole team, and another draws it from one
@@ -850,6 +855,9 @@ static void move_santa(void)
         /* Page 2 must not be left with half a picture. */
         if (until < LASTCALL && resting > MAKING) {
             return;             /* he takes the train */
+        }
+        if (BEHIND) {
+            return;
         }
         --resting;
         if (resting < MAKING) {
@@ -1190,7 +1198,7 @@ int main(int argc, char* argv[])
             }
             if ((turn & 7) == 1) {
                 pulse(turn >> 3);
-            } else if ((turn & 2) && edge == 0) {
+            } else if ((turn & 2) && edge == 0 && !BEHIND) {
                 turn_sky(1);
             }
         } else if (++puffs == 3) {
@@ -1198,7 +1206,7 @@ int main(int argc, char* argv[])
             if (edge == 0 || falling) {
                 move_smoke();
             }
-        } else {
+        } else if (!BEHIND) {
             turn_sky(2);
         }
         k_frame();

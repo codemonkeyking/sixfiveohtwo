@@ -8,13 +8,13 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 2 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 3 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 4 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 5 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 6 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 7 | item 14, more of `rails` | Large | The game is complete without it |
+| 1 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 2 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 3 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 4 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 5 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 6 | item 14, more of `rails` | Large | The game is complete without it |
+| 7 | item 28, the macOS job that gets no runner | Small | `main` looks broken when nothing is |
 | 8 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
 | 9 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
 | 10 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
@@ -28,7 +28,6 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it.
 
-11. **The last lost ticks of `xmas`.** A new note costs 5,000 to 12,000 cycles in one pass. Work it out in the pass before.
 12. **Faster gates.** Measure what `make check` spends where, and whether the C examples could share builds. The first stage of `cc` also runs twice after a build.
 13. **Save a game of `rails`.** Save and load the state as a file, and keep the best results.
 14. **More of `rails`.** Computers that plan more than one delivery ahead, track of others for a fee, and events such as floods and strikes.
@@ -49,3 +48,6 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **What there is.** The [source of version 4](https://github.com/vejeta/conquer) has its rules in the help files `txt0` to `txt5`, and its permissions: the authors agreed to the GPL (Bryant in 2011, Barlow in 2016), and the release is GPL 3 or later. Use the ideas with code, text, name and numbers of our own, so that this license does not come with them; name the game in `NOTICE`. `npc.c` shows what its computer nations think about: which sectors to take, where to defend, and when to make peace or war.
     - **Feasible, but smaller.** The original is 24,000 lines of C, with up to 35 nations of 50 armies each, and 16 bytes or more for a sector. A map of 64×40 sectors at 8 bytes takes 20 KB, which fits in a bank beside the program; 6 nations of 16 armies at 8 bytes take under 1 KB. A turn may take some seconds, so the search of the machine is no problem. The size of the program is: it needs segments ([ADR 0091](adr/0091-mini-c-overlays.md)) or parts that load each other.
     - **In steps.** First the map, sectors, food, gold, armies and battles against 3 nations, in text mode with the keys of `vi`, and a saved game. Then diplomacy and sieges. Then fleets, magic and monsters, if the game is good without them. Leave out mail, passwords and the administrator.
+28. **The macOS job that gets no runner.** Now and then the checks fail with "The job was not acquired by Runner of type hosted even after multiple attempts", an internal server error, and a note on the capacity of macOS arm64 runners.
+    - **What is known.** It is not our code. In the three failed runs of 2026-12-27 (52142219256, 52149421441 and 52216981053, two of them on `main`) the job `macos` was cancelled after 15 minutes without a runner or a single step, and all other jobs passed. Other projects [report the same](https://github.com/orgs/community/discussions/211885) since November 2026, also [for `macos-15`](https://github.com/actions/runner-images/issues/15291), and another label for arm64 does not reliably help. No statement of GitHub on the cause was found. The ruleset does not require this job, so a merge is not blocked, but the run is red.
+    - **What to do.** By hand, `gh run rerun <run> --failed` starts only that job again. To decide: a small workflow that does this when `macos` ended without a step, at most twice for a run; or the job only on `main` and before a release. An Intel runner is no way out, as the app is for arm64, and a runner of our own on a public repository would run the code of strangers. Try first how often a second attempt gets a runner.
