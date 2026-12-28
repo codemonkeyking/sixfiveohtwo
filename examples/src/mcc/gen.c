@@ -535,7 +535,7 @@ static void g_epilogue(const char* name, unsigned locals)
     fputs("\n", outf);
 }
 
-/* Labels: L_<n> for jump targets, K_<n> for the short skips inside a test. */
+/* Labels: L_<n> for jump targets, K_<n> for the short skips to the next case. */
 static unsigned nlabels;
 static unsigned nskips;
 
@@ -562,25 +562,24 @@ static void g_jump(unsigned n)
 }
 
 /* A test is written out, as it is what loops do most: g_skip jumps to label n
- * unless the branch op is taken. */
+ * with op, JEQ or JNE, which asm makes as long as it must be (ADR 0172). */
 static void g_skip(const char* op, unsigned n)
 {
     if (!dry) {
         g_flush();
         segest += 9;
-        fprintf(outf, "  LDA MCAC\n  ORA MCACH\n  %s K_%u\n  JMP L_%u\nK_%u:\n", op, nskips, n, nskips);
-        ++nskips;
+        fprintf(outf, "  LDA MCAC\n  ORA MCACH\n  %s L_%u\n", op, n);
     }
 }
 
 static void g_jumpfalse(unsigned n)
 {
-    g_skip("BNE", n);
+    g_skip("JEQ", n);
 }
 
 static void g_jumptrue(unsigned n)
 {
-    g_skip("BEQ", n);
+    g_skip("JNE", n);
 }
 
 /* g_casejump jumps to label n when MCAC is v. */
@@ -588,8 +587,8 @@ static void g_casejump(unsigned v, unsigned n)
 {
     g_flush();
     segest += 15;
-    fprintf(outf, "  LDA MCAC\n  CMP #$%02X\n  BNE K_%u\n  LDA MCACH\n  CMP #$%02X\n  BNE K_%u\n  JMP L_%u\nK_%u:\n",
-            v & 0xFF, nskips, v >> 8, nskips, n, nskips);
+    fprintf(outf, "  LDA MCAC\n  CMP #$%02X\n  BNE K_%u\n  LDA MCACH\n  CMP #$%02X\n  JEQ L_%u\nK_%u:\n",
+            v & 0xFF, nskips, v >> 8, n, nskips);
     ++nskips;
 }
 

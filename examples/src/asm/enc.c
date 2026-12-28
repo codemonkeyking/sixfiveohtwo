@@ -353,6 +353,30 @@ static unsigned char findmnem(const char* s)
     return 255;
 }
 
+static unsigned char grows; /* the instruction is JEQ or another that grows */
+
+/* findinst is findmnem for these too: JEQ has the row of BEQ. */
+static unsigned char findinst(char* s)
+{
+    unsigned char row;
+    char c;
+
+    grows = 0;
+    row = findmnem(s);
+    if (row != 255 || (s[0] & 0xDF) != 'J') {
+        return row;
+    }
+    c = s[0];
+    s[0] = 'B';
+    row = findmnem(s);
+    s[0] = c;
+    if (row == 255 || column(row, M_REL) == ABSENT) {
+        return 255;
+    }
+    grows = 1;
+    return row;
+}
+
 /* classify finds the addressing mode of the operand t, which has no blanks,
  * and sets expr to the part that is a value. It cuts t in place. */
 static unsigned char classify(char* t)
@@ -425,6 +449,35 @@ static int iszp(long v)
     return v >= 0 && v <= 255;
 }
 
+/* dogrow assembles a branch that grows, to the target in opnd. */
+static void dogrow(unsigned char op)
+{
+    unsigned v;
+    unsigned char known;
+
+    if (pass == 1) {
+        known = (unsigned char)value(opnd, &v);
+        if (!known && ((!isletter(opnd[0]) && opnd[0] != '_') || strlen(opnd) > MAXSYM || strchr(opnd, '+') != NULL)) {
+            known = MOVES;
+        }
+        sizebranch(known, v, vflags);
+        return;
+    }
+    v = mustvalue(opnd);
+    if (longs[ngrow >> 3] & (1 << (ngrow & 7))) {
+        put(op ^ 0x20);
+        put(3);
+        put(0x4C);
+        put((unsigned char)v);
+        put((unsigned char)(v >> 8));
+    } else {
+        v -= pc + 2;
+        put(op);
+        put((unsigned char)v);
+    }
+    ++ngrow;
+}
+
 /* doinst assembles one instruction; s is its text (mnemonic first). */
 static void doinst(char* s)
 {
@@ -438,7 +491,7 @@ static void doinst(char* s)
     static char* to;
     static char c;
 
-    row = findmnem(s);
+    row = findinst(s);
     if (row == 255 || (s[3] != 0 && !isws(s[3]))) {
         if (isletter(s[0]) && isletter(s[1]) && isletter(s[2]) && (s[3] == 0 || isws(s[3]))) {
             s[3] = 0;
@@ -458,8 +511,12 @@ static void doinst(char* s)
     s[3] = 0;
     mode = classify(opnd);
     if (column(row, M_REL) != ABSENT) {
-        if (mode != M_ADDR && mode != M_IMP && mode != M_ACC) {
+        if ((mode != M_ADDR && mode != M_IMP && mode != M_ACC) || (grows && mode == M_IMP)) {
             die("unknown mnemonic: ", s);
+        }
+        if (grows) {
+            dogrow(column(row, M_REL));
+            return;
         }
         if (pass == 1) {
             put(0);
@@ -626,7 +683,7 @@ static char* equsplit(char* s, char** name)
     if (*p == 0) {
         return NULL;
     }
-    if (n == 3 && findmnem(s) != 255) {
+    if (n == 3 && findinst(s) != 255) {
         die("a name cannot be an instruction: ", s);
     }
     *name = s;
@@ -758,6 +815,7 @@ static void doline(void)
         return;
     }
     if (dot('o', ".overlay")) {
+        settle(1);
         leaveseg();
         p = line + 8;
         while (isws(*p)) {
@@ -789,6 +847,7 @@ static void doline(void)
             sawOrg = 1;
             origin = v;
         }
+        settle(1);
         leaveseg();
         pc = v;
         return;
@@ -799,6 +858,10 @@ static void doline(void)
             if (!value(e, &v)) {
                 name[wordn] = wordc;
                 die("invalid constant: ", name);
+            }
+            if (wend != waits && vflags) {
+                settle(1); /* the name may have moved */
+                value(e, &v);
             }
             symput(name, v, KNOWN);
         }
@@ -811,6 +874,7 @@ static void doline(void)
         line[n] = 0;
         if (pass == 1) {
             symput(line, pc, KNOWN);
+            labelled();
         }
         p = line + n + 1;
         while (isws(*p)) {

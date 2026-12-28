@@ -181,6 +181,12 @@ pub const REL: Table = &[
     ("BVS", 0x70),
 ];
 
+/// The opcode of the branch that `JEQ` and its like stand for (ADR 0172).
+pub fn grown(name: &[u8]) -> Option<u8> {
+    let rest = name.strip_prefix(b"J")?;
+    find(REL, &[b"B", rest].concat())
+}
+
 /// The opcode of an upper-case mnemonic.
 pub fn find(table: Table, name: &[u8]) -> Option<u8> {
     let row = table.iter().find(|row| row.0.as_bytes() == name);
@@ -192,7 +198,7 @@ pub fn find(table: Table, name: &[u8]) -> Option<u8> {
 pub fn is_mnemonic(name: &[u8]) -> bool {
     let name = name.to_ascii_uppercase();
     let tables = [IMPLIED, IMM, ABS, REL];
-    tables.iter().any(|table| find(table, &name).is_some())
+    tables.iter().any(|table| find(table, &name).is_some()) || grown(&name).is_some()
 }
 
 #[cfg(test)]

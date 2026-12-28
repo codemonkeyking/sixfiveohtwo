@@ -30,7 +30,11 @@ impl Labels {
 
     /// Notes the name in an address that has no value yet.
     pub fn note(&mut self, mnemonic: &[u8], operand: &[u8]) {
-        if find(opcodes::REL, &mnemonic.to_ascii_uppercase()).is_some() {
+        let mnemonic = mnemonic.to_ascii_uppercase();
+        if find(opcodes::REL, &mnemonic)
+            .or(opcodes::grown(&mnemonic))
+            .is_some()
+        {
             return;
         }
         let squeezed = squeeze(operand);
@@ -161,12 +165,37 @@ pub fn name_in(text: &[u8]) -> Option<&[u8]> {
     (first.is_ascii_alphabetic() || *first == b'_').then_some(name)
 }
 
+/// Whether a value depends on a name.
+pub fn has_name(text: &[u8]) -> bool {
+    matches!(parse_number(base(text)), Ok(None))
+}
+
 /// The name in the operand of an instruction, but for a branch.
 pub fn name_used(mnemonic: &[u8], operand: &[u8]) -> Option<Vec<u8>> {
     if find(opcodes::REL, &mnemonic.to_ascii_uppercase()).is_some() {
         return None;
     }
     name_in(classify(&squeeze(operand)).1).map(<[u8]>::to_vec)
+}
+
+/// The opcode and the target of a branch with a J (ADR 0172).
+pub fn grown(mnemonic: &[u8], operand: &[u8]) -> Result<Option<(u8, Vec<u8>)>, Error> {
+    let Some(op) = opcodes::grown(&mnemonic.to_ascii_uppercase()) else {
+        return Ok(None);
+    };
+    let target = squeeze(operand);
+    match classify(&target).0 {
+        Operand::Accumulator | Operand::Address => Ok(Some((op, target))),
+        _ => Err(fail("unknown mnemonic: ", mnemonic)),
+    }
+}
+
+/// How far a branch at `pc` has to go, if its two bytes can.
+pub fn reach(pc: u16, target: i64) -> Option<u8> {
+    let offset = (target as u16).wrapping_sub(pc.wrapping_add(2));
+    i8::try_from(offset.cast_signed())
+        .ok()
+        .map(i8::cast_unsigned)
 }
 
 /// Encodes an instruction. Without `resolve` only the length counts: names

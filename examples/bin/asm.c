@@ -43,6 +43,7 @@ static void die(const char* msg, const char* arg);
 #include "../src/asm/optab.c"
 #include "../src/asm/sym.c"
 #include "../src/asm/read.c"
+#include "../src/asm/branch.c"
 #include "../src/asm/enc.c"
 
 /* dropsegs removes the segments' files. */
@@ -122,6 +123,7 @@ static void runpass(const char* src)
     }
     depth = 0;
     nneed = 0;
+    ngrow = 0;
     skipping = 0;
     pushsrc(src, src);
     nmac = 0;
@@ -135,6 +137,7 @@ static void runpass(const char* src)
         fclose(srcf[depth - 1]);
         --depth;
     }
+    settle(1);
     leaveseg();
 }
 
@@ -181,6 +184,7 @@ int main(int argc, char* argv[])
     strcat(tmppath, ".tmp");
 
     initmnem();
+    initsym();
     for (n = 0; n < 256; ++n) {
         wtab[n] = (unsigned char)isw((char)n);
     }

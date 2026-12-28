@@ -1,5 +1,6 @@
 //! The host assembler (ADR 0135).
 
+mod branches;
 mod encode;
 pub mod hostfile;
 mod opcodes;
@@ -10,6 +11,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::path::Path;
 
+use branches::Branches;
 use encode::{Labels, byte, encode, name_in, name_used, parse_value, value};
 use six_cpu::{Bus, Cpu, MEMORY_SIZE, RunOptions};
 
@@ -337,8 +339,9 @@ impl Program {
     }
 }
 
-/// The first pass: the value of every name, and the lines that are needed.
-fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
+/// The first pass: the value of every name, and the lines that are needed. It
+/// has to run again when branches have grown.
+fn define(lines: &[Vec<u8>], branches: &mut Branches) -> Result<(Labels, Needs), Error> {
     let mut needs = Needs::default();
     let mut labels = Labels::default();
     let mut sections = Sections::default();
@@ -348,12 +351,16 @@ fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
             continue;
         }
         if let Some(next) = sections.step(line, pc)? {
+            branches.settle(&labels);
             pc = next;
             continue;
         }
         if let Some((name, text)) = constant(line) {
             if opcodes::is_mnemonic(name) {
                 return Err(fail("a name cannot be an instruction: ", line));
+            }
+            if encode::has_name(text) {
+                branches.settle(&labels);
             }
             let value = parse_value(text, &labels)?;
             let value = value.ok_or_else(|| fail("invalid constant: ", line))?;
@@ -366,13 +373,21 @@ fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
         needs.note(line, &labels);
         if let Some((name, operand)) = instruction(line) {
             labels.note(name, operand);
+            if let Some((_, target)) = encode::grown(name, operand)? {
+                pc = pc.wrapping_add(branches.size(pc, &target, &labels)?);
+                continue;
+            }
         }
         match emit(line, &labels, pc, false)? {
             Emit::Bytes(bytes) => pc = pc.wrapping_add(bytes.len() as u16),
-            Emit::Origin(addr) => pc = addr,
+            Emit::Origin(addr) => {
+                branches.settle(&labels);
+                pc = addr;
+            }
             Emit::Go(_) => {}
         }
     }
+    branches.settle(&labels);
     (needs.next, needs.skips) = (0, false);
     Ok((labels, needs))
 }
@@ -380,7 +395,13 @@ fn define(lines: &[Vec<u8>]) -> Result<(Labels, Needs), Error> {
 fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
     let expanded = source::expand_includes(source, options.dir, options, &mut Vec::new())?;
     let lines = source::expand_macros(source::normalize(&expanded))?;
-    let (labels, mut needs) = define(&lines)?;
+    let mut branches = Branches::default();
+    let (labels, mut needs) = loop {
+        let (labels, needs) = define(&lines, &mut branches)?;
+        if !branches.grow(&labels)? {
+            break (labels, needs);
+        }
+    };
     let mut program = Program {
         origin: DEFAULT_ORIGIN,
         writes: Vec::new(),
@@ -399,7 +420,13 @@ fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
             pc = next;
             continue;
         }
-        match emit(line, &labels, pc, true)? {
+        let emitted = match instruction(line).map(|(name, operand)| encode::grown(name, operand)) {
+            Some(Ok(Some((op, target)))) => {
+                Emit::Bytes(branches.encode(op, pc, value(&target, &labels)?))
+            }
+            _ => emit(line, &labels, pc, true)?,
+        };
+        match emitted {
             Emit::Origin(addr) => {
                 pc = addr;
                 last_origin = addr;
