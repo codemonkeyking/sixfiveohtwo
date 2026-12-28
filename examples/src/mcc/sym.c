@@ -34,19 +34,31 @@
 static unsigned char pty[SIGSIZE]; /* how the function being declared is called; [0] is set last */
 static unsigned newlabel(void);
 static unsigned char nfuncs;
+static unsigned char fhash[MAXFUNCS];
 
-static unsigned char vparam[MAXVARS]; /* 1 for a parameter */
-static unsigned vpos[MAXVARS];        /* a local's offset, or the bytes of parameters up to and including a parameter */
+/* A large array or struct is below the frame, so that the others stay in reach
+ * of an 8-bit offset (ADR 0174). */
+#define V_PARAM 1
+#define V_LARGE 2
+#define LARGE    64   /* more bytes than this are large */
+#define MAXLARGE 1024 /* of all large ones: the soft stack has 2048 */
+static unsigned char vhash[MAXVARS];
+static unsigned char vused[MAXVARS];
+static unsigned vline[MAXVARS];
+static unsigned char vparam[MAXVARS]; /* V_PARAM, V_LARGE or 0 */
+static unsigned vpos[MAXVARS];        /* a local's offset, or the bytes of parameters or large ones up to and including this one */
 static unsigned char vtype[MAXVARS];
 static unsigned char vglob[MAXVARS];  /* 1 + the global of a static local, else 0 */
 static unsigned char nvars;
 static unsigned char curparams;       /* parameters declared */
 static unsigned curpbytes;            /* ... and their bytes on the soft stack */
 static unsigned curlocals;            /* bytes of locals */
+static unsigned curlarge;             /* bytes of large ones */
 static unsigned char scopestart;      /* the first variable of the innermost block */
 static char curfunc[MAXNAME];
 
 static unsigned char nglobs;
+static unsigned char ghash[MAXGLOBS];
 static unsigned long datasize;        /* bytes of globals, to refuse a program that cannot fit */
 static unsigned long bssoff;          /* bytes of zeroed globals, which follow the program */
 
@@ -64,8 +76,10 @@ static unsigned char nlabs;
 static int findfunc(const char* name)
 {
     unsigned char i;
+    unsigned char h = hash(name);
+
     for (i = 0; i < nfuncs; ++i) {
-        if (strcmp(FNAME(i), name) == 0) {
+        if (fhash[i] == h && strcmp(FNAME(i), name) == 0) {
             return i;
         }
     }
@@ -85,6 +99,7 @@ static int declfunc(const char* name, const unsigned char* sig, unsigned char de
             fail("too many functions");
         }
         i = nfuncs++;
+        fhash[i] = hash(name);
         SETFNAME(i, name);
         SETFRTYPES(i, 0);
         old = (unsigned char)(depth > 1 ? 64 : 0); /* the library stays */
@@ -116,44 +131,70 @@ static void resetvars(void)
     curparams = 0;
     curpbytes = 0;
     curlocals = 0;
+    curlarge = 0;
     scopestart = 0;
     nlabs = 0;
+}
+
+static int findvar(const char* name);
+
+/* newvar takes a slot for a name of the innermost block. */
+static void newvar(const char* name)
+{
+    if (name[0] != 0 && findvar(name) >= scopestart) {
+        fail2("duplicate name: ", name);
+    }
+    if (nvars == MAXVARS) {
+        fail("too many variables");
+    }
+    SETVNAME(nvars, name);
+    vhash[nvars] = hash(name);
+    vused[nvars] = 0;
+    vline[nvars] = errline;
+}
+
+/* unused warns of the locals from the index first that no expression names. */
+static void unused(unsigned char first)
+{
+    char* name;
+
+    for (; first < nvars; ++first) {
+        if (!vused[first] && vparam[first] != V_PARAM) {
+            name = VNAME(first);
+            if (name[0] != 0) {
+                warn(vline[first], "unused variable: ", name);
+            }
+        }
+    }
 }
 
 /* addvar declares a name in the innermost block and returns its index; an
  * empty name is a hidden slot. */
 static unsigned char addvar(const char* name, unsigned char isparam, unsigned char type)
 {
-    unsigned char i;
     unsigned size;
 
-    if (name[0] != 0) {
-        for (i = scopestart; i < nvars; ++i) {
-            if (strcmp(VNAME(i), name) == 0) {
-                fail2("duplicate name: ", name);
-            }
-        }
-    }
-    if (nvars == MAXVARS) {
-        fail("too many variables");
-    }
+    newvar(name);
     if (!isdata(type)) {
         fail("a variable cannot have that type");
     }
-    SETVNAME(nvars, name);
     vparam[nvars] = isparam;
     vtype[nvars] = type;
     vglob[nvars] = 0;
     if (isparam) {
-        if (isagg(type)) {
-            fail("unsupported: struct by value");
-        }
         if (curparams == MAXPARAMS) {
             fail("too many parameters");
         }
         pty[++curparams] = type;
         curpbytes += pushsize(type);
         vpos[nvars] = curpbytes;
+    } else if (tbytes[type] > LARGE) {
+        if (tbytes[type] > MAXLARGE - curlarge) {
+            fail("too many variables for one function");
+        }
+        curlarge += tbytes[type];
+        vparam[nvars] = V_LARGE;
+        vpos[nvars] = curlarge;
     } else {
         size = (tbytes[type] + 1) & ~1u;
         vpos[nvars] = curlocals;
@@ -168,17 +209,7 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
 /* addalias declares a name for a global, as a static local does. */
 static void addalias(const char* name, unsigned char g)
 {
-    unsigned char i;
-
-    for (i = scopestart; i < nvars; ++i) {
-        if (strcmp(VNAME(i), name) == 0) {
-            fail2("duplicate name: ", name);
-        }
-    }
-    if (nvars == MAXVARS) {
-        fail("too many variables");
-    }
-    SETVNAME(nvars, name);
+    newvar(name);
     vparam[nvars] = 0;
     vtype[nvars] = GTYPE(g);
     vglob[nvars] = (unsigned char)(g + 1);
@@ -189,12 +220,12 @@ static void addalias(const char* name, unsigned char g)
 static int findvar(const char* name)
 {
     unsigned char i;
-    if (name[0] == 0) {
-        return -1;
-    }
-    for (i = nvars; i > 0; --i) {
-        if (strcmp(VNAME(i - 1), name) == 0) {
-            return i - 1;
+    unsigned char h = hash(name);
+
+    for (i = nvars; i > 0; ) {
+        --i;
+        if (vhash[i] == h && strcmp(VNAME(i), name) == 0) {
+            return i;
         }
     }
     return -1;
@@ -206,7 +237,7 @@ static int findvar(const char* name)
  * defined after the body, so a local may be declared anywhere. */
 static void varref(const char* op, unsigned char v)
 {
-    if (vparam[v]) {
+    if (vparam[v] == V_PARAM) {
         fprintf(outf, "  %s #FS_%s+%u\n", op, curfunc, 2 + curpbytes - vpos[v]);
     } else {
         fprintf(outf, "  %s #$%02X\n", op, vpos[v]);
@@ -216,8 +247,10 @@ static void varref(const char* op, unsigned char v)
 static int findglobal(const char* name)
 {
     unsigned char i;
+    unsigned char h = hash(name);
+
     for (i = 0; i < nglobs; ++i) {
-        if (strcmp(GNAME(i), name) == 0) {
+        if (ghash[i] == h && strcmp(GNAME(i), name) == 0) {
             return i;
         }
     }
@@ -235,6 +268,7 @@ static unsigned char addglobal(const char* name, unsigned char type, unsigned ch
             fail("too many globals");
         }
         i = nglobs++;
+        ghash[i] = hash(name);
         SETGNAME(i, name);
         SETGDEFINED(i, 0);
         SETGOFF(i, 0);

@@ -36,14 +36,14 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 ## The subset
 
-- Functions with parameters, and prototypes, also inside a function. `main` is required and returns when the program ends.
+- Functions with parameters, prototypes, also inside a function, and `extern` there too. `main` is required and returns when the program ends.
 - Types `int`, `char` (unsigned), `signed char`, `short`, `unsigned`, `long`, `unsigned long`, `void`, pointers, arrays, pointers to functions and arrays (`int (*f[4])(char*)`), `struct`, `union` and `enum`; `typedef` names and casts `(type)e`. An `int` is 16 bits and a `long` 32.
 - Locals, declared in any block (`int a = 1, *b = &a;`) or in a `for` header, visible to the end of the block, as are the tags, `typedef` names and `enum` constants of a block. Globals, `static` and `extern`, initializers (`{1, 2}`, `"text"`, `&g`, `f`), and arrays up to two dimensions and more.
 - Statements: expression, declaration, `if`/`else` (`else if` chains; an `else` goes with the nearest `if`), `while`, `do`/`while`, `for` (any clause may be empty), `switch` with `case` constants and `default` (fall-through as in C), `break`, `continue`, `return`, `goto` with labels, block, and the empty statement.
 - Expressions, loosest first: comma, assignment (`=` `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`), `a ? b : c`, `||`, `&&`, `|`, `^`, `&`, `==` `!=`, `<` `<=` `>` `>=`, `<<` `>>`, `+` `-`, `*` `/` `%`, unary `-` `+` `!` `~` `*` `&` `++` `--` `sizeof`, postfix `[i]` `++` `--`, calls, names, and number, character and string literals, of which those side by side are one. Values are 16-bit signed unless the type is `unsigned` or `long`.
 - Macros and conditional directives are `cpp`'s ([below](#the-preprocessor)); `mcc` itself stops with `run cpp first` at a `#define`, an `#if`, an `#include "name"` or any other directive but `#include <name.h>`, `#line` and `#pragma`. `NULL` is 0. `#line N "file"` sets the file and line that errors report.
 - `#include <name.h>` reads `/lib/mcc/name.h` and makes the output include `/lib/mcc/name.asm` once. The source and one header are open at once. `/* */` comments work; `//` does not.
-- Anything else (`float`, `double`, `long long`, a struct passed by value) stops with `unsupported: name`.
+- Anything else (`float`, `double`, `long long`) stops with `unsupported: name`.
 
 ## Operator rules
 
@@ -66,8 +66,8 @@ Limits: 512 macros of up to 219 bytes of text, 8 parameters, 8 macros expanding 
 
 - Arithmetic converts to the common type: `char` to `int`, then `int` < `unsigned` < `long` < `unsigned long`. Unsigned `/`, `%`, `>>` and the compares are unsigned; a decimal literal from 32768 to 65535 is `unsigned`, and one that does not fit 16 bits is `long`. A cast to `char` keeps the low byte, and to `signed char` sign-extends it.
 - An array decays to a pointer to its first element, so `a[i]`, `*(a + i)` and passing `a` to a function agree. `int a[] = {1, 2, 3}` and `char s[] = "hi"` take their length from the initializer. The braces of an inner array or struct may be left out.
-- A `struct` or `union` has members at cumulative offsets (a union overlays them); `.` and `->` reach them, and `s = t` copies the bytes. A struct cannot be passed or returned by value; pass a pointer.
-- A global without an initializer is zero at every start. Initialized globals sit in the program. Globals together are limited to about 40,000 bytes; a local frame is limited to 250 bytes, so put a big array at file scope.
+- A `struct` or `union` has members at cumulative offsets (a union overlays them); `.` and `->` reach them, and `s = t` copies the bytes. A struct of up to 240 bytes goes to a function and comes back by value ([ADR 0174](adr/0174-frames-names-and-structs-by-value.md)); a pointer is faster.
+- A global without an initializer is zero at every start. Initialized globals sit in the program. Globals together are limited to about 40,000 bytes; the parameters and small locals of a function to 250 bytes, and its arrays and structs of more than 64 bytes to 1,024 in all. All frames share 2,048 bytes, and nothing checks that, so a big array is better at file scope or `static`. The values of a local array or struct are constants, and are copied each time the declaration is reached.
 - `case` labels, array lengths, enum values and global initializers may be constant expressions, with `sizeof`, enum names, casts, and the address of a fixed place such as a hardware register, `&*(unsigned char*)0x0900`. The initializer of a global pointer may also be a place in another global: `&a[2]`, `a + 2`, `&s.list[1]`. An initializer with bits that its type has no room for, as in `unsigned char c = 300`, is cut, and `mcc` prints a warning such as `prog.c:3: warning: 300 does not fit`; a cast says that it is meant.
 - `examples/mcc/types.c`, `data.c`, `structs.c` and `goto.c` print one line for each rule.
 
@@ -94,11 +94,15 @@ The output starts with `.include "/lib/mcc/start.asm"`, which loads at `$0A00`, 
 
 `MCHI`, the high word of a `long`, is an ordinary variable in `crt.asm`, not zero page.
 
-The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments (a `long` is four), and JSRs `F_name`. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 2 as they are read and written after the code as `S_<n>` labels. The compiler's name tables sit in aux bank 2 too. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
+The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments, and JSRs `F_name`. A struct is pushed whole; one that a function returns is an address in `MCAC`, which may be below the stack already, so the caller copies it at once. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 2 as they are read and written after the code as `S_<n>` labels. The compiler's name tables sit in aux bank 2 too. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
+
+## Warnings
+
+`mcc` goes on after a warning, such as `prog.c:3: warning: 300 does not fit`. It warns of a constant that an initializer or `=` cuts, of `no return at the end of f` when a function that has a value can end without one, and of an `unused variable: n`. A cast says that a value is meant to be cut.
 
 ## Limits
 
-15 characters per name, 32 variables in view, 254 functions and 254 globals per program with those of the headers, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. At least eight parentheses, calls or statements can be inside one another; what is deeper than the stack allows stops with `nested too deeply`. There is no `float`, `long long`, struct by value, function pointer, bit-field or variadic macro. `asm` (below) is the native assembler.
+31 characters per name, 32 variables in view, 254 functions and 254 globals per program with those of the headers, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. At least eight parentheses, calls or statements can be inside one another; what is deeper than the stack allows stops with `nested too deeply`. There is no `float`, `long long`, bit-field or variadic macro. `asm` (below) is the native assembler.
 
 ## Fast code
 
@@ -106,11 +110,11 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 ## Compiling itself
 
-`mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image; compiled plainly the result is too big for the 45,312 bytes a program can use. It takes 1.0 billion cycles in `cpp`, 1.8 billion in `mcc` and 4.4 billion in `asm`, some 26 seconds on a recent Mac.
+`mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image; compiled plainly the result is too big for the 45,312 bytes a program can use. It takes 0.6 billion cycles in `cpp`, 1.2 billion in `mcc` and 3.1 billion in `asm`.
 
 ## Conformance tests
 
-`make c-testsuite` fetches [c-testsuite](https://github.com/c-testsuite/c-testsuite) (not committed) and runs each of its 174 C89 tests through `cpp` and `mcc`, runs them and compares their output. 124 pass; the other 50 are listed with a reason in `features/c-testsuite.skip`, which is the list of what C89 still needs ([ADR 0092](adr/0092-c-testsuite.md)).
+`make c-testsuite` fetches [c-testsuite](https://github.com/c-testsuite/c-testsuite) (not committed) and runs each of its 174 C89 tests through `cpp` and `mcc`, runs them and compares their output. 149 pass; the other 25 are listed with a reason in `features/c-testsuite.skip`, which is the list of what C89 still needs ([ADR 0092](adr/0092-c-testsuite.md)).
 
 ## Overlays
 

@@ -403,7 +403,11 @@ static void g_addr(unsigned char v)
         return;
     }
     g_flush();
-    segest += 5;
+    segest += 7;
+    if (vparam[v] == V_LARGE) {
+        fprintf(outf, "  LDA #$%02X\n  LDX #$%02X\n  JSR MCFPAX\n", -vpos[v] & 0xFF, -vpos[v] >> 8);
+        return;
+    }
     varref("LDA", v);
     fputs("  JSR MCFPADD\n", outf);
 }
@@ -426,12 +430,12 @@ static void g_addoff(unsigned off)
     }
 }
 
-/* g_initbyte stores a constant byte at an offset in the frame. */
-static void g_initbyte(unsigned off, unsigned char b)
+/* g_datum puts the address of the bytes at label n in MCAC. */
+static void g_datum(unsigned n)
 {
     g_flush();
-    segest += 6;
-    fprintf(outf, "  LDA #$%02X\n  LDY #$%02X\n  STA (MCFP),Y\n", b, off);
+    segest += 8;
+    fprintf(outf, "  LDA #<L_%u\n  STA MCAC\n  LDA #>L_%u\n  STA MCACH\n", n, n);
 }
 
 /* g_push puts the value of type t on the soft stack. */
@@ -441,6 +445,11 @@ static void g_push(unsigned char t)
         return;
     }
     segest += 5;
+    if (isagg(t)) {
+        g_flush();
+        fprintf(outf, "  LDA #$%02X\n  JSR MCPAG\n", pushsize(t));
+        return;
+    }
     if (pend != PEND_NONE && pend < PEND_LOC && !islong(t)) {
         g_unlazy();
         if (pend == PEND_CONST && pendv == 0) {
@@ -625,7 +634,7 @@ static void g_prologue(const char* name)
 {
     g_flush();
     segest += 5;
-    fprintf(outf, "F_%s:\n  LDA #FS_%s\n  JSR MCENTER\n", name, name);
+    fprintf(outf, "F_%s:\n  LDA #FS_%s\n  JSR EN_%s\n", name, name, name);
 }
 
 static void g_return(const char* name)
@@ -637,7 +646,9 @@ static void g_return(const char* name)
     }
 }
 
-/* g_epilogue ends the function and defines FS_name, the size of its locals. */
+/* g_epilogue ends the function and defines FS_name, the size of its locals, and
+ * EN_name, what makes its frame: MCENTER, or a routine that makes room for large
+ * ones as well. */
 static void g_epilogue(const char* name, unsigned locals)
 {
     g_flush();
@@ -647,6 +658,13 @@ static void g_epilogue(const char* name, unsigned locals)
         segest += 4;
     }
     fprintf(outf, "E_%s:\n  LDA #FS_%s\n  JMP MCLEAVE\nFS_%s = $%02X\n", name, name, name, locals);
+    if (curlarge != 0) {
+        segest += 10;
+        fprintf(outf, "EN_%s:\n  JSR MCENTER\n  LDA #$%02X\n  LDX #$%02X\n  JMP MCROOM\n",
+                name, -curlarge & 0xFF, -curlarge >> 8);
+    } else {
+        fprintf(outf, "EN_%s = MCENTER\n", name);
+    }
     if (overlay) {
         fprintf(outf, "FSEG_%s = %d\n", name, curseg & 255); /* 255: resident */
     }
@@ -854,6 +872,14 @@ static void g_helper(const char* name)
             pendv = (pendv & 0x80) ? (pendv | 0xFF00) : (pendv & 0xFF);
             return;
         }
+        if (strcmp(name, "MCNEG") == 0) {
+            pendv = -pendv;
+            return;
+        }
+        if (strcmp(name, "MCCOM") == 0) {
+            pendv = ~pendv;
+            return;
+        }
         if (strcmp(name, "MCBOOL") == 0) {
             pendv = pendv != 0;
             return;
@@ -941,6 +967,19 @@ static void g_copy(unsigned size)
         g_flush();
         segest += 11;
         fprintf(outf, "  LDA #$%02X\n  STA MCT1\n  LDA #$%02X\n  STA MCT1+1\n  JSR MCCOPY\n", size & 0xFF, size >> 8);
+    }
+}
+
+/* g_temp copies the struct at hand, which may lie in a frame that has ended,
+ * to the variable v, and leaves the address of that. */
+static void g_temp(unsigned char v)
+{
+    if (!dry) {
+        g_flush();
+        segest += 13;
+        fputs("  LDA MCAC\n  STA MCT1\n  LDA MCACH\n  STA MCT1+1\n", outf);
+        g_addr(v);
+        fprintf(outf, "  LDA #$%02X\n  JSR MCTMP\n", pushsize(vtype[v]));
     }
 }
 

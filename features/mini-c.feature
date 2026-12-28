@@ -819,7 +819,7 @@ Feature: The mini-C compiler (ADR 0086)
       | int main(void) {\n  int x;\n  int x;\n}\n                 | bad.c:3: duplicate name: x                   |
       | int main(void) {\n  long long x;\n}\n                 | bad.c:2: unsupported: long long            |
       | int main(void) {\n  double d;\n}\n                    | bad.c:2: unsupported: double                 |
-      | struct s { int a; };\nint f(struct s v) { return 1; }\n  | bad.c:2: unsupported: struct by value        |
+      | struct s { int a; };\nint f(struct s v) { return 1; }\nint main(void) {\n  return f(3);\n}\n | bad.c:4: incompatible types |
       | int main(void) {\n  goto nowhere;\n}\n                  | bad.c:3: undefined label: nowhere            |
       | int f(int a) { return a; }\nint main(void) {\n  int (*p)(int) = f;\n  return p();\n}\n | bad.c:4: wrong number of arguments to a pointer |
       | int f(int a) { int a; return a; }\nint main(void) { return 0; }\n | bad.c:1: duplicate name: a |
@@ -835,7 +835,7 @@ Feature: The mini-C compiler (ADR 0086)
       | int* q;\nint* p = q + 1;\nint main(void) { return 0; }\n | bad.c:2: not a constant |
       | struct s { int a; } v;\nint* p = &v.b;\nint main(void) { return 0; }\n | bad.c:2: no such member: b |
       | int n;\nint* p = &(n + 1);\nint main(void) { return 0; }\n | bad.c:2: not a constant                 |
-      | int main(void) {\n  int big[200];\n}\n                  | bad.c:2: too many variables for one function |
+      | int main(void) {\n  int big[600];\n}\n                  | bad.c:2: too many variables for one function |
       | int huge[30000];\nint main(void) { return 0; }\n          | bad.c:1: program too large                   |
       | struct s { int a; };\nint main(void) {\n  struct s v;\n  return v.zz;\n}\n | bad.c:4: no such member: zz |
       | int main(void) {\n  x: ;\n  x: ;\n}\n                    | bad.c:3: duplicate label: x                  |

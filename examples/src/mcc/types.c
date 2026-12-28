@@ -154,6 +154,12 @@ static unsigned char isuns(unsigned char t) { return tkind[t] != KIND_INT || !tf
 /* pushsize is how many bytes a value of type t takes on the soft stack. */
 static unsigned char pushsize(unsigned char t)
 {
+    if (tkind[t] == KIND_AGG) {
+        if (tbytes[t] == 0 || tbytes[t] > 240) {
+            fail("struct of a size that cannot go by value");
+        }
+        return (unsigned char)tbytes[t];
+    }
     return (unsigned char)(islong(t) ? 4 : 2);
 }
 

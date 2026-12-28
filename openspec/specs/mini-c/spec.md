@@ -360,7 +360,7 @@ mcc MUST accept `char` (8-bit unsigned), `signed char`, `short` and `int` (16-bi
 - **THEN** the screen shows `0A`, `000A`, `300` and `  -5`
 
 ### Requirement: Arrays
-mcc MUST accept `T name[N]` with a constant `N`, `T name[]` when an initializer gives the length, and arrays of arrays. An array name in an expression MUST become a pointer to its first element, except as the operand of `sizeof` or `&`. `a[i]` MUST index it. An array parameter MUST be a pointer. A local array MUST fit the 250-byte frame; a larger one is an error that names the limit.
+mcc MUST accept `T name[N]` with a constant `N`, `T name[]` when an initializer gives the length, and arrays of arrays. An array name in an expression MUST become a pointer to its first element, except as the operand of `sizeof` or `&`. `a[i]` MUST index it. An array parameter MUST be a pointer. The parameters and the small locals of a function MAY take 250 bytes, and its arrays and structs of more than 64 bytes 1,024 in all; more MUST be an error that names the limit.
 
 #### Scenario: Fill and sum
 - **GIVEN** `int a[5]; int s = 0; for (int i = 0; i < 5; i++) a[i] = i * i; for (int i = 0; i < 5; i++) s += a[i];`
@@ -382,8 +382,13 @@ mcc MUST accept `T name[N]` with a constant `N`, `T name[]` when an initializer 
 - **WHEN** `main` prints `total(a, 3)` with `%d`
 - **THEN** the screen shows `6`
 
+#### Scenario: A large local
+- **GIVEN** a recursive function with `int a[200];` and `char c[300];`
+- **WHEN** it is compiled and run
+- **THEN** each call has arrays of its own
+
 #### Scenario: A frame that is too large
-- **GIVEN** a function with `char big[300];`
+- **GIVEN** a function with `int big[600];`
 - **WHEN** `mcc` compiles it
 - **THEN** it prints `file.c:line: too many variables for one function`
 
@@ -421,7 +426,7 @@ mcc MUST accept variables and arrays at file scope. A global without an initiali
 - **THEN** it prints `file.c:line: undefined: missing`
 
 ### Requirement: struct and union
-mcc MUST accept `struct` and `union` with a tag, members of any type including other aggregates and arrays, and instances at file or function scope. `s.m` and `p->m` MUST reach a member as an lvalue. A struct MUST lay its members out in order with no padding, and a union MUST overlay them. A struct MAY be assigned to another of the same type, and be initialized with a brace list. A struct or union passed or returned by value MUST be an error.
+mcc MUST accept `struct` and `union` with a tag, members of any type including other aggregates and arrays, and instances at file or function scope. `s.m` and `p->m` MUST reach a member as an lvalue. A struct MUST lay its members out in order with no padding, and a union MUST overlay them. A struct MAY be assigned to another of the same type, and be initialized with a brace list. A struct or union of up to 240 bytes MUST go to a function and come back by value.
 
 #### Scenario: Members and sizes
 - **GIVEN** `struct pt { int x; char c; int y; };` and `struct pt p;` with `p.x = 3; p.c = 'k'; p.y = 5;`
@@ -448,10 +453,15 @@ mcc MUST accept `struct` and `union` with a tag, members of any type including o
 - **WHEN** `main` walks the list from the head summing `v`
 - **THEN** the sum is correct
 
+#### Scenario: By value
+- **GIVEN** `struct pt turned(struct pt p)`, which changes `p` and returns it
+- **WHEN** `main` runs `b = turned(a);` and prints `turned(b).x`
+- **THEN** `a` is as it was, and `b` and the member are right
+
 #### Scenario: By value is rejected
 - **GIVEN** a function taking a `struct pt` parameter
-- **WHEN** `mcc` compiles it
-- **THEN** it prints `file.c:line: unsupported: struct by value`
+- **WHEN** it is called with an `int` or a struct of another type
+- **THEN** `mcc` prints `file.c:line: incompatible types`
 
 ### Requirement: enum, typedef, and casts
 mcc MUST accept `enum` with optional tag and values (each constant is the previous plus one, or a constant expression), `typedef` of any type, and the cast `(type)e` where `type` is any type or typedef name. An enum constant MUST be usable wherever a constant expression is, and a cast MUST convert the value as the target type requires and be valid for pointers.
@@ -655,7 +665,7 @@ Every directive but `#include <name.h>`, `#line` and `#pragma` MUST be an error 
 - **THEN** the image is the one that ran
 
 ### Requirement: Static locals with long names
-A static local MUST work for any function name and variable name of up to 15 characters each, and two that differ MUST stay apart.
+A static local MUST work for any function name and variable name of up to 31 characters each, and two that differ MUST stay apart.
 
 #### Scenario: Names that share their first 20 characters
 - **GIVEN** a function `draw_mountains` with static locals `height_one` and `height_two` set to 1 and 2
@@ -907,3 +917,34 @@ The compiler MUST write the bytes of initialized data and strings with up to 32 
 #### Scenario: A table
 - **WHEN** `char t[40] = {1, 2, 255};` is compiled
 - **THEN** there is a line with 32 values and one with 8
+
+### Requirement: Names of 31 characters
+Every name MAY have up to 31 characters, all of which count. A longer one MUST stop with `name too long`.
+
+#### Scenario: Two that differ at the end
+- **GIVEN** two functions whose names of 31 characters differ in the last one
+- **WHEN** a program calls both
+- **THEN** each call reaches its own
+
+### Requirement: extern in a function
+`extern` with a declaration inside a function MUST name the global, for the rest of the block.
+
+#### Scenario: Defined below
+- **GIVEN** `main` with `extern int g;`, and `int g = 4;` below it
+- **WHEN** `main` prints `g`
+- **THEN** the screen shows `4`
+
+### Requirement: Warnings about likely mistakes
+`mcc` MUST print a warning with the file and line, and go on, for a constant that `=` or an initializer cuts, for a function that has a value and can end without `return`, and for a local that no expression names. `main` MAY end without `return`. What follows `exit()`, a loop without an end, or an `if` or `switch` whose every way leaves MUST NOT count as an end.
+
+#### Scenario: No return
+- **WHEN** `int f(int n) { if (n) { return 1; } }` is compiled
+- **THEN** `file.c:1: warning: no return at the end of f` appears
+
+#### Scenario: Every way returns
+- **WHEN** `int f(int n) { if (n) return 1; else return 2; }` is compiled
+- **THEN** there is no warning
+
+#### Scenario: An unused variable
+- **WHEN** a block has `int c;` and does not name `c` again
+- **THEN** `warning: unused variable: c` appears

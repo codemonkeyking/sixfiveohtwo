@@ -2,17 +2,17 @@
  *
  * Labels and constants live in two aux banks, so the table takes no main
  * memory. Its 1024 chain heads are in the RAM under the ROM (ADR 0158). Bank 2 holds up to 8191 entries of 8 bytes:
- * next entry (2), name offset in bank 3 (2), value (2), name length (1) and
+ * next entry (2), name offset in bank 3 (2), value (2), the low 5 bits of the name's length (1) and
  * the high byte of the name's hash (1), which skips most name comparisons. The
  * length has three flags: WANTED while a name is used but not defined (ADR
  * 0164), KNOWN when it is defined, and LONGONE when an address used it above
  * its definition (ADR 0171).
- * Bank 3 holds the names. An entry number of 0 means none. */
+ * Bank 3 holds the names, each with its NUL. An entry number of 0 means none. */
 
 #define SYMBANK 2
 #define NAMEBANK 3
 #define NBUCKET 1024
-#define MAXSYM 31
+#define MAXSYM 39 /* FSEG_ and the 31 characters of a C name, and some */
 #define MAXENT 8191
 #define WANTED 128
 #define LONGONE 64
@@ -82,11 +82,11 @@ static unsigned symfind(const char* name, unsigned char len, unsigned h)
     idx = head(h & (NBUCKET - 1));
     while (idx != 0) {
         fetchent(idx);
-        if ((ebuf[6] & 31) == len && ebuf[7] == (unsigned char)(h >> 8)) {
-            if (mm_fetch(nb, NAMEBANK, (unsigned)ebuf[2] | ((unsigned)ebuf[3] << 8), len) != 0) {
+        if ((ebuf[6] & 31) == (len & 31) && ebuf[7] == (unsigned char)(h >> 8)) {
+            if (mm_fetch(nb, NAMEBANK, (unsigned)ebuf[2] | ((unsigned)ebuf[3] << 8), len + 1) != 0) {
                 die("cannot use aux bank 3", "");
             }
-            if (memcmp(nb, name, len) == 0) {
+            if (memcmp(nb, name, len + 1) == 0) {
                 symidx = idx;
                 return idx;
             }
@@ -119,7 +119,7 @@ static void symput(const char* name, unsigned v, unsigned char flags)
             if ((ebuf[6] & KNOWN) && (ebuf[4] != (unsigned char)v || ebuf[5] != (unsigned char)(v >> 8))) {
                 die("defined twice: ", name);
             }
-            ebuf[6] = len | KNOWN | (ebuf[6] & LONGONE);
+            ebuf[6] = (len & 31) | KNOWN | (ebuf[6] & LONGONE);
             ebuf[4] = (unsigned char)v;
             ebuf[5] = (unsigned char)(v >> 8);
         }
@@ -129,10 +129,10 @@ static void symput(const char* name, unsigned v, unsigned char flags)
     if (nent >= MAXENT) {
         die("too many symbols", "");
     }
-    if (namefill > 65535 - len) {
+    if (namefill > 65534 - len) {
         die("symbol names do not fit", "");
     }
-    if (mm_stash(name, NAMEBANK, namefill, len) != 0) {
+    if (mm_stash(name, NAMEBANK, namefill, len + 1) != 0) {
         die("cannot use aux bank 3", "");
     }
     b = h & (NBUCKET - 1);
@@ -145,11 +145,11 @@ static void symput(const char* name, unsigned v, unsigned char flags)
     ebuf[3] = (unsigned char)(namefill >> 8);
     ebuf[4] = (unsigned char)v;
     ebuf[5] = (unsigned char)(v >> 8);
-    ebuf[6] = len | flags;
+    ebuf[6] = (len & 31) | flags;
     ebuf[7] = (unsigned char)(h >> 8);
     putent(nent);
     HEADS[b] = nent;
-    namefill += len;
+    namefill += len + 1;
 }
 
 /* symget sets *v to the value of name and returns 1, or returns 0 when name is

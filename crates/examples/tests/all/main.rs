@@ -6,6 +6,7 @@ mod common;
 mod bindings;
 mod builds;
 mod carols;
+mod limits;
 mod lunar;
 mod paged;
 mod rails;
