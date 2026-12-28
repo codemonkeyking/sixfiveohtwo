@@ -226,6 +226,32 @@ Feature: Native build (ADR 0100)
     And I enter the shell command "./hi.c n*s.txt | grep notes | cat > last"
     Then the file "last" holds text "hi notes.txt\n"
 
+  Scenario: What a queued line says next waits for the build
+    Given I write the file "a.c":
+      """
+      #include <stdio.h>
+      int main(void) { puts("first"); return 0; }
+      """
+    And the root has the file "bin/echo.asm" from "examples/bin/echo.asm"
+    And the root has the file "bin/make" from "examples/bin/make"
+    And I write text "all:\n\t./a.c ; echo second\n\techo third\n" to "Makefile"
+    And native build is on with the toolchain installed
+    When I enter the shell command "make > log"
+    Then the shell shows "\n./a.c\nfirst\n"
+    And the shell shows "first\nrun -l /bin/echo.asm\n"
+    And the shell shows "33 bytes\nsecond\necho third\nthird\n/$ "
+
+  Scenario: A command that is built sees the status of the command before it
+    Given I write the file "no.c":
+      """
+      int main(void) { return 3; }
+      """
+    And the root has the file "bin/echo.asm" from "examples/bin/echo.asm"
+    And native build is on with the toolchain installed
+    When I enter the shell command "./no.c"
+    And I enter the shell command "echo $?"
+    Then the shell shows "echo $?\n3\n/$ "
+
   Scenario: A program later in the pipe is built too
     Given I write the file "up.c":
       """

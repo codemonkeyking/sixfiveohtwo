@@ -571,7 +571,7 @@ A word whose pattern matches no name, or whose directory cannot be read, MUST re
 - **THEN** the shell prints `rm: *.o: No such file or directory`
 
 ### Requirement: A line that is too long after expansion runs nothing
-When the expanded line has more than 254 characters or more than 127 words, the shell MUST print `too many arguments` and run no part of it. When a program must first be built in the machine and its line does not fit the queue, the shell MUST print the same message and not build it.
+When the expanded line has more than 254 characters or more than 127 words, the shell MUST print `too many arguments` and run no part of it.
 
 #### Scenario: Too many files
 - **GIVEN** a directory `d` holding 60 files with names of 8 characters

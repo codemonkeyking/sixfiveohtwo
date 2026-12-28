@@ -7,10 +7,8 @@
  * built when it is missing or older than its source, and a failed stage stops
  * the queue before the program runs.
  *
- * The shell says `run -l path`, with the command that was typed as the next line
- * of its queue. That goes behind the stages, in place of the image: by then the
- * image is there, so the command runs it, with its pipe and redirects (ADR
- * 0165). */
+ * The shell says `run -l path` to have the stages only: the command that was
+ * typed waits for them, and then runs with its pipe and redirects (ADR 0189). */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,25 +17,7 @@
 
 #include "../src/cc/stages.c"
 
-/* The shell's queue in bank 1 (ADR 0106). */
-#define QMETA  0xF500u /* the first slot in use, and how many are */
-#define QSLOTS 0xF000u
-#define QMASK  15
-
 static char img[PATHLEN + 8];
-static char typed[QLEN];
-
-/* take moves the next line of the queue to typed. */
-static void take(void)
-{
-    unsigned char q[2];
-
-    mm_fetch(q, 1, QMETA, 2);
-    mm_fetch(typed, 1, QSLOTS + q[0] * QLEN, QLEN);
-    q[0] = (unsigned char)((q[0] + 1) & QMASK);
-    --q[1];
-    mm_stash(q, 1, QMETA, 2);
-}
 
 static void usage(void)
 {
@@ -51,14 +31,14 @@ int main(int argc, char* argv[])
     unsigned n;
     int i;
     unsigned char ext;
-    unsigned char again;
+    unsigned char only;
 
     who = "run";
-    again = (unsigned char)(argc == 3 && strcmp(argv[1], "-l") == 0);
+    only = (unsigned char)(argc == 3 && strcmp(argv[1], "-l") == 0);
     if (argc < 2) {
         usage();
     }
-    src = argv[1 + again];
+    src = argv[1 + only];
     ext = suffix(src);
     if (ext == 0) {
         usage();
@@ -70,14 +50,8 @@ int main(int argc, char* argv[])
     memcpy(img, src, n - ext);
     img[n - ext] = 0;
     strcat(img, ".img");
-    if (again) {
-        take();
-    }
     plan(src, img, 0, 1);
-    if (again) {
-        if (six_queue(typed) != 0) {
-            die("shell queue full", "");
-        }
+    if (only) {
         return 0;
     }
     used = 0;

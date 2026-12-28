@@ -192,3 +192,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0186](0186-sort-and-diff.md) | `sort` and `diff` in C, with the texts of `diff` in the banks | Accepted |
 | [0187](0187-debugger-in-the-monitor.md) | Breakpoints, steps and names in the monitor, which the host runs | Accepted |
 | [0188](0188-mouse-in-vi-and-gamepads.md) | A wheel, a mouse that types a key, and gamepads through `gilrs` | Accepted |
+| [0189](0189-a-build-has-its-own-queue.md) | A build has a queue of its own, and what follows the command waits | Accepted |

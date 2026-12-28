@@ -115,6 +115,7 @@ QMETAH   = $F5 ; bank 1 $F500 holds head and count; the 16 slots of 80 bytes are
 QSLOTH   = $F0
 QMAX     = 16
 QMASK    = 15
+QFULL    = 14    ; lines that leave no room for the three stages of a build
 QSIZE    = 80
 HISTS    = 8     ; lines of history, 128 bytes each from bank 1 $0000 (ADR 0145)
 HISTPG   = $00
@@ -737,6 +738,11 @@ qt_rts:
 ; ---------------------------------------------------------------------------
 * = $B800
 
+part3at:
+  TAX
+  BEQ complete
+  JMP build
+
 ; Complete the word left of the cursor (ADR 0145). The names that match are
 ; stashed for SHCOLS as ls does; NEWLINE holds the first of them, of which
 ; CPLEN characters are common to all.
@@ -1034,6 +1040,70 @@ s_ext:
   .text ".c"
   .byte 0, 0
 
+; A source file: the host left its path in IOBUF. Carry set: LINE is the command
+; that builds it, "run -l <path>", which runs next. It and what it queues have a
+; queue of their own behind the lines that wait. When that is empty, the command
+; at SEGPG runs again, with its pipe and its redirects (ADR 0165, ADR 0189).
+; Carry clear: the text in IOBUF says why not. A source from the future is
+; always newer than its image, so there is an end to building.
+build:
+  LDX #$FF
+bu_run:
+  INX
+  LDA m_run,X
+  STA LINE,X
+  BNE bu_run
+  TAY
+bu_path:
+  LDA IOBUF,Y
+  JSR encode
+  STA LINE,X
+  INX
+  INY
+  CMP #0
+  BNE bu_path
+  DEX
+  STX SHLEN
+  LDA #0
+  STA OMODE
+  JSR sys_stage   ; end the stage, and close its redirects
+  BCS bu_no
+  INC built
+  LDA built
+  CMP #MAXBUILD
+  LDA #<t_nob
+  LDX #>t_nob
+  BCS bu_err
+  JSR qget
+  LDA QCNT
+  CMP #QFULL
+  LDA #<t_two
+  LDX #>t_two
+  BCS bu_err
+  LDA QCNT
+  STA outq+1
+  LDA QHEAD
+  STA outq
+  ADC QCNT        ; carry is clear
+  AND #QMASK
+  STA QHEAD
+  LDA qrest
+  STA outrest
+  LDA #0
+  STA QCNT
+  STA qrest
+  JSR qput
+  INC inner
+  LDA #$81
+  STA queued
+  SEC
+  RTS
+bu_err:
+  JSR plerr
+bu_no:
+  CLC
+  RTS
+
 ls_empty:
   LDA #0
   STA COLN
@@ -1135,6 +1205,8 @@ shell:
 prompt:
   LDX #$FF
   TXS
+  LDA #MMFETCH    ; what follows is in the second part
+  JSR part2
   JSR plhead      ; header of the stage list in bank 1
   LDA PLTAB
   BEQ pr_plain
@@ -1171,6 +1243,8 @@ pr_serr:
   JMP prompt
 pr_rest:
   JSR tidy
+  LDA #$80        ; it is no line of a build, also after one that failed
+  STA queued
   JSR rest        ; the rest of a queued line
   BCS pr_seg
   LDA status
@@ -1206,10 +1280,13 @@ pr_line:
 pr_seg:
   JSR block       ; if and for
   BCS prj
+  LDA inner       ; a line of a build leaves the command that waits for it
+  BNE pr_exp
   LDA #<LINE      ; it runs again if its program has to be built first
   LDX #>LINE
   LDY #SEGPG
   JSR pgput
+pr_exp:
   JSR vexp        ; variables first
   JSR vset
   BCS prj         ; the line set one
@@ -1313,6 +1390,7 @@ abort:
   JSR settle
   LDA #0
   STA qrest
+  STA outrest     ; of the line that waits for a build too
   JSR qexit       ; the queue, the scripts and the rest of the line end too
   JSR scdrop
   LDY #RESTPG
@@ -2446,8 +2524,6 @@ ps_last:
   BCC ps_ok
   PHA
   JSR plkill
-  LDA #MMFETCH    ; an earlier stage may have overwritten the second part
-  JSR part2
   PLA
   JMP ioerr
 ps_ok:
@@ -2542,10 +2618,43 @@ qexit:
   STA status
   LDA #0
   STA EXITST
+  JSR outer       ; a build that fails is a command that does
   LDA qrest       ; its || may follow
   BNE qx_ret
   JMP qdrop
 qx_ret:
+  RTS
+
+; The build has ended: go on with the queue that waited for it.
+outer:
+  LDA inner
+  BEQ ou_rts
+  LDA outq
+  STA QHEAD
+  LDA outq+1
+  STA QCNT
+  LDA outrest
+  STA qrest
+  LDA #0
+  STA inner
+  JMP qput
+ou_rts:
+  RTS
+
+; Decode ARGBUF for a program, but not the spaces inside its arguments.
+unarg:
+  LDY #0
+ua_ch:
+  LDA ARGBUF,Y
+  BEQ ua_rts
+  CMP #ARGSP
+  BEQ ua_next
+  JSR decode
+  STA ARGBUF,Y
+ua_next:
+  INY
+  BNE ua_ch
+ua_rts:
   RTS
 
 ; QOFFL/QOFFH = bank 1 address of slot A (0-15): $F000 + A*80.
@@ -2569,53 +2678,6 @@ qoff:
   LDA QOFFH
   ADC #QSLOTH
   STA QOFFH
-  RTS
-
-; Hand the oldest queued line to the shell as if typed: LINE and COUNT hold
-; it and DFLAG is $80, so the shell echoes it and checks it for < > and |.
-; With nothing queued COUNT is 0. Carry is clear on return.
-qpop:
-  LDA #0
-  STA COUNT
-  STA COUNT+1
-  STA DFLAG
-  JSR qget
-  LDA QCNT
-  BEQ qp_end
-  LDA QHEAD
-  JSR qoff
-  LDA #<LINE
-  STA MMMAIN
-  LDA #>LINE
-  STA MMMAIN+1
-  LDA #QSIZE
-  STA PLLEN
-  LDA #0
-  STA PLLEN+1
-  LDA #MMFETCH
-  LDX QOFFL
-  LDY QOFFH
-  JSR mmrun
-  LDY #0
-qp_len:
-  LDA LINE,Y
-  BEQ qp_got
-  INY
-  CPY #QSIZE
-  BCC qp_len
-qp_got:
-  STY COUNT
-  LDA #$80
-  STA DFLAG
-  LDA QHEAD
-  CLC
-  ADC #1
-  AND #QMASK
-  STA QHEAD
-  DEC QCNT
-  JSR qput
-qp_end:
-  CLC
   RTS
 
 ; Replace each $NAME of the line by its value (ADR 0145), and the special
@@ -3019,6 +3081,14 @@ built:
   .byte 0         ; programs built since the prompt or the script went on
 qrest:
   .byte 0         ; not 0 while there is more of that line
+inner:
+  .byte 0         ; 1 while a build runs, with a queue of its own (ADR 0189)
+outq:
+  .byte 0, 0      ; QHEAD, QCNT and qrest of the queue that waits for it
+outrest:
+  .byte 0
+before:
+  .byte 0         ; $? when the command began
 
 ; ---------------------------------------------------------------------------
 ; The second part (ADR 0144): wildcards, completion and scripts. A program may overwrite
@@ -3525,7 +3595,14 @@ gm_no:
 d_fail:
   CMP #EBUILD
   BNE df_text
-  JMP d_build
+  LDA #1
+  JSR part3in
+  BCS df_go
+  JSR perr
+  JMP prompt
+df_go:
+  JSR echoq
+  JMP pr_cmd
 df_text:
   PHA
   LDX #126        ; it cannot be loaded
@@ -3808,6 +3885,61 @@ sn_put:
   SEC
   RTS
 
+; Hand the oldest queued line to the shell as if typed: LINE and COUNT hold
+; it and DFLAG is $80, so the shell echoes it and checks it for < > and |.
+; With nothing queued COUNT is 0, but at the end of a build it is the command that
+; waited for that. DFLAG is $81 for this and for the lines of the build.
+qpop:
+  LDA #0
+  STA COUNT
+  STA COUNT+1
+  LDA inner
+  BEQ qp_flag
+  ORA #$80
+qp_flag:
+  STA DFLAG
+  JSR qget
+  LDA QCNT
+  BNE qp_line
+  LDA inner
+  BEQ qp_end
+  JSR outer
+  LDA before
+  STA status
+  LDA #>LINE
+  LDY #SEGPG
+  JSR pg_to
+  JMP qp_size
+qp_line:
+  LDA #$80
+  ORA DFLAG
+  STA DFLAG
+  LDA QHEAD
+  JSR qoff
+  LDA #>LINE
+  LDX #QSIZE
+  JSR mmset
+  LDA #MMFETCH
+  LDX QOFFL
+  LDY QOFFH
+  JSR mmrun
+  LDA QHEAD
+  CLC
+  ADC #1
+  AND #QMASK
+  STA QHEAD
+  DEC QCNT
+  JSR qput
+qp_size:
+  LDY #$FF
+qp_len:
+  INY
+  LDA LINE,Y
+  BNE qp_len
+  STY COUNT
+qp_end:
+  RTS
+
 ; Take the quotes of LINE away and its first command, or see whether the command
 ; in LINE runs, or whether a block is open at the end. All of that is in the fourth
 ; part, which is here for so long only.
@@ -3982,6 +4114,11 @@ sg_run:
 sg_keep:
   PHP
   LDA queued
+  LSR A
+  BCS sg_in       ; a line of a build is one command
+  LDX status
+  STX before
+  TAX
   BEQ sg_page
   LDA NEWLINE
   STA qrest
@@ -3990,6 +4127,7 @@ sg_page:
   LDA #<NEWLINE
   LDX #>NEWLINE
   JSR pgput
+sg_in:
   PLP
   RTS
 sg_none:
@@ -4048,22 +4186,6 @@ uq_ch:
   BNE uq_ch
   RTS
 
-; Decode ARGBUF for a program, but not the spaces inside its arguments.
-unarg:
-  LDY #0
-ua_ch:
-  LDA ARGBUF,Y
-  BEQ ua_rts
-  CMP #ARGSP
-  BEQ ua_next
-  JSR decode
-  STA ARGBUF,Y
-ua_next:
-  INY
-  BNE ua_ch
-ua_rts:
-  RTS
-
 stash34:
   LDA #MMSTASH
   LDY #PART4AT
@@ -4072,17 +4194,26 @@ stash34:
   LDY #PART3AT
   BNE part3
 
-; Tab: put the third part in place of what a program left there, and back.
+; Tab (A = 0), or the start of a build (A = 1): put the third part in place of
+; what a program left there, and back. Keeps the carry.
 tab:
+  LDA #0
+part3in:
+  PHA
   LDA #MMSTASH
   LDY #PARTSV
   JSR part3
   LDA #MMFETCH
   LDY #PART3AT
   JSR part3
-  JSR complete
+  PLA
+  JSR part3at
+  PHP
   LDA #MMFETCH
   LDY #PARTSV
+  JSR part3
+  PLP
+  RTS
 part3:
   PHA
   LDA #>PART3
@@ -4100,65 +4231,6 @@ part4:
   JSR mmset
   LDA #PART4PG
   BNE pt_go
-
-; A source file: the host left its path in IOBUF. Queue "run -l <path>" (made in
-; CWDBUF) and then the command as it was typed. run puts what builds the program
-; between them, so the command keeps its pipe and its redirects (ADR 0165). The
-; rest of the pipe is dropped now. A source from the future is always newer than its image, so there is
-; an end to building.
-d_build:
-  INC built
-  LDA built
-  CMP #MAXBUILD
-  BCS db_future
-  LDX #0
-  LDY #0
-db_run:
-  LDA m_run,X
-  BEQ db_path
-  STA CWDBUF,Y
-  INX
-  INY
-  BNE db_run
-db_path:
-  LDX #0
-db_cp:
-  LDA IOBUF,X
-  BEQ db_q
-  JSR encode
-  STA CWDBUF,Y
-  INX
-  INY
-  BNE db_cp
-db_q:
-  STA CWDBUF,Y
-  STA PATHPTR
-  LDA #>CWDBUF
-  STA PATHPTR+1
-  JSR sys_queue
-  BCS db_long
-  LDY #SEGPG
-  JSR pgget
-  LDA #0
-  STA PATHPTR
-  LDA #>ARGBUF
-  STA PATHPTR+1
-  JSR sys_queue
-  BCC db_done
-db_long:          ; the command is too long, or the queue is full
-  JSR qdrop
-  LDA #<t_args
-  LDX #>t_args
-db_err:
-  JSR plerr
-  JSR perr
-db_done:
-  JSR plkill
-  JMP prompt
-db_future:
-  LDA #<t_nob
-  LDX #>t_nob
-  BNE db_err
 
 ; Messages that only the shell prints (ADR 0153), all while no program runs.
 t_mfa:

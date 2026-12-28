@@ -13,9 +13,8 @@ What unblocks other items or is itself unblocked comes first, then the least com
 | 3 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
 | 4 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
 | 5 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
-| 6 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
-| 7 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
-| 8 | item 13, coverage of the C and assembly tests | Medium | Asked for on 2026-12-27; research first |
+| 6 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
+| 7 | item 13, coverage of the C and assembly tests | Medium | Asked for on 2026-12-27; research first |
 
 ## Items
 
@@ -36,7 +35,6 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **The way in and out.** The serial port ([ADR 0160](adr/0160-serial-port.md)) with text commands comes first: `six -serial host:port` to a command station or to a small bridge in front of its USB port, so nothing new is needed in the machine. To find out: whether a DCC-EX station also passes on packets that it did not send itself, or whether that needs a separate sniffer on the track. Reading the bits themselves is for the paper hardware ([hardware.md](hardware.md)): a half of a bit lasts about as long as 20 instructions, so a chip should do it and hand over whole packets. The rails never connect to the computer without an optocoupler, and the answers go through the command station, not onto the track.
     - **The program.** A core that turns packets into events (engine, speed, direction, functions, turnout) and is tested with recorded ones; a screen of what was heard last; and a file of rules in text, for example `when turnout 12 thrown then turnout 13 closed` or `then show "Yard full"`. A rule must not set itself off forever, and a key stops everything. A second step draws the track plan with `<shape.h>` and `<text.h>`.
     - **First task.** A recorded session and a fake command station in the tests, so that no layout is needed to build it, and nothing is sent to a real one until its owner says so.
-11. **A queued line whose command has to be built.** With a native build, when a program queues `a.c ; b` and `a.c` has to be built, the shell runs `b` first, because the stages of the build go to the end of the queue. A typed line and a line of a script wait for the build. Also, a command that has to be built itself sees the `$?` of its build: after `false.c`, a first `echo $?` prints 0. Start with a scenario for each.
 12. **Sudoku with a solver that reasons.** A program that makes sudoku puzzles, lets a person solve them, and can solve them itself.
     - **Puzzles.** Easy, medium and hard, each with exactly one solution. The grade should come from which steps the solver needs, not only from how many numbers are given.
     - **To solve by hand.** A board with the notations that are common in solving: small candidate numbers in a cell, set by the person or filled in, and marks such as a highlighted number or a wrong entry. Hints on request, which name the next step and why it holds before they give the number away.
