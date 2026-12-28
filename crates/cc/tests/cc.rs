@@ -173,3 +173,22 @@ fn a_tool_that_crashes_or_waits_is_an_error() {
         assert_eq!(compile(&root, "main.c").unwrap_err(), want);
     }
 }
+
+#[test]
+fn a_warning_does_not_stop_a_build() {
+    let root = root(&[("p.c", "int main(void) { int unused; return 0; }\n")]);
+    let image = compile(&root, "p.c");
+    assert!(is_image(&image), "{image:?}");
+}
+
+#[test]
+fn a_program_s_own_assembly_comes_along() {
+    let source = "#include \"fast/f.asm\"\nint f(void);\nint main(void) { return f(); }\n";
+    let root = root(&[
+        ("src/p.c", source),
+        ("src/fast/f.asm", ".include \"g.asm\"\nF_f:\n  JMP g\n"),
+        ("src/fast/g.asm", "g:\n  RTS\n"),
+    ]);
+    let image = compile(&root, "src/p.c");
+    assert!(is_image(&image), "{image:?}");
+}

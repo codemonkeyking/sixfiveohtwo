@@ -104,6 +104,9 @@ static void finish(void)
     if (!streams) {
         fputs("MCFCLOSEALL:\n  RTS\n", outf); /* stdio.asm leaves its own out */
     }
+    for (i = 0; i < nasms; ++i) {
+        fprintf(outf, ".include \"%s\"\n", asms[i]);
+    }
     /* What is used comes before what it uses, or it would be left out (ADR 0164). */
     for (i = 0; i < nlibs; ++i) {
         fprintf(outf, ".include \"%s%s.asm\"\n", LIBDIR, libs[i]);

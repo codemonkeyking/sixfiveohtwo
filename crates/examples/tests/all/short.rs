@@ -10,7 +10,7 @@ fn code(body: &str) -> String {
          int main(void) {{ return f(1, 2); }}\n"
     );
     let workshop = Workshop::with_source(&source).build("");
-    let text = workshop.root.read("prog.asm");
+    let text = workshop.root.read("bin/.prog.asm");
     let start = text.find("\nF_f:").expect("the function f");
     let end = text[start..].find("\nF_main:").expect("main after it");
     text[start..start + end].to_string()
@@ -84,7 +84,7 @@ fn a_line_has_many_values() {
                   char* p = \"ab\"; struct { char c; char* s; } r = {7, \"\"};\n\
                   int main(void) { return t[2] + w[1] + *p + r.c; }\n";
     let workshop = Workshop::with_source(source).build("");
-    let text = workshop.root.read("prog.asm");
+    let text = workshop.root.read("bin/.prog.asm");
     let zeros = |n| ",$00".repeat(n);
     let first = format!("GV_t:\n  .byte $01,$02,$FF{}\n", zeros(29));
     let second = format!("  .byte $00{}\nGV_w:\n", zeros(7));

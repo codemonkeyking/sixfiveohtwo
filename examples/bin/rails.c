@@ -486,121 +486,13 @@ static void draw_city(unsigned char i)
 static unsigned char cost[POSTS];       /* from the start, or FAR */
 static unsigned char from[POSTS];       /* the direction in which the way comes in */
 
-/* While it looks for ways, open[] has 1 + the cost of the best way so far, 255
- * where none leads yet, and 0 once the cost is known. */
-static unsigned char open[POSTS];
-static unsigned char level;             /* 1 + the cost that is looked at */
-static unsigned char* here;             /* the milepost, in open[] */
-static unsigned char how, back;
-static unsigned waiting;                /* mileposts with a way whose cost is not known */
-
-/* A way leads on in a direction to a milepost, whose place in open[] is to. */
-static void reach(unsigned char* to, unsigned char d)
-{
-    unsigned char t, value;
-    unsigned m = to - open;
-
-    t = track[d * POSTS + (unsigned)(here - open)];
-    if (t & bit) {
-        if (how == TO_JOIN) {
-            return;
-        }
-        value = level + how;            /* its own track */
-    } else {
-        value = toll[m];
-        if (how == TO_RUN || value == 0 || (t && value != CITYFEE && toll[here - open] != CITYFEE)) {
-            return;
-        }
-        value += level;
-    }
-    if (value < *to) {
-        if (*to == 255) {
-            ++waiting;
-        }
-        *to = value;
-        from[m] = d;
-        if (value == level && to < here) {
-            back = 1;                   /* it lies before the place of the search */
-        }
-    }
-}
+static unsigned char open[POSTS];       /* for search */
 
 /* Find the ways from all that the railroad has, or from one milepost, until the one
- * to goal is known. Returns what it costs, or FAR. The mileposts with the least
- * cost are done before those that cost more: memchr finds the next of a level. */
-static unsigned char search(unsigned char kind, unsigned start, unsigned goal)
-{
-    unsigned char now = 1;
-    unsigned char* p;
-    unsigned char* near;
-    unsigned n;
-
-    how = kind;
-    back = 0;
-    memset(open, 255, POSTS);
-    memset(cost, FAR, POSTS);
-    waiting = 0;
-    if (start) {
-        open[start] = 1;
-        waiting = 1;
-    } else {
-        for (p = net; p != net + POSTS; ++p) {
-            if (*p & bit) {
-                open[p - net] = 1;
-                ++waiting;
-            }
-        }
-    }
-    p = open;
-    for (;;) {
-        p = memchr(p, now, open + POSTS - p);
-        if (p == 0) {
-            p = open;
-            if (back) {
-                back = 0;
-            } else {
-                ++now;
-            }
-            continue;
-        }
-        level = now;
-        here = p;
-        n = p - open;
-        *p = 0;
-        cost[n] = now - 1;
-        if (n == goal) {
-            return now - 1;
-        }
-        --waiting;
-        near = p - 1;
-        if (near[2] > now) {
-            reach(p + 1, 0);
-        }
-        if (near[0] > now) {
-            reach(near, 3);
-        }
-        near = p + COLS - 1;            /* the line below, to the left and right */
-        if (!(n & COLS)) {              /* this one is moved to the right */
-            ++near;
-        }
-        if (near[1] > now) {
-            reach(near + 1, 1);
-        }
-        if (near[0] > now) {
-            reach(near, 2);
-        }
-        near -= 2 * COLS;               /* and the one above */
-        if (near[0] > now) {
-            reach(near, 4);
-        }
-        if (near[1] > now) {
-            reach(near + 1, 5);
-        }
-        if (waiting == 0) {
-            return FAR;
-        }
-    }
-}
+ * to goal is known. Returns what it costs, or FAR. It is in assembly, because the
+ * computers wait for nothing else (ADR 0177). */
+#include "../lib/rails/search.asm"
+unsigned char search(unsigned char kind, unsigned start, unsigned goal);
 
 /* The way that search found, from its start to goal, as directions. */
 #define LONGEST 90

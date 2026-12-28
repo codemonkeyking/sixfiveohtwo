@@ -44,7 +44,7 @@ impl Workshop {
         copy_all(&root, source.parent().unwrap(), "bin", ".h");
         copy_all(&root, &examples.join("lib/mcc"), "lib/mcc", "");
         for dir in ["lib/xmas", "lib/lunar", "lib/rails"] {
-            copy_all(&root, &examples.join(dir), dir, ".h");
+            copy_all(&root, &examples.join(dir), dir, "");
         }
         for dir in ["src/asm", "src/cc", "src/mcc"] {
             copy_all(&root, &examples.join(dir), dir, ".c");
@@ -77,9 +77,9 @@ impl Workshop {
     pub fn build(mut self, options: &str) -> Self {
         let mut out = String::new();
         for line in [
-            "cpp bin/prog.c > prog.i",
-            &format!("mcc {options} prog.i"),
-            "asm prog.asm",
+            "cpp bin/prog.c > bin/.prog.i",
+            &format!("mcc {options} bin/.prog.i"),
+            "asm -o prog bin/.prog.asm",
         ] {
             out += &self.enter(line);
         }

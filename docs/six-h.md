@@ -101,8 +101,8 @@ unsigned k_usqrt(unsigned n);
 
 /* Interval timer (ADR 0113): set TMRPER in cycles, store TMRRUN to TMRCTL,
  * then store to TMRHALT to sleep until the next tick, and to TMRSTAT after it,
- * or the next sleep returns at once. Interrupt handlers
- * cannot be written in C. */
+ * or the next sleep returns at once. For an
+ * interrupt handler in C see irq.h. */
 #define TMRCTL   (*(volatile unsigned char*)0x0890)
 #define TMRSTAT  (*(volatile unsigned char*)0x0891)
 #define TMRPER   (*(volatile unsigned*)0x0892)

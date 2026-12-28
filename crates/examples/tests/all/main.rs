@@ -1,6 +1,7 @@
 //! The tests of the C examples. They are one program, so that they run at once
 //! and build each example once.
 
+mod beside;
 mod common;
 
 mod bindings;
