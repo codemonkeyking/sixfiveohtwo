@@ -18,13 +18,16 @@ pub struct Files {
     pub bodies: BTreeMap<PathBuf, Vec<u8>>,
 }
 
-/// The names in `#include "..."` lines. Those that a condition leaves out
+/// The names in `#include "..."` lines, and in the `.include` lines of assembly. Those that a condition leaves out
 /// count too.
 fn includes(body: &[u8]) -> Vec<&Path> {
     let name = |line: &'_ [u8]| -> Option<(usize, usize)> {
         let hash = line.iter().position(|b| !b.is_ascii_whitespace())?;
-        let rest = line[hash..].strip_prefix(b"#")?.trim_ascii_start();
-        let rest = rest.strip_prefix(b"include")?.trim_ascii_start();
+        let code = &line[hash..];
+        // The assembly of a program includes with a dot.
+        let rest = code.strip_prefix(b"#").or(code.strip_prefix(b"."))?;
+        let rest = rest.trim_ascii_start().strip_prefix(b"include")?;
+        let rest = rest.trim_ascii_start();
         let rest = rest.strip_prefix(b"\"")?;
         let end = rest.iter().position(|&b| b == b'"')?;
         Some((line.len() - rest.len(), end))

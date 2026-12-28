@@ -4,6 +4,7 @@
  * preprocessed: cpp has expanded the macros and the conditionals and inlined
  * the quoted includes (ADR 0093). #include <name.h> reads /lib/mcc/name.h
  * and remembers that /lib/mcc/name.asm is to be included once in the output.
+ * #include "name.asm" has the output include that file (ADR 0177).
  * #line N "name" sets the line and file that errors report. NULL is known
  * to the lexer as 0, so the headers need no #define. */
 
@@ -58,6 +59,7 @@
 #define IBLOCK   64
 #define MAXDEPTH 2 /* the source and one header */
 #define MAXLIBS  6
+#define MAXASMS  4
 #define LIBDIR   "/lib/mcc/"
 
 struct infile {
@@ -75,6 +77,8 @@ static int pushed = -1;
 static unsigned char bol = 1;
 static unsigned char sawend;
 
+static char asms[MAXASMS][MAXPATH]; /* the program's own assembly (ADR 0177) */
+static unsigned char nasms;
 static char libs[MAXLIBS][MAXNAME];
 static unsigned char nlibs;
 static unsigned nstr;
@@ -273,7 +277,21 @@ static void directive(void)
         } while (c >= 0 && c != '\n');
         return;
     }
-    if (strcmp(word, "include") != 0 || c == '"') {
+    if (c == '"' && word[0] == 'i') {
+        n = rest(name, MAXPATH, c);
+        if (n < 5 || n == MAXPATH || strcmp(name + n - 4, ".asm") != 0) {
+            fail("run cpp first");
+        }
+        if (nasms == MAXASMS) {
+            fail("too many .asm files");
+        }
+        strcpy(asms[nasms++], name);
+        do {
+            c = getch();
+        } while (c >= 0 && c != '\n');
+        return;
+    }
+    if (strcmp(word, "include") != 0) {
         fail("run cpp first");
     }
     if (c != '<') {

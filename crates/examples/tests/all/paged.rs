@@ -83,7 +83,7 @@ fn a_paged_program_keeps_its_image() {
         ),
         (
             "int main(void) {
-  if (rename(\"prog.asm\", \"prog\") != 0) { puts(\"no rename\"); }
+  if (rename(\"bin/.prog.asm\", \"prog\") != 0) { puts(\"no rename\"); }
   printf(\"%d\\n\", seven());
   return 0;
 }",
@@ -92,7 +92,7 @@ fn a_paged_program_keeps_its_image() {
         (
             "int main(void) {
   int n = 0;
-  while (n < 4 && fopen(\"prog.i\", \"r\") != NULL) { ++n; }
+  while (n < 4 && fopen(\"bin/.prog.i\", \"r\") != NULL) { ++n; }
   printf(\"%d %d\\n\", n, seven());
   return 0;
 }",
@@ -115,12 +115,12 @@ fn a_paged_program_gives_the_handle_back() {
         let main = format!("{PORT}int main(void) {{ printf(\"%d\\n\", seven()); {end} }}\n");
         let mut w = paged(ALONE, &main);
         assert!(
-            w.root.read("prog.asm").contains("ovfile.asm"),
+            w.root.read("bin/.prog.asm").contains("ovfile.asm"),
             "no segment in the file"
         );
         w.wants("./prog", "7\n");
         let m = &mut w.host.computer;
-        m.cpu.core.memory[0x3000..0x3009].copy_from_slice(b"prog.asm\0");
+        m.cpu.core.memory[0x3000..0x300e].copy_from_slice(b"bin/.prog.asm\0");
         for (addr, value) in [(FILE_PATH, 0), (FILE_PATH + 1, 0x30), (FILE_MODE, 0)] {
             m.store(addr, value);
         }
@@ -165,7 +165,7 @@ fn a_paged_program_from_the_monitor() {
         String::from_utf8_lossy(page).into_owned()
     };
     assert!(run(None).contains(" 7 ") || run(None).contains("7 "));
-    for path in ["", "nope", "bin", "prog.asm", "bin/mcc"] {
+    for path in ["", "nope", "bin", "bin/.prog.asm", "bin/mcc"] {
         assert!(run(Some(path)).contains(LOST.trim_end()), "{path:?}");
     }
 }
@@ -264,7 +264,7 @@ int main(void) {
 ",
     );
     w.wants("./prog", "101 one\n303 one\n505 one\n");
-    let asm = w.root.read("prog.asm");
+    let asm = w.root.read("bin/.prog.asm");
     for want in [
         "FSEG_one = 6\n",
         "FSEG_both = 6\n",
@@ -284,8 +284,8 @@ int main(void) {
 fn pragmas_come_before_the_first_function() {
     let source = "int f(void) { return 1; }\n#pragma paged\nint main(void) { return 0; }\n";
     let mut w = Workshop::with_source(source);
-    w.enter("cpp bin/prog.c > prog.i");
-    let got = w.enter("mcc prog.i");
+    w.enter("cpp bin/prog.c > bin/.prog.i");
+    let got = w.enter("mcc bin/.prog.i");
     assert!(
         got.contains("prog.c:2: #pragma after the first function"),
         "{got:?}"

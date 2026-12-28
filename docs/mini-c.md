@@ -112,6 +112,63 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 
 `mcc` does not optimize, so in a loop that must keep up with the timer the source matters. A local or a global takes about 27 cycles to read, and a struct member through a local pointer about 60, which is less than an array element. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. `examples/bin/carols.h` is written that way: on most ticks it looks at one counter and no voice.
 
+## Assembly of your own
+
+What is still too slow in C can be a routine in an `.asm` file ([ADR 0177](adr/0177-assembly-and-interrupts-in-c-programs.md)). `#include "fast.asm"` adds the file to the program, and a prototype says how to call it:
+
+```c
+#include "fast.asm"
+unsigned char least(unsigned char* list, unsigned char n);
+```
+
+```
+F_least:
+  LDY #0
+  LDA (MCSP),Y          ; n, the last argument
+  TAX
+  LDY #2
+  LDA (MCSP),Y          ; list, the one before
+  STA $D8
+  INY
+  LDA (MCSP),Y
+  STA $D9
+  LDY #0
+  LDA #$FF
+least_next:
+  CMP ($D8),Y
+  BCC least_kept
+  LDA ($D8),Y
+least_kept:
+  INY
+  DEX
+  BNE least_next
+  STA MCAC
+  LDA #0
+  STA MCACH
+  RTS
+```
+
+- A function `f` is the label `F_f`, and a global `g` is `GV_g`. For other names, do not start with `MC`, `KB`, `IRQ`, or one or two capitals and `_`: the compiler and the library have those.
+- Each argument is a word on the soft stack, the last one at `(MCSP)`. The caller takes them off. The result goes to `MCAC` and `MCACH`; a `char` needs 0 in `MCACH`.
+- `$D8`–`$FF` of the zero page is yours. `$C0`–`$D7` may be changed too, but for `MCSP` and `MCFP`, and so may A, X and Y.
+- The name is taken from the file that has the `#include`, which may be a header. The code is always in main memory, also with overlays. A program can have four such files. They can use `.include`, but an edit of what that names does not build the program again.
+- `#define` does not reach the file, so sizes and constants are repeated there.
+
+`examples/lib/rails/search.asm` is the search of `rails` for the cheapest track. In C it took 2.2 million cycles, and here 260,000.
+
+## Interrupts
+
+`<irq.h>` has the interval timer call a C function, whatever the program does meanwhile:
+
+```c
+#include <irq.h>
+static unsigned char ticks;
+static void tick(void) { ++ticks; }
+int main(void) { irq_every(17050, tick); /* ... */ irq_stop(); return 0; }
+```
+
+It adds about 800 cycles to each call. The function may use `int` and `char`, globals, and functions of the program that do the same. It must not use `long`, call through a pointer, or call a library or the kernal, and it must be in main memory, not in an overlay. Read a global of two bytes twice, or keep it to a `char`: a tick can fall between its bytes. The function has a page of its own at `$C800`, so the program's soft stack has 1,792 bytes then.
+
 ## Compiling itself
 
 `mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image; compiled plainly the result is too big for the 45,312 bytes a program can use. It takes 0.6 billion cycles in `cpp`, 1.2 billion in `mcc` and 3.1 billion in `asm`.

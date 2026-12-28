@@ -5,7 +5,8 @@
  * (with # and ##), evaluates #if, #ifdef, #ifndef, #elif, #else and #endif,
  * handles #undef, #line and #error, and inlines #include "name". A line
  * #include <name.h> passes through for mcc, and then /lib/mcc/name.def, if
- * there is one, is read for the header's macros (ADR 0123). Each file entered
+ * there is one, is read for the header's macros (ADR 0123). So does the name of
+ * assembly, #include "name.asm", as it is from the source (ADR 0177). Each file entered
  * or left is marked with a #line line, and every input line gives one output
  * line, so mcc's errors name the original file and line.
  *
@@ -1778,6 +1779,18 @@ static void directive_line(void)
         strcpy(path, endq == '>' ? SYSDIR : *p == '/' ? "" : in->dir);
         strcat(path, (char*)p);
         note(path);
+        if (endq == '"' && i > 4 && strcmp((char*)p + i - 4, ".asm") == 0) {
+            if (six_stat(path, stamp) != 0) {
+                fail2("cannot open ", (char*)p);
+            }
+            i = (unsigned char)strlen(fs[0].dir);
+            printf("#include \"%s\"\n", memcmp(path, fs[0].dir, i) == 0 ? path + i : path);
+            while (owe > 0) {
+                putchar('\n');
+                --owe;
+            }
+            return;
+        }
         if (endq == '>') {
             strcpy(path + strlen(path) - 1, "asm");
             if (six_stat(path, stamp) == 0) {

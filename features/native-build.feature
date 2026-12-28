@@ -86,6 +86,26 @@ Feature: Native build (ADR 0100)
     And I enter the shell command "src/p.c"
     Then the shell shows "\n42.\n"
 
+  Scenario: A C program is built again after an edit of its assembly
+    Given I write the file "src/p.c":
+      """
+      #include <stdio.h>
+      #include "../lib/number.asm"
+      int number(void);
+      int main(void) { printf("%d.\n", number()); return 0; }
+      """
+    And I write text "F_number:\nLDA #41\nSTA MCAC\nLDA #0\nSTA MCACH\nRTS\n" to "lib/number.asm"
+    And native build is on with the toolchain installed
+    When I enter the shell command "src/p.c"
+    Then the shell shows "\n41.\n"
+    When the file "src/.p.i" is 100 seconds old
+    And the file "src/.p.asm" is 100 seconds old
+    And the file "src/p.img" is 100 seconds old
+    And the file "src/p.c" is 200 seconds old
+    And I write text "F_number:\nLDA #42\nSTA MCAC\nLDA #0\nSTA MCACH\nRTS\n" to "lib/number.asm"
+    And I enter the shell command "src/p.c"
+    Then the shell shows "\n42.\n"
+
   Scenario: A header with a mistake or missing stops every build until it is right
     Given I write the file "p.c":
       """

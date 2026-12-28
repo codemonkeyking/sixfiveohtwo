@@ -55,15 +55,16 @@ impl Compiler {
     /// The assembly that a C source becomes.
     pub fn assembly(&self, source: &Path) -> Result<Vec<u8>, String> {
         let files = gather(&self.root, source)?;
-        self.make(&files, 2, ".six.asm")
+        let made = files.source.with_file_name(".six.asm");
+        self.make(&files, 2, &made)
     }
 
     fn build(&self, files: &Files) -> Result<Vec<u8>, String> {
-        self.make(files, TOOLS.len(), ".six")
+        self.make(files, TOOLS.len(), Path::new(".six"))
     }
 
     /// Runs the first `stages` of the tools, and gives a file that they made.
-    fn make(&self, files: &Files, stages: usize, made: &str) -> Result<Vec<u8>, String> {
+    fn make(&self, files: &Files, stages: usize, made: &Path) -> Result<Vec<u8>, String> {
         let temp = TempDir::new("six-cc-").map_err(|err| format!("six-cc: {err}"))?;
         for (name, body) in &files.bodies {
             let path = temp.path().join(name);
@@ -80,14 +81,18 @@ impl Compiler {
         // In the source's directory, so that errors name it as its user does.
         session.enter(&[b"cd /", &dir[..]].concat());
         let lines = [
-            [b"cpp ", &name[..], b" > /.six.i"].concat(),
-            b"mcc /.six.i".to_vec(),
-            b"asm -o /.six /.six.asm".to_vec(),
+            [b"cpp ", &name[..], b" > .six.i"].concat(),
+            b"mcc .six.i".to_vec(),
+            b"asm -o /.six .six.asm".to_vec(),
         ];
         for line in lines.into_iter().take(stages) {
-            // The tools say nothing unless they fail.
+            // The tools say nothing unless they fail, but for warnings, which
+            // `cc` shows.
             let said = session.enter(&line);
-            if let Some(error) = said.lines().map(str::trim).find(|line| !line.is_empty()) {
+            let mut lines = said.lines().map(str::trim);
+            if let Some(error) =
+                lines.find(|line| !line.is_empty() && !line.contains(": warning: "))
+            {
                 return Err(error.to_owned());
             }
         }
