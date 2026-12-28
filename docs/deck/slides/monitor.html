@@ -9,7 +9,9 @@
 <tr><td class="mono">1/400.44F · 3/0: 0F</td><td>Dump or deposit in aux bank 1, 2 or 3; 0/ is main memory</td></tr>
 <tr><td class="mono">D 800.80F</td><td>Disassemble a range</td></tr>
 <tr><td class="mono">G 800 · R</td><td>Run until RTS, BRK or Ctrl+C · show registers and cycles</td></tr>
+<tr><td class="mono">BP 812 · S · N · G</td><td>Set a breakpoint · run one instruction, or a whole call · go on</td></tr>
+<tr><td class="mono">BP @main</td><td>A name of the program that <span class="mono">mon</span> loaded, anywhere an address goes</td></tr>
 <tr><td class="mono">CLS · X / Q</td><td>Clear the screen · quit, or return to the OS shell</td></tr>
 </table>
-<aside>The monitor is what the six command starts with no arguments. From the OS shell, mon enters it and X or Q comes back.</aside>
+<aside>The monitor is what the six command starts with no arguments. From the OS shell, mon enters it and X or Q comes back. mon file loads a program with its names, from assembly or C. Up to 8 breakpoints; the host stops before an instruction, so nothing is written into the program (ADR 0187).</aside>
 </section>
