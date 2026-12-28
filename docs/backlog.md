@@ -18,10 +18,11 @@ What unblocks other items or is itself unblocked comes first, then the least com
 | 8 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
 | 9 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
 | 10 | item 29, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 11 | item 30, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
 
 ## Items
 
-Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it.
+Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed.
 
 15. **Other years in `lunar`.** The other eleven animals, chosen by the clock, with the date of the new year from a table.
 16. **`if` and `for` in shell scripts.** With the exit status of a command as the condition. The shell has little room, so look at its second part first.
@@ -45,3 +46,4 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **The way in and out.** The serial port ([ADR 0160](adr/0160-serial-port.md)) with text commands comes first: `six -serial host:port` to a command station or to a small bridge in front of its USB port, so nothing new is needed in the machine. To find out: whether a DCC-EX station also passes on packets that it did not send itself, or whether that needs a separate sniffer on the track. Reading the bits themselves is for the paper hardware ([hardware.md](hardware.md)): a half of a bit lasts about as long as 20 instructions, so a chip should do it and hand over whole packets. The rails never connect to the computer without an optocoupler, and the answers go through the command station, not onto the track.
     - **The program.** A core that turns packets into events (engine, speed, direction, functions, turnout) and is tested with recorded ones; a screen of what was heard last; and a file of rules in text, for example `when turnout 12 thrown then turnout 13 closed` or `then show "Yard full"`. A rule must not set itself off forever, and a key stops everything. A second step draws the track plan with `<shape.h>` and `<text.h>`.
     - **First task.** A recorded session and a fake command station in the tests, so that no layout is needed to build it, and nothing is sent to a real one until its owner says so.
+30. **A queued line whose command has to be built.** With a native build, when a program queues `a.c ; b` and `a.c` has to be built, the shell runs `b` first, because the stages of the build go to the end of the queue. A typed line and a line of a script wait for the build. Also, a command that has to be built itself sees the `$?` of its build: after `false.c`, a first `echo $?` prints 0. Start with a scenario for each.
