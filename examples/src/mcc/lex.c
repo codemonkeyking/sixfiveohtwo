@@ -145,6 +145,7 @@ static int getch(void)
     c = in->buf[in->pos++];
     if (c == '\n') {
         ++in->line;
+        LOGLINE(128);
     }
     return c;
 }

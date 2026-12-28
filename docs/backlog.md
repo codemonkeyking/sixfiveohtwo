@@ -8,24 +8,23 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 23, progress while `cc` builds | Small | A long build looks as if it hangs |
-| 2 | item 6, cycles for each function of a C program | Medium | Speeds up the work on the items below |
-| 3 | item 7, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
-| 4 | item 8, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
-| 5 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
-| 6 | item 10, hires text that is faster | Medium | Games redraw much of it |
-| 7 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 8 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 9 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 10 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 11 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 12 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 13 | item 14, more of `rails` | Large | The game is complete without it |
-| 14 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 15 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 16 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 17 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 18 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 1 | item 6, cycles for each function of a C program | Medium | Speeds up the work on the items below |
+| 2 | item 7, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
+| 3 | item 8, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
+| 4 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
+| 5 | item 10, hires text that is faster | Medium | Games redraw much of it |
+| 6 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
+| 7 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 8 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 9 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 10 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 11 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 12 | item 14, more of `rails` | Large | The game is complete without it |
+| 13 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 14 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 15 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 16 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 17 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
 
 ## Items
 
@@ -48,4 +47,3 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
 20. **One railroad for each piece of track in `rails`.** Pieces that touch a city can have more than one owner today, so that nobody can shut a city off, and they are drawn on top of each other. Let no two railroads use the same piece, as in the crayon rail games. Another rule must then keep cities open, such as a limit on the railroads or pieces at a small city, or a way in that stays free. The computers must follow it too, and the requirement "Track" changes.
 21. **Which cities make which goods in `rails`.** The panel names the goods of a city only while the cursor is on it, and Tab goes round the cities of the contracts, without saying which of them make the goods. Add a helper: a page with each kind of goods and its cities, or a key that marks on the map where the goods of a contract are made and where they go.
 22. **Share prices of `rails` as a picture.** The page of the shares shows only the price of now. Draw the prices of all railroads over the turns, as lines in their colors or as a market with a marker for each.
-23. **Progress while `cc` builds.** The shell shows the line of each stage (`cpp`, `mcc`, `asm`) as it starts, and then nothing until the stage ends, which for a large program takes long. Show that it goes on: a short log that names the stage, such as `2/3 mcc rails.c`, a dot for every so many lines or functions, and the time or size at the end. The output of `cpp` goes to a file, so its dots need `/dev/tty`. Give it a way to be quiet, and keep the cost in cycles small.

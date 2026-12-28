@@ -26,6 +26,7 @@ static void fail(const char* msg);
 static void fits(unsigned char bytes, long v);
 static void warn(unsigned line, const char* msg, const char* arg);
 
+#include "../src/cc/log.c"
 #include "../src/mcc/bank.c"
 #include "../src/mcc/names.c"
 #include "../src/mcc/types.c"
@@ -41,6 +42,7 @@ static void fail2(const char* msg, const char* arg)
         fclose(outf);
         remove(tmppath);
     }
+    logbreak();
     printf("%s:%u: %s%s\n", depth > 0 ? ins[depth - 1].name : "mcc", errline, msg, arg);
     exit(1);
 }
@@ -52,6 +54,7 @@ static void fail(const char* msg)
 
 static void warn(unsigned line, const char* msg, const char* arg)
 {
+    logbreak();
     printf("%s:%u: warning: %s%s\n", ins[depth - 1].name, line, msg, arg);
 }
 
@@ -62,6 +65,7 @@ static void fits(unsigned char bytes, long v)
     long most = bytes == 1 ? 255L : 65535L;
 
     if (bytes < 4 && (v > most || v < -(most >> 1) - 1)) {
+        logbreak();
         printf("%s:%u: warning: %ld does not fit\n", ins[depth - 1].name, errline, v);
     }
 }
@@ -166,6 +170,9 @@ int main(int argc, char* argv[])
             for (slash = 0; argv[i][slash] >= '0' && argv[i][slash] <= '9'; ++slash) {
                 segcap = segcap * 10 + argv[i][slash] - '0';
             }
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            ++i;
+            logplace = argv[i];
         } else if (src == 0 && argv[i][0] != '-') {
             src = argv[i];
         } else {
@@ -174,7 +181,7 @@ int main(int argc, char* argv[])
         }
     }
     if (src == 0) {
-        puts("usage: mcc [-overlay|-paged] [-segsize bytes] file.c|file.i");
+        puts("usage: mcc [-overlay|-paged] [-segsize bytes] [-p place] file.c|file.i");
         return 1;
     }
     if (strlen(src) > MAXPATH - 8 || strlen(src) < 3 || (strcmp(src + strlen(src) - 2, ".c") != 0 && strcmp(src + strlen(src) - 2, ".i") != 0)) {
@@ -207,8 +214,10 @@ int main(int argc, char* argv[])
         return 1;
     }
     fprintf(outf, "; %s, written by mcc (ADR 0086).\n.include \"%sstart.asm\"\n\n", outpath, LIBDIR);
+    logstart("mcc", src);
     program();
     finish();
+    logend(loglines, "lines");
     fclose(outf);
     outf = NULL;
     if (rename(tmppath, outpath) != 0) {

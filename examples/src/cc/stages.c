@@ -14,9 +14,11 @@ static char ipath[PATHLEN + 8];
 static char spath[PATHLEN + 8];
 static char line[QLEN + 1];
 static unsigned char used; /* characters in line, QLEN when it is too long */
-static unsigned char dirty;
 static const char* compiler = "mcc "; /* cc adds an option that splits the code into overlays (ADR 0091) */
 static const char* who;
+static unsigned char quiet; /* 1 to say nothing but errors */
+static char stage; /* the one being queued, and how many there are, as digits */
+static char stages;
 
 static void die(const char* msg, const char* arg)
 {
@@ -36,14 +38,14 @@ static int newer(const unsigned char* a, const unsigned char* b)
     return 0;
 }
 
-/* stale reports whether out must be made from in: always without update, after
- * an earlier stage was queued, when out is missing, or when in is newer. */
+/* stale reports whether out must be made from in: always without update, when out
+ * is missing, or when in is newer. */
 static int stale(unsigned char update, const char* in, const char* out)
 {
     unsigned char ti[4];
     unsigned char to[4];
 
-    if (!update || dirty) {
+    if (!update) {
         return 1;
     }
     if (six_stat(out, to) != 0 || six_stat(in, ti) != 0) {
@@ -92,16 +94,34 @@ static void addword(const char* s)
     add("'");
 }
 
-/* queue queues a line of a command, a path, more of the command and a path. */
+/* queue queues a line of a command, a path, more of the command and a path. The
+ * space before it tells the shell not to show it: with -p the tool itself says
+ * what it does (log.c), if that fits the line. */
 static void queue(const char* a, const char* b, const char* c, const char* d)
 {
-    used = 0;
-    add(a);
-    addword(b);
-    add(c);
-    addword(d);
-    if (used == QLEN) {
-        die("command line too long: ", b);
+    char place[8];
+    unsigned char log;
+
+    ++stage;
+    for (log = !quiet; ; log = 0) {
+        used = 0;
+        add(" ");
+        add(a);
+        if (log) {
+            strcpy(place, "-p 1/3 ");
+            place[3] = stage;
+            place[5] = stages;
+            add(place);
+        }
+        addword(b);
+        add(c);
+        addword(d);
+        if (used != QLEN) {
+            break;
+        }
+        if (!log) {
+            die("command line too long: ", b);
+        }
     }
     if (six_queue(line) != 0) {
         die("shell queue full", "");
@@ -190,52 +210,58 @@ static void plan(const char* src, const char* out, char stop, unsigned char upda
 {
     unsigned n;
     unsigned char ext;
+    unsigned char first; /* the stages before this one have nothing to do */
 
     n = strlen(src);
     ext = suffix(src);
     if (n > PATHLEN || (out != NULL && strlen(out) > PATHLEN)) {
         die("path too long: ", src);
     }
-    dirty = 0;
-    if (ext == 2) {
-        if (stop == 0) {
-            hide(ipath, src, n - 2, ".i");
-            hide(spath, src, n - 2, ".asm");
-        } else {
-            memcpy(ipath, src, n - 2);
-            ipath[n - 2] = 0;
-            strcpy(spath, ipath);
-            strcat(ipath, ".i");
-            strcat(spath, ".asm");
+    stage = '0';
+    if (ext == 4) {
+        if (stale(update, src, out) || edited(src, ext, out)) {
+            stages = '1';
+            queue("asm -d ", src, " -o ", out);
         }
-        if (stale(update, src, ipath) || stop == 'E' || edited(src, ext, ipath)) {
-            if (stop == 'E' && out != NULL) {
-                queue("cpp -d ", src, " > ", out);
-            } else {
-                queue("cpp -d ", src, " > ", ipath);
-            }
-            dirty = 1;
-        }
+        return;
+    }
+    if (stop == 0) {
+        hide(ipath, src, n - 2, ".i");
+        hide(spath, src, n - 2, ".asm");
+    } else {
+        memcpy(ipath, src, n - 2);
+        ipath[n - 2] = 0;
+        strcpy(spath, ipath);
+        strcat(ipath, ".i");
+        strcat(spath, ".asm");
+    }
+    if (stop == 'E' || stale(update, src, ipath) || edited(src, ext, ipath)) {
+        first = 1;
+    } else if (stale(update, ipath, spath)) {
+        first = 2;
+    } else if (stop == 0 && stale(update, spath, out)) {
+        first = 3;
+    } else {
+        first = 4;
+    }
+    stages = (char)((stop == 'E' ? '2' : stop == 'S' ? '3' : '4') - first);
+    if (first == 1) {
+        queue("cpp -d ", src, " > ", stop == 'E' && out != NULL ? out : ipath);
         if (stop == 'E') {
             return;
         }
-        if (stale(update, ipath, spath)) {
-            queue(compiler, ipath, "", "");
-            dirty = 1;
-        }
-        if (stop == 'S') {
-            if (out != NULL && strcmp(out, spath) != 0) {
-                queue("mv ", spath, " ", out);
-            }
-            return;
-        }
-        src = spath;
     }
-    if (ext == 2) {
-        if (stale(update, src, out)) {
-            queue("asm -o ", out, " ", src);
+    if (first <= 2) {
+        queue(compiler, ipath, "", "");
+    }
+    if (stop == 'S') {
+        if (out != NULL && strcmp(out, spath) != 0) {
+            quiet = 1; /* mv has no -p */
+            queue("mv ", spath, " ", out);
         }
-    } else if (stale(update, src, out) || edited(src, ext, out)) {
-        queue("asm -d -o ", out, " ", src);
+        return;
+    }
+    if (first <= 3) {
+        queue("asm ", spath, " -o ", out);
     }
 }

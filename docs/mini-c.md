@@ -96,6 +96,10 @@ The output starts with `.include "/lib/mcc/start.asm"`, which loads at `$0A00`, 
 
 The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments, and JSRs `F_name`. A struct is pushed whole; one that a function returns is an address in `MCAC`, which may be below the stack already, so the caller copies it at once. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 2 as they are read and written after the code as `S_<n>` labels. The compiler's name tables sit in aux bank 2 too. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
 
+## Building
+
+`cc -o prog prog.c` runs `cpp`, `mcc` and `asm`, and shows how far each is: `2/3 mcc prog.c ....... 2083 lines`, with a dot for every 128 lines, or 1,024 for `asm`, which reads the program twice ([ADR 0175](adr/0175-progress-of-a-build.md)). `-q` shows only errors and warnings, `-u` skips what is up to date, and `-E` and `-S` stop after `cpp` and `mcc`.
+
 ## Warnings
 
 `mcc` goes on after a warning, such as `prog.c:3: warning: 300 does not fit`. It warns of a constant that an initializer or `=` cuts, of `no return at the end of f` when a function that has a value can end without one, and of an `unused variable: n`. A cast says that a value is meant to be cut.

@@ -111,7 +111,7 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: No argument prints the usage
     When I enter the shell command "mcc"
-    Then the shell shows "usage: mcc [-overlay|-paged] [-segsize bytes] file.c|file.i"
+    Then the shell shows "usage: mcc [-overlay|-paged] [-segsize bytes] [-p place] file.c|file.i"
 
   Scenario: Arithmetic and bitwise operators
     Given the root has the file "ops.c" from "examples/mcc/ops.c"

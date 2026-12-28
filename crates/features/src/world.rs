@@ -37,8 +37,9 @@ const LIBRARY: [&str; 16] = [
     "ovfile.asm",
     "ovnone.asm",
 ];
-const MCC: [&str; 9] = [
+const MCC: [&str; 10] = [
     "bin/mcc.c",
+    "src/cc/log.c",
     "src/mcc/bank.c",
     "src/mcc/names.c",
     "src/mcc/types.c",

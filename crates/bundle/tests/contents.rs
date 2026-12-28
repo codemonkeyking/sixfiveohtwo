@@ -95,7 +95,11 @@ fn the_shell_runs_and_builds_programs() {
     let mut session = Session::new();
     let out = session.enter("date");
     assert!(!out.contains("asm -"), "{out}");
-    assert!(session.enter("cc -o hi hello.c").contains("cpp -d hello.c"));
+    assert!(
+        session
+            .enter("cc -o hi hello.c")
+            .contains("1/3 cpp hello.c ")
+    );
     assert_eq!(session.enter("./hi"), "./hi\nHELLO\n/$ ");
     for name in six_osfs::COMMANDS {
         let image = format!("Documents/six/bin/{name}");
@@ -110,7 +114,7 @@ fn the_shell_runs_and_builds_programs() {
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
     let edited = fs::File::options().write(true).open(&file).unwrap();
     edited.set_modified(later).unwrap();
-    assert!(session.enter("echo a").contains("asm -d -o /bin/echo.img"));
+    assert!(session.enter("echo a").contains("1/1 asm echo.asm "));
     // The startup screen comes at once, and waits.
     let out = session.enter("splash");
     assert!(
