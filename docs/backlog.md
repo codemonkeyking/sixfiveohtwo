@@ -8,23 +8,21 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 3, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 2 | item 4, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 3 | item 5, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 4 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
-| 5 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 6 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
-| 7 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 8 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
-| 9 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
-| 10 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
+| 1 | item 4, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 2 | item 5, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 3 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 4 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 5 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 6 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 7 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
+| 8 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
+| 9 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed.
 
 1. **Other years in `lunar`.** The other eleven animals, chosen by the clock, with the date of the new year from a table.
-3. **`sort` and `diff`.** Both in C, on the heap that ADR 0166 added.
 4. **Breakpoints and steps in the monitor.** Stop at an address, run one instruction, and show names from the symbols that `asm` knows. The ROM has little room, so it could be a program in `/bin`.
 5. **The mouse in `vi`, and a gamepad.** `vi` could place the cursor and scroll by the mouse. The joystick port could take a gamepad of the host, which needs a dependency and so an ADR.
 6. **A game of falling blocks in text mode.** Inspired by Tetris, like the many versions for terminals that Unix systems had in the early 1990s: pieces of four blocks fall into a well on the 80×24 text page, and full rows go away. Keys to move, turn and drop, the next piece, a score, levels that get faster, and a list of the best scores in a file. In C beside `snake`, with a name, look and code of its own.
