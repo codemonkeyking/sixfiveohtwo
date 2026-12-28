@@ -8,22 +8,20 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 5, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 2 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
-| 3 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 4 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
-| 5 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 6 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
-| 7 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
-| 8 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
-| 9 | item 13, coverage of the C and assembly tests | Medium | Asked for on 2026-12-27; research first |
+| 1 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 2 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 3 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 4 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 5 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
+| 6 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
+| 7 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
+| 8 | item 13, coverage of the C and assembly tests | Medium | Asked for on 2026-12-27; research first |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed.
 
 1. **Other years in `lunar`.** The other eleven animals, chosen by the clock, with the date of the new year from a table.
-5. **The mouse in `vi`, and a gamepad.** `vi` could place the cursor and scroll by the mouse. The joystick port could take a gamepad of the host, which needs a dependency and so an ADR.
 6. **A game of falling blocks in text mode.** Inspired by Tetris, like the many versions for terminals that Unix systems had in the early 1990s: pieces of four blocks fall into a well on the 80×24 text page, and full rows go away. Keys to move, turn and drop, the next piece, a score, levels that get faster, and a list of the best scores in a file. In C beside `snake`, with a name, look and code of its own.
 7. **Chess against the machine.** The Atari 2600 had it as a cartridge, *Video Chess* (1979), with 4 KB of ROM and 128 bytes of RAM. A person plays against the machine, with all rules (castling, en passant, promotion, draws) and levels that take longer. One opponent, two boards: text and hires.
     - **The opponent.** Read first: Shannon, *Programming a Computer for Playing Chess* (Philosophical Magazine, 1950), for the value of a position and which moves to look at; a paper on alpha-beta pruning, still to be found; [Microchess](https://benlo.com/microchess/) by Peter Jennings (1976), chess in about 1 KB on a 6502; and the [commented disassembly of Video Chess](https://nanochess.org/video_chess.html). None of them was found to be in the public domain, and copies of Microchess have different licenses. So take ideas, not code or text, and name the sources in `NOTICE`. Moves and search in assembly ([ADR 0177](adr/0177-assembly-and-interrupts-in-c-programs.md)); measure positions a second before the levels are chosen. Test the moves by counting them to a depth against known numbers (perft).

@@ -39,6 +39,8 @@
 #define MOUY (*(volatile unsigned char*)0x08E8)
 #define MOUCOL (*(volatile unsigned char*)0x08E9)
 #define MOUROW (*(volatile unsigned char*)0x08EA)
+#define MOUWHL (*(volatile signed char*)0x08EB)
+#define MOUCTL (*(volatile unsigned char*)0x08EC)
 #define JOYUP 0x01
 #define JOYDOWN 0x02
 #define JOYLEFT 0x04
@@ -49,6 +51,8 @@
 #define MOURIGHT 0x02
 #define MOUMID 0x04
 #define MOUON 0x80
+#define MOUTYPED 0x01
+#define MOUKEY 0x1D
 #define SERDATA (*(volatile unsigned char*)0x08F0)
 #define SERSTAT (*(volatile unsigned char*)0x08F1)
 #define SERCMD (*(volatile unsigned char*)0x08F2)

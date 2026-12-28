@@ -2,7 +2,7 @@
 //! (ADR 0157).
 
 use six_computer::pad::*;
-use winit::event::{ElementState, MouseButton};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 use winit::keyboard::{Key, NamedKey};
 
 fn stick(key: &Key) -> Option<u8> {
@@ -31,17 +31,30 @@ pub fn key(pad: &Pad, key: &Key, state: ElementState) -> bool {
     pressed && !pad.only()
 }
 
-pub fn button(pad: &Pad, button: MouseButton, state: ElementState) {
+/// Presses or releases a button, and reports whether `MOUSE_KEY` is to be typed.
+pub fn button(pad: &Pad, button: MouseButton, state: ElementState) -> bool {
     let bits = match button {
         MouseButton::Left => MOU_LEFT,
         MouseButton::Right => MOU_RIGHT,
         MouseButton::Middle => MOU_MIDDLE,
-        _ => return,
+        _ => return false,
     };
     match state {
         ElementState::Pressed => pad.press_button(bits),
-        ElementState::Released => pad.release_button(bits),
+        ElementState::Released => {
+            pad.release_button(bits);
+            false
+        }
     }
+}
+
+/// Turns the wheel, and reports the same. A trackpad tells pixels, of which a
+/// text row on the screen has `row`. Up is more than 0 there, and less here.
+pub fn wheel(pad: &Pad, delta: MouseScrollDelta, row: f64) -> bool {
+    pad.turn(match delta {
+        MouseScrollDelta::LineDelta(_, rows) => -f64::from(rows),
+        MouseScrollDelta::PixelDelta(at) => -at.y / row.max(1.0),
+    })
 }
 
 #[cfg(test)]
@@ -88,6 +101,22 @@ mod tests {
         assert!(key(&pad, &Key::Character("q".into()), Pressed));
         m.cpu.bus.reset_pad();
         assert!(key(&pad, &Key::Named(NamedKey::ArrowUp), Pressed));
+    }
+
+    #[test]
+    fn the_wheel_and_a_trackpad_turn_rows() {
+        use winit::dpi::PhysicalPosition;
+        let mut m = Computer::new();
+        let pad = m.cpu.bus.pad();
+        pad.point(Some((0.5, 0.5)));
+        m.store(MOU_CTL, MOU_TYPED);
+        assert!(wheel(&pad, MouseScrollDelta::LineDelta(5.0, -3.0), 20.0));
+        assert_eq!(m.load(MOU_WHL), 3);
+        m.store(MOU_WHL, 0);
+        let pixels = |y| MouseScrollDelta::PixelDelta(PhysicalPosition::new(9.0, y));
+        assert!(!wheel(&pad, pixels(10.0), 20.0));
+        assert!(wheel(&pad, pixels(30.0), 20.0));
+        assert_eq!(m.load(MOU_WHL), 0xfe);
     }
 
     #[test]

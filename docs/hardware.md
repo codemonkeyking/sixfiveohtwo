@@ -91,7 +91,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | `$08B0` | real-time clock `$08B0`–`$08B7` | |
 | `$08C0` | file device | |
 | `$08D0` | free | |
-| `$08E0` | joystick and mouse `$08E0`–`$08EA` | |
+| `$08E0` | joystick and mouse `$08E0`–`$08EC` | |
 | `$08F0` | serial `$08F0`–`$08F3` | |
 | `$0900`–`$0930` | sound, a slot for each voice and one shared | |
 | `$0940` | sound, the sample channel | |
@@ -99,7 +99,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 
 `/dev` entries (`/dev/null`, `/dev/zero` and the rest) are paths in the file device, not registers, so they take no slot. The timer ([ADR 0113](adr/0113-interval-timer-and-irq.md)) is a down counter in the FPGA, clocked by the CPU clock, with its registers at `$0890`–`$0899`. It drives the CPU's `IRQ` pin (open drain); the ROM holds `$EFA0` at `$FFFE`, and the handler there jumps through the timer's vector register. A store to `TMRHALT` drops `RDY` until the next tick, as the memory manager does for its commands.
 
-The joystick and mouse port ([ADR 0157](adr/0157-joystick-and-mouse.md)) needs a 74HC244 for a joystick of five switches with pull-ups, inverted, as the registers read 1 for pressed, and a latch for each switch that a store to `JOYHIT` clears. A mouse sends steps, not places, so the bridge microcontroller adds them up, keeps the pointer inside the picture (`MOUON` is then always 1), divides it into a text cell, and hands the FPGA the five bytes, which a load of `MOUX` captures. The FPGA has to draw a pointer, which the simulator leaves to the host's window system. `JOYCTL` means nothing here, where the joystick has no keys: it is one bit that reads back.
+The joystick and mouse port ([ADR 0157](adr/0157-joystick-and-mouse.md)) needs a 74HC244 for a joystick of five switches with pull-ups, inverted, as the registers read 1 for pressed, and a latch for each switch that a store to `JOYHIT` clears. A mouse sends steps, not places, so the bridge microcontroller adds them up, keeps the pointer inside the picture (`MOUON` is then always 1), divides it into a text cell, and hands the FPGA the five bytes, which a load of `MOUX` captures. It adds up the steps of the wheel for `MOUWHL` too, and while `MOUTYPED` is set in `MOUCTL` ([ADR 0188](adr/0188-mouse-in-vi-and-gamepads.md)) it sends the key `$1D` for a click or a turn, as if it came from the keyboard. The FPGA has to draw a pointer, which the simulator leaves to the host's window system. `JOYCTL` means nothing here, where the joystick has no keys: it is one bit that reads back.
 
 The serial port ([ADR 0160](adr/0160-serial-port.md)) is a 6551 with its two register-select pins on A1–A0, a 1.8432 MHz crystal, and a level shifter to an RS-232 or USB connector. A program then has to set the baud rate in `SERCTL` and the parity and DTR in `SERCMD`, which the simulator ignores, and its `IRQ` pin stays unconnected. A 6551 holds one byte, so at 19,200 baud a program has 520 cycles to take it; the simulator's line never loses one. `SERSTAT` bits 5 and 6 are the pins DCD and DSR, which a USB bridge can drive.
 

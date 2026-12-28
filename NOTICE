@@ -79,11 +79,17 @@ objc2, objc2-foundation and objc2-app-kit (used by crates/window on macOS)
   third under that, the zlib license or the Apache License 2.0. Cargo fetches
   them; no copy is here (ADR 0149).
 
+gilrs (used by crates/window on macOS)
+  https://gitlab.com/gilrs-project/gilrs, under the MIT license or the Apache
+  License 2.0. It contains SDL_GameControllerDB, under the zlib license. Cargo
+  fetches it; no copy is here (ADR 0188).
+
 License texts in crates/bundle/licenses (ADR 0150)
   Copies for the macOS app, for crates whose packages have none: objc2.txt
   from https://github.com/madsmtm/objc2, for objc2, block2, dispatch2, objc-sys
   and the objc2-* crates; dasp_sample.txt from
-  https://github.com/RustAudio/dasp; and dispatch.txt, the text of the MIT
+  https://github.com/RustAudio/dasp; gilrs.txt from
+  https://gitlab.com/gilrs-project/gilrs; and dispatch.txt, the text of the MIT
   license, which https://github.com/SSheldon/rust-dispatch names without a
   text. `make dmg` puts them, those of all other crates in the program, and
   the notices of Rust's library into the app.

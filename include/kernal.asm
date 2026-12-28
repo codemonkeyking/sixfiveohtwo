@@ -222,6 +222,9 @@ MOUXH    = $08E7
 MOUY     = $08E8 ; hires row, 0 to 199
 MOUCOL   = $08E9 ; text column, 0 to 79
 MOUROW   = $08EA ; text row, 0 to 23
+MOUWHL   = $08EB ; rows the wheel turned since the last store here: 1 to 127 down, $FF to $80 up
+MOUCTL   = $08EC ; store MOUTYPED: a click or a turn types MOUKEY, once until a store to
+                 ;   MOUHIT or MOUWHL (ADR 0188)
 JOYUP    = $01
 JOYDOWN  = $02
 JOYLEFT  = $04
@@ -232,6 +235,8 @@ MOULEFT  = $01
 MOURIGHT = $02
 MOUMID   = $04
 MOUON    = $80
+MOUTYPED = $01
+MOUKEY   = $1D   ; the key that KRDKEY gives then
 ; Serial line (ADR 0160), with the registers and status bits of a 6551. six has
 ; one with -serial. It has no baud rate and raises no IRQ: look at SERSTAT.
 SERDATA  = $08F0 ; store: send a byte; load: take the next one, $00 without one

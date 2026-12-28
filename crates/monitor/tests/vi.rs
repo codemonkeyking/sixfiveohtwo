@@ -7,6 +7,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::LazyLock;
 
 use common::*;
+use six_computer::pad::MOU_LEFT;
 use six_monitor::Options;
 
 /// The size of the gap buffer.
@@ -955,4 +956,120 @@ fn it_ends_below_its_row_buffers() {
     let end = usize::from(u16::from_le_bytes([VI[0], VI[1]])) + VI.len() - 2;
     println!("vi ends at ${end:04X}");
     assert!(end <= 0x1f00, "it ends at ${end:04X}");
+}
+
+impl Vi {
+    /// Turns the wheel, down with more than 0, and clicks a cell if there is one.
+    fn mouse(&mut self, rows: f64, cell: Option<(u8, u8)>) {
+        let pad = self.h.computer.cpu.bus.pad();
+        let (column, row) = cell.unwrap_or_default();
+        let part = |n: u8, of: f64| (f64::from(n) + 0.5) / of;
+        pad.point(Some((part(column, 80.0), part(row, 24.0))));
+        let mut typed = pad.turn(rows);
+        if cell.is_some() {
+            typed |= pad.press_button(MOU_LEFT);
+            pad.release_button(MOU_LEFT);
+        }
+        assert!(typed, "vi does not ask for the mouse");
+        self.keys("\x1d");
+    }
+
+    fn top(&self) -> usize {
+        self.word(0x6a)
+    }
+}
+
+#[test]
+fn a_click_places_the_cursor() {
+    let mut s = open(lines(40));
+    s.mouse(0.0, Some((2, 4)));
+    s.at("", 4, 2);
+    // Right of a line is its last character, or its end in insert mode.
+    s.mouse(0.0, Some((70, 6)));
+    s.at("", 6, 1);
+    s.mouse(0.0, Some((0, 6)));
+    s.at("", 6, 0);
+    s.keys("i");
+    s.mouse(0.0, Some((70, 1)));
+    s.at("", 1, 4);
+    s.keys("!\x1b");
+    assert!(s.text().contains("\nLxx2!\n"));
+    // The status row is no line, and below the text is the last one.
+    s.mouse(0.0, Some((3, 23)));
+    s.at("", 1, 4);
+    s.at("G", 39, 0);
+    s.mouse(0.0, Some((1, 22)));
+    s.at("", 39, 1);
+    let mut s = open("ab\ncd");
+    s.mouse(0.0, Some((1, 9)));
+    s.at("", 1, 1);
+}
+
+#[test]
+fn a_click_counts_from_the_first_column_that_is_shown() {
+    let mut s = open("x".repeat(120) + "\nshort\n");
+    s.at("$", 0, 119);
+    let left = s.memory(0x6c);
+    assert!(left > 0);
+    s.mouse(0.0, Some((50, 0)));
+    s.at("", 0, left + 50);
+}
+
+#[test]
+fn the_wheel_scrolls_and_takes_the_cursor_along() {
+    let mut s = open(lines(60));
+    s.at("10Gl", 9, 1);
+    s.mouse(5.0, None);
+    assert_eq!(s.top(), 5);
+    s.at("", 9, 1);
+    s.mouse(7.0, None);
+    assert_eq!(s.top(), 12);
+    s.at("", 12, 1);
+    s.mouse(-4.0, None);
+    assert_eq!(s.top(), 8);
+    s.at("", 12, 1);
+    s.at("30G", 29, 0);
+    s.mouse(-3.0, None);
+    assert_eq!(s.top(), 5);
+    s.at("", 27, 0);
+    s.mouse(-90.0, None);
+    assert_eq!(s.top(), 0);
+    s.at("", 22, 0);
+    // The last line stays in sight.
+    s.mouse(100.0, None);
+    assert_eq!(s.top(), 59);
+    s.at("", 59, 0);
+    assert_eq!(s.row(0), "Lxxxx60");
+}
+
+#[test]
+fn the_mouse_among_other_keys() {
+    let mut s = open("abc\ndef\n");
+    // In the middle of a command it does nothing but end it.
+    s.keys("d");
+    s.mouse(0.0, Some((1, 1)));
+    s.at("", 0, 0);
+    s.gives("x", "bc\ndef");
+    s.mouse(0.0, Some((1, 1)));
+    s.at("", 1, 1);
+    // An insertion with a click in it cannot be repeated.
+    s.keys("iX");
+    s.mouse(0.0, Some((0, 0)));
+    s.gives("Y\x1b", "Ybc\ndXef");
+    s.says(".", "nothing to repeat");
+    // Text of a colon line has no mouse in it.
+    s.keys(":");
+    s.mouse(0.0, Some((0, 0)));
+    s.says("zz\r", "unknown command");
+}
+
+/// A click that comes too late does no harm to the shell.
+#[test]
+fn the_shell_ignores_the_mouse() {
+    let mut s = open("a\n");
+    s.keys(":q\r");
+    assert_eq!(s.memory(0x6e), 0);
+    let pad = s.h.computer.cpu.bus.pad();
+    assert!(!pad.press_button(MOU_LEFT));
+    assert_eq!(s.enter("\x1dcat t.asm"), "cat t.asm\na\n/$ ");
 }

@@ -9,6 +9,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, OnceLock};
 use std::thread::{Builder, JoinHandle, Result as Joined};
 
+use six_computer::pad::MOUSE_KEY;
 use softbuffer::{Context, Surface};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
@@ -180,6 +181,13 @@ impl<T> App<T> {
         self.screen.pad().point(at);
     }
 
+    /// Wakes a program that waits for a key and wants to know of the mouse.
+    fn type_mouse(&self, typed: bool) {
+        if typed && !self.screen.press(MOUSE_KEY) {
+            self.screen.pad().not_typed();
+        }
+    }
+
     /// Closes the screen and waits for the program.
     fn wait(&mut self) {
         self.screen.close();
@@ -201,6 +209,8 @@ impl<T> ApplicationHandler for App<T> {
             Ok(view) => {
                 self.view = Some(view);
                 let _ = self.opened.0.set(self.screen.clone());
+                #[cfg(target_os = "macos")]
+                crate::gamepad::listen(self.screen.clone());
                 self.answer(Some(self.screen.clone()));
             }
             Err(_) => {
@@ -253,7 +263,17 @@ impl<T> ApplicationHandler for App<T> {
             WindowEvent::CursorMoved { position, .. } => return self.point(position),
             WindowEvent::CursorLeft { .. } => return self.screen.pad().point(None),
             WindowEvent::MouseInput { state, button, .. } => {
-                return hands::button(&self.screen.pad(), button, state);
+                let typed = hands::button(&self.screen.pad(), button, state);
+                return self.type_mouse(typed);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let height = self
+                    .view
+                    .as_ref()
+                    .map(|view| view.window.inner_size().height);
+                let row = f64::from(height.unwrap_or_default()) / 24.0;
+                let typed = hands::wheel(&self.screen.pad(), delta, row);
+                return self.type_mouse(typed);
             }
             // Nobody tells of what is released from now on.
             WindowEvent::Focused(false) => return self.screen.pad().release(),

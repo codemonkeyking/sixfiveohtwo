@@ -485,7 +485,7 @@ The kernal shares its addresses with 12 KB of RAM ([ADR 0158](adr/0158-ram-under
 
 ## Joystick and mouse — `$08E0`
 
-The port is in the I/O page ([ADR 0157](adr/0157-joystick-and-mouse.md)) and needs a window; without one it reads `$00`. The arrow keys are the directions and the space bar is fire.
+The port is in the I/O page ([ADR 0157](adr/0157-joystick-and-mouse.md)) and needs a window; without one it reads `$00`. The arrow keys are the directions and the space bar is fire. On macOS a gamepad works them too ([ADR 0188](adr/0188-mouse-in-vi-and-gamepads.md)): its left stick or its cross, and any of the four buttons on the right.
 
 | Register | Holds |
 | --- | --- |
@@ -496,8 +496,12 @@ The port is in the I/O page ([ADR 0157](adr/0157-joystick-and-mouse.md)) and nee
 | `MOUHIT` `$08E5` | The buttons pressed since the last store here |
 | `MOUX`, `MOUY` `$08E6`, `$08E8` | Hires column, 0 to 319 (low byte first), and row, 0 to 199 |
 | `MOUCOL`, `MOUROW` `$08E9`, `$08EA` | Text column and row |
+| `MOUWHL` `$08EB` | Rows that the wheel turned since the last store here: 1 to 127 down, `$FF` to `$80` up |
+| `MOUCTL` `$08EC` | `MOUTYPED`: a click and a turn type a key, until the program ends |
 
 Once a frame, take `JOYSTK` ORed with `JOYHIT` and store to `JOYHIT`: that misses no tap. Load `MOUX` before the other places, as that load captures all of them. Off the picture they keep the last place. `examples/paint.asm` draws with the mouse, and `swarm` flies with the joystick.
+
+A program that waits in `KRDKEY`, as `vi` does, stores `MOUTYPED` to `MOUCTL`. Then a click or a turn of the wheel gives it the key `MOUKEY` (`$1D`), and it looks at `MOUHIT` and `MOUWHL`. There is only one such key until it stores to one of these two, so it has to do that also when it does not want the mouse.
 
 ## Serial line — `$08F0`
 
