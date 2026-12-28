@@ -57,6 +57,19 @@ pub fn install_shell(root: &Root) {
     }
 }
 
+/// Copies the C compiler and its library.
+pub fn install_compiler(root: &Root) {
+    let library = repository().join("examples/lib/mcc");
+    let library = fs::read_dir(library).unwrap().map(|file| {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        format!("lib/mcc/{name}")
+    });
+    let tools = ["cpp", "mcc", "asm"].map(|tool| format!("bin/{tool}"));
+    for name in library.chain(tools) {
+        root.copy(&format!("examples/{name}"), &name);
+    }
+}
+
 /// A temporary directory, which goes when this is dropped.
 pub struct Root(TempDir);
 

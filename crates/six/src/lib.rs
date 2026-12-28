@@ -8,6 +8,7 @@ mod interrupt;
 mod live;
 mod number;
 mod options;
+mod profile;
 mod run;
 mod screenshot;
 mod session;

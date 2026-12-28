@@ -8,29 +8,27 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 6, cycles for each function of a C program | Medium | Speeds up the work on the items below |
-| 2 | item 7, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
-| 3 | item 8, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
-| 4 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
-| 5 | item 10, hires text that is faster | Medium | Games redraw much of it |
-| 6 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
-| 7 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
-| 8 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
-| 9 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
-| 10 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 11 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 12 | item 14, more of `rails` | Large | The game is complete without it |
-| 13 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 14 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 15 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 16 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 17 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 1 | item 7, assembly beside a C program | Medium | Unblocks a faster `rails` and the libraries below |
+| 2 | item 8, a library that plays tunes | Medium | `carols`, `xmas` and `lunar` each have a player |
+| 3 | item 9, libraries for pictures, panels and outlines | Large | Two or three examples have each of them already |
+| 4 | item 10, hires text that is faster | Medium | Games redraw much of it |
+| 5 | item 11, the last lost ticks of `xmas` | Medium | 36 of 3,600, hard to see |
+| 6 | item 12, faster gates | Medium | Every commit waits 3 to 4 minutes |
+| 7 | item 20, one railroad for each piece of track in `rails` | Medium | Shared track is hard to see, and the crayon rail games do not allow it |
+| 8 | item 21, which cities make which goods in `rails` | Small | A person has to visit every city to find out |
+| 9 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
+| 10 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 11 | item 14, more of `rails` | Large | The game is complete without it |
+| 12 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 13 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 14 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 15 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 16 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. The items on track, goods and share prices of `rails` are from playing it, and the one on the progress of `cc` is from building with it.
 
-6. **Cycles for each function of a C program.** The work on `xmas`, `lunar` and `rails` used throwaway scripts that counted cycles for each function and took a picture at chosen ticks. As options of `six` (`-profile`, and `-screenshot` at more than one tick) they would be there for the next program.
 7. **Assembly beside a C program.** A program can only use assembly from `/lib/mcc`. With a `.asm` file of its own it could have a fast inner loop; the search for routes in `rails` would gain most. The same way in could give interrupt handlers in C.
 8. **A library that plays tunes.** One player with voices, envelopes and a table of notes, and a tool that turns abc notation into that table. The tunes of `lunar` came from abc and were turned by hand.
 9. **Libraries for pictures, panels and outlines.** A cache of byte pictures in bank 1, panels and menus with small text for games, and polygons with a stroke font. Each exists in `xmas`, `lunar` or `rails` in a form of its own. With `.need` a program pays only for what it uses.

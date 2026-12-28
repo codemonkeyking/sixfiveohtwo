@@ -2,21 +2,23 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use six_assemble::hostfile::absolute;
+use six_assemble::hostfile::{self, absolute};
+use six_assemble::{Options as Sources, routines};
 use six_cc::Compiler;
 use six_clock::Clock;
 use six_computer::Computer;
 use six_keyboard::{Source, Try};
-use six_monitor::{self as monitor, Keyboard, Options, RunHooks, SHELL};
+use six_monitor::{self as monitor, Keyboard, Options, RunHooks, SHELL, Trace};
 use six_osfs::Fs;
 use six_serial::Tcp;
 use six_window::Screen;
 
-use crate::audio::{Audio, Recording};
+use crate::audio::Audio;
 use crate::interrupt::Interrupt;
 use crate::live::Live;
 use crate::options::Launch;
-use crate::run::{System, sink};
+use crate::profile::Profile;
+use crate::run::{Notes, System, sink};
 
 /// The system's include files for .asm programs in a mounted root.
 const INCLUDE: &str = "include";
@@ -83,20 +85,59 @@ fn cache_dir(var: impl Fn(&str) -> Option<OsString>, mac: bool) -> Option<PathBu
     Some(dir.join("six"))
 }
 
+/// The tools of a root, for its C programs.
+fn compiler(
+    root: &Path,
+    include: Option<PathBuf>,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> Result<Compiler, String> {
+    Ok(Compiler {
+        root: absolute(root).map_err(|err| format!("-root: {err}"))?,
+        include,
+        cache: cache_dir(var, cfg!(target_os = "macos")),
+    })
+}
+
 impl Launch {
+    /// Reads the source that is to be profiled.
+    pub(crate) fn profile(&self, system: &System) -> Result<Option<Profile>, String> {
+        let Some(path) = &self.profile else {
+            return Ok(None);
+        };
+        let c = path.extension().is_some_and(|extension| extension == "c");
+        let read = match &self.root {
+            Some(root) if c => compiler(root, self.include_dir(system), |_| None)
+                .and_then(|tools| tools.assembly(path)),
+            None if c => Err(format!("a C program needs -root: {}", path.display())),
+            _ => hostfile::read(path),
+        };
+        let root = self.root.as_ref().and_then(|root| absolute(root).ok());
+        let file = absolute(path).map_err(|err| format!("-profile: {err}"))?;
+        let options = Sources {
+            dir: file.parent(),
+            root: root.as_deref(),
+            allow: None,
+        };
+        let routines = read.and_then(|body| {
+            routines(&body, &options).map_err(|err| format!("{}: {err}", path.display()))
+        });
+        let routines = routines.map_err(|err| format!("-profile: {err}"))?;
+        Ok(Some(Profile::new(&routines, c)))
+    }
+
+    /// Where the system's include files are.
+    fn include_dir(&self, system: &System) -> Option<PathBuf> {
+        let include = self.include.clone();
+        let include = include.or_else(|| system.var("SIX_INCLUDE").map(PathBuf::from));
+        absolute(&include.unwrap_or_else(|| INCLUDE.into())).ok()
+    }
+
     /// Opens the root that becomes the shell's /.
     pub(crate) fn mount(&self, root: &Path, system: &System) -> Result<Fs, String> {
         let var = |name: &str| system.var(name);
         let mut fs = Fs::open(root).map_err(|err| format!("-root: {err}"))?;
-        let include = self.include.clone();
-        let include = include.or_else(|| var("SIX_INCLUDE").map(PathBuf::from));
-        let include = include.unwrap_or_else(|| INCLUDE.into());
-        fs.include_dir = absolute(&include).ok();
-        let compiler = Compiler {
-            root: absolute(root).map_err(|err| format!("-root: {err}"))?,
-            include: fs.include_dir.clone(),
-            cache: cache_dir(var, cfg!(target_os = "macos")),
-        };
+        fs.include_dir = self.include_dir(system);
+        let compiler = compiler(root, fs.include_dir.clone(), var)?;
         fs.compile = Some(Box::new(move |source| compiler.compile(source)));
         fs.native_build = self.native_build(system);
         Ok(fs)
@@ -110,9 +151,10 @@ impl Launch {
         fs: Option<Fs>,
         line: Option<Tcp>,
         clock: Clock,
-        recording: Recording,
+        notes: Notes,
         mut system: System,
     ) -> Result<Computer, String> {
+        let Notes { recording, watch } = notes;
         computer.cpu.core.pc = monitor::MON;
         let window = self.window(&mut system);
         let mut options = Options {
@@ -169,6 +211,19 @@ impl Launch {
             let audio = audio.clone();
             options.frame = Some(Box::new(move |computer| audio.present(computer)));
         }
+        if let Some(shots) = &watch.shots {
+            let shots = shots.clone();
+            let see = move |computer: &_, cycles| shots.borrow_mut().see(computer, cycles);
+            options.watch = Some(Box::new(see));
+        }
+        if let Some(profile) = &watch.profile {
+            let profile = profile.clone();
+            options.trace = Some(Trace {
+                program: self.profiled(),
+                see: Box::new(move |core, runs| profile.borrow_mut().see(core, runs)),
+            });
+        }
+        let out = system.out.clone();
         options.hooks = Some(Box::new(Hooks {
             clock,
             audio: audio.clone(),
@@ -186,7 +241,8 @@ impl Launch {
         let mut computer = host.computer;
         // What was sent goes out.
         computer.cpu.bus.serial().attach(None);
-        self.finish(&mut computer, audio, Ok(()))?;
+        let ran = watch.end(&computer, &out);
+        self.finish(&mut computer, audio, ran)?;
         Ok(computer)
     }
 }

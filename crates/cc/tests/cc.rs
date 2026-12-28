@@ -4,23 +4,14 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
-use six_cc::{Compiler, TOOLS};
-use six_testroot::{Root, install_shell, repository};
+use six_cc::Compiler;
+use six_testroot::{Root, install_compiler, install_shell, repository};
 
 /// A root with the compiler, its library, the shell and some files.
 fn root(files: &[(&str, &str)]) -> Root {
     let root = Root::new(files);
     install_shell(&root);
-    for tool in TOOLS {
-        root.copy(&format!("examples/bin/{tool}"), &format!("bin/{tool}"));
-    }
-    for file in fs::read_dir(repository().join("examples/lib/mcc")).unwrap() {
-        let name = file.unwrap().file_name().into_string().unwrap();
-        root.copy(
-            &format!("examples/lib/mcc/{name}"),
-            &format!("lib/mcc/{name}"),
-        );
-    }
+    install_compiler(&root);
     root
 }
 

@@ -179,3 +179,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0173](0173-smaller-mini-c-code.md) | Smaller code from mini-C | Accepted |
 | [0174](0174-frames-names-and-structs-by-value.md) | Large frames, longer names and structs by value | Accepted |
 | [0175](0175-progress-of-a-build.md) | Progress of a build | Accepted |
+| [0176](0176-profile-and-pictures-at-ticks.md) | A profile, and pictures at ticks | Accepted |

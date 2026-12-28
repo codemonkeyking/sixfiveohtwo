@@ -1682,6 +1682,7 @@ dependencies = [
  "six-monitor",
  "six-movie",
  "six-osfs",
+ "six-rom",
  "six-serial",
  "six-sound",
  "six-speaker",
