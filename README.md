@@ -116,6 +116,7 @@ C programs are built inside the machine, by programs in `/bin` that are written 
 | `gg` / `G` / `:N` / `:$` | First line / last line / line N / last line |
 | `Ctrl-F` / `Ctrl-B` or PageDown / PageUp | Page forward / back (21 lines) |
 | `H` / `L` | Top / bottom row of the screen |
+| Click, wheel | Place the cursor / scroll, in the window |
 | `i` `a` `I` `A` `o` `O` | Insert before, after, at line start, at line end, on a new line below, above |
 | `R` / `r` | Replace mode (overwrite as you type) / replace one character |
 | Insert | Switch between insert and replace while editing; like `i` in normal mode |

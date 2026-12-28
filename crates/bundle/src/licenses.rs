@@ -17,9 +17,10 @@ pub struct Crate {
 
 /// The crates whose packages have no text. Theirs are in `licenses/`, from
 /// their repositories (NOTICE).
-const RECORDED: [(&str, &[&str]); 3] = [
+const RECORDED: [(&str, &[&str]); 4] = [
     ("dasp_sample.txt", &["dasp_sample"]),
     ("dispatch.txt", &["dispatch"]),
+    ("gilrs.txt", &["gilrs", "gilrs-core"]),
     (
         "objc2.txt",
         &[
@@ -35,6 +36,7 @@ const RECORDED: [(&str, &[&str]); 3] = [
             "objc2-core-graphics",
             "objc2-encode",
             "objc2-foundation",
+            "objc2-io-kit",
             "objc2-quartz-core",
         ],
     ),

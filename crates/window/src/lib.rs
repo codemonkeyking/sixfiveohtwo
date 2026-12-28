@@ -3,6 +3,8 @@
 
 #[cfg(target_os = "macos")]
 mod dock;
+#[cfg(target_os = "macos")]
+mod gamepad;
 mod hands;
 mod icon;
 mod keys;

@@ -1,4 +1,4 @@
-//! The joystick and mouse port (ADR 0157).
+//! The joystick and mouse port (ADR 0157, ADR 0188).
 mod common;
 
 use common::*;
@@ -93,6 +93,7 @@ fn the_rest_of_the_slot_is_read_only_or_free() {
     }
     let mut want = [0; 16];
     want[usize::from(JOY_CTL - JOY_STK)] = JOY_ONLY;
+    want[usize::from(MOU_CTL - JOY_STK)] = MOU_TYPED;
     assert_eq!(bytes(&mut m, JOY_STK), want);
     assert!(m.cpu.bus.pad().only());
 }
@@ -111,4 +112,69 @@ fn a_reset_forgets_what_was_pressed_but_not_what_is_held() {
     assert!(!pad.only());
     pad.release();
     assert_eq!(bytes(&mut m, JOY_STK), [0; 6]);
+}
+
+#[test]
+fn the_wheel_counts_whole_rows_on_the_picture() {
+    let mut m = Computer::new();
+    let pad = m.cpu.bus.pad();
+    pad.turn(2.0);
+    assert_eq!(m.load(MOU_WHL), 0, "off the picture");
+    pad.point(Some((0.5, 0.5)));
+    for (rows, want) in [(1.0, 1), (0.5, 1), (0.5, 2), (-3.25, 0xff), (-0.75, 0xfe)] {
+        pad.turn(rows);
+        assert_eq!(m.load(MOU_WHL), want, "{rows}");
+    }
+    m.store(MOU_WHL, 9);
+    assert_eq!(m.load(MOU_WHL), 0);
+    pad.turn(1000.0);
+    assert_eq!(m.load(MOU_WHL), 127);
+    pad.turn(-1000.0);
+    assert_eq!(m.load(MOU_WHL), 0x80);
+    m.cpu.bus.reset_pad();
+    assert_eq!(m.load(MOU_WHL), 0);
+}
+
+/// One key until the program has looked, however much the wheel turns.
+#[test]
+fn the_mouse_can_be_typed() {
+    let mut m = Computer::new();
+    let pad = m.cpu.bus.pad();
+    pad.point(Some((0.5, 0.5)));
+    assert!(!pad.press_button(MOU_LEFT) && !pad.turn(1.0));
+    m.store(MOU_CTL, MOU_TYPED);
+    assert_eq!(m.load(MOU_CTL), MOU_TYPED);
+    assert!(!pad.press_button(MOU_LEFT), "it is held");
+    pad.release_button(MOU_LEFT);
+    assert!(pad.press_button(MOU_LEFT) && !pad.turn(1.0));
+    m.store(MOU_HIT, 0);
+    assert!(!pad.turn(0.5) && pad.turn(0.5) && !pad.turn(1.0));
+    m.store(MOU_WHL, 0);
+    assert!(pad.turn(1.0));
+    // A key that found no room is not on its way.
+    pad.not_typed();
+    assert!(pad.turn(1.0));
+    m.cpu.bus.reset_pad();
+    assert!(!pad.turn(1.0));
+    assert_eq!(m.load(MOU_CTL), 0);
+}
+
+#[test]
+fn a_gamepad_and_the_keys_are_one_stick() {
+    let mut m = Computer::new();
+    let pad = m.cpu.bus.pad();
+    pad.hold(JOY_LEFT | JOY_FIRE);
+    pad.press_stick(JOY_LEFT);
+    assert_eq!(m.load(JOY_STK), JOY_LEFT | JOY_FIRE);
+    m.store(JOY_HIT, 0);
+    pad.hold(JOY_UP);
+    assert_eq!(
+        (m.load(JOY_STK), m.load(JOY_HIT)),
+        (JOY_LEFT | JOY_UP, JOY_UP)
+    );
+    // The window loses the focus: the gamepad still tells of its releases.
+    pad.release();
+    assert_eq!(m.load(JOY_STK), JOY_UP);
+    pad.hold(0);
+    assert_eq!(m.load(JOY_STK), 0);
 }

@@ -17,7 +17,7 @@
 ; Zero page $60-$8F belongs to vi while it runs. The upper half of aux bank 3
 ; keeps the text from before the last change, for u (ADR 0146).
 ; d, c and y take any motion, and . feeds the noted keys of the last change
-; back (ADR 0155).
+; back (ADR 0155). A click places the cursor and the wheel scrolls (ADR 0188).
 
 .include "../../include/kernal.asm"
 .include "../../include/os.asm"
@@ -257,6 +257,7 @@ vi_home:
   BCC vi_home
 vi_full:
   LDA #1
+  STA MOUCTL      ; MOUTYPED, until the shell is back
   JSR SYSSCREEN
 ed_loop:
   LDA PLAYN
@@ -272,6 +273,12 @@ ed_get:
   LDA #0
   STA MSGP
   STA MSGP+1
+  LDA EDKEY
+  CMP #MOUKEY
+  BNE ed_keys
+  JSR mouse
+  JMP ed_after
+ed_keys:
   LDA MODE
   BEQ ed_norm
   JSR ins_key
@@ -873,6 +880,8 @@ getk:
   RTS
 gk_typed:
   JSR KRDKEY
+  CMP #MOUKEY     ; no part of a command
+  BEQ gk_out
   LDX RLEN
   INX
   BEQ gk_out      ; too many: RLEN stays 255
@@ -941,6 +950,7 @@ kd_old:
 ; r then a printable key: replace the character under the cursor.
 k_rch:
   JSR getk
+  JSR no_mouse
   STA EDKEY
   CMP #$20
   BCC rc_out
@@ -1035,6 +1045,7 @@ kr_out:
 
 k_g:
   JSR getk
+  JSR no_mouse
   CMP #$67
   BEQ k_gg
   JMP cm_bad
@@ -1132,6 +1143,7 @@ k_op:
   STA VCOUNT+1
 op_key:
   JSR getk
+  JSR no_mouse
   STA EDKEY
   JSR digit
   BCC op_key
@@ -1403,6 +1415,7 @@ ke_end:
 ; f and t, then a character of the line.
 k_f:
   JSR getk
+  JSR no_mouse
   STA TMPA
   JSR cnt8
   STA LCOUNT
@@ -2010,6 +2023,104 @@ sb_mark:
 sb_out:
   RTS
 
+; ---- mouse (ADR 0188) ----
+
+; The mouse did something: the wheel scrolls, the left button places the cursor.
+mouse:
+  LDA MODE
+  BEQ mo_look
+  LDA #$FF        ; . cannot repeat an insertion at two places
+  STA RLEN
+mo_look:
+  LDX MOUX        ; captures the row and the column
+  LDX MOUHIT
+  LDA MOUWHL
+  STA MOUHIT
+  STA MOUWHL
+  TAY
+  TXA
+  PHA
+  TYA
+  BEQ mo_click
+  JSR scroll
+mo_click:
+  PLA
+  AND #MOULEFT
+  BEQ mo_out
+  LDA MOUROW
+  CMP #23         ; the status row
+  BEQ mo_out
+  JSR top_plus
+  JSR goto_line   ; the last one if there are fewer
+  LDA LEFTC
+  CLC
+  ADC MOUCOL
+  BCC mo_col
+  LDA #$FF
+mo_col:
+  STA SCOL
+  JMP adv_col
+mo_out:
+  RTS
+
+; Move the view by A lines, up when it is negative, and the cursor when it would
+; not be in it. The cursor keeps its column.
+scroll:
+  STA TMPB
+  JSR colcalc
+  LDA TMPB
+  BMI sc_up
+  JSR top_plus    ; NUMV = the new first line
+  LDA LINE
+  CMP NUMV
+  LDA LINE+1
+  SBC NUMV+1
+  BCS sc_view
+  JSR sc_goto
+  BCC sc_view
+  LDA LINE        ; there are not so many
+  LDX LINE+1
+  JMP sc_set
+sc_up:
+  CLC
+  ADC TOPL
+  TAX
+  LDA TOPL+1
+  ADC #$FF
+  BCS sc_some
+  LDA #0
+  TAX
+sc_some:
+  STX TOPL
+  STA TOPL+1
+  LDA #22
+  JSR top_plus    ; the last line in the view
+  LDA NUMV
+  CMP LINE
+  LDA NUMV+1
+  SBC LINE+1
+  BCS mo_out
+sc_goto:
+  JSR line_start
+  LDA COLN
+  STA SCOL
+  JMP gl_lp
+sc_view:
+  LDA NUMV
+  LDX NUMV+1
+sc_set:
+  STA TOPL
+  STX TOPL+1
+  RTS
+
+; In the middle of a command: forget what the mouse did, so that it is told again.
+no_mouse:
+  CMP #MOUKEY
+  BNE mo_out
+  STA MOUHIT
+  STA MOUWHL
+  RTS
+
 ; ---- insert mode ----
 
 ins_key:
@@ -2116,6 +2227,7 @@ cm_read:
 cm_lp:
   JSR draw_cmd
   JSR getk
+  JSR no_mouse
   CMP #$1B
   BEQ cm_left
   CMP #$0D

@@ -117,7 +117,10 @@ unsigned k_usqrt(unsigned n);
  * arrow keys and the space bar are the joystick. JOYHIT and MOUHIT are what was
  * pressed since the last store to them. JOYONLY in JOYCTL keeps the joystick's
  * keys from KEYLAT. Read MOUX (0-319) first: that captures the place for MOUY
- * (0-199), MOUCOL and MOUROW. MOUON is set while the pointer is on the picture. */
+ * (0-199), MOUCOL and MOUROW. MOUON is set while the pointer is on the picture.
+ * MOUWHL is the rows the wheel turned since the last store to it, down with more
+ * than 0. MOUTYPED in MOUCTL has a click or a turn give k_rdkey the key MOUKEY, once
+ * until a store to MOUHIT or MOUWHL (ADR 0188). A gamepad works the joystick too. */
 #define JOYSTK   (*(volatile unsigned char*)0x08E0)
 #define JOYHIT   (*(volatile unsigned char*)0x08E1)
 #define JOYCTL   (*(volatile unsigned char*)0x08E2)
@@ -127,6 +130,8 @@ unsigned k_usqrt(unsigned n);
 #define MOUY     (*(volatile unsigned char*)0x08E8)
 #define MOUCOL   (*(volatile unsigned char*)0x08E9)
 #define MOUROW   (*(volatile unsigned char*)0x08EA)
+#define MOUWHL   (*(volatile signed char*)0x08EB)
+#define MOUCTL   (*(volatile unsigned char*)0x08EC)
 #define JOYUP    0x01
 #define JOYDOWN  0x02
 #define JOYLEFT  0x04
@@ -137,6 +142,8 @@ unsigned k_usqrt(unsigned n);
 #define MOURIGHT 0x02
 #define MOUMID   0x04
 #define MOUON    0x80
+#define MOUTYPED 0x01
+#define MOUKEY   0x1D
 
 /* Serial line (ADR 0160), when six runs with -serial. SERDATA sends and takes
  * bytes; SERSTAT has SERRX while one is there, SERTX while there is room,
