@@ -197,3 +197,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0191](0191-a-debugger-for-c.md) | A debugger for C, `dbx`, and variables from `mcc -g` | Accepted |
 | [0192](0192-an-editor-debugs-a-program.md) | An editor debugs a program: `six -debug`, with JSON of our own | Accepted |
 | [0193](0193-no-sleep-against-races.md) | No sleep against a race, in tests and in the code | Accepted |
+| [0194](0194-tests-that-show-how-far-they-are.md) | Tests that show how far they are, and build what they share once | Accepted |

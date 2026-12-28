@@ -46,6 +46,24 @@ fn each_test_runs_alone() {
     assert!(out.contains("2 tests passed"), "{out}");
 }
 
+/// A test that began and did not end is the one that is stuck.
+#[test]
+fn each_test_says_that_it_begins_and_ends() {
+    let (_, out, _) = run("bad: test\n");
+    let at = |text: &str| {
+        out.find(text)
+            .unwrap_or_else(|| panic!("no {text:?}: {out}"))
+    };
+    for (test, end) in [
+        ("good", "passed"),
+        ("mod::fine", "passed"),
+        ("bad", "FAILED"),
+    ] {
+        let begins = at(&format!("begins binary {test}\n"));
+        assert!(begins < at(&format!("{end} binary {test} (")), "{out}");
+    }
+}
+
 #[test]
 fn a_failure_is_shown_and_the_others_run() {
     let (passed, out, ran) = run("bad: test\n");

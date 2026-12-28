@@ -42,7 +42,7 @@ Prefer certainty to assumptions and guesses: check what is so before you rely on
 
 The pre-commit hook runs only the gates the staged files can affect ([ADR 0080](docs/adr/0080-path-aware-local-gates.md)); `GATES=all git commit` runs every gate, and CI runs only the jobs the changed files can affect ([ADR 0081](docs/adr/0081-path-aware-ci.md)). The table is in [ADR 0142](docs/adr/0142-rust-is-the-only-host.md) and `scripts/gates.sh`.
 
-Run `make test` (90% of lines in `crates/`, and the C examples), `make lint` (rustfmt and clippy) and `make bdd` (`features/`, and the c-testsuite if it has been fetched), or `make check` for all three at once. `make functional` and `make c-testsuite` fetch and require their tests. `make help` lists targets. Examples run as `cargo run --release -p six -- examples/ttt.asm` (or `make hello` / `make ttt`). `make run` boots the OS shell with `examples/` mounted as `/`; its `mon` command enters the hex monitor.
+Run `make test` (90% of lines in `crates/`, and the C examples), `make lint` (rustfmt and clippy) and `make bdd` (`features/`, and the c-testsuite if it has been fetched), or `make check` for all three at once. `make functional` and `make c-testsuite` fetch and require their tests. Follow a gate with `tail -f target/gate/*.log`, or give it `LIVE=1`; a test that began and did not end is stuck ([ADR 0194](docs/adr/0194-tests-that-show-how-far-they-are.md)). `make help` lists targets. Examples run as `cargo run --release -p six -- examples/ttt.asm` (or `make hello` / `make ttt`). `make run` boots the OS shell with `examples/` mounted as `/`; its `mon` command enters the hex monitor.
 
 ```rust
 #[test]

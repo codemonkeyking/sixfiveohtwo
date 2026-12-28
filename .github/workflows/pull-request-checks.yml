@@ -58,6 +58,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.test == 'true'
     runs-on: ubuntu-latest
+    # Each test says when it begins, so the log shows one that is stuck (ADR 0194).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install the headers of ALSA (ADR 0140)
