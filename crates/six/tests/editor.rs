@@ -250,11 +250,14 @@ fn what_cannot_be_launched() {
         assert_eq!(refused("ROOT/bin/mcc"), "not a .c or .asm file");
         assert!(refused("ROOT/bad.c").contains("bad.c:"));
         keys.write_all(b"./w.c\n").unwrap();
+        // Until the shell has read the line, a launch succeeds.
         let busy = loop {
-            let text = refused("ROOT/w.c");
-            if !text.contains("already") {
-                break text;
+            let answer = c.launch("{'program':'ROOT/w.c'}");
+            if let Some(text) = answer.get("message").text() {
+                break text.to_owned();
             }
+            c.ask("disconnect", "{}");
+            c = Client::connect(port, root);
         };
         assert_eq!(busy, "another program runs: ./w.c");
         keys.write_all(b"q").unwrap();
