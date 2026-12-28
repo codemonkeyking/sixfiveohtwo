@@ -58,7 +58,9 @@ library: ## Pack the library of mini-C only, to try an edit of it (make tools be
 	@$(CARGO) run --quiet --locked --release --package six-examples --bin six-tools library
 
 # The parts of a gate run at once; cargo makes those that share a build wait.
-# Their output stays in target/gate until the next run.
+# Their output stays in target/gate until the next run. With LIVE=1, as in CI, it
+# is shown as it comes (ADR 0194).
+LIVE       ?= $(CI)
 TEST_PARTS := test-cover test-examples
 LINT_PARTS := lint-format lint-clippy
 BDD_PARTS  := bdd-features
@@ -67,12 +69,14 @@ GATE_LOGS  := target/gate
 
 define AT_ONCE
 @printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  make $@$(C_RESET)\n'
+@[ -n "$(LIVE)" ] || echo '   follow it with: tail -f $(GATE_LOGS)/*.log'
 @mkdir -p $(GATE_LOGS); \
+show() { if [ -n "$(LIVE)" ]; then tee "$$1"; else cat >"$$1"; fi; }; \
 pids=""; \
 trap 'kill $$pids 2>/dev/null; exit 130' INT TERM; \
 set --; \
 for part in $(1); do \
-	$(MAKE) --no-print-directory "$$part" >"$(GATE_LOGS)/$$part.log" 2>&1 & \
+	(set -o pipefail; $(MAKE) --no-print-directory "$$part" 2>&1 | show "$(GATE_LOGS)/$$part.log") & \
 	pids="$$pids $$!"; \
 	set -- "$$@" "$$!:$$part"; \
 done; \
@@ -84,7 +88,7 @@ for job in "$$@"; do \
 		printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  %s\n' "$$part"; \
 		grep -oE '(features|c-testsuite): [0-9].*' "$$log" || true; \
 	else \
-		cat "$$log"; \
+		[ -n "$(LIVE)" ] || cat "$$log"; \
 		printf '$(C_RED)$(ICON_FAIL)$(C_RESET)  %s failed\n' "$$part"; \
 		fail=1; \
 	fi; \
@@ -116,10 +120,10 @@ lint-clippy:
 test-cover: # each test in a process of its own, which is ten times as fast
 	@host="$$($(CARGO) -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')"; \
 	env "CARGO_TARGET_$${host}_RUNNER=$(CURDIR)/scripts/each-test.sh" \
-		$(CARGO) llvm-cov --quiet --locked --workspace --exclude six-bundle --exclude six-examples --exclude six-features --fail-under-lines $(COVER_FLOOR)
+		$(CARGO) llvm-cov --quiet --no-fail-fast --locked --workspace --exclude six-bundle --exclude six-examples --exclude six-features --fail-under-lines $(COVER_FLOOR)
 
 test-examples: # they test C and 6502 code, for minutes if not optimized
-	@$(CARGO) test --quiet --locked --release --package six-examples --package six-bundle
+	@$(CARGO) test --locked --release --package six-examples --package six-bundle
 
 bdd-features: # FEATURES=text runs the scenarios whose file and name hold the text (ADR 0141)
 	@$(CARGO) test --quiet --locked --release --package six-features -- --nocapture

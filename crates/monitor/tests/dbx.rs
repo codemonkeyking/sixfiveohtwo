@@ -1,10 +1,13 @@
 //! The host's side of dbx (ADR 0191), with /bin/dbx in front of it.
 mod common;
 
+use std::fs::{self, File};
+use std::path::Path;
+
 use common::*;
 use six_cc::Compiler;
 use six_monitor::Options;
-use six_testroot::install_compiler;
+use six_testroot::{install_compiler, repository};
 
 const ADDS: &str = "#include <stdio.h>
 int add(int a, int b)
@@ -20,6 +23,22 @@ int main(int argc, char* argv[])
 }
 ";
 
+/// The image of dbx. Under coverage it takes seconds to build, so the first test
+/// that needs it does that, and the others wait for it, also in other processes.
+fn dbx_image() -> Result<Vec<u8>, String> {
+    let kept = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dbx");
+    fs::create_dir_all(&kept).unwrap();
+    let lock = File::create(kept.join("lock")).unwrap();
+    lock.lock().unwrap();
+    // The cache looks at all that the build reads.
+    let compiler = Compiler {
+        root: repository().join("examples"),
+        include: Some(repository().join("include")),
+        cache: Some(kept),
+    };
+    compiler.compile(&compiler.root.join("bin/dbx.c"))
+}
+
 /// A shell with the compiler and dbx.
 fn shell(files: &[(&str, &str)], options: Options) -> Session {
     let root = root_with(files);
@@ -34,7 +53,12 @@ fn shell(files: &[(&str, &str)], options: Options) -> Session {
         cache: None,
     };
     let names = compiler.clone();
-    fs.compile = Some(Box::new(move |source| compiler.compile(source)));
+    fs.compile = Some(Box::new(move |source| {
+        if source.ends_with("bin/dbx.c") {
+            return dbx_image();
+        }
+        compiler.compile(source)
+    }));
     fs.assembly = Some(Box::new(move |source, lines| {
         assert!(lines);
         names.assembly_with_lines(source)
