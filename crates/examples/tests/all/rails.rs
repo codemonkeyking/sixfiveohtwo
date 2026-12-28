@@ -567,3 +567,48 @@ fn each_source_is_marked_and_named() {
         assert!(line[26] > 0);
     }
 }
+
+/// The page of the shares has a line for each railroad, over the turns and up to
+/// the price of now, that goes up and down with it.
+#[test]
+fn the_prices_are_lines() {
+    let out = with_the_game(
+        "unsigned char i, t, c; unsigned x;\ncount = 4;\ndraw_map();\nset_up(1);\nBANKSEL = BANKP1; me = roads;\n\
+         for (turn = 1; turn < 61; ++turn) { for (i = 0; i < 4; ++i) roads[i].price = (turn / 4 + 5 * i) % PRICES; note_prices(); }\n\
+         for (i = 0; i < 4; ++i) roads[i].price = 3 + 4 * i;\n\
+         turn = 60; chart();\n\
+         for (i = 0; i < 4; ++i) {\nfor (t = 1; t < 62; ++t) {\n\
+         x = chart_x(t);\nmm_fetch(&c, BANKP1, chart_y(i, t < 61 ? (t / 4 + 5 * i) % PRICES : 3 + 4 * i) * WIDTH + x, 1);\n\
+         printf(\"%d \", c);\n}\nputs(\"\");\n}\n\
+         printf(\"%d %d %d %d\\n\", chart_y(0, PRICES - 1), chart_y(3, 0), chart_x(1), chart_x(TURNS + 1));\n",
+    );
+    let lines: Vec<_> = out.lines().map(numbers).collect();
+    for (i, line) in lines[..4].iter().enumerate() {
+        // Lines cross, and then the later one is seen.
+        let seen = line.iter().filter(|&&c| c == usize::from(ROAD) + i).count();
+        assert!(seen > 50, "{i}: {line:?}");
+        assert_eq!(line[60], usize::from(ROAD) + i, "the price of now");
+    }
+    let [high, low, left, right] = lines[4][..] else {
+        panic!("{out}")
+    };
+    assert!(high > 14 && low < 156 && left > 30 && right < 312, "{out}");
+}
+
+/// S shows the chart where the map was, and Esc the map again.
+#[test]
+fn the_chart_goes_away() {
+    let mut s = Show::with_args(&image(&bin("rails.c")), EVENING, Disc::default(), "1 1");
+    s.ready();
+    enter(&mut s, 0);
+    let map = |s: &Show| s.page()[10 * 320..160 * 320].to_vec();
+    let before = map(&s);
+    enter(&mut s, b's');
+    let chart = map(&s);
+    let changed = before.iter().zip(&chart).filter(|(a, b)| a != b).count();
+    assert!(changed > 20_000, "{changed}");
+    enter(&mut s, b'1'); // buys, and the page stays
+    assert!(map(&s) != before);
+    enter(&mut s, 0x1b);
+    assert!(map(&s) == before, "the map is not back");
+}

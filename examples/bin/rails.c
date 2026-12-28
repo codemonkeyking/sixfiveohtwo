@@ -695,6 +695,18 @@ static unsigned char sell(unsigned char road)
     return 1;
 }
 
+/* The prices at the start of each turn, for the chart. */
+static unsigned char history[ROADS][TURNS + 1];
+
+static void note_prices(void)
+{
+    unsigned char i;
+
+    for (i = 0; i < count; ++i) {
+        history[i][turn] = roads[i].price;
+    }
+}
+
 static unsigned char old(struct road* r)
 {
     return r->engine + 2 <= newest;
@@ -1254,12 +1266,56 @@ static void travel(void)
     cursor = me->at;
 }
 
+/* The chart of the share prices, where the map is. Its steps are those of
+ * prices[], so each delivery moves a line by one. */
+static unsigned chart_x(unsigned char t)
+{
+    return 44 + t * 4;
+}
+
+/* Lines of the same price lie side by side. */
+static unsigned char chart_y(unsigned char road, unsigned char price)
+{
+    return 143 - price * 7 + road;
+}
+
+static void chart(void)
+{
+    unsigned char i, t, y, z;
+    unsigned x;
+
+    k_frect(6, 13, 313, 156, INK);
+    k_frect(7, 14, 312, 155, PAPER);
+    text_paper(PAPER);
+    for (i = 0; i < PRICES; i += 2) {
+        y = chart_y(0, i) + 1;
+        k_line(chart_x(1), y, chart_x(TURNS + 1), y, i ? HINT : DIM);
+        sprintf(text, "$%d", prices[i]);
+        text_put(12, y - 3, text, INK);
+    }
+    for (i = 0; i < count; ++i) {
+        z = chart_y(i, history[i][1]);
+        for (t = 1; t <= turn; ++t) {
+            y = z;
+            z = chart_y(i, t < turn ? history[i][t + 1] : roads[i].price);
+            x = chart_x(t);
+            k_line(x, y, x + 4, z, ROAD + i);
+        }
+    }
+    for (i = 0; i < count; ++i) {               /* the prices of now */
+        x = chart_x(turn + 1);
+        y = chart_y(i, roads[i].price);
+        k_frect(x + i * 5, y - 2, x + i * 5 + 3, y + 1, ROAD + i);
+    }
+}
+
 static void shares(void)
 {
     unsigned char i, k, price;
 
     for (;;) {
         head();
+        chart();
         for (i = 0; i < ROADS; ++i) {
             if (i < count) {
                 price = prices[roads[i].price];
@@ -1582,6 +1638,7 @@ static void play(void)
     unsigned char over = 0;
 
     for (turn = 1; turn <= TURNS && !over; ++turn) {
+        note_prices();
         for (who = 0; who < count; ++who) {
             me = &roads[who];
             bit = 1 << who;

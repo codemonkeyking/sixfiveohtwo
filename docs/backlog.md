@@ -8,19 +8,18 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 22, share prices of `rails` as a picture | Small | Four numbers do not show how a railroad is doing |
-| 2 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
-| 3 | item 14, more of `rails` | Large | The game is complete without it |
-| 4 | item 28, the macOS job that gets no runner | Small | `main` looks broken when nothing is |
-| 5 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
-| 6 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 7 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 8 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 9 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 10 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 11 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
-| 12 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 13 | item 29, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 1 | item 13, save a game of `rails` | Small | A game lasts longer than a sitting |
+| 2 | item 14, more of `rails` | Large | The game is complete without it |
+| 3 | item 28, the macOS job that gets no runner | Small | `main` looks broken when nothing is |
+| 4 | item 15, other years in `lunar` | Medium | The card is for 2027 only |
+| 5 | item 16, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
+| 6 | item 17, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 7 | item 18, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 8 | item 19, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 9 | item 25, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 10 | item 26, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 11 | item 27, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 12 | item 29, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
 
 ## Items
 
@@ -33,7 +32,6 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
 17. **`sort` and `diff`.** Both in C, on the heap that ADR 0166 added.
 18. **Breakpoints and steps in the monitor.** Stop at an address, run one instruction, and show names from the symbols that `asm` knows. The ROM has little room, so it could be a program in `/bin`.
 19. **The mouse in `vi`, and a gamepad.** `vi` could place the cursor and scroll by the mouse. The joystick port could take a gamepad of the host, which needs a dependency and so an ADR.
-22. **Share prices of `rails` as a picture.** The page of the shares shows only the price of now. Draw the prices of all railroads over the turns, as lines in their colors or as a market with a marker for each.
 25. **A game of falling blocks in text mode.** Inspired by Tetris, like the many versions for terminals that Unix systems had in the early 1990s: pieces of four blocks fall into a well on the 80×24 text page, and full rows go away. Keys to move, turn and drop, the next piece, a score, levels that get faster, and a list of the best scores in a file. In C beside `snake`, with a name, look and code of its own.
 26. **Chess against the machine.** The Atari 2600 had it as a cartridge, *Video Chess* (1979), with 4 KB of ROM and 128 bytes of RAM. A person plays against the machine, with all rules (castling, en passant, promotion, draws) and levels that take longer. One opponent, two boards: text and hires.
     - **The opponent.** Read first: Shannon, *Programming a Computer for Playing Chess* (Philosophical Magazine, 1950), for the value of a position and which moves to look at; a paper on alpha-beta pruning, still to be found; [Microchess](https://benlo.com/microchess/) by Peter Jennings (1976), chess in about 1 KB on a 6502; and the [commented disassembly of Video Chess](https://nanochess.org/video_chess.html). None of them was found to be in the public domain, and copies of Microchess have different licenses. So take ideas, not code or text, and name the sources in `NOTICE`. Moves and search in assembly ([ADR 0177](adr/0177-assembly-and-interrupts-in-c-programs.md)); measure positions a second before the levels are chosen. Test the moves by counting them to a depth against known numbers (perft).
