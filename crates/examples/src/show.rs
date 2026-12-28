@@ -212,6 +212,14 @@ impl Show {
         &self.m.cpu.bus.bank(HIRES_1).unwrap()[..64000]
     }
 
+    /// Checks that nothing was written where the shell keeps its parts and its
+    /// lines in the text bank, from $DE00 up to the font.
+    pub fn left_the_shell_alone(&self) {
+        let bank = &self.m.cpu.bus.text()[0xde00..0xf800];
+        let at = bank.iter().position(|&b| b != 0);
+        assert_eq!(at.map(|at| format!("${:04X}", 0xde00 + at)), None);
+    }
+
     pub fn page_2(&self) -> &[u8] {
         &self.m.cpu.bus.bank(HIRES_2).unwrap()[..64000]
     }
@@ -264,6 +272,7 @@ impl Show {
             assert!(self.cycles() - pressed <= 2 * JIFFY, "it goes on");
         }
         assert!(self.cycles() - pressed <= 2 * JIFFY);
+        self.left_the_shell_alone();
         assert_eq!(
             (
                 self.load(TMR_CTL),

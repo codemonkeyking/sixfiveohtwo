@@ -425,6 +425,7 @@ fn watch_santa(image: &[u8], start: u32, minutes: usize) -> Vec<Flight> {
         "{covered} covered, {} gaits",
         gaits.len()
     );
+    s.left_the_shell_alone();
     flights
 }
 

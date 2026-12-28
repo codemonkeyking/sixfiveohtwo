@@ -85,6 +85,31 @@ $1 * 0
 
 Each of them is its own word, as in `cd src && ls *.c || echo none ; cd ..`. They go from left to right, and a command can be a pipeline. Variables and wildcards are replaced when the turn of a command comes. A script, or a program that has to be built, ends before the next command runs. Ctrl+C drops the rest of the line, and so does `exit` in a script. A missing command is an error: `missing command near &&`.
 
+### Blocks
+
+`if` asks the exit status of a command, and `for` repeats commands for each word of a list ([ADR 0185](adr/0185-blocks-in-the-shell.md)). A block can be on one line or, in a script, on several:
+
+```
+/$ if grep milk list.txt ; then vi list.txt ; else echo none ; fi
+/$ for f in *.c ; do wc $f ; done
+```
+
+```
+for f in $@ ; do
+  if diff $f old/$f > $f.diff ; then
+    rm $f.diff
+  elif cp $f new ; then echo $f is new
+  fi
+done
+```
+
+- `then`, `elif`, `else`, `fi`, `do` and `done` begin a line or stand after a `;`. What follows `then`, `else` or `do` may be on the same line.
+- The condition is any command or a list with `&&` and `||`; the status of the last one counts. A block cannot itself be a part of `&&` or `||`, or have a redirect.
+- The words after `in` are expanded once, before the first round: `*.c`, `$@`, `"$@"` and quotes all work. A variable is one word, as elsewhere. After the loop the variable keeps its last value.
+- Eight blocks can be in each other, and three of them loops, counted over all scripts that run (`too many commands`).
+- `fi` without an `if` is `misplaced fi`, and an end that does not come is `missing fi` or `missing done`. Such an error ends all scripts.
+- Lines that a program queues have no blocks.
+
 ### Special parameters
 
 These are replaced where variables are, and mean what they mean in `sh` ([ADR 0152](adr/0152-special-parameters-of-the-shell.md)):
@@ -243,6 +268,7 @@ Each stub stores a request code 13–22 at `$93` and calls the yield RTS at `$F7
 | `$0A00`–`$CFFF` | `/bin` programs (load at `$0A00`) |
 | `$7800`–`$B7FF` | The overlay window of a program with `.overlay` segments (16 KB); the loader puts segments 0 to 5 in aux banks 2 and 3, and the program reads 6 to 31 from its image ([ADR 0091](adr/0091-mini-c-overlays.md), [ADR 0110](adr/0110-shell-in-bin.md), [ADR 0130](adr/0130-segments-in-the-image-file.md)) |
 | `$BB00`–`$C7FF` | The resident shell, `/bin/sh`; programs may not write it |
+| `$B400`–`$BAFF` | Free for programs. Two parts of the shell come here for a moment, while a line is read or Tab works, and what was there comes back ([ADR 0156](adr/0156-quotes-and-lists.md), [ADR 0185](adr/0185-blocks-in-the-shell.md)) |
 | `$C800`–`$CFFF` | C stack of a program. Before every line the shell puts its second part here, so nothing a program left survives ([ADR 0144](adr/0144-second-part-of-the-shell.md)) |
 | `$D900`–`$EFFF` | Syscall and loader ROM |
 

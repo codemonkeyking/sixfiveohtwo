@@ -8,23 +8,22 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 2, `if` and `for` in shell scripts | Medium | Scripts can only list commands |
-| 2 | item 3, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
-| 3 | item 4, breakpoints and steps in the monitor | Large | The simulator has no debugger |
-| 4 | item 5, the mouse in `vi`, and a gamepad | Medium | The ports are there |
-| 5 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
-| 6 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
-| 7 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
-| 8 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 9 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
-| 10 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
+| 1 | item 3, `sort` and `diff` | Small | Missing beside `grep`, `wc` and `head` |
+| 2 | item 4, breakpoints and steps in the monitor | Large | The simulator has no debugger |
+| 3 | item 5, the mouse in `vi`, and a gamepad | Medium | The ports are there |
+| 4 | item 10, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 5 | item 6, a game of falling blocks in text mode | Medium | Asked for on 2026-12-27; nothing waits for it |
+| 6 | item 7, chess against the machine | Large | Asked for on 2026-12-27; the opponent comes first, then the two boards |
+| 7 | item 8, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 8 | item 1, other years in `lunar` | Medium | The card is for 2027 only |
+| 9 | item 11, a queued line whose command has to be built | Small | Found on 2026-12-27; `tdd` avoids it with a script |
+| 10 | item 12, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
 
 ## Items
 
 Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed.
 
 1. **Other years in `lunar`.** The other eleven animals, chosen by the clock, with the date of the new year from a table.
-2. **`if` and `for` in shell scripts.** With the exit status of a command as the condition. The shell has little room, so look at its second part first.
 3. **`sort` and `diff`.** Both in C, on the heap that ADR 0166 added.
 4. **Breakpoints and steps in the monitor.** Stop at an address, run one instruction, and show names from the symbols that `asm` knows. The ROM has little room, so it could be a program in `/bin`.
 5. **The mouse in `vi`, and a gamepad.** `vi` could place the cursor and scroll by the mouse. The joystick port could take a gamepad of the host, which needs a dependency and so an ADR.
@@ -43,3 +42,8 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **The program.** A core that turns packets into events (engine, speed, direction, functions, turnout) and is tested with recorded ones; a screen of what was heard last; and a file of rules in text, for example `when turnout 12 thrown then turnout 13 closed` or `then show "Yard full"`. A rule must not set itself off forever, and a key stops everything. A second step draws the track plan with `<shape.h>` and `<text.h>`.
     - **First task.** A recorded session and a fake command station in the tests, so that no layout is needed to build it, and nothing is sent to a real one until its owner says so.
 11. **A queued line whose command has to be built.** With a native build, when a program queues `a.c ; b` and `a.c` has to be built, the shell runs `b` first, because the stages of the build go to the end of the queue. A typed line and a line of a script wait for the build. Also, a command that has to be built itself sees the `$?` of its build: after `false.c`, a first `echo $?` prints 0. Start with a scenario for each.
+12. **Sudoku with a solver that reasons.** A program that makes sudoku puzzles, lets a person solve them, and can solve them itself.
+    - **Puzzles.** Easy, medium and hard, each with exactly one solution. The grade should come from which steps the solver needs, not only from how many numbers are given.
+    - **To solve by hand.** A board with the notations that are common in solving: small candidate numbers in a cell, set by the person or filled in, and marks such as a highlighted number or a wrong entry. Hints on request, which name the next step and why it holds before they give the number away.
+    - **The solver.** It reasons as a person does, so that it does not rely only on brute force: single candidates, the only place in a row, column or box, pairs and triples, pointing pairs, and perhaps X-wings. Only when none of these helps does it guess and go back. The same steps give the hints and the grade.
+    - **First task.** The solver, with tests of its own in C ([ADR 0183](adr/0183-tests-in-the-machine.md)): one puzzle for each kind of step, and a measure of how long a hard one takes.

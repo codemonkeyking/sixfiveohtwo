@@ -1590,3 +1590,183 @@ fn tab_keeps_the_memory_of_programs() {
     assert_eq!(typed(&s), "/$ cat notes.txt");
     assert_eq!(s.bytes(0xb800, 0x300), left);
 }
+
+#[test]
+fn a_command_keeps_the_memory_of_programs() {
+    let mut s = with_blocks(&[]);
+    let left: Vec<u8> = (0..0x700).map(|n| (n * 7) as u8).collect();
+    s.poke(0xb400, &left);
+    s.want("if works ; then works ; fi", "");
+    assert_eq!(s.bytes(0xb400, 0x700), left);
+}
+
+/// `fails` ends with 3, and `works` with 0.
+fn with_blocks(files: &[(&str, &str)]) -> Session {
+    let mut all = vec![
+        ("bin/fails.asm", FAILS),
+        ("bin/works.asm", "* = $0A00\n  RTS\n"),
+    ];
+    all.extend(files);
+    with_files(&all)
+}
+
+#[test]
+fn if_takes_one_branch() {
+    let choose = "if $1 ; then\n  echo a\nelif $2 ; then echo b\nelse\n  if $3 ; then echo c ; else echo d ; fi\nfi\necho end\n";
+    let mut s = with_blocks(&[("go", choose)]);
+    for (args, want) in [
+        ("works works works", "a"),
+        ("works fails fails", "a"),
+        ("fails works fails", "b"),
+        ("fails fails works", "c"),
+        ("fails fails fails", "d"),
+    ] {
+        s.want(&format!("sh go {args}"), &format!("{want}\nend\n"));
+    }
+}
+
+#[test]
+fn if_on_one_line() {
+    let mut s = with_blocks(&[]);
+    s.want(
+        "if works ; then echo a ; else echo b ; fi ; echo c",
+        "a\nc\n",
+    );
+    s.want(
+        "if fails ; then echo a ; else echo b ; fi ; echo c",
+        "b\nc\n",
+    );
+    s.want("if works && fails ; then echo a ; fi", "");
+    s.want("echo $?", "0\n");
+    s.want("if works && works ; then fails ; fi", "");
+    s.want("echo $?", "3\n");
+    s.want("if fails || works ; then echo a | cat ; fi", "a\n");
+    s.want("if fails ; works ; then echo a ; fi", "a\n");
+    s.want("echo if ; echo then fi", "if\nthen fi\n");
+    s.want("iffy", "iffy: command not found\n");
+}
+
+/// What is passed over is not run, and its blocks are counted.
+#[test]
+fn a_branch_that_is_not_taken_does_nothing() {
+    let body = "if fails ; then\n  if works ; then echo 1 ; else echo 2 ; fi\n  for f in a b ; do\n    echo $f\n  done\n  X=1\n  echo $nosuch > out\n  exit\nelse if works ; then echo 3 ; fi ; fi\necho $X.\n";
+    let mut s = with_blocks(&[("go", body)]);
+    s.want("sh go", "3\n.\n");
+    assert!(!s.root.join("out").exists());
+}
+
+#[test]
+fn for_goes_through_words() {
+    let mut s = with_blocks(&[
+        ("d/a.txt", ""),
+        ("d/b.txt", ""),
+        ("d/c d.txt", ""),
+        ("all", "for f in $@ ; do\n  echo -$f-\ndone\necho $f\n"),
+        ("quoted", "for f in \"$@\" 'x  y' ; do echo -$f- ; done\n"),
+        (
+            "two",
+            "for a in 1 2\ndo\n  for b in x y ; do echo $a$b\n  done\ndone\n",
+        ),
+        ("none", "for f in $@ ; do\n  echo no\ndone\necho $?\n"),
+    ]);
+    s.want("for f in a b ; do echo $f ; done ; echo end", "a\nb\nend\n");
+    s.want(
+        "for f in d/*.txt ; do echo $f ; done",
+        "d/a.txt\nd/b.txt\nd/c d.txt\n",
+    );
+    s.want("sh all 1 2 3", "-1-\n-2-\n-3-\n3\n");
+    s.want("sh quoted 'a b' c", "-a b-\n-c-\n-x  y-\n");
+    s.want("sh two", "1x\n1y\n2x\n2y\n");
+    s.want("sh none", "0\n");
+    s.want("for f in a b ; do fails ; done", "");
+    s.want("echo $?", "3\n");
+}
+
+#[test]
+fn blocks_in_blocks_and_scripts() {
+    let mut s = with_blocks(&[
+        (
+            "out",
+            "for a in 1 2 ; do\n  if works ; then\n    sh in $a\n  fi\n  echo out $a\ndone\n",
+        ),
+        (
+            "in",
+            "for b in x y ; do\n  if fails ; then echo no ; else echo $1$b ; fi\n  if works ; then exit ; fi\ndone\necho no\n",
+        ),
+    ]);
+    s.want("sh out", "1x\nout 1\n2x\nout 2\n");
+    s.want("sh out", "1x\nout 1\n2x\nout 2\n");
+    s.want(
+        "for a in 1 2 ; do for b in 3 4 ; do for c in 5 ; do echo $a$b$c ; done ; done ; done",
+        "135\n145\n235\n245\n",
+    );
+}
+
+/// The program is built first, by lines of the queue.
+#[test]
+fn a_program_in_a_loop_overwrites_the_shell() {
+    let fill = "* = $0A00\n  LDX #0\n  LDA #$02\nl:\n  STA $0300,X\n  STA $0600,X\n  STA $0700,X\n  STA $B500,X\n  STA $B600,X\n  STA $B700,X\n  STA $CF00,X\n  INX\n  BNE l\n  RTS\n";
+    let mut s = with_blocks(&[
+        ("bin/fill.asm", fill),
+        (
+            "go",
+            "for f in a b ; do\n  if fill ; then echo $f ; fi\ndone\n",
+        ),
+    ]);
+    s.want("sh go", "a\nb\n");
+    s.want("for f in a b ; do fill ; echo $f ; done", "a\nb\n");
+}
+
+#[test]
+fn what_is_wrong_with_a_block() {
+    let mut s = with_blocks(&[
+        ("open", "if works ; then\n  echo a\n"),
+        ("loop", "for f in a b ; do\n  echo $f\n"),
+        ("call", "sh open\necho no\n"),
+        ("nodo", "for f in a b\necho $f\ndone\necho no\n"),
+    ]);
+    for (line, want) in [
+        ("fi", "misplaced fi\n"),
+        ("then echo a", "misplaced then\n"),
+        ("if works ; echo a ; fi ; echo b", "a\nmisplaced fi\n"),
+        (
+            "if works ; then echo a ; done ; echo b",
+            "a\nmisplaced done\n",
+        ),
+        ("for f in a ; do echo a ; fi", "a\nmisplaced fi\n"),
+        ("if works ; then echo a ; fi echo b", "a\nmisplaced fi\n"),
+        ("for 1 in a ; do echo a ; done", "misplaced for\n"),
+        ("for f a b ; do echo a ; done", "misplaced for\n"),
+        ("if works ; then echo a", "a\nmissing fi\n"),
+        ("for f in a b ; do echo $f", "a\nmissing done\n"),
+        ("sh open", "a\nmissing fi\n"),
+        ("sh loop", "a\nmissing done\n"),
+        ("sh call", "a\nmissing fi\n"),
+        ("sh nodo", "missing do\n"),
+    ] {
+        s.want(line, want);
+        s.want("echo $? ; echo ok", "1\nok\n");
+    }
+    let deep = format!("{}echo a", "if works ; then ".repeat(9));
+    s.want(&deep, "too many commands\n");
+    let deep = format!("{}echo a", "for f in a ; do ".repeat(4));
+    s.want(&deep, "too many commands\n");
+    s.want("echo ok", "ok\n");
+}
+
+#[test]
+fn ctrl_c_ends_a_loop() {
+    let mut s = with_blocks(&[
+        ("bin/frames.asm", FRAMES),
+        (
+            "go",
+            "for f in a b ; do\n  if works ; then frames ; fi\ndone\n",
+        ),
+    ]);
+    for line in ["sh go", "for f in a b ; do frames ; done"] {
+        s.enter(line);
+        assert_eq!(s.keys("\x03"), "frames: interrupted\n/$ ");
+        s.want("echo ok", "ok\n");
+        s.want("fi", "misplaced fi\n");
+    }
+}

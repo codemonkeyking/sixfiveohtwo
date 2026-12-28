@@ -408,3 +408,16 @@ Feature: OS shell on a mounted root
     When I enter the shell command "cat nope && mkdir bad || cp a or ; mkdir always"
     And I enter the shell command "ls"
     Then the shell shows "always/  bin/     or       yes/"
+
+  Scenario: A script chooses by the exit status and repeats lines for each file
+    Given I write text "milk\n" to "a.txt"
+    And I write text "bread\n" to "b.txt"
+    And I write text "for f in *.txt ; do\n  if grep $1 $f > found ; then\n    cat found\n  else\n    ls $f\n  fi\ndone\n" to "go"
+    And a mounted root
+    When I enter the shell command "sh go milk"
+    Then the shell shows "sh go milk\nmilk\nb.txt\n/$ "
+
+  Scenario: A block without its end is reported
+    Given a mounted root
+    When I enter the shell command "if ls ; then ls"
+    Then the shell shows "bin/\nbin/\nmissing fi\n/$ "

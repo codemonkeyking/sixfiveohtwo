@@ -269,6 +269,7 @@ static void show_train(void)
 }
 
 /* The curtain, for the start and the finale. */
+static unsigned char hem[HEMSIZE];
 #pragma paged
 
 /* Copy rows of the scene from page 2, with the track as snow: the train is
@@ -310,7 +311,7 @@ static void hang(unsigned char to)
     top = to > HEMH ? to - HEMH : 0;
     if (top != 0) {
         rows = top > 2 * PULL ? 2 * PULL : top;
-        mm_rect(BANKTX, HEMAT, 0, BANKP1, (top - rows) * WIDTH, WIDTH, WIDTH, rows);
+        mm_rect(0, (unsigned)hem, 0, BANKP1, (top - rows) * WIDTH, WIDTH, WIDTH, rows);
     }
     show_scene(top, last);
     if (last > BAND) {
@@ -321,7 +322,7 @@ static void hang(unsigned char to)
     }
     skip = to < HEMH ? HEMH - to : 0;
     rows = (to > ROWS ? ROWS : to) - top;
-    mm_rectkey(BANKTX, HEMAT + skip * WIDTH, WIDTH, BANKP1, top * WIDTH, WIDTH, WIDTH, rows, 0);
+    mm_rectkey(0, (unsigned)hem + skip * WIDTH, WIDTH, BANKP1, top * WIDTH, WIDTH, WIDTH, rows, 0);
 }
 
 #pragma resident
@@ -1001,10 +1002,11 @@ static unsigned char draw(void)
     if (!read_scene(BANKTX, HEMAT, HEMSIZE)) {
         return 0;
     }
+    mm_fetch(hem, BANKTX, HEMAT, HEMSIZE);
     for (i = 0; i < CLOTHS; ++i) {
         k_setpal(A_CLOTH + 1 + i, colors[COLORS + MORE + i]);
     }
-    mm_rect(BANKTX, HEMAT, 0, BANKP1, 0, WIDTH, WIDTH, ROWS);
+    mm_rect(0, (unsigned)hem, 0, BANKP1, 0, WIDTH, WIDTH, ROWS);
     hang(SHUT);
     k_graph();
     k_frame();

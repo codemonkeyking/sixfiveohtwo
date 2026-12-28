@@ -13,8 +13,9 @@
 
 #define BANKTX  1       /* the text bank, whose free part keeps pictures: */
 #define RODSAT  0x7800u /* the driver rods (TURNS), */
-#define HEMAT   0x9500u /* the hem of the curtain, */
-#define TEAMAT  0xA900u /* half the pictures of Santa's team, */
+#define TEAMAT  0x9500u /* half the pictures of Santa's team, up to 0xD700, as the
+                         * shell has what is behind 0xDE00, */
+#define HEMAT   TEAMAT  /* before them the hem of the curtain, on its way to main memory, */
 #define TEAMAT2 0x3000u /* and the rest, where turned sprites would be */
 #define BANKP1  2       /* BANKSEL: hires page 1, shown */
 #define BANKP2  3       /* hires page 2, the clean copy */
