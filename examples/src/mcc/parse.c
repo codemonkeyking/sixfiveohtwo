@@ -36,10 +36,10 @@ static unsigned swdef[MAXSW];
 static unsigned char swhasdef[MAXSW];
 static unsigned char nsw;
 
-#define IBUFSZ 160
-static unsigned char ibuf[IBUFSZ]; /* a local aggregate's initial bytes */
-static unsigned ilen;
-static unsigned char ibufmode;     /* initializer bytes go to ibuf, not the output */
+/* What follows the last statement is not reached: for the warning about a
+ * function that ends without a value. */
+static unsigned char dead;
+static unsigned char lleft[MAXLOOP + 1]; /* 1 after a break in it, 2 after a continue */
 
 static void expr(void);
 static void expr1(void);
@@ -396,9 +396,6 @@ static unsigned char declarator(unsigned char base, char* name)
             if (isarr(base) || isfunc(base)) {
                 fail("a function cannot return that type");
             }
-            if (isagg(base)) {
-                fail("unsupported: struct by value");
-            }
             base = mkfunc(base, dsig + dnum[i] * SIGSIZE);
         } else if (dnum[i] != 0) {
             base = mkarr(base, dnum[i]);
@@ -461,6 +458,22 @@ static void convert(unsigned char from, unsigned char to)
     } else if (tbytes[to] == 1 && tflag[to] != tflag[from]) {
         g_helper(tflag[to] ? "MCSEXT" : "MCLOW");
     }
+}
+
+/* into converts the value at hand for an object of type t, which is to have it,
+ * and warns when that cuts a constant. */
+static void into(unsigned char t)
+{
+    if (isagg(t) || isagg(etype)) {
+        if (etype != t) {
+            fail("incompatible types");
+        }
+        return;
+    }
+    if (!dry && pend == PEND_CONST && !islong(etype)) {
+        fits((unsigned char)tbytes[t], tflag[etype] || pendv >= 0xFF80u ? (long)(int)pendv : (long)pendv);
+    }
+    convert(etype, t);
 }
 
 /* test reads an expression used as a condition and leaves it in MCAC as
@@ -631,11 +644,12 @@ static unsigned args(const unsigned char* sig, const char* name)
     if (tok != ')') {
         for (;;) {
             expr1();
-            if (isagg(etype)) {
-                fail("unsupported: struct by value");
+            pt = n < np ? sig[n + 1] : isagg(etype) ? etype : promote(etype);
+            if (isagg(pt) || isagg(etype)) {
+                into(pt);
+            } else {
+                convert(etype, pt);
             }
-            pt = n < np ? sig[n + 1] : promote(etype);
-            convert(etype, pt);
             g_push(pt);
             bytes += pushsize(pt);
             if (++n > 100 || bytes > 250) {
@@ -742,6 +756,9 @@ static void primary(void)
         next();
         v = findvar(name);
         g = -1;
+        if (v >= 0) {
+            vused[v] = 1;
+        }
         if (v >= 0 && vglob[v]) {
             g = vglob[v] - 1;
         } else if (v < 0) {
@@ -877,10 +894,13 @@ static void postfix(void)
                 }
                 t = ttarget[etype];
             } else {
-                if (lvk != 2 || !isagg(etype)) {
+                t = etype;
+                if (!isagg(t)) {
                     fail("not a struct");
                 }
-                t = etype;
+                if (lvk == 0 && !dry) { /* what a function returned */
+                    g_temp(addvar("", 0, t));
+                }
             }
             m = findmember(t, tokname);
             if (m < 0) {
@@ -1149,16 +1169,12 @@ static void assign(void)
     if (op == '=') {
         assign();
         rvalue();
+        into(t);
         if (isagg(t)) {
-            if (etype != t) {
-                fail("incompatible types");
-            }
             g_copy(tbytes[t]);
-            etype = t;
             lvk = 0;
             return;
         }
-        convert(etype, t);
     } else {
         reread(k, &h);
         g_push(t);
@@ -1208,22 +1224,10 @@ static void expr(void)
 
 /* ---- initializers ---- */
 
-static void ebyte(unsigned char b)
-{
-    if (ibufmode) {
-        if (ilen >= IBUFSZ) {
-            fail("too many variables for one function");
-        }
-        ibuf[ilen++] = b;
-    } else {
-        g_byte(b);
-    }
-}
-
 static void epad(unsigned long n)
 {
     while (n > 0) {
-        ebyte(0);
+        g_byte(0);
         --n;
     }
 }
@@ -1231,9 +1235,6 @@ static void epad(unsigned long n)
 /* eaddr writes an address: a name with n added, or without one the label n. */
 static void eaddr(const char* prefix, unsigned n, const char* name)
 {
-    if (ibufmode) {
-        fail("not a constant");
-    }
     g_endbytes();
     if (name != 0 && n != 0) {
         fprintf(outf, "  .byte <%s%s+%u, >%s%s+%u\n", prefix, name, n, prefix, name, n);
@@ -1277,7 +1278,7 @@ static unsigned initarray(unsigned char elem, unsigned limit, unsigned char inne
         }
         for (i = 0; i < n; ++i) {
             pool_read(buf, tokoff + i, 1);
-            ebyte(buf[0]);
+            g_byte(buf[0]);
         }
         next();
         return n;
@@ -1420,7 +1421,7 @@ static void ginit(unsigned char t, unsigned char inner)
             v = amp ? caddr() : cexpr();
             fits(tbytes[t], v);
             for (n = 0; n < tbytes[t]; ++n) {
-                ebyte((unsigned char)v);
+                g_byte((unsigned char)v);
                 v >>= 8;
             }
         }
@@ -1482,52 +1483,51 @@ static void globaldef(const char* name, unsigned char t, unsigned char extrn)
     }
 }
 
-/* localinit reads the initializer of a local and defines it. */
-static unsigned char localinit(const char* name, unsigned char t)
+/* localinit reads the initializer of a local and defines it. The values of an
+ * array or struct are data, which is copied. */
+static void localinit(const char* name, unsigned char t)
 {
     unsigned char v;
-    unsigned i;
-    unsigned n;
+    unsigned lab;
+    unsigned skip;
 
-    if (isarr(t) || isagg(t) || dunsized) {
-        if (tok == '{' || (tok == T_STR && (isarr(t) || dunsized))) {
-            ibufmode = 1;
-            ilen = 0;
-            if (dunsized) {
-                n = initarray(t, 0, 0);
-                t = mkarr(t, n);
-            } else {
-                ginit(t, 0);
-            }
-            ibufmode = 0;
-            v = addvar(name, 0, t);
-            for (i = 0; i < ilen; ++i) {
-                g_initbyte(vpos[v] + i, ibuf[i]);
-            }
-            return v;
+    if (dunsized || isarr(t) || (isagg(t) && tok == '{')) {
+        if (tok != '{' && tok != T_STR) {
+            fail("expected an initializer list");
         }
-        if (isagg(t)) {
-            v = addvar(name, 0, t);
-            g_addr(v);
-            g_push(TY_UINT);
-            expr1();
-            if (etype != t) {
-                fail("incompatible types");
-            }
-            g_copy(tbytes[t]);
-            return v;
+        skip = newlabel();
+        lab = newlabel();
+        g_jump(skip);
+        g_datastart();
+        fprintf(outf, "L_%u:\n", lab);
+        if (dunsized) {
+            t = mkarr(t, initarray(t, 0, 0));
+        } else {
+            ginit(t, 0);
         }
-        fail("expected an initializer list");
+        g_endbytes();
+        g_dataend();
+        g_label(skip);
+        datasize += tbytes[t];
+        g_addr(addvar(name, 0, t));
+        g_push(TY_UINT);
+        g_datum(lab);
+        g_copy(tbytes[t]);
+        return;
     }
     v = addvar(name, 0, t);
-    expr1();
-    if (pend == PEND_CONST && !lazy && !islong(etype)) {
-        fits(tbytes[t], pendv >= 0xFF80u ? (long)pendv - 65536L : (long)pendv);
+    if (isagg(t)) {
+        g_addr(v);
+        g_push(TY_UINT);
+        expr1();
+        into(t);
+        g_copy(tbytes[t]);
+        return;
     }
-    convert(etype, t);
+    expr1();
+    into(t);
     g_store(v);
     g_drop();
-    return v;
 }
 
 /* declaration reads `specifiers declarator [= init] {, declarator [= init]} ;`
@@ -1541,6 +1541,7 @@ static void declaration(void)
     unsigned char t;
     unsigned lab = 0;
     unsigned char skip;
+    unsigned char g;
 
     if (tok == ';') {
         next();
@@ -1556,7 +1557,8 @@ static void declaration(void)
         } else if (isfunc(t)) {
             declproto(name, t);
         } else if (sc == 2) {
-            fail("unsupported: extern in a function");
+            g = (unsigned char)addglobal(name, dunsized ? mkarr(t, 0) : t, 0);
+            addalias(name, g);
         } else if (sc == 1) {
             sname[0] = '0';
             sname[1] = (char)('A' + (nglobs >> 4));
@@ -1598,6 +1600,13 @@ static void pushloop(unsigned brk, unsigned cont, unsigned char isloop)
     lcont[nloop] = cont;
     lloop[nloop] = isloop;
     ++nloop;
+    lleft[nloop] = 0;
+}
+
+/* endless says whether the test at hand is a constant other than 0. */
+static unsigned char endless(void)
+{
+    return (unsigned char)(pend == PEND_CONST && pendv != 0);
 }
 
 /* block reads statements up to the closing brace; its names end there. first is
@@ -1624,6 +1633,7 @@ static void block(unsigned char first)
         }
         statement();
     }
+    unused(saved);
     nvars = saved;
     scopestart = sscope;
     ntypes = stypes;
@@ -1652,6 +1662,7 @@ static void statement(void)
             fail2("duplicate label: ", tokname);
         }
         ldef[i] = 1;
+        dead = 0;
         g_label(llab[i]);
         next();
         next();
@@ -1665,9 +1676,14 @@ static void statement(void)
         next();
         if (tok != ';') {
             expr();
-            convert(etype, currtype);
+            if (isagg(currtype) || isagg(etype)) {
+                into(currtype);
+            } else {
+                convert(etype, currtype);
+            }
         }
         g_return(curfunc);
+        dead = 1;
         expect(';', "';'");
     } else if (tok == T_IF) {
         next();
@@ -1678,14 +1694,18 @@ static void statement(void)
         g_jumpfalse(a);
         statement();
         if (tok == T_ELSE) {
+            v = dead;
+            dead = 0;
             b = newlabel();
             g_jump(b);
             g_label(a);
             next();
             statement();
             g_label(b);
+            dead &= v;
         } else {
             g_label(a);
+            dead = 0;
         }
     } else if (tok == T_WHILE) {
         next();
@@ -1695,9 +1715,11 @@ static void statement(void)
         g_label(a);
         test();
         expect(')', "')'");
+        v = endless();
         g_jumpfalse(b);
         pushloop(b, a, 1);
         statement();
+        dead = v && !(lleft[nloop] & 1);
         --nloop;
         g_jump(a);
         g_label(b);
@@ -1716,6 +1738,7 @@ static void statement(void)
         test();
         expect(')', "')'");
         expect(';', "';'");
+        dead = (dead || endless()) && !lleft[nloop + 1];
         g_jumptrue(a);
         g_label(c);
     } else if (tok == T_FOR) {
@@ -1740,8 +1763,10 @@ static void statement(void)
         c = newlabel(); /* body */
         d = newlabel(); /* end */
         g_label(a);
+        v = 1;
         if (tok != ';') {
             test();
+            v = endless();
             g_jumpfalse(d);
         }
         expect(';', "';'");
@@ -1756,9 +1781,11 @@ static void statement(void)
         g_label(c);
         pushloop(d, b, 1);
         statement();
+        dead = v && !(lleft[nloop] & 1);
         --nloop;
         g_jump(b);
         g_label(d);
+        unused(saved);
         nvars = saved;
         scopestart = sscope;
     } else if (tok == T_BREAK) {
@@ -1767,6 +1794,8 @@ static void statement(void)
             fail("break outside a loop or switch");
         }
         g_jump(lbrk[nloop - 1]);
+        lleft[nloop] |= 1;
+        dead = 1;
         expect(';', "';'");
     } else if (tok == T_CONTINUE) {
         next();
@@ -1776,6 +1805,8 @@ static void statement(void)
             fail("continue outside a loop");
         }
         g_jump(lcont[i - 1]);
+        lleft[i] |= 2;
+        dead = 1;
         expect(';', "';'");
     } else if (tok == T_GOTO) {
         next();
@@ -1783,6 +1814,7 @@ static void statement(void)
             fail("expected a label");
         }
         g_jump(llab[findlabel(tokname)]);
+        dead = 1;
         next();
         expect(';', "';'");
     } else if (tok == T_SWITCH) {
@@ -1806,6 +1838,7 @@ static void statement(void)
         ++nsw;
         pushloop(b, 0, 0);
         statement();
+        dead &= swhasdef[nsw - 1] && !lleft[nloop];
         --nloop;
         --nsw;
         g_jump(b);
@@ -1831,6 +1864,7 @@ static void statement(void)
         cval[ncase] = a;
         clab[ncase] = newlabel();
         g_label(clab[ncase]);
+        dead = 0;
         ++ncase;
         expect(':', "':'");
     } else if (tok == T_DEFAULT) {
@@ -1844,10 +1878,14 @@ static void statement(void)
         swdef[nsw - 1] = newlabel();
         swhasdef[nsw - 1] = 1;
         g_label(swdef[nsw - 1]);
+        dead = 0;
         expect(':', "':'");
     } else if (tok == ';') {
         next();
     } else {
+        if (tok == T_ID && strcmp(tokname, "exit") == 0) {
+            dead = 1;
+        }
         expr();
         g_drop();
         expect(';', "';'");
@@ -1861,9 +1899,6 @@ static void function(unsigned char rtype, const char* name)
 {
     unsigned char i;
 
-    if (isagg(rtype)) {
-        fail("unsupported: struct by value");
-    }
     if (isarr(rtype) || isfunc(rtype)) {
         fail("a function cannot return that type");
     }
@@ -1880,7 +1915,11 @@ static void function(unsigned char rtype, const char* name)
     currtype = rtype;
     g_funcstart(name);
     g_prologue(name);
+    dead = 0;
     block(0);
+    if (!dead && tkind[rtype] != KIND_VOID && strcmp(name, "main") != 0) {
+        warn(errline, "no return at the end of ", name);
+    }
     for (i = 0; i < nlabs; ++i) {
         if (!ldef[i]) {
             fail2("undefined label: ", LNAME(i));

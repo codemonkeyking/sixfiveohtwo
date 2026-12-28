@@ -69,38 +69,6 @@ MCNEG:
   STA MCACH
   RTS
 
-; MCENTER starts a frame of A bytes of locals: it pushes MCFP, reserves the
-; locals, and points MCFP at them.
-MCENTER:
-  PHA
-  SEC
-  LDA MCSP
-  SBC #$02
-  STA MCSP
-  BCS MCENT1
-  DEC MCSP+1
-MCENT1:
-  LDY #$00
-  LDA MCFP
-  STA (MCSP),Y
-  INY
-  LDA MCFP+1
-  STA (MCSP),Y
-  PLA
-  STA MCT0
-  SEC
-  LDA MCSP
-  SBC MCT0
-  STA MCSP
-  BCS MCENT2
-  DEC MCSP+1
-MCENT2:
-  LDA MCSP
-  STA MCFP
-  LDA MCSP+1
-  STA MCFP+1
-  RTS
-
 ; MCLEAVE ends a frame of A bytes of locals: it restores MCFP and drops the
 ; frame, leaving the arguments for the caller to drop.
 MCLEAVE:
@@ -271,6 +239,26 @@ MCFPADD:
   LDA MCFP+1
   ADC #$00
   STA MCACH
+  RTS
+
+; MCFPAX sets MCAC to the frame pointer plus the word in A and X: the address of
+; a large variable, which is below it. MCROOM, for a function that has some, ends
+; its prologue by moving the stack below them (ADR 0174).
+MCFPAX:
+  CLC
+  ADC MCFP
+  STA MCAC
+  TXA
+  ADC MCFP+1
+  STA MCACH
+  RTS
+MCROOM:
+  CLC
+  ADC MCFP
+  STA MCSP
+  TXA
+  ADC MCFP+1
+  STA MCSP+1
   RTS
 
 ; MCDBL doubles MCAC, to scale an index by the size of an int.
@@ -995,6 +983,37 @@ MCCOP5:
   DEC MCT1
   JMP MCCOP1
 MCCOP4:
+  RTS
+
+; MCPAG pushes the struct of A bytes at the address in MCAC. When it is what a
+; function returned it lies just below the stack, and may overlap where it goes:
+; it is copied from its end.
+MCPAG:
+  STA MCT0
+  TAY
+  SEC
+  LDA MCSP
+  SBC MCT0
+  STA MCSP
+  BCS MCPAG1
+  DEC MCSP+1
+MCPAG1:
+  DEY
+  LDA (MCAC),Y
+  STA (MCSP),Y
+  TYA
+  BNE MCPAG1
+  RTS
+
+; MCTMP copies A bytes from the address in MCT1 to that in MCAC.
+MCTMP:
+  TAY
+MCTMP1:
+  DEY
+  LDA (MCT1),Y
+  STA (MCAC),Y
+  TYA
+  BNE MCTMP1
   RTS
 
 ; MCSEXT sign-extends the low byte of MCAC to 16 bits.

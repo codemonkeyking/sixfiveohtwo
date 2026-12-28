@@ -89,7 +89,6 @@ static void parse(void)
     char* eol;
     unsigned ln;
     unsigned char r;
-    unsigned char i;
     char* q;
 
     p = text;

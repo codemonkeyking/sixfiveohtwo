@@ -151,6 +151,39 @@ MCZDONE:
   JSR MCFCLOSEALL
   JMP MCOVCLOSE
 
+; MCENTER starts a frame of A bytes of locals: it pushes MCFP, reserves the
+; locals, and points MCFP at them. It is here because mcc gives it a second name for each
+; function, and that must come after it.
+MCENTER:
+  PHA
+  SEC
+  LDA MCSP
+  SBC #$02
+  STA MCSP
+  BCS MCENT1
+  DEC MCSP+1
+MCENT1:
+  LDY #$00
+  LDA MCFP
+  STA (MCSP),Y
+  INY
+  LDA MCFP+1
+  STA (MCSP),Y
+  PLA
+  STA MCT0
+  SEC
+  LDA MCSP
+  SBC MCT0
+  STA MCSP
+  BCS MCENT2
+  DEC MCSP+1
+MCENT2:
+  LDA MCSP
+  STA MCFP
+  LDA MCSP+1
+  STA MCFP+1
+  RTS
+
 ; MCSAVSP is the hardware stack pointer at entry, so exit can return to the
 ; shell from anywhere.
 MCSAVSP:

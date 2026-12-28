@@ -3,7 +3,7 @@
 # and when a listed test passes: remove it from this list when a change fixes it.
 00025 library function declared without its header
 00040 eight queens, which takes longer than the suite waits
-00078 local array larger than the 250-byte frame
+00078 local array of 2,000 bytes, as large as the stack
 00084 variadic macro (C99)
 00097 variadic macro (C99)
 00098 wide character literal
@@ -19,7 +19,7 @@
 00203 long long
 00206 #pragma push_macro and pop_macro (not C89)
 00207 variable-length array (not C89)
-00210 struct by value
+00210 __attribute__ (GNU)
 00212 predefined __ILP32__ and __LP64__ macros (not C89)
 00213 GNU statement expression (not C89)
 00214 GNU statement expression, and _Bool

@@ -1,17 +1,18 @@
-/* names.c: the compiler's name tables, kept in aux bank 2 beside the macro
- * text (ADR 0090), so main memory holds only the numbers that go with them.
- * All about functions and globals is in the RAM under the ROM (ADR 0158).
- * Each table is a row of slots at a fixed bank offset, 16 bytes a name. A
+/* names.c: the compiler's name tables, kept in aux bank 2 behind the strings
+ * (ADR 0090), so main memory holds only the numbers that go with them. The names
+ * of functions and most about globals is in the RAM under the ROM (ADR 0158).
+ * Each table is a row of slots at a fixed bank offset, MAXNAME bytes a name. A
  * static local's global is named by its number, which no C name can be. A name comes
  * back into one of four buffers that are reused in turn, so a few may be in
  * use at once, as in strcmp(VNAME(i), name). */
 
-#define NM_VARS  0x3000 /* 32 locals and parameters */
-#define NM_TAGS  0x6820 /* a tag for each of 160 types, to 0x7220 */
-#define NM_MEMS  0x3600 /* 96 members */
-#define NM_ENUMS 0x3C00 /* 64 enum constants */
-#define NM_TDEFS 0x4000 /* 32 typedef names */
-#define NM_LABS  0x4200 /* 16 goto labels */
+#define NM_VARS  0x2000 /* 32 locals and parameters */
+#define NM_MEMS  0x2400 /* 96 members */
+#define NM_ENUMS 0x3000 /* 64 enum constants */
+#define NM_TDEFS 0x3800 /* 32 typedef names */
+#define NM_LABS  0x3C00 /* 16 goto labels */
+#define NM_TAGS  0x3E00 /* a tag for each of 160 types */
+#define NM_GLOBS 0x5200 /* 254 globals, to 0x71C0 */
 
 #define NM_TCNT  0x7220 /* 160 types, 2 bytes each, to 0x7360: the length of an array */
 #define NM_FTYS  0x7360 /* 160 types, 10 bytes each, to 0x79A0: how a function type is called */
@@ -30,8 +31,7 @@
 #define MMDST   (*(volatile unsigned*)0x0889)
 #define MMMAINM 5
 
-#define HI_FNAMES 0xD000u /* 254 functions, 16 bytes each */
-#define HI_GNAMES 0xDFE0u /* 254 globals, 16 bytes each */
+#define HI_FNAMES 0xD000u /* 254 functions */
 #define HI_PTYS   0xEFC0u /* 254 functions, 9 parameter types each */
 #define HI_FSIG   0xF8AEu /* a byte for each function: see sym.c */
 #define HI_FRTYPE 0xF9ACu
@@ -99,84 +99,44 @@ static char* higetname(unsigned at)
     return b;
 }
 
-static char* VNAME(unsigned i)
+/* hash is a byte that differs for most names. Those of functions, globals and
+ * variables are kept in main memory, so that a search copies few names. */
+static unsigned char hash(const char* s)
 {
-    return nmget(NM_VARS + i * 16);
+    unsigned char h = 0;
+
+    while (*s != 0) {
+        h = (unsigned char)((h << 1) + *s);
+        ++s;
+    }
+    return h;
 }
 
-static void SETVNAME(unsigned i, const char* s)
-{
-    nmput(NM_VARS + i * 16, s);
-}
-
-static char* TTAG(unsigned i)
-{
-    return nmget(NM_TAGS + i * 16);
-}
-
-static void SETTTAG(unsigned i, const char* s)
-{
-    nmput(NM_TAGS + i * 16, s);
-}
-
-static char* MNAME(unsigned i)
-{
-    return nmget(NM_MEMS + i * 16);
-}
-
-static void SETMNAME(unsigned i, const char* s)
-{
-    nmput(NM_MEMS + i * 16, s);
-}
-
-static char* ENAME(unsigned i)
-{
-    return nmget(NM_ENUMS + i * 16);
-}
-
-static void SETENAME(unsigned i, const char* s)
-{
-    nmput(NM_ENUMS + i * 16, s);
-}
-
-static char* TDNAME(unsigned i)
-{
-    return nmget(NM_TDEFS + i * 16);
-}
-
-static void SETTDNAME(unsigned i, const char* s)
-{
-    nmput(NM_TDEFS + i * 16, s);
-}
-
-static char* LNAME(unsigned i)
-{
-    return nmget(NM_LABS + i * 16);
-}
-
-static void SETLNAME(unsigned i, const char* s)
-{
-    nmput(NM_LABS + i * 16, s);
-}
+/* Macros, because mcc itself may have only 254 functions. */
+#define NMSLOT(table, i) ((table) + (unsigned)(i) * MAXNAME)
+#define VNAME(i)     nmget(NMSLOT(NM_VARS, i))
+#define SETVNAME(i, s) nmput(NMSLOT(NM_VARS, i), s)
+#define TTAG(i)      nmget(NMSLOT(NM_TAGS, i))
+#define SETTTAG(i, s) nmput(NMSLOT(NM_TAGS, i), s)
+#define MNAME(i)     nmget(NMSLOT(NM_MEMS, i))
+#define SETMNAME(i, s) nmput(NMSLOT(NM_MEMS, i), s)
+#define ENAME(i)     nmget(NMSLOT(NM_ENUMS, i))
+#define SETENAME(i, s) nmput(NMSLOT(NM_ENUMS, i), s)
+#define TDNAME(i)    nmget(NMSLOT(NM_TDEFS, i))
+#define SETTDNAME(i, s) nmput(NMSLOT(NM_TDEFS, i), s)
+#define LNAME(i)     nmget(NMSLOT(NM_LABS, i))
+#define SETLNAME(i, s) nmput(NMSLOT(NM_LABS, i), s)
+#define GNAME(i)     nmget(NMSLOT(NM_GLOBS, i))
+#define SETGNAME(i, s) nmput(NMSLOT(NM_GLOBS, i), s)
 
 static char* FNAME(unsigned i)
 {
-    return higetname(HI_FNAMES + i * 16);
+    return higetname(HI_FNAMES + i * MAXNAME);
 }
 
 static void SETFNAME(unsigned i, const char* s)
 {
-    hiput(s, HI_FNAMES + i * 16, strlen(s) + 1);
-}
-
-static char* GNAME(unsigned i)
-{
-    return higetname(HI_GNAMES + i * 16);
-}
-
-static void SETGNAME(unsigned i, const char* s)
-{
-    hiput(s, HI_GNAMES + i * 16, strlen(s) + 1);
+    hiput(s, HI_FNAMES + i * MAXNAME, strlen(s) + 1);
 }
 
 /* The numbers a name keeps are in the bank as well, so mcc fits below the
