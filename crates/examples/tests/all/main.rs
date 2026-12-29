@@ -18,6 +18,7 @@ mod rails;
 mod random;
 mod scene;
 mod short;
+mod sudoku;
 mod suites;
 mod swarm;
 mod text;

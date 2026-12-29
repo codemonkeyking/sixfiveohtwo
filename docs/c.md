@@ -13,6 +13,8 @@ make run          # mounts examples/ as /
 /$ quarry         # text-mode falling blocks: arrows or WASD move, turn and lower a stone, space drops it, P pauses, Esc or q quits; the best scores stay in /lib/quarry.best
 /$ chess          # chess against the machine: arrows and Return or the mouse choose squares; N new game, S changes sides, U takes a move back, L and 1 to 6 set the level, Space has the machine move now, Q quits
 /$ chess -t       # the same on the text page: type e2e4, or e7e8n for a knight, and Return; the commands need Return too
+/$ sudoku         # makes an easy, medium or hard sudoku: arrows or the mouse choose a cell, 1 to 9 set it and 0 empties it; P switches to small candidates and back, A fills them all in, F and a digit highlight it, C marks wrong entries, U takes a change back, H gives a hint and H again carries it out, S solves until a key is pressed, N begins a new one, Esc or Q quits
+/$ sudoku file    # the puzzle in a file: 81 cells in rows, a digit or . or 0 for an empty one; blanks and line ends do not count
 /$ swarm          # hires sprite game: hold an arrow to fly (in a terminal A/D steer, S stops), space fires, Esc or q quits
 /$ clock          # hires analog clock with the date and time on top; any key quits
 /$ carols         # twenty Christmas songs for organ in random order; any key quits

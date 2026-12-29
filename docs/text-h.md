@@ -1,6 +1,6 @@
 # text.h
 
-`#include <text.h>` writes text on the hires pages, 26 times as fast as `k_hchar` ([ADR 0179](adr/0179-fast-hires-text.md)). `rails` and `chess` write with it.
+`#include <text.h>` writes text on the hires pages, 26 times as fast as `k_hchar` ([ADR 0179](adr/0179-fast-hires-text.md)). `rails`, `chess` and `sudoku` write with it.
 
 ```c
 #include <six.h>
