@@ -218,7 +218,7 @@ If a word has no space before the last column, WRAP MUST write up to that column
 - **AND** row 1 columns 0–1 are `cd`
 
 ### Requirement: Kernal lives in high memory below the vectors
-Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries and the routines behind them, which MUST lie within `$E400`–`$E7FF`, the shape entries and the routines behind them, which MUST lie within `$DF8E`–`$E7FF`, and the sprite entries and the routines behind them, which MUST lie within `$E9C2`–`$EDFF`. It MUST NOT write `$FFFA`–`$FFFF`. SETPAL MAY write the palette at text bank `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette. Kernal code MUST NOT write text bank `$1700` or above, except that SPRPUT and SPRPLOT write the sprites at `$2000`–`$2FFF` and SPRTURN writes the turned pictures at `$3000`–`$77FF`, and MUST NOT write the ROM `$D000`–`$FFFF`, or any address of the I/O page `$0800`–`$09FF` other than the switches, `BANKSEL` and the memory manager.
+Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries and the routines behind them, which MUST lie within `$E400`–`$E7FF`, the shape entries and the routines behind them, which MUST lie within `$DF8E`–`$E7FF`, and the sprite entries and the routines behind them, which MUST lie within `$E9C2`–`$EDFF`. It MUST NOT write `$FFFA`–`$FFFF`.
 
 #### Scenario: Vector bytes untouched
 - **GIVEN** a reset processor
@@ -240,7 +240,7 @@ Kernal text code MUST occupy `$F800` through `$FFEF`, except the block entries a
 - **THEN** `$EDF1`, `$EDF4`, `$EDF7`, `$EDFA` and `$EDFD` each hold a JMP opcode
 
 ### Requirement: Shared kernal include documents entries and zero page
-The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses, including `KWAIT` for WAIT at `$FCA8`, and for cursor column `$24`, row `$25`, packed color `$26`, key latch `$27`, video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$0802`–`$0805` and `$0854`/`$0855` in the I/O page, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`. It MUST emit no instruction bytes.
+The repository MUST ship `include/kernal.asm`. That file MUST comment each kernal jump-table and RDKEY address and MUST define `=` names for those addresses, including `KWAIT` for WAIT at `$FCA8`, and for cursor column `$24`, row `$25`, packed color `$26`, and key latch `$27`. It MUST emit no instruction bytes.
 
 #### Scenario: Include names CLS
 - **GIVEN** a reset processor
@@ -281,7 +281,7 @@ The repository MUST ship `include/kernal.asm`. That file MUST comment each kerna
 - **THEN** the assembled JSR operand is `$FF00`
 
 ### Requirement: COUT moves the cursor on Return and Backspace
-JSR to `$FDED` with A = `$0D` MUST set the column `$24` to 0 and move to the next row, scrolling the page and staying on row 23 when the row is 23 or more. A = `$08` MUST move back one column, or to column 79 of the row above at column 0, and stay at row 0 column 0. A = `$09` MUST write 1 to 4 spaces via CHROUT, advancing the cursor to the next column that is a multiple of 4; at column 0 it MUST write 4 spaces. None of these three bytes MUST be written as a glyph, and A MUST be kept. Any other byte MUST behave as CHROUT. CHROUT at `$FFD2` MUST still write `$0D`, `$08`, and `$09` as glyphs. When output is redirected, COUT MUST send `$09` to the output file without expansion, as it already does for `$0D` and `$08`.
+JSR to `$FDED` with A = `$0D` MUST set the column `$24` to 0 and move to the next row, scrolling the page and staying on row 23 when the row is 23 or more. A = `$08` MUST move back one column, or to column 79 of the row above at column 0, and stay at row 0 column 0. A = `$09` MUST write 1 to 4 spaces via CHROUT, advancing the cursor to the next column that is a multiple of 4; at column 0 it MUST write 4 spaces. None of these three bytes MUST be written as a glyph, and A MUST be kept.
 
 #### Scenario: Return starts the next row
 - **GIVEN** the cursor at column 0 row 0
@@ -406,3 +406,49 @@ CHROUT MUST return with X and Y as they were at entry.
 #### Scenario: Include names SPRTURN
 - **WHEN** a program uses `.include` of `include/kernal.asm` then `JSR KSPRTURN`
 - **THEN** the assembled JSR operand is `$EDF4`
+
+### Requirement: Only SETPAL writes the palette
+SETPAL MAY write the palette at text bank `$1300`–`$16FF`. Other kernal entry points MUST NOT write the palette.
+
+#### Scenario: Clearing the page keeps the palette
+- **WHEN** a program calls CLS
+- **THEN** text bank `$1300`–`$16FF` is unchanged
+
+### Requirement: The kernal writes only sprites above the palette
+Kernal code MUST NOT write text bank `$1700` or above, except that SPRPUT and SPRPLOT write the sprites at `$2000`–`$2FFF` and SPRTURN writes the turned pictures at `$3000`–`$77FF`.
+
+#### Scenario: Scrolling stays below the sprites
+- **WHEN** a program calls SCROLL
+- **THEN** text bank `$1700`–`$FFFF` is unchanged
+
+### Requirement: The kernal writes no ROM and no other device
+Kernal code MUST NOT write the ROM `$D000`–`$FFFF`, or any address of the I/O page `$0800`–`$09FF` other than the switches, `BANKSEL` and the memory manager.
+
+#### Scenario: A kernal call and the I/O page
+- **WHEN** a program calls CLS
+- **THEN** every store to `$0800`–`$09FF` is to a switch, `BANKSEL` or the memory manager
+- **AND** no store is to `$D000`–`$FFFF`
+
+### Requirement: Shared kernal include names switches and pointers
+`include/kernal.asm` MUST define `=` names for video mode `$28`, HPLOT X `$12`/`$13`, RAMWRT/RAMRD/PAGE2 at `$0802`–`$0805` and `$0854`/`$0855` in the I/O page, palette pointer `$0A/$0B`, RND seed `$0C/$0D`, and WRAP text pointer `$0E`/`$0F`.
+
+#### Scenario: Every address has a name
+- **WHEN** a reader looks for these addresses in `include/kernal.asm`
+- **THEN** each is the value of a `=` name
+
+### Requirement: COUT leaves other bytes to CHROUT
+COUT with any byte other than `$0D`, `$08` and `$09` MUST behave as CHROUT. CHROUT at `$FFD2` MUST still write `$0D`, `$08`, and `$09` as glyphs.
+
+#### Scenario: CHROUT writes a tab as a glyph
+- **GIVEN** the cursor at column 0 row 0
+- **WHEN** CHROUT writes `$09`
+- **THEN** column 0 of row 0 holds `$09`
+- **AND** the cursor is at column 1 row 0
+
+### Requirement: COUT sends control bytes to a file as they are
+When output is redirected, COUT MUST send `$09` to the output file without expansion, as it already does for `$0D` and `$08`.
+
+#### Scenario: Return and Backspace go to the file
+- **GIVEN** output is redirected to a file
+- **WHEN** COUT writes `$0D` and `$08`
+- **THEN** the bytes `$0D` and `$08` are written to the output file

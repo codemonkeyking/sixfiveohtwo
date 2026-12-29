@@ -50,7 +50,7 @@ The repository MUST include `examples/ttt.asm` that CLS/PLOT/CHROUT a 3×3 board
 - **AND** it contains `JSR $FFD5`
 
 ### Requirement: Color-wheel example fills one slot then SETPALs
-The repository MUST include `examples/wheel.asm` that fills glyph and color RAM so every cell uses palette slot 0 for both foreground and background, then JSRs `$FFDE` through a looping RGB table for that slot, BRKs between steps, and RTS when `$27` is set. The table MUST follow the visible spectrum: it starts at violet (about 380 nm), passes through blue, cyan, green, yellow, and orange, and ends at red (about 700 nm) before wrapping to violet, rather than stepping RGB channels around the full hue circle.
+The repository MUST include `examples/wheel.asm` that fills glyph and color RAM so every cell uses palette slot 0 for both foreground and background, then JSRs `$FFDE` through a looping RGB table for that slot, BRKs between steps, and RTS when `$27` is set.
 
 #### Scenario: Example names SETPAL and the fill
 - **WHEN** a reader opens `examples/wheel.asm`
@@ -75,3 +75,10 @@ The repository MUST include `examples/life.asm` that CLS the 80×24 page, paints
 - **AND** it reads `$27`
 - **AND** it contains the glyph `|`
 - **AND** it contains `Conway's Game of Life`
+
+### Requirement: The color wheel follows the visible spectrum
+The RGB table of `examples/wheel.asm` MUST follow the visible spectrum: it starts at violet (about 380 nm), passes through blue, cyan, green, yellow, and orange, and ends at red (about 700 nm) before wrapping to violet, rather than stepping RGB channels around the full hue circle.
+
+#### Scenario: The wheel wraps
+- **WHEN** `examples/wheel.asm` has shown the last row of its table, which is red
+- **THEN** the next color is the first row, which is violet

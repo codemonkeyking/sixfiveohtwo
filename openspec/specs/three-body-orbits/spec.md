@@ -7,7 +7,7 @@ Shows the Sun, Earth through Neptune, and Voyager 2 flying by gravity past the f
 ## Requirements
 
 ### Requirement: Orbits example maps three bodies onto the bitmap
-`examples/orbits.asm` MUST `.include` `include/kernal.asm`, JSR GRAPH, SETPAL distinct colors, and draw on two hires pages. Once, it MUST clear page 2 (bank 3) and draw the Sun there. Each frame it MUST plot Voyager 2's new position on page 2, JSR BCOPY to copy page 2 over page 1 (bank 2), and FOVAL Earth, Mars, Jupiter, Saturn, Uranus and Neptune on page 1, with `BANKSEL` 3 while drawing on page 2 and 2 while drawing on page 1. It MUST NOT draw Mercury or Venus. It MUST NOT BCLS per frame. Planets MUST move on circles at their real periods from their 1977-08-20 longitudes. The Sun MUST use a larger FOVAL radius than Jupiter, and Jupiter larger than Earth. The file MUST comment what it draws and why.
+`examples/orbits.asm` MUST `.include` `include/kernal.asm`, JSR GRAPH, SETPAL distinct colors, and draw on two hires pages. Once, it MUST clear page 2 (bank 3) and draw the Sun there. Each frame it MUST plot Voyager 2's new position on page 2, JSR BCOPY to copy page 2 over page 1 (bank 2), and FOVAL Earth, Mars, Jupiter, Saturn, Uranus and Neptune on page 1, with `BANKSEL` 3 while drawing on page 2 and 2 while drawing on page 1. It MUST NOT draw Mercury or Venus. It MUST NOT BCLS per frame.
 
 #### Scenario: First frame paints the Sun on aux
 - **GIVEN** a computer with kernal loaded
@@ -41,7 +41,7 @@ After each frame the program MUST BRK. When KEYLAT is non-zero it MUST JSR TEXT 
 - **AND** the program returns
 
 ### Requirement: Voyager follows the 1977 mission timeline
-`examples/orbits.asm` MUST move Voyager 2 by fixed-point integration of the Sun's gravity on a heliocentric position and velocity, starting at Earth on 1977-08-20 with a fixed launch velocity, timed by the mission clock in Earth years. Voyager MUST pass within 0.05 AU of Jupiter between 1.84 and 1.94 years (real: 1.89), of Saturn between 3.97 and 4.07 years (real: 4.02), of Uranus between 8.38 and 8.48 years (real: 8.43), and of Neptune between 11.96 and 12.06 years (real: 12.01). Jupiter's, Saturn's, Uranus's and Neptune's periods MUST match 11.86, 29.46, 84.01 and 164.8 Earth years to within 0.5%.
+`examples/orbits.asm` MUST move Voyager 2 by fixed-point integration of the Sun's gravity on a heliocentric position and velocity, starting at Earth on 1977-08-20 with a fixed launch velocity, timed by the mission clock in Earth years. Voyager MUST pass within 0.05 AU of Jupiter between 1.84 and 1.94 years (real: 1.89), of Saturn between 3.97 and 4.07 years (real: 4.02), of Uranus between 8.38 and 8.48 years (real: 8.43), and of Neptune between 11.96 and 12.06 years (real: 12.01).
 
 #### Scenario: Voyager meets Jupiter
 - **WHEN** the mission clock runs from 1.84 to 1.94 years
@@ -211,3 +211,31 @@ Each frame of `examples/orbits.asm` MUST take 107,000 cycles, give or take 1 per
 #### Scenario: Frames with and without a label
 - **WHEN** a frame draws the label of a flyby, and another only the planets
 - **THEN** both take the same time
+
+### Requirement: Planets move at their real periods
+In `examples/orbits.asm` planets MUST move on circles at their real periods from their 1977-08-20 longitudes.
+
+#### Scenario: The first day
+- **WHEN** the mission clock is 0
+- **THEN** each planet is drawn at its longitude of 1977-08-20
+
+### Requirement: Disks show which body is larger
+In `examples/orbits.asm` the Sun MUST use a larger FOVAL radius than Jupiter, and Jupiter larger than Earth.
+
+#### Scenario: Radii in order
+- **WHEN** a reader compares the FOVAL radii in `examples/orbits.asm`
+- **THEN** that of the Sun is larger than that of Jupiter, and that of Jupiter larger than that of Earth
+
+### Requirement: Orbits example says what it draws
+The file `examples/orbits.asm` MUST comment what it draws and why.
+
+#### Scenario: A reader opens the example
+- **WHEN** a reader opens `examples/orbits.asm`
+- **THEN** its comments say what is drawn and why
+
+### Requirement: The planets Voyager meets keep their periods
+Jupiter's, Saturn's, Uranus's and Neptune's periods MUST match 11.86, 29.46, 84.01 and 164.8 Earth years to within 0.5%.
+
+#### Scenario: Jupiter and Saturn keep their periods
+- **WHEN** a model of Jupiter's and Saturn's phase steps runs for one full orbit
+- **THEN** each takes 11.86 and 29.46 Earth years within 0.5%

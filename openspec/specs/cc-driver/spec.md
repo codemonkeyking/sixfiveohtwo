@@ -7,7 +7,7 @@
 ## Requirements
 
 ### Requirement: cc runs the stages the input needs
-`cc file.c` MUST queue `cpp`, then `mcc`, then `asm`, so the shell runs them in order after `cc` returns, and the result MUST be a load image (ADR 0066) at the `-o` path, or `a.out` in the current directory. `cc file.asm` MUST queue `asm` only. A full build MUST keep its intermediate files beside the source as `.name.i` and `.name.asm`, so it never overwrites a `name.asm` written by hand; `-E` and `-S` MUST leave `name.i` and `name.asm`. The files MUST be left in place. Any other extension MUST print a usage line, exit nonzero and write nothing.
+`cc file.c` MUST queue `cpp`, then `mcc`, then `asm`, so the shell runs them in order after `cc` returns, and the result MUST be a load image (ADR 0066) at the `-o` path, or `a.out` in the current directory. `cc file.asm` MUST queue `asm` only. Any other extension MUST print a usage line, exit nonzero and write nothing.
 
 #### Scenario: Compile a C file
 - **GIVEN** a root holding `hi.c` and the `cpp`, `mcc` and `asm` images in `/bin`
@@ -93,3 +93,12 @@ Each stage that `cc` or `run` starts MUST show its place among those that run, i
 #### Scenario: Quiet
 - **WHEN** the operator enters `cc -q -o hi src/hi.c`
 - **THEN** the next line is the prompt
+
+### Requirement: cc leaves its intermediate files
+A full build MUST keep its intermediate files beside the source as `.name.i` and `.name.asm`, so it never overwrites a `name.asm` written by hand; `-E` and `-S` MUST leave `name.i` and `name.asm`. The files MUST be left in place.
+
+#### Scenario: A file written by hand is safe
+- **GIVEN** a root holding `hi.c` and a `hi.asm` written by hand
+- **WHEN** the operator enters `cc hi.c`
+- **THEN** `hi.asm` is unchanged
+- **AND** `.hi.i` and `.hi.asm` exist

@@ -28,7 +28,7 @@ A store to `MMCMD` MUST carry out the command before the next instruction and MU
 - **THEN** a load from `$D085` returns `$04`
 
 ### Requirement: Five commands move bank memory
-Command `$00` (stash) MUST copy `MMLEN` bytes from main `MMMAIN` to bank `MMBANK` at `MMOFF`. Command `$01` (fetch) MUST copy from the bank to main. Command `$02` (fill) MUST write `MMFILL` to `MMLEN` bank bytes from `MMOFF`. Command `$03` (move) MUST copy `MMLEN` bytes inside the bank from `MMOFF` to `MMDST` as if through a temporary buffer, so overlapping ranges keep their source. Command `$04` (copy) MUST copy `MMLEN` bytes from bank `MMBANK` at `MMOFF` to bank `MMDBANK` at `MMDST`; when the two banks are the same it MUST behave as move.
+Command `$00` (stash) MUST copy `MMLEN` bytes from main `MMMAIN` to bank `MMBANK` at `MMOFF`. Command `$01` (fetch) MUST copy from the bank to main. Command `$02` (fill) MUST write `MMFILL` to `MMLEN` bank bytes from `MMOFF`. Command `$03` (move) MUST copy `MMLEN` bytes inside the bank from `MMOFF` to `MMDST` as if through a temporary buffer, so overlapping ranges keep their source. Command `$04` (copy) MUST copy `MMLEN` bytes from bank `MMBANK` at `MMOFF` to bank `MMDBANK` at `MMDST`.
 
 #### Scenario: Stash a glyph
 - **GIVEN** a computer with main `$0026` holding `$70`
@@ -209,3 +209,11 @@ Where a command reads main memory at `$D000`–`$FFFF`, it MUST read what a load
 - **GIVEN** a program with 16 bytes at `$3000` and a store to `$080B` made
 - **WHEN** it copies them to `$D000` with command 5, stores to `$0809`, copies `$D000` to `$3100` and stores to `$0808`
 - **THEN** `$3100` holds the 16 bytes
+
+### Requirement: Copy within one bank behaves as move
+When `MMBANK` and `MMDBANK` are the same, command `$04` (copy) MUST behave as command `$03` (move).
+
+#### Scenario: Copy with overlap
+- **GIVEN** text bank `$0450` is `$41` and `$0400` is `$20`
+- **WHEN** a program copies 1840 bytes from bank 1 `$0450` to bank 1 `$0400`
+- **THEN** text bank `$0400` is `$41`
