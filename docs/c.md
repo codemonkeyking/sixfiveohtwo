@@ -11,6 +11,8 @@ make run          # mounts examples/ as /
 /$ cplot          # hires XOR pattern until a key
 /$ snake          # text-mode snake: arrows or WASD, Esc or q quits
 /$ quarry         # text-mode falling blocks: arrows or WASD move, turn and lower a stone, space drops it, P pauses, Esc or q quits; the best scores stay in /lib/quarry.best
+/$ chess          # chess against the machine: arrows and Return or the mouse choose squares; N new game, S changes sides, U takes a move back, L and 1 to 6 set the level, Space has the machine move now, Q quits
+/$ chess -t       # the same on the text page: type e2e4, or e7e8n for a knight, and Return; the commands need Return too
 /$ swarm          # hires sprite game: hold an arrow to fly (in a terminal A/D steer, S stops), space fires, Esc or q quits
 /$ clock          # hires analog clock with the date and time on top; any key quits
 /$ carols         # twenty Christmas songs for organ in random order; any key quits
