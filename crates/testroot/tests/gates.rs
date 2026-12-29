@@ -1,11 +1,12 @@
-//! The table of scripts/gates.sh (ADR 0142, 0197), and the workflows (ADR 0184).
+//! The table of scripts/gates.sh (ADR 0142, 0197, 0199), and the workflows (ADR 0184).
 
 use std::io::Write;
 use std::process::{Command, Stdio};
 
 use six_testroot::repository;
 
-const ALL: &str = "test lint bdd";
+const ALL: &str = "test lint bdd specs";
+const CODE: &str = "test lint bdd";
 
 fn classify(files: &[&str]) -> String {
     ask("scripts/gates.sh", "--classify", files)
@@ -42,20 +43,22 @@ fn ask(script: &str, option: &str, lines: &[&str]) -> String {
 #[test]
 fn the_changed_files_choose_the_gates() {
     for (files, want) in [
+        (&["docs/backlog.md", "README.md", "AGENTS.md"][..], ""),
+        (&["openspec/specs/brk/spec.md"], "specs"),
+        (&["openspec/changes/x/tasks.md", "docs/a.md"], "specs"),
         (
-            &[
-                "docs/backlog.md",
-                "openspec/specs/brk/spec.md",
-                "README.md",
-                "AGENTS.md",
-            ][..],
-            "",
+            &["openspec/specs/brk/spec.md", "rom/kernal.asm"],
+            "test bdd specs",
+        ),
+        (
+            &["openspec/specs/brk/spec.md", "crates/cpu/src/lib.rs"],
+            ALL,
         ),
         (&[".agents/skills/x.md", ".claude/skills/y.md"], ""),
-        (&["crates/cpu/src/lib.rs"], ALL),
-        (&["crates/sound/testdata/mono44100.mp3"], ALL),
-        (&["Cargo.toml"], ALL),
-        (&["Cargo.lock", "docs/a.md"], ALL),
+        (&["crates/cpu/src/lib.rs"], CODE),
+        (&["crates/sound/testdata/mono44100.mp3"], CODE),
+        (&["Cargo.toml"], CODE),
+        (&["Cargo.lock", "docs/a.md"], CODE),
         (&["mise.toml"], ALL),
         (&["Makefile"], ALL),
         (&["rom/kernal.asm"], "test bdd"),
@@ -65,7 +68,10 @@ fn the_changed_files_choose_the_gates() {
         (&["features/os-shell.feature"], "bdd"),
         (&["features/c-testsuite.skip"], "bdd"),
         (&["features/os-shell.feature", "rom/shell.asm"], "test bdd"),
-        (&["features/os-shell.feature", "crates/rom/src/lib.rs"], ALL),
+        (
+            &["features/os-shell.feature", "crates/rom/src/lib.rs"],
+            CODE,
+        ),
         (&[".github/workflows/pull-request-checks.yml"], ALL),
         (&["scripts/gates.sh", "docs/a.md"], ALL),
         (&[".husky/pre-commit"], ALL),
@@ -178,6 +184,39 @@ fn the_check_on_macos_has_a_choice_of_its_own() {
     assert!(job.contains("if: needs.changes.outputs.macos == 'true'"));
     assert!(text.contains("macos: ${{ steps.gates.outputs.macos }}"));
     assert!(text.contains("scripts/gates.sh --macos"));
+}
+
+/// Another version may know other rules, so all places name one (ADR 0199).
+#[test]
+fn one_version_of_openspec_is_pinned() {
+    let pin = |file: &str, before: &str| {
+        let text = std::fs::read_to_string(repository().join(file)).unwrap();
+        let line = text
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(before));
+        let line = line.unwrap_or_else(|| panic!("{file} has no {before:?}"));
+        line.trim().trim_matches('"').to_owned()
+    };
+    let version = pin(".claude/hooks/install-openspec.sh", "OPENSPEC_VERSION=");
+    assert!(
+        version.starts_with(|c: char| c.is_ascii_digit()),
+        "{version}"
+    );
+    assert_eq!(pin("Makefile", "OPENSPEC_VERSION :="), version);
+    let workflow = ".github/workflows/pull-request-checks.yml";
+    assert_eq!(pin(workflow, "OPENSPEC_VERSION:"), version);
+}
+
+#[test]
+fn the_check_of_the_specs_follows_the_table() {
+    let text = workflow("pull-request-checks.yml");
+    let job = text.split("\n  specs:\n").nth(1).expect("no job specs");
+    assert!(job.contains("if: needs.changes.outputs.specs == 'true'"));
+    assert!(job.contains("make specs"));
+    assert!(text.contains("specs: ${{ steps.gates.outputs.specs }}"));
+    // When the files cannot be read, and in the loop that hands on the choice.
+    assert!(!text.contains("\"test lint bdd\""), "a list without specs");
+    assert!(text.contains("for g in test lint bdd specs; do"));
 }
 
 /// The owner of a tag can move it to other code (ADR 0163).

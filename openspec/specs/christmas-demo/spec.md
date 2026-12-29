@@ -341,7 +341,7 @@ Each puff of smoke MUST leave the chimney nearly white and grow and darken throu
 - **THEN** it prints `xmas: cannot read the scene` on the text page and returns
 
 ### Requirement: Santa rides the last train
-For the last song the train MUST have, behind the locomotive and the tender, a mail car with the word `MAIL`, a passenger car with Santa at its window, a stock car with four reindeer whose first has a red nose, and the caboose, and no presents. The cars MUST change while no part of the train is on the page, and MUST stay to the end of the show. The change MUST come early enough that the whole of this train is on the page before the last song ends, whichever song that is, and no more than 10 seconds before the end of the song before it.
+For the last song the train MUST have, behind the locomotive and the tender, a mail car with the word `MAIL`, a passenger car with Santa at its window, a stock car with four reindeer whose first has a red nose, and the caboose, and no presents. The cars MUST change while no part of the train is on the page, and MUST stay to the end of the show.
 
 #### Scenario: The finale
 - **WHEN** `xmas` plays its last song
@@ -393,3 +393,10 @@ During the songs `xmas` MUST finish 7,200 passes in no more than 7,202 ticks, Sa
 #### Scenario: A minute of a song
 - **WHEN** `xmas` has shown 7,200 frames and shows 7,200 more
 - **THEN** they take at most 7,202 ticks
+
+### Requirement: The last train comes in time
+The change to the last train MUST come early enough that the whole of this train is on the page before the last song ends, whichever song that is, and no more than 10 seconds before the end of the song before it.
+
+#### Scenario: Not before its time
+- **WHEN** the song before the last has more than 10 seconds to go
+- **THEN** the train still has the cars it had before

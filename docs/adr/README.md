@@ -202,3 +202,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0196](0196-chess-against-the-machine.md) | Chess against the machine, with moves and search in assembly | Accepted |
 | [0197](0197-macos-check-when-needed.md) | The check on macOS runs when a change can matter to it | Accepted |
 | [0198](0198-a-card-for-every-lunar-year.md) | A card for every lunar year, from a table, with animals as data | Accepted |
+| [0199](0199-a-strict-check-of-the-specs.md) | A strict check of the specs, as a fourth gate | Accepted |

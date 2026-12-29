@@ -17,6 +17,7 @@ permissions:
 env:
   RUST_VERSION: "1.100.1"
   CARGO_LLVM_COV_VERSION: "0.9.4"
+  OPENSPEC_VERSION: "2.3.0"
 
 jobs:
   # Chooses the jobs the changed files can affect, with the same table the
@@ -28,6 +29,7 @@ jobs:
       test: ${{ steps.gates.outputs.test }}
       lint: ${{ steps.gates.outputs.lint }}
       bdd: ${{ steps.gates.outputs.bdd }}
+      specs: ${{ steps.gates.outputs.specs }}
       macos: ${{ steps.gates.outputs.macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -39,17 +41,17 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          gates="test lint bdd"
+          gates="test lint bdd specs"
           macos=true
           if [ "$EVENT" = "pull_request" ]; then
             if files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
-              gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd"
+              gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd specs"
               macos="$(printf '%s\n' "$files" | sh scripts/gates.sh --macos)" || macos=true
             fi
           fi
           echo "changed-file gates: ${gates:-none}, macos: $macos"
           echo "macos=$macos" >> "$GITHUB_OUTPUT"
-          for g in test lint bdd; do
+          for g in test lint bdd specs; do
             case " $gates " in
               *" $g "*) echo "$g=true" >> "$GITHUB_OUTPUT" ;;
               *) echo "$g=false" >> "$GITHUB_OUTPUT" ;;
@@ -133,6 +135,18 @@ jobs:
       # committed). `make bdd` then runs it with the features.
       - run: make c-testsuite-fetch
       - run: make bdd
+
+  # The strict check of the specs and the open changes. The ruleset does not
+  # require it yet (ADR 0199).
+  specs:
+    needs: changes
+    if: needs.changes.outputs.specs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install OpenSpec
+        run: npm install -g --silent "@fission-ai/openspec@$OPENSPEC_VERSION"
+      - run: make specs
 
   # What only macOS compiles, and the app (ADR 0163). The ruleset does not
   # require it. A pull request runs it only for files that macOS builds

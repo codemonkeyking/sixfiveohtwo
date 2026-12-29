@@ -7,7 +7,7 @@ The created computer's I/O page at `$0800`–`$09FF`, read-only ROM from `$D000`
 ## Requirements
 
 ### Requirement: The I/O page holds the soft switches
-`$0800`–`$09FF` MUST be the I/O page. Stores to `$0802`/`$0803` (RAMRD off/on), `$0804`/`$0805` (RAMWRT off/on), and `$0854`/`$0855` (PAGE2 off/on) MUST set those switches. Loads from `$0813`, `$0814`, and `$081C` MUST return `$80` when RAMRD, RAMWRT, or PAGE2 is on and `$00` when it is off. Loads MUST NOT change a switch. Stores to other I/O-page addresses MUST change nothing. Registers MUST keep the low byte they had at `$D000`: `$0870` holds `BANKSEL` and `$0880`–`$088B` the memory manager. `$C000`–`$C0FF` MUST be ordinary RAM.
+`$0800`–`$09FF` MUST be the I/O page. Stores to `$0802`/`$0803` (RAMRD off/on), `$0804`/`$0805` (RAMWRT off/on), and `$0854`/`$0855` (PAGE2 off/on) MUST set those switches. Loads from `$0813`, `$0814`, and `$081C` MUST return `$80` when RAMRD, RAMWRT, or PAGE2 is on and `$00` when it is off. Loads MUST NOT change a switch. `$C000`–`$C0FF` MUST be ordinary RAM.
 
 #### Scenario: RAMWRT through the I/O page
 - **GIVEN** a computer
@@ -159,3 +159,18 @@ For every seed, RND MUST leave in `$0C`/`$0D` the seed after `x ^= x << 7`, `x ^
 #### Scenario: Every seed
 - **WHEN** RND is called with each of the 65,536 seeds
 - **THEN** the seed and A are those of the definition
+
+### Requirement: Other addresses of the I/O page change nothing
+Stores to I/O-page addresses that hold no switch or register MUST change nothing.
+
+#### Scenario: A store beside the switches
+- **GIVEN** a computer with RAMRD, RAMWRT and PAGE2 off
+- **WHEN** a program stores `$FF` at `$0806`
+- **THEN** loads from `$0813`, `$0814` and `$081C` return `$00`
+
+### Requirement: Registers keep their low byte in the I/O page
+Registers MUST keep the low byte they had at `$D000`: `$0870` holds `BANKSEL` and `$0880`–`$088B` the memory manager.
+
+#### Scenario: The bank register
+- **WHEN** a program stores 3 at `$0870`
+- **THEN** `BANKSEL` is 3

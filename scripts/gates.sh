@@ -1,5 +1,5 @@
 #!/bin/sh
-# Local commit gates, chosen from the staged files (ADR 0080, ADR 0142).
+# Local commit gates, chosen from the staged files (ADR 0080, ADR 0142, ADR 0199).
 #
 #   scripts/gates.sh            run the gates the staged files can affect
 #   scripts/gates.sh --classify read file names on stdin, print the gates
@@ -11,23 +11,27 @@
 # empty change list, or a change to the gates themselves runs everything.
 set -e
 
-every="test lint bdd"
+every="test lint bdd specs"
 
 classify() {
-  test=0 lint=0 bdd=0 seen=0
+  test=0 lint=0 bdd=0 specs=0 seen=0
   while IFS= read -r f || [ -n "$f" ]; do
     [ -n "$f" ] || continue
     seen=1
     case "$f" in
       # Prose and agent configuration: nothing in the build reads them.
-      docs/*|openspec/*|.agents/*|.claude/*|README.md|AGENTS.md) ;;
+      docs/*|.agents/*|.claude/*|README.md|AGENTS.md) ;;
+      # Only the strict check of OpenSpec reads these.
+      openspec/*) specs=1 ;;
       # Only the runner of the features reads these.
       features/*) bdd=1 ;;
       # 6502 and C sources: the linter does not read them.
       rom/*|include/*|examples/*) test=1 bdd=1 ;;
-      # The code, what pins and builds it, the gates, the hooks, the workflow,
-      # and anything unrecognized.
-      *) test=1 lint=1 bdd=1 ;;
+      # The code, and what it depends on.
+      crates/*|Cargo.toml|Cargo.lock) test=1 lint=1 bdd=1 ;;
+      # What pins the tools, the gates, the hooks, the workflow, and anything
+      # unrecognized.
+      *) test=1 lint=1 bdd=1 specs=1 ;;
     esac
   done
   if [ "$seen" = 0 ]; then
@@ -38,6 +42,7 @@ classify() {
   [ "$test" = 1 ] && out="$out test"
   [ "$lint" = 1 ] && out="$out lint"
   [ "$bdd" = 1 ] && out="$out bdd"
+  [ "$specs" = 1 ] && out="$out specs"
   echo "${out# }"
 }
 
@@ -80,9 +85,4 @@ if [ -z "$gates" ]; then
   exit 0
 fi
 echo "gates: running $gates (GATES=all runs every gate)"
-if [ "$gates" = "$every" ]; then
-  exec make check
-fi
-for gate in $gates; do
-  make "$gate"
-done
+exec make check CHECKS="$gates"

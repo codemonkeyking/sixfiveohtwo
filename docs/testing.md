@@ -20,6 +20,7 @@ A bug starts with a test that shows it. To make code easy to test, keep rules ap
 | `/$ tdd a_test.c b_test.asm` | These files |
 | `make coverage` | The same as `make tdd`, and which lines they ran; `T=` works too |
 | `make test` | Everything, and also these suites, one machine each |
+| `make check` | All four gates: `make test`, `make lint`, `make bdd` and `make specs`, the strict check of `openspec/` ([ADR 0199](adr/0199-a-strict-check-of-the-specs.md)) |
 
 `tdd` shows a line for each file, and of one that fails what was wrong. It goes on after a file that fails, does not build or ends early. Its exit status is 1 if anything failed.
 

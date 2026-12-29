@@ -6,6 +6,8 @@ SHELL := /bin/bash
 
 COVER_FLOOR := 90
 CARGO       ?= cargo
+# The same version as in .claude/hooks/install-openspec.sh and the workflow.
+OPENSPEC_VERSION := 2.3.0
 
 ifdef NO_COLOR
 USE_COLOR := 0
@@ -41,7 +43,7 @@ ICON_HELP := 📖
 
 EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin paint ttt
 
-.PHONY: help tools library coverage test lint fmt bdd check dmg functional functional-rom c-testsuite c-testsuite-fetch run debug vscode $(EXAMPLES)
+.PHONY: help tools library coverage test lint fmt bdd specs check dmg functional functional-rom c-testsuite c-testsuite-fetch run debug vscode $(EXAMPLES)
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -61,11 +63,14 @@ library: ## Pack the library of mini-C only, to try an edit of it (make tools be
 # Their output stays in target/gate until the next run. With LIVE=1, as in CI, it
 # is shown as it comes (ADR 0194).
 LIVE       ?= $(CI)
-TEST_PARTS := test-cover test-examples
-LINT_PARTS := lint-format lint-clippy
-BDD_PARTS  := bdd-features
+PARTS_test  := test-cover test-examples
+PARTS_lint  := lint-format lint-clippy
+PARTS_bdd   := bdd-features
+PARTS_specs := specs-strict
+# What make check runs; the commit hook names fewer (scripts/gates.sh).
+CHECKS     := test lint bdd specs
 GATE_LOGS  := target/gate
-.PHONY: $(TEST_PARTS) $(LINT_PARTS) $(BDD_PARTS)
+.PHONY: $(PARTS_test) $(PARTS_lint) $(PARTS_bdd) $(PARTS_specs)
 
 define AT_ONCE
 @printf '$(C_CYAN)$(ICON_GO)$(C_RESET)  $(C_BOLD)$(ICON_TEST)  make $@$(C_RESET)\n'
@@ -97,16 +102,19 @@ exit "$$fail"
 endef
 
 test: ## Run the tests with 90% line coverage, and those of the C examples
-	$(call AT_ONCE,$(TEST_PARTS))
+	$(call AT_ONCE,$(PARTS_test))
 
 lint: ## Check the format, and run clippy
-	$(call AT_ONCE,$(LINT_PARTS))
+	$(call AT_ONCE,$(PARTS_lint))
 
 bdd: ## Run the Gherkin features, and the c-testsuite if it has been fetched
-	$(call AT_ONCE,$(BDD_PARTS))
+	$(call AT_ONCE,$(PARTS_bdd))
 
-check: ## Run test, lint and bdd at once
-	$(call AT_ONCE,$(LINT_PARTS) $(TEST_PARTS) $(BDD_PARTS))
+specs: ## Check the specs and open changes with OpenSpec, strictly (ADR 0199)
+	$(call AT_ONCE,$(PARTS_specs))
+
+check: ## Run test, lint, bdd and specs at once
+	$(call AT_ONCE,$(foreach check,$(CHECKS),$(PARTS_$(check))))
 
 fmt: ## Format the code
 	@$(CARGO) fmt --all
@@ -127,6 +135,15 @@ test-examples: # they test C and 6502 code, for minutes if not optimized
 
 bdd-features: # FEATURES=text runs the scenarios whose file and name hold the text (ADR 0141)
 	@$(CARGO) test --quiet --locked --release --package six-features -- --nocapture
+
+specs-strict: # --all is the specs and the open changes, not the archive
+	@have="$$(openspec --version 2>/dev/null)"; \
+	if [ "$$have" != "$(OPENSPEC_VERSION)" ]; then \
+		echo "make specs needs openspec $(OPENSPEC_VERSION), and found $${have:-none}:"; \
+		echo "  npm install -g @fission-ai/openspec@$(OPENSPEC_VERSION)"; \
+		exit 1; \
+	fi
+	@openspec validate --all --strict --no-interactive
 
 FUNCTIONAL_ROM     := crates/cpu/testdata/6502_functional_test.bin
 FUNCTIONAL_ROM_URL := https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/6502_functional_test.bin

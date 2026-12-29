@@ -192,7 +192,7 @@ The OS MUST offer a `screen` syscall. With A nonzero, a terminal session MUST re
 - **THEN** the shell prompt `/$ ` appears and the session stays open
 
 ### Requirement: A path runs that file
-A command word that contains `/` MUST run the file at that path, resolved from the current directory, without searching `/bin`. A path ending in `.asm` MUST be assembled at its origin, with `.include` resolved from that file's directory. A path ending in `.c` MUST be compiled with the `six` target, with `#include "..."` resolved from that file's directory, and loaded as a binary. Any other path MUST load as a binary whose first two bytes are its load address. The program MUST get its arguments as a `/bin` program does.
+A command word that contains `/` MUST run the file at that path, resolved from the current directory, without searching `/bin`. A path ending in `.asm` MUST be assembled at its origin, with `.include` resolved from that file's directory. A path ending in `.c` MUST be compiled with the `six` target, with `#include "..."` resolved from that file's directory, and loaded as a binary. Any other path MUST load as a binary whose first two bytes are its load address.
 
 #### Scenario: Run an assembly file by relative path
 - **GIVEN** a root holding `games/hi.asm`, which prints `HI` with COUT and returns
@@ -437,7 +437,7 @@ When the shell assembles an `.asm` file, an `.include` path that starts with `/`
 - **THEN** it fails to assemble and nothing outside the root is read
 
 ### Requirement: The shell runs queued command lines
-A program MUST be able to queue command lines (up to 16, 79 characters each) through a syscall, and the queue MUST be held in the machine's own memory (an aux bank), not by the host. The syscall MUST fail with `EFBIG` and leave the queue unchanged when the queue is full or the line is too long. When the program returns, the shell MUST echo and run each queued line in order as if typed, with redirection and pipes. The shell MUST discard the rest of the queue after a line that ends with an error or a nonzero status, and MUST print a prompt after the last one.
+A program MUST be able to queue command lines (up to 16, 79 characters each) through a syscall. The syscall MUST fail with `EFBIG` and leave the queue unchanged when the queue is full or the line is too long. When the program returns, the shell MUST echo and run each queued line in order as if typed, with redirection and pipes. The shell MUST discard the rest of the queue after a line that ends with an error or a nonzero status, and MUST print a prompt after the last one.
 
 #### Scenario: Two lines run
 - **GIVEN** a program that queues `echo one` and `echo two`
@@ -988,3 +988,18 @@ A word of a block in a wrong place MUST print `misplaced` and the word. A block 
 #### Scenario: No end
 - **WHEN** the operator enters `if ls ; then ls`
 - **THEN** both lists are printed, and then `missing fi`
+
+### Requirement: A program run by path gets its arguments
+A program that is run by its path MUST get its arguments as a `/bin` program does.
+
+#### Scenario: Arguments of an assembly file
+- **GIVEN** a root holding `args.asm`, which prints its argument text
+- **WHEN** the operator enters `./args.asm one two`
+- **THEN** the screen shows `one two`
+
+### Requirement: The machine holds the queue of command lines
+The queue of command lines MUST be held in the machine's own memory (an aux bank), not by the host.
+
+#### Scenario: A queued line is in a bank
+- **WHEN** a program queues `echo one`
+- **THEN** an aux bank holds the text `echo one`

@@ -520,7 +520,7 @@ When a GO program stops for any reason, the monitor MUST set `VIDMOD` to `$00` b
 - **AND** the register line is on the text page
 
 ### Requirement: A bank prefix reaches the aux banks
-An address written as `n/addr`, where `n` is 0–3, MUST name offset `addr` of aux bank `n`, and `0/addr` MUST name main memory. `n/start.end` MUST dump that bank range with each row starting `n/` and the address, `n/addr` MUST examine one byte, and `n/addr: bytes` MUST deposit into the bank. An address with no prefix MUST stay main memory. Bank lines MUST be served by firmware code with no host request, and MUST NOT change registers or main memory (except `0/` deposits). A malformed line MUST print `invalid command: ` and the line.
+An address written as `n/addr`, where `n` is 0–3, MUST name offset `addr` of aux bank `n`, and `0/addr` MUST name main memory. `n/start.end` MUST dump that bank range with each row starting `n/` and the address, `n/addr` MUST examine one byte, and `n/addr: bytes` MUST deposit into the bank. An address with no prefix MUST stay main memory. A malformed line MUST print `invalid command: ` and the line.
 
 #### Scenario: Dump the text bank
 - **GIVEN** text bank `$2000`–`$2001` holds `$48 $49`
@@ -598,3 +598,10 @@ While a program that `G`, `S` or `N` runs waits in `RDKEY`, the next typed key M
 - **GIVEN** a program at `$0A00` that calls `RDKEY`
 - **WHEN** the operator enters `G A00` and types `k`
 - **THEN** the program returns with `$6B` in the accumulator
+
+### Requirement: The firmware serves bank lines
+Bank lines MUST be served by firmware code with no host request, and MUST NOT change registers or main memory (except `0/` deposits).
+
+#### Scenario: A bank deposit leaves the rest alone
+- **WHEN** the operator enters `1/2000: 48`
+- **THEN** registers and main memory are unchanged
