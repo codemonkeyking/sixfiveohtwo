@@ -1,4 +1,4 @@
-//! The table of scripts/gates.sh (ADR 0142), and the workflows (ADR 0184).
+//! The table of scripts/gates.sh (ADR 0142, 0197), and the workflows (ADR 0184).
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -8,14 +8,23 @@ use six_testroot::repository;
 const ALL: &str = "test lint bdd";
 
 fn classify(files: &[&str]) -> String {
-    ask("scripts/gates.sh", files)
+    ask("scripts/gates.sh", "--classify", files)
 }
 
-/// What a script answers to `--classify` and these lines.
-fn ask(script: &str, lines: &[&str]) -> String {
+/// Whether these files need the check on macOS (ADR 0197).
+fn macos(files: &[&str]) -> bool {
+    match ask("scripts/gates.sh", "--macos", files).as_str() {
+        "true" => true,
+        "false" => false,
+        other => panic!("{files:?}: {other:?}"),
+    }
+}
+
+/// What a script answers to an option and these lines.
+fn ask(script: &str, option: &str, lines: &[&str]) -> String {
     let mut child = Command::new("sh")
         .arg(repository().join(script))
-        .arg("--classify")
+        .arg(option)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -69,6 +78,59 @@ fn the_changed_files_choose_the_gates() {
     }
 }
 
+#[test]
+fn only_what_macos_builds_differently_needs_its_check() {
+    for (files, want) in [
+        (&["crates/window/src/dock.rs"][..], true),
+        (&["crates/speaker/src/lib.rs"], true),
+        (&["crates/sound/src/lib.rs"], true),
+        (&["crates/bundle/src/main.rs"], true),
+        (&["crates/six/src/install.rs"], true),
+        (&["crates/tty/src/lib.rs"], true),
+        (&["scripts/dmg.sh"], true),
+        (&["Cargo.toml"], true),
+        (&["Cargo.lock", "docs/a.md"], true),
+        (&["crates/cpu/Cargo.toml"], true),
+        (&["Makefile"], true),
+        (&["mise.toml"], true),
+        (&[".github/workflows/pull-request-checks.yml"], true),
+        (&["notes.txt"], true),
+        (&["crates/cpu/src/lib.rs", "crates/window/src/run.rs"], true),
+        (&["crates/cpu/src/lib.rs"], false),
+        (&["crates/soundtest/src/lib.rs"], false),
+        (&["rom/kernal.asm", "include/os.asm"], false),
+        (&["examples/bin/mcc", "features/os-shell.feature"], false),
+        (&["docs/a.md", "README.md", ".claude/skills/y.md"], false),
+        // The app has a copy of these, whatever they say.
+        (&["NOTICE", "LICENSE"], false),
+        // An empty list may be one that could not be read.
+        (&[], true),
+    ] {
+        assert_eq!(macos(files), want, "{files:?}");
+    }
+}
+
+/// A crate that gets code of its own for macOS must get into the table.
+#[test]
+fn every_crate_with_code_for_macos_needs_its_check() {
+    let out = Command::new("git")
+        .args([
+            "grep",
+            "-lE",
+            r#"cfg\(.*target_os = "macos""#,
+            "--",
+            "crates/*/src/*.rs",
+        ])
+        .current_dir(repository())
+        .output()
+        .unwrap();
+    let files = String::from_utf8(out.stdout).unwrap();
+    assert!(files.contains("crates/window/src/lib.rs"), "{files:?}");
+    for file in files.lines() {
+        assert!(macos(&[file]), "{file} has code for macOS only");
+    }
+}
+
 /// Lines are the conclusion of a job, its number of steps and its name.
 #[test]
 fn a_run_is_repeated_only_when_runners_were_missing() {
@@ -86,7 +148,11 @@ fn a_run_is_repeated_only_when_runners_were_missing() {
         (&["success 5 changes", "skipped 0 macos"], ""),
         (&[], ""),
     ] {
-        assert_eq!(ask("scripts/rerun.sh", jobs), want, "{jobs:?}");
+        assert_eq!(
+            ask("scripts/rerun.sh", "--classify", jobs),
+            want,
+            "{jobs:?}"
+        );
     }
 }
 
@@ -102,6 +168,16 @@ fn the_rerun_uses_the_code_of_main_only() {
 fn workflow(name: &str) -> String {
     let path = repository().join(".github/workflows").join(name);
     std::fs::read_to_string(path).unwrap()
+}
+
+/// The check on macOS asks its own part of the table (ADR 0197).
+#[test]
+fn the_check_on_macos_has_a_choice_of_its_own() {
+    let text = workflow("pull-request-checks.yml");
+    let job = text.split("\n  macos:\n").nth(1).unwrap();
+    assert!(job.contains("if: needs.changes.outputs.macos == 'true'"));
+    assert!(text.contains("macos: ${{ steps.gates.outputs.macos }}"));
+    assert!(text.contains("scripts/gates.sh --macos"));
 }
 
 /// The owner of a tag can move it to other code (ADR 0163).

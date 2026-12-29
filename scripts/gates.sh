@@ -3,6 +3,8 @@
 #
 #   scripts/gates.sh            run the gates the staged files can affect
 #   scripts/gates.sh --classify read file names on stdin, print the gates
+#   scripts/gates.sh --macos    read file names on stdin, print whether the
+#                               check on macOS is needed, true or false (ADR 0197)
 #   GATES=all scripts/gates.sh  run every gate
 #
 # The choice is conservative: a file this script does not recognize, an
@@ -39,10 +41,33 @@ classify() {
   echo "${out# }"
 }
 
-if [ "$1" = "--classify" ]; then
-  classify
-  exit 0
-fi
+# What the Linux jobs cannot stand in for. A new crate with code for macOS only
+# belongs in the first list; a test looks for those.
+macos() {
+  need=false seen=0
+  while IFS= read -r f || [ -n "$f" ]; do
+    [ -n "$f" ] || continue
+    seen=1
+    case "$f" in
+      # The window, the sound, the terminal, and the app with its first start.
+      crates/window/*|crates/sound/*|crates/speaker/*|crates/tty/*|crates/bundle/*|crates/six/*) need=true ;;
+      # A dependency may build differently there.
+      crates/*/Cargo.toml) need=true ;;
+      crates/*|rom/*|include/*|examples/*|features/*) ;;
+      # Prose; the app only copies the last two.
+      docs/*|openspec/*|.agents/*|.claude/*|README.md|AGENTS.md|NOTICE|LICENSE) ;;
+      # The versions, scripts and workflow, and anything unrecognized.
+      *) need=true ;;
+    esac
+  done
+  [ "$seen" = 1 ] || need=true
+  echo "$need"
+}
+
+case "$1" in
+  --classify) classify; exit 0 ;;
+  --macos) macos; exit 0 ;;
+esac
 
 if [ "$GATES" = "all" ]; then
   gates="$every"
