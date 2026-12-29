@@ -63,6 +63,17 @@ Quarry (examples/bin/quarry.c, ADR 0195)
   of falling blocks from Tetris and its many relatives, and is not affiliated
   with or endorsed by The Tetris Company, whose trademark Tetris is.
 
+Chess (examples/bin/chess.c and examples/lib/chess/, ADR 0196)
+  The code, the values of pieces and squares, and the drawings of the pieces were
+  made for this program. It takes ideas, but no code, text or tables, from Claude
+  Shannon, "Programming a Computer for Playing Chess", Philosophical Magazine,
+  1950; Donald Knuth and Ronald Moore, "An Analysis of Alpha-Beta Pruning",
+  Artificial Intelligence 6(4), 1975, https://doi.org/10.1016/0004-3702(75)90019-3;
+  Peter Jennings, Microchess, 1976, https://benlo.com/microchess/; and Atari's
+  Video Chess, 1979, https://nanochess.org/video_chess.html. Its tests compare
+  counts of moves with those of the Chess Programming Wiki,
+  https://www.chessprogramming.org/Perft_Results.
+
 nanomp3 (the package nanomp3-core, used by crates/sound)
   https://github.com/robbie01/nanomp3, under the MIT license or the Apache
   License 2.0. A port of minimp3, https://github.com/lieff/minimp3, which is

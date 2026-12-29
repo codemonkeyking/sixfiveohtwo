@@ -199,3 +199,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0193](0193-no-sleep-against-races.md) | No sleep against a race, in tests and in the code | Accepted |
 | [0194](0194-tests-that-show-how-far-they-are.md) | Tests that show how far they are, and build what they share once | Accepted |
 | [0195](0195-a-game-of-falling-blocks.md) | A game of falling blocks with a look of its own | Accepted |
+| [0196](0196-chess-against-the-machine.md) | Chess against the machine, with moves and search in assembly | Accepted |

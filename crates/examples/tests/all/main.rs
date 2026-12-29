@@ -8,6 +8,7 @@ mod common;
 mod bindings;
 mod builds;
 mod carols;
+mod chess;
 mod limits;
 mod lunar;
 mod paged;
