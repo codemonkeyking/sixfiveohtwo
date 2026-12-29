@@ -21,7 +21,7 @@ make run          # mounts examples/ as /
 /$ rails          # Lakes & Tidewater, a railroad game for one to four on a map of the Northeast; it asks how many people and computers play
 /$ rails 1 3      # one person against three computers; rails 0 4 plays by itself. Q saves a game, and rails asks whether to go on with it
 /$ abc -s t.abc   # turns a tune in abc notation into a table for <tune.h>, here as asm source
-/$ lunar          # a Lunar New Year card: red doors open on a gold goat, lanterns, fireworks and a dragon dance, to five traditional tunes; any key quits
+/$ lunar          # a Lunar New Year card: red doors open on the animal of the year in gold, lanterns, fireworks and a dragon dance, to five traditional tunes; lunar 2030 shows another year; any key quits
 ```
 
 A path ending in `.c` is built and run. A bare name looks for `/bin/name`, then `/bin/name.asm`, then `/bin/name.c`. How it is built depends on `-build`:

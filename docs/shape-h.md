@@ -1,6 +1,6 @@
 # shape.h
 
-`#include <shape.h>` draws polygons and strokes from tables of small numbers ([ADR 0180](adr/0180-pictures-panels-and-outlines.md)). `lunar` draws its goat and its characters with it.
+`#include <shape.h>` draws polygons and strokes from tables of small numbers ([ADR 0180](adr/0180-pictures-panels-and-outlines.md)). `lunar` draws its animals and its characters with it.
 
 ```c
 #include <six.h>

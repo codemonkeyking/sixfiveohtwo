@@ -1,5 +1,9 @@
 //! The Lunar New Year card, examples/bin/lunar.c (ADR 0167).
 
+use std::collections::HashSet;
+use std::thread;
+
+use six_computer::rtc::LocalTime;
 use six_computer::timer::TMR_CTL;
 use six_examples::*;
 use six_soundtest::Note;
@@ -187,6 +191,125 @@ fn the_square_is_alive() {
     assert!(s.page_2() == still, "something was drawn on the clean page");
     assert!(lit > 40, "fireworks in {lit} passes");
     assert!(left > 40 && right > 40, "{left} {right}");
+}
+
+/// The disc with the animal on the clean page, row by row.
+fn disc(page: &[u8]) -> Vec<u8> {
+    let rows = page[31 * 320..138 * 320].chunks(320);
+    rows.flat_map(|row| &row[107..214]).copied().collect()
+}
+
+/// The goat of 2027 is the one that the first card had.
+#[test]
+fn the_goat_stays_as_it_was() {
+    let mut s = Show::new("lunar.c");
+    s.ready();
+    let hash = disc(s.page_2())
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &b| {
+            (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    assert_eq!(hash, 0xfbc1_fd31_063a_8b08, "{hash:#x}");
+}
+
+/// The card at its first frame, for what is typed after its name.
+fn card(args: &str) -> Show {
+    let mut s = Show::with_args(&image(&bin("lunar.c")), EVENING, Disc::default(), args);
+    s.ready();
+    s
+}
+
+/// The place in the couplet that has the character of the animal.
+fn is_sign(x: usize, y: usize) -> bool {
+    (7..36).contains(&x) && (28..56).contains(&y)
+}
+
+/// Each animal has a picture and a character of its own, and nothing else below
+/// the greeting changes with the year.
+#[test]
+fn twelve_years_have_twelve_animals() {
+    let cards: Vec<_> = (2026..2038)
+        .map(|year| thread::spawn(move || card(&year.to_string()).page_2().to_vec()))
+        .collect();
+    let (mut discs, mut signs, mut rest) = (HashSet::new(), HashSet::new(), HashSet::new());
+    for (i, page) in cards.into_iter().enumerate() {
+        let mut page = page.join().unwrap();
+        let animal = disc(&page);
+        let gold = animal.iter().filter(|&&b| b == GOLD).count();
+        assert!((1500..5000).contains(&gold), "animal {i} has {gold}");
+        discs.insert(animal);
+        let mut sign = Vec::new();
+        for y in 0..200 {
+            for x in 0..320 {
+                let b = &mut page[y * 320 + x];
+                if is_sign(x, y) {
+                    sign.push(*b);
+                }
+                let in_disc = {
+                    let (dx, dy) = (x as i32 - 160, y as i32 - 84);
+                    dx * dx + dy * dy < 54 * 54
+                };
+                if y < 22 || in_disc || is_sign(x, y) {
+                    *b = 0;
+                }
+            }
+        }
+        signs.insert(sign);
+        rest.insert(page);
+    }
+    assert_eq!((discs.len(), signs.len(), rest.len()), (12, 12, 1));
+}
+
+/// Without an argument the clock chooses, and with one it does not matter.
+#[test]
+fn the_clock_or_an_argument_chooses() {
+    let after_the_festival = LocalTime {
+        year: 2027,
+        month: 2,
+        day: 21,
+        ..EVENING
+    };
+    let mut later = Show::image(&image(&bin("lunar.c")), after_the_festival, Disc::default());
+    later.ready();
+    let goat = card("");
+    assert!(goat.page_2() == card("2027").page_2());
+    assert!(later.page_2() == card("2028").page_2());
+    assert!(goat.page_2() != later.page_2());
+}
+
+#[test]
+fn an_unknown_year_is_an_error() {
+    let mut w = Workshop::new(&repository().join("examples/bin/lunar.c")).build("");
+    for (args, want) in [
+        ("2061", "lunar: 2061 is not a year from 2026 to 2060"),
+        ("2025", "lunar: 2025 is not a year from 2026 to 2060"),
+        ("goat", "lunar: goat is not a year from 2026 to 2060"),
+        ("2030 2031", "lunar: 2031"),
+    ] {
+        let out = w.enter(&format!("./prog {args}"));
+        assert!(out.contains(want), "{args}: {out}");
+        // The status is not 0, so the shell goes to lib and back.
+        let out = w.enter(&format!("./prog {args} || cd lib"));
+        assert!(out.ends_with("/lib$ "), "{out}");
+        w.enter("cd ..");
+    }
+}
+
+/// Past the table the clock's year is the one that is not known, and nothing is
+/// drawn or played.
+#[test]
+fn the_table_ends() {
+    let last = LocalTime {
+        year: 2060,
+        ..EVENING
+    };
+    let mut s = Show::image(&image(&bin("lunar.c")), last, Disc::default());
+    s.finish();
+    let text = s.text();
+    assert!(text.contains("lunar: 2061 is not a year"), "{text}");
+    assert!(s.page().iter().all(|&b| b == 0));
+    assert_eq!(s.load(TMR_CTL), 0);
+    assert!(s.ears.borrow().notes.notes.iter().all(Vec::is_empty));
 }
 
 #[test]
