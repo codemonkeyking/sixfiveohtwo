@@ -8,9 +8,10 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 5, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
-| 2 | item 4, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 3 | item 6, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
+| 1 | item 7, specs that fail the strict check | Small | Asked for on 2026-12-28; only texts change, and it waits for nothing |
+| 2 | item 5, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
+| 3 | item 4, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
+| 4 | item 6, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
 
 ## Items
 
@@ -30,3 +31,7 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **To solve by hand.** A board with the notations that are common in solving: small candidate numbers in a cell, set by the person or filled in, and marks such as a highlighted number or a wrong entry. Hints on request, which name the next step and why it holds before they give the number away.
     - **The solver.** It reasons as a person does, so that it does not rely only on brute force: single candidates, the only place in a row, column or box, pairs and triples, pointing pairs, and perhaps X-wings. Only when none of these helps does it guess and go back. The same steps give the hints and the grade.
     - **First task.** The solver, with tests of its own in C ([ADR 0183](adr/0183-tests-in-the-machine.md)): one puzzle for each kind of step, and a measure of how long a hard one takes.
+7. **Specs that fail the strict check.** `openspec validate --specs --strict` fails 18 of the 91 specs. All have the same warning, which only `--strict` counts as a failure: the text of a requirement is longer than 500 characters. There are 23 such requirements.
+    - **Which.** Three in `kernal-text`, two each in `os-filesystem`, `os-shell` and `three-body-orbits`, and one each in `aux-banks`, `bin-tools`, `cc-driver`, `character-memory`, `christmas-demo`, `firmware-rom`, `headless-run`, `hex-monitor`, `memory-manager`, `native-assembler`, `processor-modules`, `railroad-game`, `serial-port` and `text-display`.
+    - **How.** Split each into requirements that state one behavior, and move examples and edge cases into scenarios. No behavior changes and nothing is lost: each statement of the old text is in the new one, and every scenario stays.
+    - **So that it stays so.** Perhaps a gate that runs the strict check when a file in `openspec/` changes. Nothing checks the specs now.
