@@ -4,7 +4,7 @@ Date: 2026-12-27
 
 ## Status
 
-Accepted
+Accepted; when `macos` runs superseded by [ADR 0197](0197-macos-check-when-needed.md)
 
 ## Context
 

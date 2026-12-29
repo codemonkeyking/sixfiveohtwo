@@ -28,6 +28,7 @@ jobs:
       test: ${{ steps.gates.outputs.test }}
       lint: ${{ steps.gates.outputs.lint }}
       bdd: ${{ steps.gates.outputs.bdd }}
+      macos: ${{ steps.gates.outputs.macos }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -39,12 +40,15 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           gates="test lint bdd"
+          macos=true
           if [ "$EVENT" = "pull_request" ]; then
             if files="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA")" && [ -n "$files" ]; then
               gates="$(printf '%s\n' "$files" | sh scripts/gates.sh --classify)" || gates="test lint bdd"
+              macos="$(printf '%s\n' "$files" | sh scripts/gates.sh --macos)" || macos=true
             fi
           fi
-          echo "changed-file gates: ${gates:-none}"
+          echo "changed-file gates: ${gates:-none}, macos: $macos"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
           for g in test lint bdd; do
             case " $gates " in
               *" $g "*) echo "$g=true" >> "$GITHUB_OUTPUT" ;;
@@ -131,10 +135,11 @@ jobs:
       - run: make bdd
 
   # What only macOS compiles, and the app (ADR 0163). The ruleset does not
-  # require it.
+  # require it. A pull request runs it only for files that macOS builds
+  # differently, as runners are scarce; main always does (ADR 0197).
   macos:
     needs: changes
-    if: needs.changes.outputs.lint == 'true'
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

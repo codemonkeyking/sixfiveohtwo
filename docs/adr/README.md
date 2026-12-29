@@ -166,7 +166,7 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0160](0160-serial-port.md) | A serial port on TCP, off by default | Accepted |
 | [0161](0161-prebuilt-rom-image.md) | The ROM is a committed image, built by the machine's own assembler | Accepted |
 | [0162](0162-function-pointers.md) | Function pointers in mini-C are two bytes, with stubs for segments | Accepted |
-| [0163](0163-macos-in-ci.md) | A check on macOS that is not required, and actions named by commit | Accepted |
+| [0163](0163-macos-in-ci.md) | A check on macOS that is not required, and actions named by commit | Accepted; when `macos` runs superseded by 0197 |
 | [0164](0164-programs-get-what-they-use.md) | Programs get what they use of a library, by `.need` in both assemblers | Accepted |
 | [0165](0165-build-then-run-the-line-again.md) | After a native build the shell runs the typed command again | Accepted |
 | [0166](0166-a-heap-for-c.md) | A heap for C behind the program, and streams without buffers for the screen | Accepted |
@@ -200,3 +200,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0194](0194-tests-that-show-how-far-they-are.md) | Tests that show how far they are, and build what they share once | Accepted |
 | [0195](0195-a-game-of-falling-blocks.md) | A game of falling blocks with a look of its own | Accepted |
 | [0196](0196-chess-against-the-machine.md) | Chess against the machine, with moves and search in assembly | Accepted |
+| [0197](0197-macos-check-when-needed.md) | The check on macOS runs when a change can matter to it | Accepted |
