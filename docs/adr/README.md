@@ -201,3 +201,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0195](0195-a-game-of-falling-blocks.md) | A game of falling blocks with a look of its own | Accepted |
 | [0196](0196-chess-against-the-machine.md) | Chess against the machine, with moves and search in assembly | Accepted |
 | [0197](0197-macos-check-when-needed.md) | The check on macOS runs when a change can matter to it | Accepted |
+| [0198](0198-a-card-for-every-lunar-year.md) | A card for every lunar year, from a table, with animals as data | Accepted |

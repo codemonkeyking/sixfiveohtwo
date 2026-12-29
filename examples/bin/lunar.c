@@ -2,10 +2,14 @@
  * (ADR 0167).
  *
  * Run it from the OS shell as `lunar`. Red doors with an upside-down "fortune",
- * which has arrived, slide open on a square at night: a goat cut from gold
- * paper for its year, couplets on both sides, lanterns that swing, fireworks,
- * and a dragon that dances to and fro on the poles of its dancers. Five
- * traditional tunes play, then the doors close. Any key ends it early.
+ * which has arrived, slide open on a square at night: the animal of the year cut
+ * from gold paper, couplets on both sides, lanterns that swing, fireworks, and a
+ * dragon that dances to and fro on the poles of its dancers. Five traditional
+ * tunes play, then the doors close. Any key ends it early.
+ *
+ * The card is for the new year that comes next by the clock, or for the last one
+ * while its festival of 15 days goes on. `lunar 2030` shows that of another year,
+ * from 2026 to 2060 (ADR 0198).
  *
  * Hires page 2 is never shown. It has the square without what moves. A pass
  * copies the part that the dragon was in over page 1 and draws the dragon again,
@@ -23,9 +27,12 @@
  * drum and the cymbals. */
 
 #include <six.h>
+#include <stdio.h>
+#include <string.h>
 #include <tune.h>
 #include <pics.h>
 #include <shape.h>
+#include "../lib/lunar/animals.h"
 #include "../lib/lunar/art.h"
 #include "../lib/lunar/tunes.h"
 
@@ -74,6 +81,93 @@ static const unsigned char paint[13][4] = {
 #define POLE    8
 #define LAMP    9
 #define SHELL   10
+
+/* ---- the year ---- */
+
+/* The days from January 20 to the new year, which is from January 21 to February
+ * 20. They are those of the Gregorian-Lunar Calendar Conversion Tables of the
+ * Hong Kong Observatory, https://www.hko.gov.hk/en/gts/time/conversion.htm. */
+#define FIRST   2026
+#define LAST    2060
+static const unsigned char new_year[LAST - FIRST + 1] = {
+    28, 17, 6, 24, 14,                          /* 2026 to 2030 */
+    3, 22, 11, 30, 19, 8, 26, 15, 4, 23,        /* to 2040 */
+    12, 2, 21, 10, 28, 17, 6, 25, 13, 3,        /* to 2050 */
+    22, 12, 30, 19, 8, 26, 15, 4, 23, 13        /* to 2060 */
+};
+#define FESTIVAL 15     /* days, to the Lantern Festival */
+
+static const struct animal* animal;
+static char first_line[25], second_line[31];    /* the greeting */
+
+static unsigned char known(unsigned year)
+{
+    return year >= FIRST && year <= LAST;
+}
+
+static unsigned char february(unsigned year)
+{
+    return year & 3 ? 28 : 29;          /* right for all from 1901 to 2099 */
+}
+
+/* The year whose card is right on a day: this one until its festival is over, and
+ * then the next. */
+static unsigned card_year(unsigned year, unsigned char month, unsigned char day)
+{
+    int days;                           /* from January 20 on */
+
+    if (month > 3) {
+        return year + 1;
+    }
+    days = day - 20;
+    if (month > 1) {
+        days += 31;
+    }
+    if (month > 2) {
+        days += february(year);
+    }
+    return known(year) && days >= new_year[year - FIRST] + FESTIVAL ? year + 1 : year;
+}
+
+/* The year that an argument names, or 0 when it is not four digits. */
+static unsigned to_year(const char* s)
+{
+    unsigned year;
+    unsigned char i;
+
+    if (strlen(s) != 4) {
+        return 0;
+    }
+    for (year = i = 0; i < 4; ++i) {
+        if (s[i] < '0' || s[i] > '9') {
+            return 0;
+        }
+        year = year * 10 + s[i] - '0';
+    }
+    return year;
+}
+
+/* Choose the animal and the greeting of a year that is known. The festival begins
+ * in January or February, and ends in February or March. */
+static void greet(unsigned year)
+{
+    unsigned char first, last;          /* after January 20, and of February */
+    char* end;
+
+    animal = &animals[(year - 2020) % 12];      /* a year of the rat */
+    sprintf(first_line, "%u Year of the %s", year, animal->name);
+    first = new_year[year - FIRST];
+    last = first + FESTIVAL - 1 - 11;
+    end = "";
+    if (last > february(year)) {
+        last -= february(year);
+        end = "Mar ";
+    } else if (first <= 11) {
+        end = "Feb ";
+    }
+    sprintf(second_line, "Lunar New Year: %s %u - %s%u", first > 11 ? "Feb" : "Jan",
+        first > 11 ? first - 11 : first + 20, end, last);
+}
 
 /* ---- music ---- */
 
@@ -223,9 +317,6 @@ static void open_sound(void)
 
 /* Characters, written with a brush: strokes from a place to another on a grid of
  * 24, with 255 at the end. */
-static const unsigned char sheep[] = {
-    7, 1, 9, 4,  17, 1, 15, 4,  4, 6, 20, 6,  5, 11, 19, 11,  2, 16, 22, 16,  12, 6, 12, 23, 255
-};
 static const unsigned char year[] = {
     8, 1, 4, 7,  7, 4, 20, 4,  7, 10, 19, 10,  7, 10, 7, 16,  2, 16, 22, 16,  13, 4, 13, 23, 255
 };
@@ -254,10 +345,11 @@ static const unsigned char fortune[] = {
     13, 6, 21, 6,  13, 6, 13, 10,  21, 6, 21, 10,  13, 10, 21, 10,  12, 14, 22, 14,  12, 14, 12, 22,
     22, 14, 22, 22,  12, 22, 22, 22,  17, 14, 17, 22,  12, 18, 22, 18, 255
 };
-/* "Good luck in the year of the sheep", which is the goat too, and "a happy new
- * year". They are read from the right. */
+/* "Good luck in the year of the sheep", which is the goat too, or of another
+ * animal, whose character is not here, and "a happy new year". They are read from
+ * the right. */
 static const unsigned char* const couplet[2][4] = {
-    { sheep, year, great, luck }, { newly, year, quickly, joy }
+    { 0, year, great, luck }, { newly, year, quickly, joy }
 };
 
 /* Write a character with its corner at x, y. */
@@ -338,51 +430,40 @@ static void house(int x, int y, int w, int h)
     }
 }
 
-/* The goat looks left. It is cut from one sheet, so lines of red divide it. */
-static const signed char goat_neck[] = { -22, -22, -8, -26, 6, -4, 2, 14, -14, 12, -18, -4 };
-static const signed char goat_head[] = { -24, -28, -14, -30, -8, -22, -16, -14, -32, -8, -38, -12, -36, -18 };
-static const signed char goat_beard[] = { -33, -9, -26, -10, -30, 2 };
-static const signed char goat_ear[] = { -12, -26, 0, -30, -4, -22 };
-static const signed char goat_tail[] = { 28, -8, 40, -18, 36, -2, 28, 2 };
-static const signed char goat_legs[4][8] = {
-    { -16, 12, -6, 14, -12, 34, -17, 34 }, { -4, 14, 4, 14, 0, 34, -5, 34 },
-    { 14, 12, 24, 10, 22, 34, 17, 34 }, { 22, 8, 32, 4, 34, 34, 29, 34 }
-};
-
-static void draw_goat(int x, int y)
+/* The animal on its disc. It is cut from one sheet, so lines of red divide it. */
+static void draw_animal(const signed char* s, int x, int y)
 {
-    unsigned char i;
+    unsigned char kind, color;
+    int left, top;
 
     k_disc(x, y, 53, OLDGOLD);
     k_disc(x, y, 51, GOLD);
     k_disc(x, y, 49, RED);
     k_oval(x, y, 46, 46, GOLD);
     y += 2;
-    /* two horns that sweep back, as rings with the front cut off */
-    for (i = 0; i < 4; ++i) {
-        k_oval(x - 3, y - 22, 14 - i, 13 - i, GOLD);
+    while (kind = *s++) {
+        color = kind & CUT ? RED : GOLD;
+        kind &= CUT - 1;
+        if (kind == FILL) {
+            shape_fill(s + 1, *s, x, y, color);
+            s += 2 * *s + 1;
+        } else {
+            left = x + s[0];
+            top = y + s[1];
+            if (kind == DISC) {
+                k_disc(left, top, s[2], color);
+                --s;                    /* it has one number less */
+            } else if (kind == BLOB) {
+                k_foval(left, top, s[2], s[3], color);
+            } else if (kind == RING) {
+                k_oval(left, top, s[2], s[3], color);
+            } else {
+                k_frect(left, top, x + s[2], y + s[3], color);
+            }
+            s += 4;
+        }
+        play();
     }
-    k_frect(x - 18, y - 21, x + 2, y - 6, RED);
-    for (i = 0; i < 4; ++i) {
-        shape_fill(goat_legs[i], 4, x, y, GOLD);
-    }
-    k_foval(x + 8, y + 2, 25, 15, GOLD);
-    shape_fill(goat_neck, 6, x, y, GOLD);
-    shape_fill(goat_tail, 4, x, y, GOLD);
-    shape_fill(goat_head, 7, x, y, GOLD);
-    shape_fill(goat_ear, 3, x, y, GOLD);
-    shape_fill(goat_beard, 3, x, y, GOLD);
-    k_frect(x - 23, y - 23, x - 21, y - 21, RED);
-    /* curls of wool, and a flower on its side */
-    for (i = 0; i < 3; ++i) {
-        k_oval(x - 9 + 4 * i, y - 9 + 8 * i, 3, 3, RED);
-    }
-    for (i = 0; i < 5; ++i) {
-        k_disc(x + 14 + wheel[i * 6 + 8] / 10, y + 1 + wheel[i * 6] / 10, 3, RED);
-    }
-    k_disc(x + 14, y + 1, 2, RED);
-    k_frect(x - 24, y + 35, x + 38, y + 36, GOLD);
-    play();
 }
 
 /* Where the lanterns hang from their string. */
@@ -425,7 +506,7 @@ static void draw_square(void)
         p[3] = 142;
         k_poly(p, 2, JOINT);            /* it cuts lines off at the page */
     }
-    draw_goat(160, 84);
+    draw_animal(animal->shapes, 160, 84);
     for (i = 0; i < 2; ++i) {
         x = i ? 284 : 6;
         k_frect(x, 26, x + 29, 137, OLDGOLD);
@@ -433,7 +514,7 @@ static void draw_square(void)
         k_frect(x - 2, 24, x + 31, 27, GOLD);
         k_frect(x - 2, 136, x + 31, 139, GOLD);
         for (k = 0; k < 4; ++k) {
-            write(couplet[i][k], x + 3, 30 + 27 * k, GOLD);
+            write(i || k ? couplet[i][k] : animal->sign, x + 3, 30 + 27 * k, GOLD);
         }
     }
     for (i = 0; i < LAMPS - 1; ++i) {
@@ -441,8 +522,8 @@ static void draw_square(void)
     }
     k_line(0, 12, hook[0][0] + 7, hook[0][1] - 4, OLDGOLD);
     k_line(319, 12, hook[LAMPS - 1][0] + 7, hook[LAMPS - 1][1] - 4, OLDGOLD);
-    say("Happy Lunar New Year", 2, GOLD);
-    say("2027, the Year of the Goat", 12, WHITE);
+    say(first_line, 2, GOLD);
+    say(second_line, 12, WHITE);
     BANKSEL = BANKP1;
 }
 
@@ -845,8 +926,31 @@ static void show(void)
     }
 }
 
-int main(void)
+int main(int argc, char* argv[])
 {
+    unsigned year;
+
+    if (argc > 2) {
+        printf("lunar: %s\nusage: lunar [year]\n", argv[2]);
+        return 1;
+    }
+    if (argc > 1) {
+        year = to_year(argv[1]);
+    } else {
+        RTCSNAP = 0;
+        year = card_year(RTCYEARL | (unsigned)RTCYEARH << 8, RTCMONTH, RTCDAY);
+    }
+    if (!known(year)) {
+        printf("lunar: ");
+        if (argc > 1) {
+            printf("%s", argv[1]);
+        } else {
+            printf("%u", year);
+        }
+        printf(" is not a year from %u to %u\n", FIRST, LAST);
+        return 1;
+    }
+    greet(year);
     load_colors();
     draw_leaf();
     show_doors(0);
