@@ -10,7 +10,6 @@ What unblocks other items or is itself unblocked comes first, then the least com
 |---|---|---|---|
 | 1 | item 5, DCC signals of a model railroad | Large | Asked for on 2026-12-27; the serial port is there |
 | 2 | item 4, a game of nations like *Conquer* | Large | Asked for on 2026-12-27; feasible when smaller than the original |
-| 3 | item 6, sudoku with a solver that reasons | Large | Asked for on 2026-12-27; the solver comes first, as it grades the puzzles |
 
 ## Items
 
@@ -25,8 +24,3 @@ Most items are from the review of 2026-12-27, which came after ADR 0168. Its bug
     - **The way in and out.** The serial port ([ADR 0160](adr/0160-serial-port.md)) with text commands comes first: `six -serial host:port` to a command station or to a small bridge in front of its USB port, so nothing new is needed in the machine. To find out: whether a DCC-EX station also passes on packets that it did not send itself, or whether that needs a separate sniffer on the track. Reading the bits themselves is for the paper hardware ([hardware.md](hardware.md)): a half of a bit lasts about as long as 20 instructions, so a chip should do it and hand over whole packets. The rails never connect to the computer without an optocoupler, and the answers go through the command station, not onto the track.
     - **The program.** A core that turns packets into events (engine, speed, direction, functions, turnout) and is tested with recorded ones; a screen of what was heard last; and a file of rules in text, for example `when turnout 12 thrown then turnout 13 closed` or `then show "Yard full"`. A rule must not set itself off forever, and a key stops everything. A second step draws the track plan with `<shape.h>` and `<text.h>`.
     - **First task.** A recorded session and a fake command station in the tests, so that no layout is needed to build it, and nothing is sent to a real one until its owner says so.
-6. **Sudoku with a solver that reasons.** A program that makes sudoku puzzles, lets a person solve them, and can solve them itself.
-    - **Puzzles.** Easy, medium and hard, each with exactly one solution. The grade should come from which steps the solver needs, not only from how many numbers are given.
-    - **To solve by hand.** A board with the notations that are common in solving: small candidate numbers in a cell, set by the person or filled in, and marks such as a highlighted number or a wrong entry. Hints on request, which name the next step and why it holds before they give the number away.
-    - **The solver.** It reasons as a person does, so that it does not rely only on brute force: single candidates, the only place in a row, column or box, pairs and triples, pointing pairs, and perhaps X-wings. Only when none of these helps does it guess and go back. The same steps give the hints and the grade.
-    - **First task.** The solver, with tests of its own in C ([ADR 0183](adr/0183-tests-in-the-machine.md)): one puzzle for each kind of step, and a measure of how long a hard one takes.
