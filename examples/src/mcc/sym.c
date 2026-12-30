@@ -49,6 +49,11 @@ static unsigned char vparam[MAXVARS]; /* V_PARAM, V_LARGE or 0 */
 static unsigned vpos[MAXVARS];        /* a local's offset, or the bytes of parameters or large ones up to and including this one */
 static unsigned char vtype[MAXVARS];
 static unsigned char vglob[MAXVARS];  /* 1 + the global of a static local, else 0 */
+static unsigned char vreg[MAXVARS];   /* the address in zero page of a register variable, else 0 */
+#define REGS    0x60 /* where they are */
+#define MAXREGS 8
+static unsigned char wantreg;         /* the next variable is to be one */
+static unsigned char mostregs;        /* the most of them at once in the function */
 static unsigned char nvars;
 static unsigned char curparams;       /* parameters declared */
 static unsigned curpbytes;            /* ... and their bytes on the soft stack */
@@ -120,20 +125,9 @@ static int declfunc(const char* name, const unsigned char* sig, unsigned char de
         SETFRTYPES(i, (unsigned char)(rtype | (defining ? 128 : 0)));
         hiput(sig + 1, HI_PTYS + i * MAXPARAMS, MAXPARAMS);
     } else if (defining) {
-        fail2("redefined: ", name);
+        fail2(redefined, name);
     }
     return i;
-}
-
-static void resetvars(void)
-{
-    nvars = 0;
-    curparams = 0;
-    curpbytes = 0;
-    curlocals = 0;
-    curlarge = 0;
-    scopestart = 0;
-    nlabs = 0;
 }
 
 static int findvar(const char* name);
@@ -173,6 +167,8 @@ static void unused(unsigned char first)
 static unsigned char addvar(const char* name, unsigned char isparam, unsigned char type)
 {
     unsigned size;
+    unsigned char i;
+    unsigned char regs = 1;
 
     newvar(name);
     if (!isdata(type)) {
@@ -181,6 +177,19 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
     vparam[nvars] = isparam;
     vtype[nvars] = type;
     vglob[nvars] = 0;
+    vreg[nvars] = 0;
+    if (wantreg && tbytes[type] <= 2 && !isarr(type) && !isagg(type)) {
+        for (i = 0; i < nvars; ++i) {
+            regs += vreg[i] != 0;
+        }
+        if (regs <= MAXREGS) {
+            vreg[nvars] = (unsigned char)(REGS + 2 * (regs - 1));
+            if (regs > mostregs) {
+                mostregs = regs;
+            }
+        }
+    }
+    wantreg = 0;
     if (isparam) {
         if (curparams == MAXPARAMS) {
             fail("too many parameters");
@@ -195,16 +204,18 @@ static unsigned char addvar(const char* name, unsigned char isparam, unsigned ch
         curlarge += tbytes[type];
         vparam[nvars] = V_LARGE;
         vpos[nvars] = curlarge;
+    } else if (vreg[nvars]) {
+        vpos[nvars] = 0;
     } else {
         size = (tbytes[type] + 1) & ~1u;
         vpos[nvars] = curlocals;
         curlocals += size;
     }
-    if (curlocals + 2 + curpbytes > 250) {
+    if (curlocals + 2 * mostregs + 2 + curpbytes > 250) {
         fail("too many variables for one function");
     }
     if (!isparam) {
-        note(vparam[nvars] ? 'b' : 'l', nvars, name, type, vpos[nvars]);
+        note(vreg[nvars] ? 'r' : vparam[nvars] ? 'b' : 'l', nvars, name, type, vreg[nvars] ? vreg[nvars] : vpos[nvars]);
     }
     return nvars++;
 }
@@ -215,6 +226,7 @@ static void addalias(const char* name, unsigned char g)
     newvar(name);
     vparam[nvars] = 0;
     vtype[nvars] = GTYPE(g);
+    vreg[nvars] = 0;
     vglob[nvars] = (unsigned char)(g + 1);
     vpos[nvars] = 0;
     note('v', nvars, name, vtype[nvars], g);
@@ -281,7 +293,7 @@ static unsigned char addglobal(const char* name, unsigned char type, unsigned ch
         fail2("conflicting declaration of ", name);
     }
     if (GDEFINED(i) & how & G_INIT) {
-        fail2("redefined: ", name);
+        fail2(redefined, name);
     }
     if (how == G_INIT) {
         SETGOFF(i, 0); /* its place among the zeroed ones stays empty */
@@ -300,7 +312,7 @@ static void addenum(const char* name, long value)
 
     for (i = enumscope; i < nenums; ++i) {
         if (strcmp(ENAME(i), name) == 0) {
-            fail2("redefined: ", name);
+            fail2(redefined, name);
         }
     }
     if (nenums == MAXENUMS) {
@@ -328,7 +340,7 @@ static void addtypedef(const char* name, unsigned char type)
 
     for (i = tdscope; i < ntypedefs; ++i) {
         if (strcmp(TDNAME(i), name) == 0) {
-            fail2("redefined: ", name);
+            fail2(redefined, name);
         }
     }
     if (ntypedefs == MAXTYPEDEFS) {

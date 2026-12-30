@@ -3,6 +3,18 @@
  * demand. A value of a type of up to 2 bytes lives in MCAC; a long also uses
  * MCHI. */
 
+/* What is written or said in many places. mcc keeps each literal by itself, and
+ * has room for 8 KiB. */
+static const char tLDA[] = "LDA";
+static const char tSTA[] = "STA";
+static const char tLDY[] = "LDY";
+static const char inADAX[] = "JSR MCADAX";
+static const char inKB[] = "JSR MCKB";
+static const char inKW[] = "JSR MCKW";
+static const char inLDA[] = "LDA MCAC";
+static const char redefined[] = "redefined: ";
+static const char notconst[] = "not a constant";
+
 #define MAXTYPES 160
 #define MAXMEM   96
 
@@ -47,19 +59,6 @@ static void defint(unsigned char t, unsigned char kind, unsigned bytes, unsigned
     tkind[t] = kind;
     tbytes[t] = bytes;
     tflag[t] = sgn;
-}
-
-static void inittypes(void)
-{
-    defint(TY_INT, KIND_INT, 2, 1);
-    defint(TY_CHAR, KIND_INT, 1, 0);
-    defint(TY_VOID, KIND_VOID, 0, 0);
-    defint(TY_UINT, KIND_INT, 2, 0);
-    defint(TY_SCHAR, KIND_INT, 1, 1);
-    defint(TY_LONG, KIND_INT, 4, 1);
-    defint(TY_ULONG, KIND_INT, 4, 0);
-    ntypes = TY_FIXED;
-    typescope = TY_FIXED;
 }
 
 static unsigned char newtype(unsigned char kind, unsigned bytes)

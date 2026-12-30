@@ -299,6 +299,7 @@ impl Debug {
                     let locals = self.program.frame_size(&call.name)?;
                     call.frame?.wrapping_add(locals).wrapping_add(n)
                 }
+                Place::Register(n) | Place::RegisterParameter(n) => call.registers[n],
             };
             let value = Value {
                 kind: variable.kind.clone(),
@@ -477,7 +478,7 @@ impl Debug {
         let variables = self.program.variables.at(scope);
         let count = variables
             .iter()
-            .filter(|v| matches!(v.place, Place::Parameter(_)))
+            .filter(|v| matches!(v.place, Place::Parameter(_) | Place::RegisterParameter(_)))
             .count();
         let parameters = self.locals(Some(call)).into_iter().take(count);
         let parameters =

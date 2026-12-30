@@ -46,9 +46,9 @@ static unsigned head(unsigned b)
     return idx;
 }
 
-static unsigned symhash(const char* s)
+static unsigned symhash(register const char* s)
 {
-    unsigned h;
+    register unsigned h;
 
     h = 0;
     while (*s != 0) {

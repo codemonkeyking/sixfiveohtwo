@@ -52,9 +52,10 @@
 #define T_TYPEDEF 303
 #define T_STATIC 304
 #define T_EXTERN 305
-#define T_QUAL   306 /* const, volatile, register, auto: accepted and ignored */
-#define T_GOTO   307
-#define T_ARROW  308
+#define T_REGISTER 306
+#define T_QUAL   307 /* const, volatile, auto: accepted and ignored */
+#define T_GOTO   308
+#define T_ARROW  309
 
 #define IBLOCK   64
 #define MAXDEPTH 2 /* the source and one header */
@@ -107,7 +108,7 @@ static const int kwtok[] = {
     T_INT, T_CHAR, T_VOID, T_RETURN, T_IF, T_ELSE, T_WHILE, T_DO, T_FOR,
     T_BREAK, T_CONTINUE, T_SWITCH, T_CASE, T_DEFAULT, T_SIZEOF, T_UNSIGNED,
     T_SIGNED, T_SHORT, T_LONG, T_STRUCT, T_UNION, T_ENUM, T_TYPEDEF, T_STATIC,
-    T_EXTERN, T_QUAL, T_QUAL, T_QUAL, T_QUAL, T_GOTO
+    T_EXTERN, T_QUAL, T_QUAL, T_REGISTER, T_QUAL, T_GOTO
 };
 
 /* The compound assignment operators, in the order of T_PLUSEQ. */
@@ -118,8 +119,8 @@ static void g_pragma(const char* word);
 
 static int getch(void)
 {
-    struct infile* in;
-    int c;
+    register struct infile* in;
+    register int c;
 
     if (pushed >= 0) {
         c = pushed;
@@ -395,10 +396,10 @@ static int escape(void)
     return 0;
 }
 
-static void ident(int c)
+static void ident(register int c)
 {
-    unsigned char n = 0;
-    unsigned char i;
+    register unsigned char n = 0;
+    register unsigned char i;
 
     while ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
         if (n >= MAXNAME - 1) {
@@ -525,8 +526,8 @@ static void string(void)
 /* next reads the next token into tok, tokval and tokname. */
 static void next(void)
 {
-    int c;
-    int d;
+    register int c;
+    register int d;
 
     for (;;) {
         c = getch();

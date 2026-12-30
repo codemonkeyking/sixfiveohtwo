@@ -207,6 +207,17 @@ impl Program {
         size.try_into().ok()
     }
 
+    /// How many register variables of its caller a function saves, and the bytes
+    /// of its small locals.
+    pub(crate) fn saved_registers(&self, name: &str) -> (u16, u16) {
+        let count = self.listing.values.get(&format!("RS_{name}"));
+        let count = count.map_or(0, |&n| n.clamp(0, 8) as u16);
+        match self.frame_size(name) {
+            Some(size) if size >= 2 * count => (count, size),
+            _ => (0, 0),
+        }
+    }
+
     /// The function that a pointer leads to.
     pub(crate) fn function_at(&self, addr: u16) -> Option<String> {
         let mut names = self

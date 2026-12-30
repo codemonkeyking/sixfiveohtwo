@@ -83,7 +83,7 @@ It also gives file streams on the mounted root: `FILE`, `fopen` (`"r"`, `"w"`, `
 
 ## How the output works
 
-The output starts with `.include "/lib/mcc/start.asm"`, which loads at `$0A00`, sets the soft stack, calls `F_main` and returns with RTS, and has these zero page names, all in `$C0`–`$CF`. It ends with the libraries and `crt.asm`, the helpers. Of those the program gets only what it uses ([ADR 0164](adr/0164-programs-get-what-they-use.md)): `hello.c` is 638 bytes. The sources are in `examples/src/lib/`, with comments; `make tools` packs them into `lib/mcc/`.
+The output starts with `.include "/lib/mcc/start.asm"`, which loads at `$0A00`, sets the soft stack, calls `F_main` and returns with RTS, and has these zero page names, all in `$C0`–`$CF`. `$60`–`$6F` holds the `register` variables. It ends with the libraries and `crt.asm`, the helpers. Of those the program gets only what it uses ([ADR 0164](adr/0164-programs-get-what-they-use.md)): `hello.c` is 638 bytes. The sources are in `examples/src/lib/`, with comments; `make tools` packs them into `lib/mcc/`.
 
 | Name | Address | Use |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ The output starts with `.include "/lib/mcc/start.asm"`, which loads at `$0A00`, 
 
 `MCHI`, the high word of a `long`, is an ordinary variable in `crt.asm`, not zero page.
 
-The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments, and JSRs `F_name`. A struct is pushed whole; one that a function returns is an address in `MCAC`, which may be below the stack already, so the caller copies it at once. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack. String literals are collected in aux bank 2 as they are read and written after the code as `S_<n>` labels. The compiler's name tables sit in aux bank 2 too. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
+The caller pushes each argument as a 16-bit word (a `long` as four bytes), left to right, loads A with the total bytes of arguments, and JSRs `F_name`. A struct is pushed whole; one that a function returns is an address in `MCAC`, which may be below the stack already, so the caller copies it at once. A function saves `MCFP`, reserves its locals, and leaves with `JMP E_name`; the caller drops the arguments. The locals' size is the constant `FS_name`, defined after the body, so a local can be declared anywhere. An operator's left operand waits on the soft stack, unless the instructions can reach both operands where they are ([ADR 0203](adr/0203-faster-code-from-mini-c.md)): then a value may also wait in A, in A and X, or in the flags. A function with `register` variables saves the ones it uses in its frame when it starts (`MCSV1`–`MCSV8`), and restores them when it leaves (`MCRS1`–`MCRS8`). String literals are collected in aux bank 2 as they are read and written after the code as `S_<n>` labels. The compiler's name tables sit in aux bank 2 too. Banks 2 and 3 are the hires pages, so a picture left there is overwritten. The library keeps its pointers in zero page `$D0`–`$D7`.
 
 ## Building
 
@@ -113,6 +113,7 @@ The caller pushes each argument as a 16-bit word (a `long` as four bytes), left 
 | `;@12 prog.c` | The code of line 12 follows; `;@0` ends the lines |
 | `;@p slot name type n` | A parameter, `n` bytes above the small locals, which take `FS_function` bytes |
 | `;@l slot name type n`, `;@b slot name type n` | A local, `n` bytes above `MCFP`, and a large one, `n` bytes below it |
+| `;@r slot name type n`, `;@q slot name type n` | A `register` variable, and such a parameter, at the address `n` in zero page. A function that has any saves those of its caller as the last of its small locals, `RS_function` words |
 | `;@v slot name type n` | A `static`, or an `extern` in a block |
 | `;@g 0 name type 0` | A global, at `GV_name` |
 | `;@e slot` | The variables from this slot on end |
@@ -126,7 +127,21 @@ A type is read from the left: `*` is a pointer to what follows, `[3]` an array, 
 
 ## Fast code
 
-`mcc` does not optimize, so in a loop that must keep up with the timer the source matters. A local or a global takes about 27 cycles to read, and a struct member through a local pointer about 60, which is less than an array element. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. What has to be faster still can be [assembly](#assembly-of-your-own).
+`mcc` optimizes little, so in a loop that must keep up with the timer the source matters. These help most ([ADR 0203](adr/0203-faster-code-from-mini-c.md)):
+
+- **`register`** for the counters and pointers of a loop. Eight `char`, `int`, `unsigned` or pointers at once are in zero page, and `++i`, `i < n`, `*p++`, `p->m` and `t[i]` of them take no call of a helper. `&` of one is an error. Each costs its function about 50 cycles a call, so do not use it where there is no loop.
+- **`unsigned char`** for what fits in a byte. Its sums, tests and `++` are done in place, and so is an element of a global array of at most 256 bytes with such an index.
+
+| Cycles | Before ADR 0203 | Now | With `register` |
+| --- | --- | --- | --- |
+| Sieve of 1,024 flags | 1,798,846 | 1,798,846 | 279,799 |
+| Quicksort of 100 words | 867,980 | 867,705 | 459,111 |
+| CRC, bit by bit | 416,985 | 317,119 | 199,580 |
+| Walks over strings | 128,055 | 122,407 | 15,515 |
+
+These are from `examples/mcc/bench`; the ADR has all eight, with their sizes.
+
+An `int` local that is not `register` takes about 27 cycles to read, and a struct member through a local pointer about 60. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. What has to be faster still can be [assembly](#assembly-of-your-own).
 
 ## Assembly of your own
 
@@ -166,7 +181,7 @@ least_kept:
 
 - A function `f` is the label `F_f`, and a global `g` is `GV_g`. For other names, do not start with `MC`, `KB`, `TN`, `TX`, `PC`, `SH`, `IRQ`, or one or two capitals and `_`: the compiler and the library have those.
 - Each argument is a word on the soft stack, the last one at `(MCSP)`. The caller takes them off. The result goes to `MCAC` and `MCACH`; a `char` needs 0 in `MCACH`.
-- `$D8`–`$FF` of the zero page is yours. `$C0`–`$D7` may be changed too, but for `MCSP` and `MCFP`, and so may A, X and Y.
+- `$D8`–`$FF` of the zero page is yours. `$C0`–`$D7` may be changed too, but for `MCSP` and `MCFP`, and so may A, X and Y. `$60`–`$6F` has the `register` variables of the caller, so leave it as it is.
 - The name is taken from the file that has the `#include`, which may be a header. The code is always in main memory, also with overlays. A program can have four such files. They can use `.include`, but an edit of what that names does not build the program again.
 - `#define` does not reach the file, so sizes and constants are repeated there.
 
@@ -187,7 +202,7 @@ It adds about 800 cycles to each call. The function may use `int` and `char`, gl
 
 ## Compiling itself
 
-`mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image; compiled plainly the result is too big for the 45,312 bytes a program can use. It takes 0.6 billion cycles in `cpp`, 1.2 billion in `mcc` and 3.1 billion in `asm`.
+`mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image; compiled plainly the result is too big for the 45,312 bytes a program can use. It takes 0.7 billion cycles in `cpp`, 1.0 billion in `mcc` and 2.9 billion in `asm`.
 
 ## Conformance tests
 
@@ -204,7 +219,7 @@ A program that is too big for main memory is split into segments of up to 16 KB,
 
 Without either option, `#pragma paged` puts the functions after it in a new segment of the image file, and `#pragma resident` puts those after it in main memory ([ADR 0131](adr/0131-page-some-functions.md)). The first of the two has to come before the first function, so a program starts with `#pragma resident` and marks the parts it seldom needs. `examples/bin/xmas.c` pages its opening and its curtain that way, and its loop stays in memory.
 
-A segment in the file costs about 2,600 cycles more to load than one in a bank, at 16 KB; `mcc` takes 7.8 million cycles for `hello.c` as it is, with `-overlay`, and about twice that with `-paged` ([ADR 0130](adr/0130-segments-in-the-image-file.md)). Segments are filled in source order, so keep functions that call each other in a loop next to each other, and put the busiest first for `-overlay`.
+A segment in the file costs about 2,600 cycles more to load than one in a bank, at 16 KB; `mcc` takes 6.0 million cycles for `hello.c` as it is, with `-overlay`, and about twice that with `-paged` ([ADR 0130](adr/0130-segments-in-the-image-file.md)). Segments are filled in source order, so keep functions that call each other in a loop next to each other, and put the busiest first for `-overlay`.
 
 A program with segments in the file opens its own image when it starts and keeps it open, so it has three file handles left, not four. Loading a segment stores that handle in the file port's handle register: a program that drives the port itself has to store its own handle again after a call that may be paged. It ends with `mcc: cannot read the program's segments` and status 1 when the image cannot be read, for example after it closes every handle through the file port, or when it is started from the monitor and `IOBUF` no longer has its path. The library, the strings and all file-scope data, constant tables too, stay in main memory and must end below `$7800`; a large table can be read from a data file with the file port's seek command.
 

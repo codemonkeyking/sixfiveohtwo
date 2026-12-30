@@ -101,9 +101,9 @@ static char* higetname(unsigned at)
 
 /* hash is a byte that differs for most names. Those of functions, globals and
  * variables are kept in main memory, so that a search copies few names. */
-static unsigned char hash(const char* s)
+static unsigned char hash(register const char* s)
 {
-    unsigned char h = 0;
+    register unsigned char h = 0;
 
     while (*s != 0) {
         h = (unsigned char)((h << 1) + *s);
@@ -134,10 +134,7 @@ static char* FNAME(unsigned i)
     return higetname(HI_FNAMES + i * MAXNAME);
 }
 
-static void SETFNAME(unsigned i, const char* s)
-{
-    hiput(s, HI_FNAMES + i * MAXNAME, strlen(s) + 1);
-}
+#define SETFNAME(i, s) hiput(s, HI_FNAMES + (unsigned)(i) * MAXNAME, strlen(s) + 1)
 
 /* The numbers a name keeps are in the bank as well, so mcc fits below the
  * resident shell (ADR 0110). */
@@ -180,23 +177,11 @@ static void SETEVALUE(unsigned i, long v)
     bankput(&v, NM_EVAL + i * 4, 4);
 }
 
-static unsigned MOFF(unsigned i)
-{
-    return nmword(NM_MOFF + i * 2);
-}
+#define MOFF(i)       nmword(NM_MOFF + (i) * 2)
 
-static void SETMOFF(unsigned i, unsigned v)
-{
-    setnmword(NM_MOFF + i * 2, v);
-}
+#define SETMOFF(i, v) setnmword(NM_MOFF + (i) * 2, (v))
 
 /* TCOUNT is the length of the array type i. */
-static unsigned TCOUNT(unsigned i)
-{
-    return nmword(NM_TCNT + i * 2);
-}
+#define TCOUNT(i)       nmword(NM_TCNT + (i) * 2)
 
-static void SETTCOUNT(unsigned i, unsigned v)
-{
-    setnmword(NM_TCNT + i * 2, v);
-}
+#define SETTCOUNT(i, v) setnmword(NM_TCNT + (i) * 2, (v))

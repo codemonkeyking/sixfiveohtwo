@@ -206,3 +206,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0200](0200-sudoku-with-a-solver-that-reasons.md) | Sudoku with a solver that reasons, and grades and hints from its steps | Accepted |
 | [0201](0201-a-port-to-a-model-railroad.md) | A port to a model railroad, for DCC packets and for LocoNet | Accepted |
 | [0202](0202-rules-for-a-model-railroad.md) | Rules for a model railroad | Accepted |
+| [0203](0203-faster-code-from-mini-c.md) | Faster code from mini-C, with register variables in zero page | Accepted |

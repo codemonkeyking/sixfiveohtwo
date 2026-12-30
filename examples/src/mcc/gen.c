@@ -11,7 +11,13 @@
  * still holds the left side, and MCxxC works on it there. What changes the value
  * at hand but is often not needed, a cut to a byte or a !, waits behind both
  * (late). Every function that reads or changes MCAC, or ends a straight run of
- * code, calls g_flush. */
+ * code, calls g_flush.
+ *
+ * What fits is written in place (ADR 0203): bytes are worked on in A, words that
+ * are in zero page in X and A, and a comparison stays in the flags. These are
+ * pending values too. The left side of an operator then waits in lft (lazy is
+ * 2), and g_place writes the operator once the right side is known. While a value
+ * is in A or in the flags, nothing else is lazy. */
 
 /* dry is set while parsing the operand of sizeof: nothing is written. */
 static unsigned char dry;
@@ -38,25 +44,45 @@ static unsigned funcest; /* segest at the start of the function being written */
 #define PEND_NONE  0
 #define PEND_CONST 1
 #define PEND_STR   2
-#define PEND_GLOB  3
+#define PEND_GLOB  3 /* a place: see struct hold */
 #define PEND_LOC   4 /* the word in local v & 255, plus v >> 8 */
 #define PEND_LOCB  5 /* the byte in local v, which is unsigned */
-#define PEND_GW    6 /* the word in a global, v bytes from its start */
+#define PEND_GW    6 /* the word in a place */
 #define PEND_GB    7 /* the byte there, which is unsigned */
+#define PEND_KNOWN 8 /* v is 0 or 1, and jlab is set */
+#define PEND_CC    9 /* 1 when the branch conds[v] is taken, else 0 */
+#define PEND_XA   10 /* a word: X has the low byte and A the high one */
+#define PEND_A    11 /* an unsigned byte in A */
+#define PEND_AC   12 /* A, and the carry is bit 8 */
+#define PEND_AB   13 /* A, less 256 when the carry is clear */
 
-/* A pending value: a constant v, string v, the address of a global plus v, or
- * the value of a local or global.
+#define NOG 255 /* no global: v is an address in zero page */
+
+/* A pending value: a constant v, string v, the value of a local, or a place or
+ * what is there. A place is v bytes from the start of global g, or v in zero page.
+ * With via it is off bytes behind where the pointer in zero page v points. The
+ * index ix is added to it, or twice that with dbl: a byte (PEND_LOCB, PEND_GB), a
+ * word in zero page (PEND_GW), or a byte that is in Y (PEND_A). post is added
+ * to the variable, of pw bytes, once its value has been read.
  * g_hold keeps one aside while other code is written. */
 struct hold {
     unsigned char kind;
+    unsigned char g;
     unsigned v;
-    char name[MAXNAME];
+    unsigned char via;
+    unsigned char off;
+    unsigned char ix;
+    unsigned char ig;
+    unsigned iv;
+    unsigned char dbl;
+    signed char post;
+    unsigned char pw;
 };
 static struct hold pnd;
+static struct hold lft;
 #define pend     pnd.kind
 #define pendv    pnd.v
-#define pendglob pnd.name
-static unsigned char lazy;    /* MCAC is to be pushed, before what is pending */
+static unsigned char lazy;    /* 1: MCAC is to be pushed, before what is pending; 2: lft is */
 
 /* What is still to be done to the value at hand, which may be pending itself
  * unless it is a constant or an address. */
@@ -67,6 +93,21 @@ static unsigned char lazy;    /* MCAC is to be pushed, before what is pending */
 static unsigned char late;
 static unsigned char truth;    /* MCAC is 0 or 1, and the zero flag has it too */
 static unsigned char compares; /* the next helper leaves it like that */
+static unsigned char aflags;   /* the zero flag is that of A */
+
+/* && and || jump over their right side. The value at hand is then jval when the
+ * code came by way of the label jlab - 1, and else whether what is pending is
+ * true. A test sends that label to its own: when that is written, so are those of
+ * the table that go there. */
+static unsigned jlab;
+static unsigned char jval;
+#define MAXALIAS 24
+static unsigned afrom[MAXALIAS];
+static unsigned ato[MAXALIAS];
+static unsigned char nalias;
+
+static unsigned nlabels;
+static unsigned nskips; /* K_<n>: short skips */
 
 static unsigned char streams; /* the program opens files */
 
@@ -80,21 +121,83 @@ static void uses(const char* name)
 
 static void g_addoff(unsigned off);
 
-static void g_unlazy(void)
+/* The branches that a comparison can end in; the one for the opposite is beside it. */
+static const char* const conds[] = {"EQ", "NE", "CC", "CS", "MI", "PL"};
+#define CC_EQ 0
+#define CC_NE 1
+#define CC_LT 2
+#define CC_GE 3
+#define CC_MI 4
+#define CC_PL 5
+
+/* g_in writes an instruction of n bytes. */
+static void g_in(const char* text, unsigned char n)
 {
-    if (lazy) {
-        lazy = 0;
-        segest += 3;
-        fputs("  JSR MCPUSH\n", outf);
+    segest += n;
+    fprintf(outf, "  %s\n", text);
+}
+
+/* g_new makes a value pending in place of the one that was. */
+static void g_new(unsigned char kind, unsigned v)
+{
+    memset(&pnd, 0, sizeof(pnd));
+    pend = kind;
+    pendv = v;
+    truth = 0;
+}
+
+/* g_zero makes h the byte or word at an address in zero page. */
+static void g_zero(struct hold* h, unsigned char kind, unsigned v)
+{
+    memset(h, 0, sizeof(*h));
+    h->kind = kind;
+    h->g = NOG;
+    h->v = v;
+}
+
+/* Macros, because mcc itself may have only 254 functions. */
+#define isplain(h) (!(h)->via && !(h)->ix)
+
+/* isreg is true for a word in zero page. */
+#define isreg(h)   ((h)->kind == PEND_GW && (h)->g == NOG && isplain(h))
+
+/* isbusy is true when the value at hand is not simply in MCAC. */
+#define isbusy()   (pend != PEND_NONE || late || jlab)
+
+static void g_abs(const char* op, struct hold* h, unsigned off);
+
+/* g_bump adds step to a variable of size bytes. A and X stay, and the carry. */
+static void g_bump(struct hold* h, signed char step, unsigned char size)
+{
+    const char* op = step > 0 ? "INC " : "DEC ";
+    unsigned skip;
+
+    aflags = 0;
+    for (; step != 0; step += step > 0 ? -1 : 1) {
+        if (size == 1) {
+            g_abs(op, h, 0);
+            continue;
+        }
+        skip = nskips++;
+        g_abs(step > 0 ? op : "LDY ", h, 0);
+        segest += 2;
+        fprintf(outf, "  BNE K_%u\n", skip);
+        g_abs(op, h, 1);
+        fprintf(outf, "K_%u:\n", skip);
+        if (step < 0) {
+            g_abs(op, h, 0);
+        }
     }
 }
+
+#define g_post(h) if ((h)->post) { g_bump((h), (h)->post, (h)->pw); (h)->post = 0; }
 
 /* g_loc calls a helper for the pending local: Y is its slot, and for the MCP
  * helpers, which go on from the pointer in it, X is what to add. */
 static void g_loc(struct hold* h, const char* helper)
 {
     segest += 5;
-    varref("LDY", (unsigned char)h->v);
+    varref(tLDY, (unsigned char)h->v);
     if (helper[2] == 'P') {
         segest += 2;
         fprintf(outf, "  LDX #$%02X\n", h->v >> 8);
@@ -109,54 +212,311 @@ static void g_abs(const char* op, struct hold* h, unsigned off)
     off += h->v;
     if (h->kind == PEND_CONST) {
         fprintf(outf, "  %s$%04X\n", op, off);
+    } else if (h->g == NOG) {
+        fprintf(outf, "  %s$%02X\n", op, off);
     } else {
-        fprintf(outf, "  %sGV_%s+%u\n", op, h->name, off);
+        fprintf(outf, "  %sGV_%s+%u\n", op, GNAME(h->g), off);
     }
 }
 
-/* g_gval writes instructions for the bytes of the pending global: op for the
- * low one, and for a word also op2 for the high one. */
-static void g_gval(const char* op, const char* op2)
+/* g_index8 writes an instruction for the byte that is the index of a place. */
+static void g_index8(const char* op, struct hold* h)
 {
-    g_abs(op, &pnd, 0);
-    if (pend == PEND_GW) {
-        g_abs(op2, &pnd, 1);
+    struct hold i;
+
+    g_zero(&i, PEND_GB, h->iv);
+    i.g = h->ig;
+    g_abs(op, &i, 0);
+}
+
+/* g_y gets Y ready for the byte at a place, or in a local. */
+static void g_y(struct hold* h)
+{
+    if (h->kind == PEND_LOC || h->kind == PEND_LOCB) {
+        segest += 2;
+        varref(tLDY, (unsigned char)h->v);
+    } else if (h->ix == PEND_GW) {
+        if (h->dbl) {
+            g_index8("LDA ", h);
+            g_in("ASL A", 1);
+            g_in("STA MCT0", 2);
+            ++h->iv;
+            g_index8("LDA ", h);
+            --h->iv;
+            g_in("ROL A", 1);
+            g_in("STA MCT0+1", 2);
+        }
+        g_in("CLC", 1);
+        g_abs(h->via || h->g == NOG ? "LDA " : "LDA #<", h, 0);
+        if (h->dbl) {
+            g_in("ADC MCT0", 2);
+        } else {
+            g_index8("ADC ", h);
+        }
+        g_in("STA MCT0", 2);
+        g_abs(h->via || h->g == NOG ? "LDA " : "LDA #>", h, h->via || h->g == NOG);
+        ++h->iv;
+        if (h->dbl) {
+            g_in("ADC MCT0+1", 2);
+        } else {
+            g_index8("ADC ", h);
+        }
+        --h->iv;
+        g_in("STA MCT0+1", 2);
+        g_in("LDY #$00", 2);
+    } else if (h->ix == PEND_LOCB) {
+        segest += 2;
+        varref(tLDY, (unsigned char)h->iv);
+        g_in("LDA (MCFP),Y", 2);
+        if (h->dbl) {
+            g_in("ASL A", 1);
+        }
+        g_in("TAY", 1);
+    } else if (h->ix == PEND_GB && h->dbl) {
+        g_index8("LDA ", h);
+        g_in("ASL A", 1);
+        g_in("TAY", 1);
+    } else if (h->ix == PEND_GB) {
+        g_index8("LDY ", h);
+    } else if (h->via) {
+        segest += 2;
+        fprintf(outf, "  LDY #$%02X\n", h->off);
     }
+}
+
+/* isfar is true when each byte of a place needs its own Y. */
+#define isfar(h) ((h)->via || (h)->ix == PEND_GW || (h)->kind == PEND_LOC || (h)->kind == PEND_LOCB)
+
+/* g_at writes an instruction for byte n of what h stands for, once Y is ready:
+ * a value, or for a store a place. */
+static void g_at(const char* op, struct hold* h, unsigned char n)
+{
+    segest += 2;
+    if (h->kind == PEND_CONST) {
+        fprintf(outf, "  %s #$%02X\n", op, n ? h->v >> 8 : h->v & 0xFF);
+    } else if (h->kind == PEND_STR) {
+        fprintf(outf, "  %s #%cS_%u\n", op, n ? '>' : '<', h->v);
+    } else if (h->kind == PEND_LOC || h->kind == PEND_LOCB) {
+        fprintf(outf, "  %s (MCFP),Y\n", op);
+    } else if (h->ix == PEND_GW) {
+        fprintf(outf, "  %s (MCT0),Y\n", op);
+    } else if (h->via) {
+        fprintf(outf, "  %s ($%02X),Y\n", op, h->v);
+    } else if (h->g == NOG) {
+        fprintf(outf, "  %s $%02X\n", op, h->v + n);
+    } else {
+        ++segest;
+        fprintf(outf, "  %s GV_%s+%u%s\n", op, GNAME(h->g), h->v + n, h->ix ? ",Y" : "");
+    }
+}
+
+/* g_word is g_at for a word that is plain or an address: byte n of it. */
+static void g_word(const char* op, struct hold* h, unsigned char n)
+{
+    if (h->kind == PEND_GB && n) {
+        segest += 2;
+        fprintf(outf, "  %s #$00\n", op);
+    } else if (h->kind == PEND_GLOB) {
+        segest += 2;
+        fprintf(outf, "  %s #%cGV_%s+%u\n", op, n ? '>' : '<', GNAME(h->g), h->v);
+    } else {
+        g_at(op, h, n);
+    }
+}
+
+/* g_lda loads the low byte of a value into A. */
+static void g_lda(struct hold* h)
+{
+    if (h->kind != PEND_A) {
+        g_y(h);
+        g_at(tLDA, h, 0);
+        aflags = 1;
+        g_post(h);
+    }
+}
+
+/* g_ax loads the byte or word in a place into A, with the high byte in X. */
+static void g_ax(struct hold* h, unsigned char wide)
+{
+    if (h->kind == PEND_GB) {
+        g_lda(h);
+        if (wide) {
+            g_in("LDX #$00", 2);
+        }
+        return;
+    }
+    g_y(h);
+    if (isfar(h)) {
+        g_in("INY", 1);
+        g_at(tLDA, h, 1);
+        g_in("TAX", 1);
+        g_in("DEY", 1);
+        g_at(tLDA, h, 0);
+    } else {
+        g_at(tLDA, h, 0);
+        g_at("LDX", h, 1);
+    }
+    g_post(h);
+}
+
+/* g_mcac writes what loads h into MCAC. A small constant takes a call, as that is
+ * shorter. */
+static void g_mcac(struct hold* h)
+{
+    unsigned v = h->v;
+
+    switch (h->kind) {
+    case PEND_LOC:
+    case PEND_LOCB:
+        g_loc(h, h->kind == PEND_LOCB ? "MCLVB" : v < 256 ? "MCLVW" : "MCPLA");
+        break;
+    case PEND_GB:
+    case PEND_GW:
+        g_ax(h, 0);
+        g_in(h->kind == PEND_GW ? "JSR MCKW" : "JSR MCKB", 3);
+        break;
+    case PEND_CONST:
+        if (v < 2) {
+            g_in(v ? "JSR MCKO" : "JSR MCKZ", 3);
+        } else if (v < 256) {
+            segest += 5;
+            fprintf(outf, "  LDA #$%02X\n  JSR MCKB\n", v);
+        } else {
+            segest += 8;
+            fprintf(outf, "  LDA #$%02X\n  STA MCAC\n  LDA #$%02X\n  STA MCACH\n", v & 0xFF, v >> 8);
+        }
+        break;
+    case PEND_STR:
+        segest += 8;
+        fprintf(outf, "  LDA #<S_%u\n  STA MCAC\n  LDA #>S_%u\n  STA MCACH\n", v, v);
+        break;
+    case PEND_GLOB:
+        if (h->ix == PEND_GW) {
+            g_y(h);
+            g_in("LDA MCT0", 2);
+            g_in("LDX MCT0+1", 2);
+            g_in(inKW, 3);
+            break;
+        }
+        if (h->ix == PEND_A) {
+            g_in("TYA", 1);
+            g_in(inKB, 3);
+        } else if (h->ix == PEND_LOCB && !h->via) {
+            segest += 5;
+            varref(tLDY, (unsigned char)h->iv);
+            fputs("  JSR MCLVB\n", outf);
+        } else if (h->ix == PEND_GB && !h->via) {
+            g_index8("LDA ", h);
+            g_in(inKB, 3);
+        }
+        if (h->dbl && h->ix != PEND_A) {
+            g_in("JSR MCDBL", 3);
+        }
+        if (h->via) {
+            segest += 2;
+            fprintf(outf, "  LDA $%02X\n  LDX $%02X\n  JSR MCKW\n", v, v + 1);
+            if (h->off) {
+                segest += 5;
+                fprintf(outf, "  LDA #$%02X\n  JSR MCADDC\n", h->off);
+            }
+            if (h->ix == PEND_GB) {
+                g_index8("LDA ", h);
+                g_in("JSR MCADDC", 3);
+            } else if (h->ix == PEND_LOCB) {
+                segest += 4;
+                varref(tLDY, (unsigned char)h->iv);
+                fputs("  LDA (MCFP),Y\n", outf);
+                g_in("JSR MCADDC", 3);
+            }
+        } else if (h->ix) {
+            g_abs("LDA #<", h, 0);
+            g_abs("LDX #>", h, 0);
+            g_in(inADAX, 3);
+        } else {
+            g_abs("LDA #<", h, 0);
+            g_in("STA MCAC", 2);
+            g_abs("LDA #>", h, 0);
+            g_in("STA MCACH", 2);
+        }
+        break;
+    case PEND_KNOWN:
+        g_in(v ? "JSR MCKO" : "JSR MCKZ", 3);
+        break;
+    case PEND_CC:
+        segest += 3;
+        fprintf(outf, "  JSR MCV%s\n", conds[v]);
+        truth = 1;
+        break;
+    case PEND_XA:
+        g_in("STX MCAC", 2);
+        g_in("STA MCACH", 2);
+        break;
+    case PEND_A:
+        g_in(inKB, 3);
+        break;
+    case PEND_AC:
+        g_in("JSR MCKC", 3);
+        break;
+    case PEND_AB:
+        g_in("JSR MCKS", 3);
+        break;
+    }
+}
+
+/* g_left loads the left side that waits into MCAC; g_unlazy pushes it. */
+#define g_left() if (lazy == 2) { lazy = 1; g_mcac(&lft); }
+
+static void g_unlazy(void)
+{
+    if (lazy == 2 && (lft.kind == PEND_A || lft.kind == PEND_GB || lft.kind == PEND_LOCB)) {
+        g_lda(&lft);
+        g_in("JSR MCPB", 3);
+    } else if (lazy) {
+        g_left();
+        g_in("JSR MCPUSH", 3);
+    }
+    lazy = 0;
 }
 
 static const char* latefn[] = {0, "LOW", "SEXT", "BOOL", "LNOT"};
 
-/* g_flush writes what is pending, so that the value at hand is in MCAC. A small
- * constant takes a call, as that is shorter. */
+static unsigned newlabel(void);
+static void g_here(unsigned n);
+
+/* g_flush writes what is pending, so that the value at hand is in MCAC. */
 static void g_flush(void)
 {
+    unsigned n;
+
     truth = 0;
     g_unlazy();
-    if (pend != PEND_NONE && pend != PEND_LOC && pend != PEND_LOCB) {
-        segest += pend >= PEND_LOC ? 3 : pend == PEND_CONST && pendv < 256 ? 5 : 8;
+    if (pend != PEND_NONE) {
+        g_mcac(&pnd);
+        g_post(&pnd);
+        n = truth;
+        g_new(PEND_NONE, 0);
+        truth = (unsigned char)n;
     }
-    if (pend == PEND_GW || pend == PEND_GB) {
-        g_gval("LDA ", "LDX ");
-        fputs(pend == PEND_GW ? "  JSR MCKW\n" : "  JSR MCKB\n", outf);
-    } else if (pend >= PEND_LOC) {
-        g_loc(&pnd, pend == PEND_LOCB ? "MCLVB" : pendv < 256 ? "MCLVW" : "MCPLA");
-    } else if (pend == PEND_CONST && pendv < 2) {
-        fputs(pendv ? "  JSR MCKO\n" : "  JSR MCKZ\n", outf);
-    } else if (pend == PEND_CONST && pendv < 256) {
-        fprintf(outf, "  LDA #$%02X\n  JSR MCKB\n", pendv);
-    } else if (pend == PEND_CONST) {
-        fprintf(outf, "  LDA #$%02X\n  STA MCAC\n  LDA #$%02X\n  STA MCACH\n", pendv & 0xFF, pendv >> 8);
-    } else if (pend == PEND_STR) {
-        fprintf(outf, "  LDA #<S_%u\n  STA MCAC\n  LDA #>S_%u\n  STA MCACH\n", pendv, pendv);
-    } else if (pend == PEND_GLOB) {
-        fprintf(outf, "  LDA #<GV_%s+%u\n  STA MCAC\n  LDA #>GV_%s+%u\n  STA MCACH\n", pendglob, pendv, pendglob, pendv);
+    if (jlab && (late == LATE_LOW || late == LATE_SEXT)) {
+        g_in("JSR MCLOW", 3); /* what is left is 0 when this is */
+        late = LATE_BOOL;
+    } else if (jlab && late == 0 && !truth) {
+        late = LATE_BOOL;
     }
-    pend = PEND_NONE;
     if (late) {
         segest += 3;
         fprintf(outf, "  JSR MC%s\n", latefn[late]);
         truth = late >= LATE_BOOL;
         late = 0;
+    }
+    if (jlab) {
+        n = newlabel();
+        segest += 6;
+        fprintf(outf, "  JMP L_%u\n", n);
+        g_here(jlab - 1);
+        fprintf(outf, "  JSR %s\nL_%u:\n", jval ? "MCTRUE" : "MCFALSE", n);
+        jlab = 0;
+        truth = 1;
     }
 }
 
@@ -164,10 +524,34 @@ static void g_flush(void)
 static void g_drop(void)
 {
     if (!dry) {
-        pend = PEND_NONE;
+        g_post(&pnd);
+        g_new(PEND_NONE, 0);
         late = 0;
-        truth = 0;
+        if (jlab) {
+            g_here(jlab - 1);
+            jlab = 0;
+        }
     }
+}
+
+/* g_toa puts the low byte of the value at hand into A. */
+static void g_toa(void)
+{
+    g_unlazy();
+    if (late == LATE_LOW || late == LATE_SEXT) {
+        late = 0;
+    }
+    if (jlab || late || pend < PEND_LOC || (pend == PEND_LOC && pendv > 255) || pend == PEND_KNOWN || pend == PEND_CC) {
+        g_flush();
+        g_in(inLDA, 2);
+        aflags = 1;
+    } else if (pend == PEND_XA) {
+        g_in("TXA", 1);
+        aflags = 1;
+    } else if (pend < PEND_KNOWN) {
+        g_lda(&pnd);
+    }
+    g_new(PEND_A, 0);
 }
 
 /* g_byte adds a byte to the .byte line being written, and g_endbytes ends that
@@ -194,28 +578,53 @@ static void g_byte(unsigned char b)
     }
 }
 
-/* g_pendword writes the pending operand as a word: .byte lo, hi. */
-static void g_pendword(void)
-{
-    if (pend == PEND_CONST) {
-        fprintf(outf, "  .byte $%02X, $%02X\n", pendv & 0xFF, pendv >> 8);
-    } else if (pend == PEND_STR) {
-        fprintf(outf, "  .byte <S_%u, >S_%u\n", pendv, pendv);
-    } else {
-        fprintf(outf, "  .byte <GV_%s+%u, >GV_%s+%u\n", pendglob, pendv, pendglob, pendv);
-    }
-}
+/* g_ptr makes the place that a pointer in zero page points to pending, if that
+ * pointer is what is pending. */
+#define g_ptr() if (isreg(&pnd) && !late && !jlab) { pend = PEND_GLOB; pnd.via = 1; }
 
 /* g_hold takes an address that is known out of the way, so that it needs no
  * push, and returns 1; or returns 0. */
 static unsigned char g_hold(struct hold* h)
 {
-    if (dry || late || (pend != PEND_GLOB && pend != PEND_CONST && pend != PEND_LOC)) {
+    if (dry) {
         return 0;
     }
-    g_unlazy();
+    g_ptr();
+    if (late || jlab || pnd.ix == PEND_A || (pend != PEND_GLOB && pend != PEND_CONST && pend != PEND_LOC)) {
+        return 0;
+    }
     *h = pnd;
-    pend = PEND_NONE;
+    g_new(PEND_NONE, 0);
+    return 1;
+}
+
+/* g_direct makes the element of a held array that the value at hand is the index
+ * of pending, and returns 1, if an indexed instruction reaches it. Its elements
+ * have size bytes, and all of them bound, or 0 when that is not known. */
+static unsigned char g_direct(struct hold* h, unsigned size, unsigned bound)
+{
+    unsigned char small = (unsigned char)(bound != 0 && bound <= 256);
+    unsigned char kind = pend;
+
+    if (h->kind != PEND_GLOB || h->ix || h->off || h->post || late || jlab || pnd.post
+        || !(size == 1 || (size == 2 && ((small && !h->via) || isreg(&pnd))))) {
+        return 0;
+    }
+    if (kind == PEND_A || ((kind == PEND_AC || kind == PEND_AB) && small)) {
+        if (size == 2) {
+            g_in("ASL A", 1);
+        }
+        g_in("TAY", 1);
+        kind = PEND_A;
+    } else if (!isplain(&pnd) || !(kind == PEND_LOCB || kind == PEND_GB || isreg(&pnd))) {
+        return 0;
+    }
+    h->ix = kind;
+    h->ig = pnd.g;
+    h->iv = pendv;
+    h->dbl = (unsigned char)(size == 2);
+    pnd = *h;
+    truth = 0;
     return 1;
 }
 
@@ -231,13 +640,23 @@ static void g_index(struct hold* h)
         return;
     }
     g_flush();
+    truth = 0;
     if (h->kind == PEND_LOC) {
         g_loc(h, "MCPIX");
         return;
     }
+    if (h->via) {
+        segest += 7;
+        fprintf(outf, "  LDA $%02X\n  LDX $%02X\n  JSR MCADAX\n", h->v, h->v + 1);
+        if (h->off) {
+            segest += 5;
+            fprintf(outf, "  LDA #$%02X\n  JSR MCADDC\n", h->off);
+        }
+        return;
+    }
     g_abs("LDA #<", h, 0);
     g_abs("LDX #>", h, 0);
-    fputs("  JSR MCADAX\n", outf);
+    g_in(inADAX, 3);
 }
 
 /* g_lowflush is g_flush before a store of size bytes. A cut to the byte that is
@@ -254,33 +673,117 @@ static void g_lowflush(unsigned size)
     late = cut;
 }
 
-/* g_storeat stores the value at hand, of size 1 or 2, at a held address. */
+/* isword is true for a word that two loads of A get. */
+#define isword(h) (isplain(h) && !(h)->post \
+                   && ((h)->kind == PEND_CONST || (h)->kind == PEND_STR || (h)->kind == PEND_GW || (h)->kind == PEND_GB \
+                       || ((h)->kind == PEND_GLOB && (h)->g != NOG)))
+
+/* g_storeat stores the value at hand, of size 1 or 2, at a held address. The value
+ * stays at hand. */
 static void g_storeat(struct hold* h, unsigned size)
 {
+    unsigned char sext = (unsigned char)(late == LATE_SEXT);
+
     if (h->kind == PEND_LOC) {
         g_lowflush(size);
         g_loc(h, size == 1 ? "MCPSB" : "MCPSW");
         return;
     }
-    segest += 4;
-    if (pend == PEND_CONST) {
-        fprintf(outf, "  LDA #$%02X\n", pendv & 0xFF);
+    g_unlazy();
+    if (h->kind == PEND_CONST) { /* an address: a device may be there */
+        if (pend != PEND_CONST) {
+            g_lowflush(size);
+        }
+        if (pend == PEND_CONST) {
+            segest += 2;
+            fprintf(outf, "  LDA #$%02X\n", pendv & 0xFF);
+        } else {
+            g_in(inLDA, 2);
+        }
         g_abs("STA ", h, 0);
         if (size == 2) {
-            if ((pendv & 0xFF) != pendv >> 8) {
+            if (pend != PEND_CONST) {
+                g_in("LDA MCACH", 2);
+            } else if ((pendv & 0xFF) != pendv >> 8) {
+                segest += 2;
                 fprintf(outf, "  LDA #$%02X\n", pendv >> 8);
             }
             g_abs("STA ", h, 1);
+            truth = 0;
         }
         return;
     }
-    g_lowflush(size);
-    fputs("  LDA MCAC\n", outf);
-    g_abs("STA ", h, 0);
-    if (size == 2) {
-        fputs("  LDA MCACH\n", outf);
-        g_abs("STA ", h, 1);
+    if (size == 2 && pend == PEND_GW && !late && !jlab && isplain(h) && !isplain(&pnd) && !pnd.post) {
+        g_y(&pnd); /* both bytes first: h may be the pointer to them */
+        g_at(tLDA, &pnd, 0);
+        g_in("TAX", 1);
+        if (isfar(&pnd)) {
+            g_in("INY", 1);
+        }
+        g_at(tLDA, &pnd, 1);
+        g_new(PEND_XA, 0);
     }
+    if (pend == PEND_CONST) {
+        g_y(h);
+        g_at(tLDA, &pnd, 0);
+        g_at(tSTA, h, 0);
+        if (size == 2) {
+            if (isfar(h)) {
+                g_in("INY", 1);
+            }
+            if ((pendv & 0xFF) != pendv >> 8) {
+                g_at(tLDA, &pnd, 1);
+            }
+            g_at(tSTA, h, 1);
+        }
+    } else if (size == 1) {
+        g_toa();
+        if (h->ix == PEND_LOCB || h->ix == PEND_GW || h->dbl) {
+            g_in("TAX", 1);
+            g_y(h);
+            g_in("TXA", 1);
+        } else {
+            g_y(h);
+        }
+        if (h->via || h->ix || h->kind == PEND_LOCB) {
+            aflags = 0;
+        }
+        g_at(tSTA, h, 0);
+        late = sext ? LATE_SEXT : 0;
+    } else if (!late && !jlab && isplain(h) && pend == PEND_XA) {
+        g_at("STX", h, 0);
+        g_at(tSTA, h, 1);
+    } else if (!late && !jlab && isplain(h) && pend >= PEND_A) {
+        g_at(tSTA, h, 0);
+        g_in("LDA #$00", 2);
+        if (pend != PEND_A) {
+            g_in(pend == PEND_AC ? "ADC #$00" : "SBC #$00", 2);
+        }
+        g_at(tSTA, h, 1);
+        g_new(PEND_GW, h->v);
+        pnd.g = h->g;
+    } else if (!late && !jlab && isword(&pnd)) {
+        g_y(h);
+        g_word(tLDA, &pnd, 0);
+        g_at(tSTA, h, 0);
+        if (isfar(h)) {
+            g_in("INY", 1);
+        }
+        g_word(tLDA, &pnd, 1);
+        g_at(tSTA, h, 1);
+    } else {
+        g_flush();
+        g_y(h);
+        g_in(inLDA, 2);
+        g_at(tSTA, h, 0);
+        if (isfar(h)) {
+            g_in("INY", 1);
+        }
+        g_in("LDA MCACH", 2);
+        g_at(tSTA, h, 1);
+        truth = 0;
+    }
+    g_post(h);
 }
 
 static void g_const(unsigned v)
@@ -288,12 +791,10 @@ static void g_const(unsigned v)
     if (dry) {
         return;
     }
-    if (pend != PEND_NONE || late) {
+    if (isbusy()) {
         g_flush();
     }
-    truth = 0;
-    pend = PEND_CONST;
-    pendv = v;
+    g_new(PEND_CONST, v);
 }
 
 /* g_constl loads a long: the low word in MCAC and the high word in MCHI. */
@@ -308,32 +809,23 @@ static void g_constl(unsigned long v)
     fprintf(outf, "  LDA #$%02X\n  STA MCHI\n  LDA #$%02X\n  STA MCHI+1\n", (unsigned)(v >> 16) & 0xFF, (unsigned)(v >> 24));
 }
 
-static void g_str(unsigned n)
-{
-    if (dry) {
-        return;
-    }
-    g_flush();
-    pend = PEND_STR;
-    pendv = n;
-}
+#define g_str(n) if (!dry) { g_flush(); g_new(PEND_STR, (n)); }
 
-/* g_gaddr puts the address of a global in MCAC. */
-static void g_gaddr(const char* name)
+/* g_gaddr puts the address of a global in MCAC, or that of what is at v in zero
+ * page when g is NOG. */
+static void g_gaddr(unsigned char g, unsigned v)
 {
     if (dry) {
         return;
     }
-    if (pend != PEND_NONE || late) {
+    if (isbusy()) {
         g_flush();
     }
-    truth = 0;
-    pend = PEND_GLOB;
-    pendv = 0;
-    strcpy(pendglob, name);
+    g_new(PEND_GLOB, v);
+    pnd.g = g;
 }
 
-/* g_load loads variable v by the size of its type. */
+/* g_load loads variable v, which is in the frame, by the size of its type. */
 static void g_load(unsigned char v)
 {
     unsigned char t = vtype[v];
@@ -342,19 +834,17 @@ static void g_load(unsigned char v)
         return;
     }
     if (tbytes[t] <= 2) {
-        if (pend != PEND_NONE || late) {
+        if (isbusy()) {
             g_flush();
         }
-        truth = 0;
-        pend = tbytes[t] == 1 ? PEND_LOCB : PEND_LOC;
-        pendv = v;
+        g_new(tbytes[t] == 1 ? PEND_LOCB : PEND_LOC, v);
         if (tflag[t] && pend == PEND_LOCB) {
             late = LATE_SEXT;
         }
         return;
     }
     g_flush();
-    varref("LDY", v);
+    varref(tLDY, v);
     segest += 28;
     fputs("  LDA (MCFP),Y\n  STA MCAC\n", outf);
     fputs("  INY\n  LDA (MCFP),Y\n  STA MCACH\n", outf);
@@ -365,14 +855,21 @@ static void g_load(unsigned char v)
 static void g_store(unsigned char v)
 {
     unsigned char t = vtype[v];
+    struct hold h;
 
     if (dry) {
         return;
     }
+    if (vreg[v]) {
+        g_zero(&h, PEND_GLOB, vreg[v]);
+        g_storeat(&h, tbytes[t]);
+        return;
+    }
     if (pend == PEND_CONST && tbytes[t] <= 2) {
+        g_unlazy();
         segest += 11;
         fprintf(outf, "  LDA #$%02X\n", pendv & 0xFF);
-        varref("LDY", v);
+        varref(tLDY, v);
         fputs("  STA (MCFP),Y\n", outf);
         if (tbytes[t] == 2) {
             fputs("  INY\n", outf);
@@ -383,11 +880,16 @@ static void g_store(unsigned char v)
         }
         return;
     }
-    g_lowflush(tbytes[t]);
+    if (tbytes[t] == 1) {
+        g_zero(&h, PEND_LOCB, v);
+        g_storeat(&h, 1);
+        return;
+    }
+    g_flush();
     segest += 5;
-    varref("LDY", v);
-    if (tbytes[t] <= 2) {
-        fputs(tbytes[t] == 1 ? "  JSR MCSVB\n" : "  JSR MCSVW\n", outf);
+    varref(tLDY, v);
+    if (tbytes[t] == 2) {
+        fputs("  JSR MCSVW\n", outf);
         return;
     }
     segest += 20;
@@ -408,7 +910,7 @@ static void g_addr(unsigned char v)
         fprintf(outf, "  LDA #$%02X\n  LDX #$%02X\n  JSR MCFPAX\n", -vpos[v] & 0xFF, -vpos[v] >> 8);
         return;
     }
-    varref("LDA", v);
+    varref(tLDA, v);
     fputs("  JSR MCFPADD\n", outf);
 }
 
@@ -416,7 +918,14 @@ static void g_addr(unsigned char v)
 static void g_addoff(unsigned off)
 {
     if (!dry && off != 0) {
-        if (pend == PEND_GLOB || pend == PEND_CONST) {
+        if (!pnd.post && off + pnd.off < 254) {
+            g_ptr();
+        }
+        if (pend == PEND_GLOB && pnd.via && off + pnd.off < 254) {
+            pnd.off += off;
+            return;
+        }
+        if ((pend == PEND_GLOB && !pnd.via) || pend == PEND_CONST) {
             pendv += off;
             return;
         }
@@ -430,27 +939,20 @@ static void g_addoff(unsigned off)
     }
 }
 
-/* g_datum puts the address of the bytes at label n in MCAC. */
-static void g_datum(unsigned n)
-{
-    g_flush();
-    segest += 8;
-    fprintf(outf, "  LDA #<L_%u\n  STA MCAC\n  LDA #>L_%u\n  STA MCACH\n", n, n);
-}
-
 /* g_push puts the value of type t on the soft stack. */
 static void g_push(unsigned char t)
 {
     if (dry) {
         return;
     }
-    segest += 5;
     if (isagg(t)) {
+        segest += 5;
         g_flush();
         fprintf(outf, "  LDA #$%02X\n  JSR MCPAG\n", pushsize(t));
         return;
     }
-    if (pend != PEND_NONE && pend < PEND_LOC && !islong(t)) {
+    if (pend != PEND_NONE && pend < PEND_LOC && isplain(&pnd) && !islong(t)) {
+        segest += 5;
         g_unlazy();
         if (pend == PEND_CONST && pendv == 0) {
             fputs("  JSR MCPZ\n", outf);
@@ -460,25 +962,31 @@ static void g_push(unsigned char t)
             fprintf(outf, "  LDA #$%02X\n  JSR MCPB\n", pendv);
         } else {
             fputs("  JSR MCPK\n", outf);
-            g_pendword();
+            if (pend == PEND_CONST) {
+                fprintf(outf, "  .byte $%02X, $%02X\n", pendv & 0xFF, pendv >> 8);
+            } else if (pend == PEND_STR) {
+                fprintf(outf, "  .byte <S_%u, >S_%u\n", pendv, pendv);
+            } else {
+                fprintf(outf, "  .byte <GV_%s+%u, >GV_%s+%u\n", GNAME(pnd.g), pendv, GNAME(pnd.g), pendv);
+            }
         }
-        pend = PEND_NONE;
+        g_new(PEND_NONE, 0);
+        return;
+    }
+    if (!late && !jlab && !pnd.post && !islong(t)
+        && (pend == PEND_A || pend == PEND_LOCB || pend == PEND_GB || pend == PEND_GW)) {
+        g_unlazy();
+        lft = pnd;
+        lazy = 2;
+        g_new(PEND_NONE, 0);
         return;
     }
     g_flush();
     if (islong(t)) {
+        segest += 3;
         fputs("  JSR MCPUSHL\n", outf);
     } else {
         lazy = 1;
-    }
-}
-
-static void g_neg(void)
-{
-    if (!dry) {
-        g_flush();
-        segest += 3;
-        fputs("  JSR MCNEG\n", outf);
     }
 }
 
@@ -622,21 +1130,6 @@ static void g_funcstart(const char* name)
     SETFSIG(i, FSIG(i) | 32);
 }
 
-/* g_fits is called for every statement, before segest can wrap round. */
-static void g_fits(void)
-{
-    if (curseg >= 0 && segest - funcest > FUNCMAX) {
-        fail2("function too large for an overlay: ", curfunc);
-    }
-}
-
-static void g_prologue(const char* name)
-{
-    g_flush();
-    segest += 5;
-    fprintf(outf, "F_%s:\n  LDA #FS_%s\n  JSR EN_%s\n", name, name, name);
-}
-
 static void g_return(const char* name)
 {
     if (!dry) {
@@ -647,21 +1140,55 @@ static void g_return(const char* name)
 }
 
 /* g_epilogue ends the function and defines FS_name, the size of its locals, and
- * EN_name, what makes its frame: MCENTER, or a routine that makes room for large
- * ones as well. */
+ * EN_name, what makes its frame: MCENTER, or a routine that also keeps the zero page
+ * that the function uses, loads its register parameters, and makes room for large
+ * ones. */
 static void g_epilogue(const char* name, unsigned locals)
 {
+    unsigned last = 0;
+    unsigned char i;
+
     g_flush();
     segest += 5;
     if (strcmp(name, "main") == 0) {
         fputs("  LDA #$00\n  STA MCAC\n", outf); /* the status when main has no return */
         segest += 4;
     }
-    fprintf(outf, "E_%s:\n  LDA #FS_%s\n  JMP MCLEAVE\nFS_%s = $%02X\n", name, name, name, locals);
-    if (curlarge != 0) {
-        segest += 10;
-        fprintf(outf, "EN_%s:\n  JSR MCENTER\n  LDA #$%02X\n  LDX #$%02X\n  JMP MCROOM\n",
-                name, -curlarge & 0xFF, -curlarge >> 8);
+    fprintf(outf, "E_%s:\n", name);
+    if (mostregs) { /* they are the last of the locals */
+        segest += 5;
+        last = locals + 2 * mostregs - 1;
+        fprintf(outf, "  LDY #$%02X\n  JSR MCRS%u\n", last, mostregs);
+        if (marks) {
+            fprintf(outf, "RS_%s = %u\n", name, mostregs);
+        }
+        locals = last + 1;
+    }
+    fprintf(outf, "  LDA #FS_%s\n  JMP MCLEAVE\nFS_%s = $%02X\n", name, name, locals);
+    if (curlarge != 0 || mostregs != 0) {
+        segest += 4;
+        fprintf(outf, "EN_%s:\n  JSR MCENTER\n", name);
+        if (mostregs) {
+            segest += 5;
+            fprintf(outf, "  LDY #$%02X\n  JSR MCSV%u\n", last, mostregs);
+        }
+        for (i = 0; i < curparams; ++i) {
+            if (vreg[i]) {
+                segest += 6;
+                varref(tLDY, i);
+                fprintf(outf, "  LDA (MCFP),Y\n  STA $%02X\n", vreg[i]);
+                if (tbytes[vtype[i]] == 2) {
+                    segest += 5;
+                    fprintf(outf, "  INY\n  LDA (MCFP),Y\n  STA $%02X\n", vreg[i] + 1);
+                }
+            }
+        }
+        if (curlarge != 0) {
+            segest += 7;
+            fprintf(outf, "  LDA #$%02X\n  LDX #$%02X\n  JMP MCROOM\n", -curlarge & 0xFF, -curlarge >> 8);
+        } else {
+            fputs("  RTS\n", outf);
+        }
     } else {
         fprintf(outf, "EN_%s = MCENTER\n", name);
     }
@@ -672,21 +1199,48 @@ static void g_epilogue(const char* name, unsigned locals)
 }
 
 /* Labels: L_<n> for jump targets, K_<n> for the short skips to the next case. */
-static unsigned nlabels;
-static unsigned nskips;
-
 static unsigned newlabel(void)
 {
     return nlabels++;
+}
+
+/* g_here writes a label, and those that go there. */
+static void g_here(unsigned n)
+{
+    unsigned char i;
+
+    truth = 0; /* others come here too */
+    aflags = 0;
+    fprintf(outf, "L_%u:\n", n);
+    for (i = 0; i < nalias; ) {
+        if (ato[i] == n) {
+            fprintf(outf, "L_%u:\n", afrom[i]);
+            --nalias;
+            ato[i] = ato[nalias];
+            afrom[i] = afrom[nalias];
+        } else {
+            ++i;
+        }
+    }
 }
 
 static void g_label(unsigned n)
 {
     if (!dry) {
         g_flush();
-        truth = 0; /* others come here too */
-        fprintf(outf, "L_%u:\n", n);
+        g_here(n);
     }
+}
+
+/* g_back writes label from with a jump to n, which the code before it skips. */
+static void g_back(unsigned from, unsigned n)
+{
+    unsigned over = newlabel();
+
+    segest += 6;
+    fprintf(outf, "  JMP L_%u\n", over);
+    g_here(from);
+    fprintf(outf, "  JMP L_%u\nL_%u:\n", n, over);
 }
 
 static void g_jump(unsigned n)
@@ -703,73 +1257,130 @@ static void g_jump(unsigned n)
  * leaves out what the flags or a variable can tell without MCAC (ADR 0173). */
 static void g_skip(const char* op, unsigned n)
 {
+    unsigned char want = (unsigned char)(op[1] == 'N');
+    unsigned char on = want; /* the truth of what is pending that jumps */
     unsigned char low;
     unsigned char known;
+    unsigned from = jlab;
 
     if (dry) {
         return;
     }
-    if (pend == PEND_CONST) {
-        known = (pendv != 0) == (op[1] == 'N');
-        pend = PEND_NONE;
+    g_unlazy();
+    jlab = 0;
+    if (late == LATE_NOT) {
+        on ^= 1;
+    }
+    if (pend == PEND_CONST || pend == PEND_KNOWN) {
+        known = (unsigned char)((pendv != 0) == on);
+        g_drop();
         if (known) {
             g_jump(n);
         }
-        return;
-    }
-    low = late == LATE_LOW || late == LATE_SEXT;
-    if (late == LATE_NOT) {
-        op = op[1] == 'N' ? "JEQ" : "JNE";
-    }
-    late = 0;
-    known = truth;
-    segest += 9;
-    g_unlazy();
-    if (pend == PEND_LOCB || (pend == PEND_LOC && pendv < 256)) {
-        if (pend == PEND_LOCB || low) {
-            varref("LDY", (unsigned char)pendv);
-            fputs("  LDA (MCFP),Y\n", outf);
-        } else {
-            g_loc(&pnd, "MCLVW");
-            fputs("  ORA MCAC\n", outf);
-        }
-    } else if (pend == PEND_GW || pend == PEND_GB) {
-        if (low) {
+    } else {
+        low = late == LATE_LOW || late == LATE_SEXT;
+        late = 0;
+        known = truth;
+        op = conds[on];
+        if (low && pend == PEND_GW) {
             pend = PEND_GB;
         }
-        g_gval("LDA ", "ORA ");
-    } else {
-        if (pend != PEND_NONE) {
-            g_flush();
-            known = 0;
+        if (pend == PEND_AC || pend < PEND_LOC || (pend == PEND_LOC && pendv > 255)) {
+            if (pend != PEND_NONE) {
+                g_flush();
+                known = 0;
+            }
+            if (!known) {
+                g_in(inLDA, 2);
+                if (!low) {
+                    g_in("ORA MCACH", 2);
+                }
+            }
+        } else if (pend == PEND_CC) {
+            op = conds[pendv ^ on ^ 1];
+        } else if (pend == PEND_XA) {
+            g_in("STX MCT0", 2);
+            g_in("ORA MCT0", 2);
+        } else if (pend == PEND_LOC && !low) {
+            g_loc(&pnd, "MCLVW");
+            g_in("ORA MCAC", 2);
+        } else if (pend == PEND_GW) {
+            g_y(&pnd);
+            g_at(tLDA, &pnd, 0);
+            if (isfar(&pnd)) {
+                g_in("INY", 1);
+            }
+            g_at("ORA", &pnd, 1);
+            aflags = 1;
+            g_post(&pnd);
+            if (!aflags) {
+                g_in("TAX", 1);
+            }
+        } else { /* a byte */
+            if (pend < PEND_A) {
+                g_lda(&pnd);
+            }
+            if (!aflags) {
+                g_in("TAX", 1);
+            }
         }
-        if (!known) {
-            fputs(low ? "  LDA MCAC\n" : "  LDA MCAC\n  ORA MCACH\n", outf);
+        g_drop();
+        segest += 5;
+        fprintf(outf, "  J%s L_%u\n", op, n);
+    }
+    if (from) {
+        if (jval == want) {
+            /* the label is still to come */
+            if (nalias == MAXALIAS) {
+                g_back(from - 1, n);
+                return;
+            }
+            for (low = 0; low < nalias; ++low) {
+                if (ato[low] == from - 1) {
+                    ato[low] = n;
+                }
+            }
+            afrom[nalias] = from - 1;
+            ato[nalias++] = n;
+        } else {
+            g_here(from - 1);
         }
     }
-    g_drop();
-    fprintf(outf, "  %s L_%u\n", op, n);
 }
 
-static void g_jumpfalse(unsigned n)
-{
-    g_skip("JEQ", n);
-}
+#define g_jumpfalse(n) g_skip("JEQ", n)
 
+/* g_jumptrue jumps back, to a label that has been written. */
 static void g_jumptrue(unsigned n)
 {
+    unsigned from;
+
+    if (!dry && jlab && jval) {
+        from = jlab - 1;
+        jlab = 0;
+        g_skip("JNE", n);
+        g_back(from, n);
+        return;
+    }
     g_skip("JNE", n);
 }
 
-/* g_keepskip is g_skip for && and ||, whose label finds the value in MCAC. */
-static void g_keepskip(const char* op, unsigned n)
+/* g_join says that the value at hand is v when the code comes by way of label n,
+ * and else whether what is pending is true. */
+static void g_join(unsigned n, unsigned char v)
 {
-    if (!dry) {
-        if (pend != PEND_NONE || late) {
-            g_flush();
-        }
-        g_skip(op, n);
+    if (dry) {
+        return;
     }
+    if (jlab) {
+        g_skip(v ? "JNE" : "JEQ", n);
+        g_new(PEND_KNOWN, !v);
+    } else if (pend == PEND_CONST) {
+        g_new(PEND_KNOWN, pendv != 0);
+    }
+    g_unlazy();
+    jlab = n + 1;
+    jval = v;
 }
 
 /* g_cases jumps to the label of the case that MCAC is, of those from the first
@@ -821,6 +1432,22 @@ static unsigned char isbyteop(const char* name)
  * be in MCAC first. */
 static unsigned char g_late(unsigned char what)
 {
+    if (jlab || pend == PEND_KNOWN || pend == PEND_CC) { /* 0 or 1 */
+        if (what == LATE_NOT) {
+            if (pend == PEND_KNOWN) {
+                pendv ^= 1;
+            } else if (pend == PEND_CC) {
+                pendv ^= 1;
+            } else if ((pend != PEND_NONE && pend < PEND_LOC) || (pend == PEND_LOC && pendv > 255)
+                       || late == LATE_LOW || late == LATE_SEXT) {
+                return 0;
+            } else {
+                late = late == LATE_NOT ? LATE_BOOL : LATE_NOT;
+            }
+            jval ^= 1;
+        }
+        return 1;
+    }
     if (pend != PEND_NONE && (pend < PEND_LOC || (pend == PEND_LOC && pendv > 255))) {
         return 0; /* an address */
     }
@@ -843,13 +1470,209 @@ static unsigned char g_late(unsigned char what)
         } else if (pend == PEND_GW) {
             pend = PEND_GB;
         }
-        if (pend != PEND_NONE) {
-            late = 0;
-            return 1;
-        }
+    }
+    if (pend == PEND_XA) {
+        g_in("TXA", 1);
+        aflags = 1;
+    }
+    if (pend >= PEND_XA) {
+        pend = PEND_A;
+    }
+    if (what == LATE_LOW && pend != PEND_NONE) {
+        late = 0;
+        return 1;
     }
     late = what;
     return 1;
+}
+
+/* The operators that are written in place, by the names of their helpers. */
+#define IN_ADD 0
+#define IN_SUB 1
+#define IN_AND 2
+#define IN_OR  3
+#define IN_XOR 4
+#define IN_EQ  5
+#define IN_NE  6
+#define IN_LT  7
+#define IN_GE  8
+#define IN_GT  9
+#define IN_LE  10
+#define IN_SHR 11
+static const char* const inops[] = {"ADD", "SUB", "AND", "OR", "XOR", "EQ", "NE", "LT", "GE", "GT", "LE", "SHR", 0};
+static const char* const inas[] = {"ADC", "SBC", "AND", "ORA", "EOR"};
+
+#define isbyte(h) ((h)->kind == PEND_GB || (h)->kind == PEND_LOCB || (h)->kind == PEND_A \
+                   || ((h)->kind == PEND_CONST && (h)->v < 256))
+
+/* ishard is true for a byte that cannot be an operand without a change of A. */
+#define ishard(h) ((h)->kind == PEND_A || (h)->post || (h)->ix == PEND_LOCB || (h)->ix == PEND_GW || (h)->ix == PEND_A || (h)->dbl)
+
+static void g_swap(void)
+{
+    static struct hold h;
+
+    h = lft;
+    lft = pnd;
+    pnd = h;
+}
+
+/* g_bytes works on two bytes in A. */
+static void g_bytes(unsigned char op)
+{
+    if (op <= IN_NE && op != IN_SUB && lft.kind != PEND_A && (ishard(&pnd) || lft.kind == PEND_CONST)) {
+        g_swap();
+    }
+    if (ishard(&pnd)) {
+        if (lft.kind == PEND_A) {
+            g_in("STA MCT1", 2);
+            g_zero(&lft, PEND_GB, 0xC8);
+        }
+        g_lda(&pnd);
+        g_in("STA MCT2", 2);
+        g_zero(&pnd, PEND_GB, 0xCA);
+    }
+    g_lda(&lft);
+    if (op == IN_SHR) {
+        for (; pendv > 0; --pendv) {
+            g_in("LSR A", 1);
+            aflags = 1;
+        }
+        g_new(PEND_A, 0);
+        return;
+    }
+    if (op < IN_EQ) {
+        if (op <= IN_SUB) {
+            g_in(op == IN_ADD ? "CLC" : "SEC", 1);
+        }
+        g_y(&pnd);
+        g_at(inas[op], &pnd, 0);
+        aflags = 1;
+        g_new((unsigned char)(op == IN_ADD ? PEND_AC : op == IN_SUB ? PEND_AB : PEND_A), 0);
+        return;
+    }
+    if (op > IN_NE || !aflags || pend != PEND_CONST || pendv != 0) {
+        g_y(&pnd);
+        g_at("CMP", &pnd, 0);
+    }
+    g_new(PEND_CC, op == IN_EQ ? CC_EQ : op == IN_NE ? CC_NE : op == IN_LT ? CC_LT : CC_GE);
+}
+
+/* g_words works on two words, one of them in zero page. */
+static void g_words(unsigned char op, unsigned char uns)
+{
+    unsigned skip = nskips;
+
+    if (op < IN_EQ) {
+        if (op <= IN_SUB) {
+            g_in(op == IN_ADD ? "CLC" : "SEC", 1);
+        }
+        g_word(tLDA, &lft, 0);
+        g_word(inas[op], &pnd, 0);
+        g_in("TAX", 1);
+        g_word(tLDA, &lft, 1);
+        g_word(inas[op], &pnd, 1);
+        g_new(PEND_XA, 0);
+        return;
+    }
+    if (op <= IN_NE) {
+        if (lft.kind == PEND_CONST) {
+            g_swap();
+        }
+        g_word(tLDA, &lft, 0);
+        if (pend == PEND_CONST && pendv == 0) {
+            g_word("ORA", &lft, 1);
+        } else {
+            g_word("CMP", &pnd, 0);
+            segest += 2;
+            ++nskips;
+            fprintf(outf, "  BNE K_%u\n", skip);
+            g_word(tLDA, &lft, 1);
+            g_word("CMP", &pnd, 1);
+            fprintf(outf, "K_%u:\n", skip);
+        }
+        g_new(PEND_CC, op == IN_EQ ? CC_EQ : CC_NE);
+        return;
+    }
+    if (!uns && pend == PEND_CONST && pendv == 0) {
+        g_word(tLDA, &lft, 1);
+    } else {
+        g_word(tLDA, &lft, 0);
+        g_word("CMP", &pnd, 0);
+        g_word(tLDA, &lft, 1);
+        g_word("SBC", &pnd, 1);
+        if (uns) {
+            g_new(PEND_CC, op == IN_LT ? CC_LT : CC_GE);
+            return;
+        }
+        segest += 4;
+        ++nskips;
+        fprintf(outf, "  BVC K_%u\n  EOR #$80\nK_%u:\n", skip, skip);
+    }
+    g_new(PEND_CC, op == IN_LT ? CC_MI : CC_PL);
+}
+
+/* g_place writes the operator of a helper in place, between lft and what is
+ * pending, and returns 1; or returns 0. */
+static unsigned char g_place(const char* name)
+{
+    unsigned char op;
+    unsigned char uns = 0;
+    unsigned char bytes = (unsigned char)(isbyte(&lft) && isbyte(&pnd));
+
+    name += 2;
+    if (name[0] == 'U') {
+        uns = 1;
+        ++name;
+    }
+    for (op = 0; inops[op] != 0 && strcmp(name, inops[op]) != 0; ++op) {
+    }
+    if (inops[op] == 0 || (op == IN_SHR && !(bytes && pend == PEND_CONST && pendv < 8))) {
+        return 0;
+    }
+    if (!bytes && !(isword(&lft) && isword(&pnd) && (isreg(&lft) || isreg(&pnd)))) {
+        return 0;
+    }
+    lazy = 0;
+    if (op == IN_GT || op == IN_LE) { /* the same as < and >= */
+        if (bytes && pend == PEND_CONST) {
+            if (pendv == 255) {
+                g_new(PEND_CONST, op == IN_LE);
+                return 1;
+            }
+            ++pendv;
+            op = op == IN_GT ? IN_GE : IN_LT;
+        } else {
+            g_swap();
+            op = op == IN_GT ? IN_LT : IN_GE;
+        }
+    }
+    if (bytes) {
+        g_bytes(op);
+    } else {
+        g_words(op, uns);
+    }
+    return 1;
+}
+
+/* g_through loads the byte or word that a pointer points to, which is counted up
+ * or down after that. */
+static void g_through(unsigned char wide)
+{
+    struct hold h;
+
+    g_unlazy();
+    h = pnd;
+    segest += 4;
+    fprintf(outf, "  LDY #$00\n  LDA ($%02X),Y\n", h.v);
+    aflags = 1;
+    if (wide) {
+        g_in("TAX", 1);
+        segest += 3;
+        fprintf(outf, "  INY\n  LDA ($%02X),Y\n", h.v);
+    }
+    g_post(&h);
+    g_new((unsigned char)(wide ? PEND_XA : PEND_A), 0);
 }
 
 /* g_helper calls a crt.asm helper that combines the pushed word with MCAC. A
@@ -859,9 +1682,21 @@ static void g_helper(const char* name)
 {
     struct hold h;
     unsigned char i;
+    unsigned char wide;
 
     if (dry) {
         return;
+    }
+    if (lazy == 2 && !late && !jlab) {
+        if (strcmp(name, "MCXCH") == 0 && lft.kind != PEND_A && !pnd.post
+            && (pend == PEND_CONST || pend == PEND_LOCB || pend == PEND_GB || pend == PEND_GW)) {
+            g_swap();
+            truth = 0;
+            return;
+        }
+        if (g_place(name)) {
+            return;
+        }
     }
     if (pend == PEND_CONST) {
         if (strcmp(name, "MCLOW") == 0) {
@@ -889,6 +1724,7 @@ static void g_helper(const char* name)
             return;
         }
         if (pendv < 256 && isbyteop(name)) {
+            g_left();
             if (lazy && pendv == 0 && (strcmp(name, "MCEQ") == 0 || strcmp(name, "MCNE") == 0)) {
                 late = name[2] == 'E' ? LATE_NOT : LATE_BOOL;
             } else {
@@ -897,7 +1733,9 @@ static void g_helper(const char* name)
             }
             segest += 5;
             lazy = 0;
-            pend = PEND_NONE;
+            i = truth;
+            g_new(PEND_NONE, 0);
+            truth = i;
             return;
         }
     }
@@ -906,51 +1744,74 @@ static void g_helper(const char* name)
             return;
         }
     }
-    if (late <= LATE_SEXT && strcmp(name, "MCSTB") == 0) {
+    if (!jlab && late <= LATE_SEXT && strcmp(name, "MCSTB") == 0) {
         late = 0; /* it stores the low byte */
     }
-    if (lazy && !late && isbyteop(name)) {
-        if (pend == PEND_LOCB || (pend == PEND_LOC && pendv < 256)) {
+    if (lazy && !late && !jlab && isbyteop(name)
+        && (pend == PEND_LOCB || (pend == PEND_LOC && pendv < 256) || pend == PEND_GW || pend == PEND_GB)) {
+        g_left();
+        if (pend < PEND_GW) {
             g_loc(&pnd, pend == PEND_LOCB ? "MCMVB" : "MCMVW");
-        } else if (pend == PEND_GW || pend == PEND_GB) {
-            g_gval("LDA ", "LDX ");
-            if (pend == PEND_GB) {
-                fputs("  LDX #$00\n", outf);
-            }
+        } else {
+            g_ax(&pnd, 1);
             if (strcmp(name, "MCADD") == 0) {
-                fputs("  JSR MCADAX\n", outf);
+                g_in(inADAX, 3);
                 name = 0;
             } else {
-                fputs("  JSR MCMVA\n", outf);
+                g_in("JSR MCMVA", 3);
             }
         }
-        if (pend >= PEND_LOC && (pend != PEND_LOC || pendv < 256)) {
-            segest += pend == PEND_LOC || pend == PEND_LOCB ? 3 : 8;
-            lazy = 0;
-            pend = PEND_NONE;
-            if (name != 0) {
-                fprintf(outf, "  JSR %sD\n", name);
-            }
-            truth = compares;
-            return;
+        lazy = 0;
+        g_new(PEND_NONE, 0);
+        if (name != 0) {
+            segest += 3;
+            fprintf(outf, "  JSR %sD\n", name);
         }
+        truth = compares;
+        return;
     }
     if (strcmp(name, "MCLDW") == 0 || strcmp(name, "MCLDB") == 0) {
+        wide = (unsigned char)(name[4] == 'W');
+        if (pnd.post && isreg(&pnd) && !late) {
+            g_through(wide);
+            return;
+        }
+        g_ptr();
+        if (pend == PEND_GLOB && pnd.ix == PEND_A) {
+            g_at(wide ? "LDX" : tLDA, &pnd, 0);
+            if (wide) {
+                g_at(tLDA, &pnd, 1);
+            }
+            aflags = 1;
+            g_new((unsigned char)(wide ? PEND_XA : PEND_A), 0);
+            return;
+        }
         if (pend == PEND_GLOB) {
-            pend = name[4] == 'W' ? PEND_GW : PEND_GB;
+            pend = wide ? PEND_GW : PEND_GB;
+            return;
+        }
+        if (pend == PEND_XA) {
+            g_in("STX MCT0", 2);
+            g_in("STA MCT0+1", 2);
+            g_new(PEND_GW, 0xC6);
+            pnd.g = NOG;
+            g_through(wide);
             return;
         }
         if (g_hold(&h)) {
-            segest += 3;
+            g_unlazy();
             if (h.kind == PEND_LOC) {
-                g_loc(&h, name[4] == 'W' ? "MCPLW" : "MCPLB");
+                g_loc(&h, wide ? "MCPLW" : "MCPLB");
                 return;
             }
             g_abs("LDA ", &h, 0);
-            if (name[4] == 'W') {
+            if (wide) {
                 g_abs("LDX ", &h, 1);
+                g_in(inKW, 3);
+            } else {
+                aflags = 1;
+                g_new(PEND_A, 0);
             }
-            fprintf(outf, "  JSR MCK%s\n", name + 4);
             return;
         }
     }
@@ -1003,18 +1864,3 @@ static void g_scale(unsigned size)
     }
 }
 
-/* g_unscale divides the byte distance in MCAC by that size. */
-static void g_unscale(unsigned size)
-{
-    if (size == 2 || size == 4) {
-        g_helper("MCHALF");
-    }
-    if (size == 4) {
-        g_helper("MCHALF");
-    }
-    if (size != 1 && size != 2 && size != 4) {
-        g_push(TY_UINT);
-        g_const(size);
-        g_helper("MCDIV");
-    }
-}
