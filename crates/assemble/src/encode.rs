@@ -112,7 +112,13 @@ pub fn parse_value(text: &[u8], labels: &Labels) -> Result<Option<i64>, Error> {
 }
 
 pub fn value(text: &[u8], labels: &Labels) -> Result<i64, Error> {
-    parse_value(text, labels)?.ok_or_else(|| fail("undefined label: ", text))
+    parse_value(text, labels)?.ok_or_else(|| {
+        if text.is_empty() {
+            fail("missing value", text)
+        } else {
+            fail("undefined label: ", text)
+        }
+    })
 }
 
 /// A value that must fit a byte.

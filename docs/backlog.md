@@ -8,18 +8,14 @@ What unblocks other items or is itself unblocked comes first, then the least com
 
 | Order | Item | Size | Why here |
 |---|---|---|---|
-| 1 | item 5, the message for a long branch without a target | Small | A bug; it makes a random test fail for some seeds |
-| 2 | item 6, diplomacy and sieges for `realms` | Medium | Waits for the change `nations-game`, which builds the game |
-| 3 | item 7, a game of cities and discoveries, inspired by *OpenCiv* | Large | Asked for on 2026-12-29; better after `nations-game`, whose map, sight and saved game it can take over |
-| 4 | item 8, a comparison with other processors: 65C02, 68000 and 68030 | Large | Asked for on 2026-12-29; waits for nothing, and its first step, the 65C02, is small |
+| 1 | item 6, diplomacy and sieges for `realms` | Medium | Waits for the change `nations-game`, which builds the game |
+| 2 | item 7, a game of cities and discoveries, inspired by *OpenCiv* | Large | Asked for on 2026-12-29; better after `nations-game`, whose map, sight and saved game it can take over |
+| 3 | item 8, a comparison with other processors: 65C02, 68000 and 68030 | Large | Asked for on 2026-12-29; waits for nothing, and its first step, the 65C02, is small |
 
 ## Items
 
-Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. Item 5 is a bug found on 2026-12-29, in the work on ADR 0203. Item 6 is what the first step of the game of nations leaves for later. Items 7 and 8 were asked for on 2026-12-29.
+Most items are from the review of 2026-12-27, which came after ADR 0168. Its bugs are fixed. Item 6 is what the first step of the game of nations leaves for later. Items 7 and 8 were asked for on 2026-12-29.
 
-5. **Bug: a long branch without a target gets another message than on the host.** For a line that is only `JNE`, or any other of the eight long branches ([ADR 0172](adr/0172-branches-that-grow.md)), the host assembler says `undefined label: ` with nothing behind it, and `asm` in the machine says `unknown mnemonic: JNE`. What one refuses, the other should refuse for the same reason ([ADR 0169](adr/0169-both-assemblers-refuse-alike.md)).
-    - **To see it.** `RANDOM_SEED=23 cargo test --release -p six-examples --test all random::odd_lines`, or seed 33. The usual seed does not write the line, so the gates pass.
-    - **To settle.** A bare `BNE` gets `undefined label: ` from both, so the least change is that `asm` says it for the long ones too; a message that the target is missing would be better for all. Add the lines to the fixed cases of the test, so that it does not depend on the seed.
 6. **`realms`, the next steps.** The change `nations-game` plans the first step of a game of nations after *Conquer*: map, economy, armies, battles and a saved game against three realms of the machine, all at war with each other. It leaves room in the sector and the army for more.
     - **Diplomacy and sieges.** Peace, treaties and war between realms, which the machine's realms weigh too, and towns with walls that an army has to besiege. As before, use the ideas of *Conquer* and none of its code, text or numbers, because it is under the GPL.
     - **Then fleets, magic and monsters**, in a change of their own, if the game is good without them. Mail, passwords and the administrator stay out.
