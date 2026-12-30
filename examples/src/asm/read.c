@@ -62,7 +62,7 @@ static char up(char c)
 
 /* startci tells whether s begins with word (compared without case) and the
  * next character of s is the end, a space or a tab. */
-static int startci(const char* s, const char* word)
+static int startci(register const char* s, register const char* word)
 {
     while (*word != 0) {
         if (up(*s) != up(*word)) {
@@ -82,9 +82,9 @@ static int dot(char c, const char* word)
 }
 
 /* trim removes leading and trailing blanks from s in place and returns s. */
-static char* trim(char* s)
+static char* trim(register char* s)
 {
-    char* from;
+    register char* from;
     char* to;
 
     from = s;

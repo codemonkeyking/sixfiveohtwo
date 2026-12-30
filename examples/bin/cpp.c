@@ -139,9 +139,9 @@ static void fail(const char* msg)
 
 /* ---- the macro table ---- */
 
-static unsigned char hashname(const char* s)
+static unsigned char hashname(register const char* s)
 {
-    unsigned char h;
+    register unsigned char h;
 
     h = 0;
     while (*s != 0) {
@@ -170,8 +170,8 @@ static int mfind(const char* name)
 {
     char rec[MAXNAME];
     unsigned char h;
-    unsigned char* p;
-    unsigned i;
+    register unsigned char* p;
+    register unsigned i;
 
     h = hashname(name);
     p = mhash;
@@ -208,8 +208,8 @@ static void mremove(unsigned m)
  * newline joins the lines, and the end of a file is -1. */
 static int fch(void)
 {
-    struct file* in;
-    int c;
+    register struct file* in;
+    register int c;
 
     if (fpushed != -2) {
         c = fpushed;
@@ -352,12 +352,12 @@ static void puts_cap(const char* s)
 
 /* readline reads the rest of the line into buf, with comments turned into a
  * space and the newline left out. It stops at the end of the file too. */
-static void readline(unsigned char* buf, unsigned max, unsigned char lit)
+static void readline(register unsigned char* buf, unsigned max, unsigned char lit)
 {
-    unsigned n;
-    int c;
+    register unsigned n;
+    register int c;
     int d;
-    int q;
+    register int q;
 
     n = 0;
     q = 0;
@@ -417,12 +417,12 @@ static void readline(unsigned char* buf, unsigned max, unsigned char lit)
 
 /* ---- scanning words in a directive line ---- */
 
-static int isidc(int c)
+static int isidc(register int c)
 {
     return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c >= '0' && c <= '9';
 }
 
-static int isid0(int c)
+static int isid0(register int c)
 {
     return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_';
 }
@@ -436,9 +436,9 @@ static unsigned char* skipsp(unsigned char* p)
 }
 
 /* word copies an identifier at p into name and returns the rest. */
-static unsigned char* word(unsigned char* p, char* name, unsigned max)
+static unsigned char* word(register unsigned char* p, char* name, unsigned max)
 {
-    unsigned n;
+    register unsigned n;
 
     n = 0;
     while (isidc(*p)) {
@@ -454,16 +454,16 @@ static unsigned char* word(unsigned char* p, char* name, unsigned max)
 
 /* ---- macro definitions ---- */
 
-static void define(unsigned char* p)
+static void define(register unsigned char* p)
 {
     char name[MAXNAME];
     unsigned char np;
-    unsigned n;
+    register unsigned n;
     unsigned char k;
-    unsigned char c;
+    register unsigned char c;
     unsigned char quote;
     char id[MAXNAME];
-    unsigned char* q;
+    register unsigned char* q;
     int m;
 
     p = skipsp(p);
@@ -932,8 +932,8 @@ static void pushmac(unsigned m, unsigned char len)
 static void ident(int first)
 {
     char name[IDMAX];
-    unsigned n;
-    int c;
+    register unsigned n;
+    register int c;
     int m;
     unsigned char head[2];
     unsigned char skipped;
@@ -1020,8 +1020,8 @@ static void ident(int first)
 /* number copies a preprocessing number, which may hold e+ and the like. */
 static void number(int first)
 {
-    int c;
-    int prev;
+    register int c;
+    register int prev;
 
     outc(first);
     prev = first;
@@ -1064,8 +1064,8 @@ static void literal(int quote)
 /* skipcomment is called after /*; the comment becomes one space. */
 static void skipcomment(void)
 {
-    int c;
-    int d;
+    register int c;
+    register int d;
 
     d = 0;
     for (;;) {

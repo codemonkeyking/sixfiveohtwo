@@ -54,6 +54,8 @@ struct Object {
     pointer: bool,
     /// A loop counts with it, so nothing else may write it.
     counter: bool,
+    /// It is declared `register`.
+    register: bool,
 }
 
 /// A variable, by its number among the globals or in the function.
@@ -95,10 +97,30 @@ struct Ex {
     kind: Kind,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Before,
+    Behind,
+    Plus,
+}
+
+impl Way {
+    fn text(self, place: &str, by: i64) -> String {
+        let op = if by > 0 { "+" } else { "-" };
+        match self {
+            Way::Before => format!("{op}{op}{place}"),
+            Way::Behind => format!("{place}{op}{op}"),
+            Way::Plus => format!("{place} {op}= 1"),
+        }
+    }
+}
+
 enum Statement {
     Assign(Place, &'static str, Ex),
-    /// ++ or --, by what it adds.
-    Step(Place, i64),
+    /// ++ or --, by what it adds, before the place or behind it, or += 1.
+    Step(Place, i64, Way),
+    /// The first place gets the value of a ++ or -- of the second.
+    Keep(Place, Place, i64, Way),
     Copy(Which, Which),
     Print(Ex),
     If(Ex, Vec<Statement>, Vec<Statement>),
@@ -140,6 +162,8 @@ struct Maker {
     pure: bool,
     returns: Type,
     loops: u32,
+    /// The counters of the loops around, and the most that each is there.
+    counts: Vec<(usize, i64)>,
 }
 
 impl Maker {
@@ -152,7 +176,12 @@ impl Maker {
     }
 
     fn object(&mut self, name: String, shapes: bool) -> Object {
-        let t = self.pick(&TYPES);
+        // The code for bytes has the most cases.
+        let t = if self.below(3) == 0 {
+            Type::Char
+        } else {
+            self.pick(&TYPES)
+        };
         let shape = match self.below(if shapes { 6 } else { 1 }) {
             0..=2 => Scalar(t),
             3 => Array(t, self.pick(&[2, 4, 8])),
@@ -164,6 +193,7 @@ impl Maker {
             shape,
             pointer: false,
             counter: false,
+            register: false,
         }
     }
 
@@ -236,6 +266,17 @@ impl Maker {
 
     /// An expression that stays below a power of 2.
     fn index(&mut self, depth: u32, count: usize) -> Ex {
+        let mut fits = self.counts.clone();
+        fits.retain(|&(_, most)| most < count as i64);
+        if !fits.is_empty() && self.below(2) == 0 {
+            let (n, _) = self.pick(&fits);
+            let place = self.local(n);
+            return Ex {
+                text: place.text.clone(),
+                t: place.t,
+                kind: Kind::Read(Box::new(place)),
+            };
+        }
         if self.below(3) == 0 || depth == 0 {
             let n = self.below(count) as i64;
             return number(n, Int, "");
@@ -384,17 +425,39 @@ impl Maker {
         }
         let to = self.pick(&own);
         let e = self.call(n)?;
-        let Scalar(t) = self.locals[to].shape else {
+        Some(Statement::Assign(self.local(to), "", e))
+    }
+
+    /// A local that is a number.
+    fn local(&self, n: usize) -> Place {
+        let Scalar(t) = self.locals[n].shape else {
             unreachable!()
         };
-        let place = Place {
-            text: self.locals[to].name.clone(),
-            of: Which::Local(to),
+        Place {
+            text: self.locals[n].name.clone(),
+            of: Which::Local(n),
             index: None,
             member: None,
             t,
-        };
-        Some(Statement::Assign(place, "", e))
+        }
+    }
+
+    /// A ++ or --, whose value a local may keep.
+    fn stepped(&mut self) -> Option<Statement> {
+        let place = self.place(1, true)?;
+        let by = self.pick(&[1, -1]);
+        let way = self.pick(&[Way::Before, Way::Behind, Way::Plus]);
+        let mut own: Vec<usize> = (0..self.locals.len()).collect();
+        own.retain(|&n| {
+            let object = &self.locals[n];
+            let same = matches!(place.of, Which::Local(of) if of == n);
+            matches!(object.shape, Scalar(_)) && !object.counter && !same
+        });
+        if own.is_empty() || self.below(2) == 0 {
+            return Some(Statement::Step(place, by, way));
+        }
+        let to = self.pick(&own);
+        Some(Statement::Keep(self.local(to), place, by, way))
     }
 
     /// A call to a function above, whose pointers get objects of their shape.
@@ -438,6 +501,7 @@ impl Maker {
             shape: Scalar(t),
             pointer: false,
             counter: true,
+            register: self.random.below(2) == 0,
         });
         self.locals.len() - 1
     }
@@ -459,7 +523,7 @@ impl Maker {
                 }
                 Statement::Assign(place, op, e)
             }
-            4 => Statement::Step(self.place(1, true)?, self.pick(&[1, -1])),
+            4 => self.stepped()?,
             5 => Statement::Print(self.expr(2)),
             6 => {
                 let all: Vec<_> = (0..self.functions.len()).collect();
@@ -508,7 +572,9 @@ impl Maker {
                 let n = self.counter();
                 let times = 1 + self.below(6) as i64;
                 self.loops += 1;
+                self.counts.push((n, times - i64::from(kind != 15)));
                 let body = self.block(depth - 1);
+                self.counts.pop();
                 self.loops -= 1;
                 match kind {
                     12 | 13 => Statement::For(n, times, body),
@@ -544,11 +610,13 @@ impl Maker {
                 object.shape = self.globals[of].shape;
             }
             object.pointer = !matches!(object.shape, Scalar(_));
+            object.register = self.below(2) == 0;
             self.locals.push(object);
         }
         for n in 0..3 {
             // One of them can keep the value of a call.
-            let object = self.object(format!("v{n}"), n != 0);
+            let mut object = self.object(format!("v{n}"), n != 0);
+            object.register = matches!(object.shape, Scalar(_)) && self.below(2) == 0;
             self.locals.push(object);
         }
         let mut body: Vec<_> = (0..5).filter_map(|_| self.statement(2)).collect();
@@ -592,6 +660,7 @@ fn make(seed: u64) -> Program {
         pure: false,
         returns: Int,
         loops: 0,
+        counts: Vec::new(),
     };
     for n in 0..8 {
         let object = maker.object(format!("g{n}"), true);
@@ -615,8 +684,10 @@ fn declared(object: &Object) -> String {
         name,
         shape,
         pointer,
+        register,
         ..
     } = object;
+    let class = if *register { "register " } else { "" };
     let star = if *pointer { "*" } else { "" };
     let count = match shape {
         Array(_, n) | Structs(n) if !pointer => format!("[{n}]"),
@@ -626,7 +697,7 @@ fn declared(object: &Object) -> String {
         Scalar(t) | Array(t, _) => t.name(),
         Struct | Structs(_) => "struct pair",
     };
-    format!("{t} {star}{name}{count}")
+    format!("{class}{t} {star}{name}{count}")
 }
 
 /// Every cell of an object, with its type.
@@ -673,9 +744,12 @@ impl Printer<'_> {
             Statement::Assign(place, op, e) => {
                 self.line(deep, &format!("{} {op}= {};", place.text, e.text));
             }
-            Statement::Step(place, by) => {
-                let op = if *by > 0 { "++" } else { "--" };
-                self.line(deep, &format!("{}{op};", place.text));
+            Statement::Step(place, by, way) => {
+                self.line(deep, &format!("{};", way.text(&place.text, *by)));
+            }
+            Statement::Keep(to, place, by, way) => {
+                let text = way.text(&place.text, *by);
+                self.line(deep, &format!("{} = ({text});", to.text));
             }
             Statement::Copy(to, from) => {
                 let text = format!("{} = {};", self.whole(*to), self.whole(*from));
@@ -934,10 +1008,19 @@ impl Machine<'_> {
                     _ => work_out(op, place.t.usual(e.t), old, v),
                 });
             }
-            Statement::Step(place, by) => {
+            Statement::Step(place, by, _) => {
                 let (object, at) = self.cell(frame, place)?;
                 let cell = &mut self.objects[object][at];
                 *cell = place.t.cut(*cell + by);
+            }
+            Statement::Keep(to, place, by, way) => {
+                let (object, at) = self.cell(frame, place)?;
+                let old = self.objects[object][at];
+                let new = place.t.cut(old + by);
+                self.objects[object][at] = new;
+                let (object, at) = self.cell(frame, to)?;
+                let kept = if *way == Way::Behind { old } else { new };
+                self.objects[object][at] = to.t.cut(kept);
             }
             Statement::Copy(to, from) => {
                 let from = self.objects[Self::object(frame, *from)].clone();

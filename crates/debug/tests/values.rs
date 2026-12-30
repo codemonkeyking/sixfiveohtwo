@@ -294,3 +294,43 @@ fn variables_open_one_level_at_a_time() {
     let names: Vec<_> = globals.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["first", "hidden", "bytes", "count"]);
 }
+
+const REGISTERS: &str = "int inner(register char* s, int n)
+{
+    register int i = 40;
+    register unsigned char c = 7;
+    while (*s) { ++s; ++i; }
+    return i + c + n;
+}
+int plain(int n)
+{
+    return inner(\"ab\", n);
+}
+int main(void)
+{
+    register int i = 3;
+    register int j = -4;
+    register unsigned char k = 200;
+    register int m = 9;
+    i = i + plain(j);
+    return i + k + m;
+}
+";
+
+/// What a caller has in zero page is in the frame of the first function that
+/// saved it (ADR 0203).
+#[test]
+fn register_variables_have_the_value_of_their_call() {
+    let run = at_line(REGISTERS, 6);
+    let core = &run.computer.cpu.core;
+    let of = |call: usize, name: &str| run.debug.print(core, call, name).unwrap();
+    assert_eq!([of(0, "i"), of(0, "c")], ["42", "7"]);
+    assert_eq!(
+        ["i", "j", "k", "m"].map(|name| of(2, name)),
+        ["3", "-4", "200", "9"]
+    );
+    let inner = run.debug.describe_call(core, 0);
+    assert!(inner.starts_with("inner(s = $"), "{inner}");
+    assert!(inner.ends_with(" \"\", n = -4)"), "{inner}");
+    assert_eq!(run.debug.describe_call(core, 1), "plain(n = -4)");
+}

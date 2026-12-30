@@ -114,7 +114,9 @@ fn swarm_draws_what_it_did() {
 }
 
 /// The Christmas scene shows what it is known to show, frame for frame, and
-/// loses no more than a tick in 50.
+/// loses no more than a tick in 50. A pass that is late leaves out a star, so
+/// the number changes with the speed of the code. Without that rule the frames of
+/// ADR 0203 were the same as before it.
 #[test]
 fn xmas_draws_what_it_did() {
     let mut show = Show::new("xmas.c");
@@ -130,7 +132,7 @@ fn xmas_draws_what_it_did() {
     let known = 25_578_399; // of the build from cc65
     assert!(took <= known + known / 50, "it takes {took} cycles");
     assert_eq!(
-        seen.0, 0x3023_163f_7915_62dc,
+        seen.0, 0x5987_5c32_0f8b_6332,
         "xmas draws something else: {:#018x}",
         seen.0
     );

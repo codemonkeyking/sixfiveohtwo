@@ -13,11 +13,11 @@ Feature: The mini-C compiler (ADR 0086)
     Then the shell shows "Hello, World!"
     And the shell shows "answer: -8 x%"
 
-  Scenario: The output touches no zero page below $C0
+  Scenario: The output touches no zero page below $C0 but that of register variables
     Given the root has the file "hello.c" from "examples/mcc/hello.c"
     When I enter the shell command "mcc hello.c"
     Then the file "hello.asm" writes no zero page below $C0
-    And the file "lib/mcc/crt.asm" writes no zero page below $C0
+    And the file "lib/mcc/crt.asm" writes no zero page below $C0 but $60 to $6F
     And the file "lib/mcc/stdio.asm" writes no zero page below $C0
 
   Scenario: Locals, nested calls, and the printf conversions

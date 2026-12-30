@@ -56,6 +56,10 @@ pub enum Reason {
     Entry,
 }
 
+/// The register variables of mcc: how many, and where the first is.
+const REGISTERS: usize = 8;
+const ZERO_PAGE: u16 = 0x60;
+
 /// A function that is active, and the line at which it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
@@ -67,6 +71,9 @@ pub struct Call {
     /// The instruction of that line.
     pub(crate) spot: usize,
     pub(crate) function: Option<usize>,
+    /// Where its register variables are: in zero page, or in the frame of a
+    /// function that it called (ADR 0203).
+    pub(crate) registers: [u16; REGISTERS],
 }
 
 #[derive(Clone, Copy)]
@@ -313,6 +320,7 @@ impl Debug {
     pub fn calls(&self, core: &Core) -> Vec<Call> {
         let mut at = self.program.at(core).or(self.last);
         let mut calls = Vec::new();
+        let mut registers = std::array::from_fn(|n| ZERO_PAGE + 2 * n as u16);
         for frame in self.frames.iter().rev() {
             if let Some(spot) = at {
                 let (file, line) = self.program.line(spot);
@@ -327,7 +335,15 @@ impl Debug {
                     frame: frame.pointer,
                     spot,
                     function,
+                    registers,
                 });
+            }
+            if let (Routine::Function(n), Some(pointer)) = (frame.routine, frame.pointer) {
+                // It saved the first ones, as the last of its locals.
+                let (count, size) = self.program.saved_registers(self.program.function(n));
+                for (n, at) in (0..count).zip(&mut registers) {
+                    *at = pointer.wrapping_add(size - 2 * count + 2 * n);
+                }
             }
             at = frame.from;
         }

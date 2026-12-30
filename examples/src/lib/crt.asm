@@ -308,6 +308,159 @@ MCIW:
   STA MCACH
   RTS
 
+; What mcc works out in place (ADR 0203) goes to MCAC by these: MCKC takes A with
+; the carry as bit 8, MCKS A less 256 when the carry is clear.
+MCKC:
+  STA MCAC
+  LDA #$00
+  ROL A
+  STA MCACH
+  RTS
+MCKS:
+  STA MCAC
+  LDA #$00
+  SBC #$00
+  STA MCACH
+  RTS
+
+; MCVxx makes 1 of the flags when Bxx would branch, else 0.
+MCVEQ:
+  BEQ MCVY
+  BNE MCVN
+MCVNE:
+  BNE MCVY
+  BEQ MCVN
+MCVCC:
+  BCC MCVY
+  BCS MCVN
+MCVCS:
+  BCS MCVY
+  BCC MCVN
+MCVPL:
+  BPL MCVY
+  BMI MCVN
+MCVMI:
+  BMI MCVY
+MCVN:
+  JMP MCFALSE
+MCVY:
+  JMP MCTRUE
+
+; MCSVn keeps the first n register variables, $60 up, in the frame, with the last
+; byte at Y. MCRSn gets them back.
+MCSV8:
+  LDA $6F
+  STA (MCFP),Y
+  DEY
+  LDA $6E
+  STA (MCFP),Y
+  DEY
+MCSV7:
+  LDA $6D
+  STA (MCFP),Y
+  DEY
+  LDA $6C
+  STA (MCFP),Y
+  DEY
+MCSV6:
+  LDA $6B
+  STA (MCFP),Y
+  DEY
+  LDA $6A
+  STA (MCFP),Y
+  DEY
+MCSV5:
+  LDA $69
+  STA (MCFP),Y
+  DEY
+  LDA $68
+  STA (MCFP),Y
+  DEY
+MCSV4:
+  LDA $67
+  STA (MCFP),Y
+  DEY
+  LDA $66
+  STA (MCFP),Y
+  DEY
+MCSV3:
+  LDA $65
+  STA (MCFP),Y
+  DEY
+  LDA $64
+  STA (MCFP),Y
+  DEY
+MCSV2:
+  LDA $63
+  STA (MCFP),Y
+  DEY
+  LDA $62
+  STA (MCFP),Y
+  DEY
+MCSV1:
+  LDA $61
+  STA (MCFP),Y
+  DEY
+  LDA $60
+  STA (MCFP),Y
+  RTS
+MCRS8:
+  LDA (MCFP),Y
+  STA $6F
+  DEY
+  LDA (MCFP),Y
+  STA $6E
+  DEY
+MCRS7:
+  LDA (MCFP),Y
+  STA $6D
+  DEY
+  LDA (MCFP),Y
+  STA $6C
+  DEY
+MCRS6:
+  LDA (MCFP),Y
+  STA $6B
+  DEY
+  LDA (MCFP),Y
+  STA $6A
+  DEY
+MCRS5:
+  LDA (MCFP),Y
+  STA $69
+  DEY
+  LDA (MCFP),Y
+  STA $68
+  DEY
+MCRS4:
+  LDA (MCFP),Y
+  STA $67
+  DEY
+  LDA (MCFP),Y
+  STA $66
+  DEY
+MCRS3:
+  LDA (MCFP),Y
+  STA $65
+  DEY
+  LDA (MCFP),Y
+  STA $64
+  DEY
+MCRS2:
+  LDA (MCFP),Y
+  STA $63
+  DEY
+  LDA (MCFP),Y
+  STA $62
+  DEY
+MCRS1:
+  LDA (MCFP),Y
+  STA $61
+  DEY
+  LDA (MCFP),Y
+  STA $60
+  RTS
+
 ; MCPZ, MCPO, MCPB push 0, 1, or the byte in A; MCPK pushes the inline word.
 ; Each leaves the pushed value in MCAC, as MCPUSH does.
 MCPZ:

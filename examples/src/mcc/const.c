@@ -6,10 +6,13 @@
 static unsigned char typename(void);
 static long cexpr(void);
 
-static void expect(int t, const char* what)
+static void expect(int t)
 {
+    static char what[] = "' '";
+
     if (tok != t) {
-        fail2("expected ", what);
+        what[1] = (char)t;
+        fail2("expected ", t == T_WHILE ? "'while'" : what);
     }
     next();
 }
@@ -87,16 +90,16 @@ static long cprimary(void)
         next();
         if (istype()) {
             t = typename();
-            expect(')', "')'");
+            expect(')');
             return ccast(t, cunary());
         }
         v = cexpr();
-        expect(')', "')'");
+        expect(')');
         return v;
     }
     if (tok == T_SIZEOF) {
         next();
-        expect('(', "'('");
+        expect('(');
         if (istype()) {
             t = typename();
         } else if (tok == T_ID && (e = findvar(tokname)) >= 0) {
@@ -106,16 +109,16 @@ static long cprimary(void)
             t = GTYPE(g);
             next();
         } else {
-            fail("not a constant");
+            fail(notconst);
         }
-        expect(')', "')'");
+        expect(')');
         return (long)tbytes[t];
     }
     if (tok == T_ID && (e = findenum(tokname)) >= 0) {
         next();
         return EVALUE(e);
     }
-    fail("not a constant");
+    fail(notconst);
     return 0;
 }
 
@@ -128,11 +131,11 @@ static long caddr(void)
     if (tok == '(') {
         next();
         v = caddr();
-        expect(')', "')'");
+        expect(')');
         return v;
     }
     if (tok != '*') {
-        fail("not a constant");
+        fail(notconst);
     }
     next();
     return cunary();
@@ -232,7 +235,7 @@ static long cexpr(void)
     if (tok == '?') {
         next();
         b = cexpr();
-        expect(':', "':'");
+        expect(':');
         c = cexpr();
         return a ? b : c;
     }

@@ -333,6 +333,14 @@ const STEPS: &[(&str, Action)] = &[
         assert_eq!(text.lines().find_map(low_zero_page), None);
     }),
     (
+        "the file \"{s}\" writes no zero page below $C0 but $60 to $6F",
+        |w, a| {
+            let text = w.text(a.text(0));
+            let mut low = text.lines().filter_map(low_zero_page);
+            assert_eq!(low.find(|at| !at.starts_with('6')), None);
+        },
+    ),
+    (
         "the image \"{s}\" matches the host assembler on \"{s}\"",
         |w, a| w.image_is_of(a.text(0), a.text(1)),
     ),

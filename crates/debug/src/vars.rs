@@ -3,6 +3,8 @@
 
 use std::collections::HashMap;
 
+use crate::{REGISTERS, ZERO_PAGE};
+
 /// A type as the notes write it, read from the left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Type {
@@ -58,6 +60,10 @@ pub(crate) enum Place {
     Parameter(u16),
     /// At a label.
     Fixed(u16),
+    /// The register variable with this number.
+    Register(usize),
+    /// The same, for a parameter.
+    RegisterParameter(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -94,6 +100,12 @@ pub(crate) struct Variables {
 fn hidden(g: u16) -> String {
     let letter = |n: u16| char::from(b'A' + n as u8);
     format!("GV_0{}{}", letter(g >> 4), letter(g & 15))
+}
+
+/// The number of the register variable at an address.
+fn register(at: u16) -> Option<usize> {
+    let n = usize::from(at.checked_sub(ZERO_PAGE)?) / 2;
+    (n < REGISTERS).then_some(n)
 }
 
 impl Variables {
@@ -144,6 +156,8 @@ impl Variables {
             // An extern in a block has the name of its global.
             "v" => Place::Fixed(label(&hidden(last)).or_else(|| label(&own))?),
             "g" => Place::Fixed(label(&own)?),
+            "r" => Place::Register(register(last)?),
+            "q" => Place::RegisterParameter(register(last)?),
             _ => return None,
         };
         let variable = Variable { name, kind, place };

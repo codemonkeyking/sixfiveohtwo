@@ -7,7 +7,7 @@ How the map could be built from real chips: [hardware.md](hardware.md) ([ADR 010
 ## Main memory
 
 ```
-$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`, C runtime `$C0`–`$FF` ([ADR 0071](adr/0071-cc65-c-programs.md)))
+$0000 ─┬─ $00FF   zero page (palette pointer `$0A`/`$0B`, RND seed `$0C`/`$0D`, cursor `$24`/`$25`/`$26`, key latch `$27`, VIDMOD `$28`, monitor and OS request `$93`, OS syscall arguments `$A0`–`$AF`, shell scratch `$40`–`$4C` and `$B0`–`$BF`, `register` variables of C `$60`–`$6F` ([ADR 0203](adr/0203-faster-code-from-mini-c.md)), C runtime `$C0`–`$FF` ([ADR 0071](adr/0071-cc65-c-programs.md)))
 $0100 ─┼─ $01FF   hardware stack (S)
 $0200 ─┼─ $02FF   monitor line buffer (from `$0280` vi's search text while vi runs)
 $0300 ─┼─ $03FF   shell pipeline table, then the offsets of the words of a line (ADR 0128), while the shell runs; free RAM otherwise (vi yank buffer while vi runs, return addresses of overlays in C, ADR 0159)

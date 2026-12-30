@@ -454,3 +454,20 @@ fn leaving_ends_the_program() {
     );
     assert_eq!(said[1].get("body").get("reason").text(), Some("pause"));
 }
+
+#[test]
+fn a_caller_has_its_register_variables() {
+    let source = "int one(int n)\n{\n    register int i = n;\n    return i + 1;\n}\n\
+                  int main(void)\n{\n    register int i = 3;\n    return one(8) + i;\n}\n";
+    let mut e = Editor::new();
+    std::fs::write(e.desk.path(), source).unwrap();
+    e.launch("");
+    e.breakpoints("p.c", "{'line':4}");
+    e.ask("configurationDone", "{}");
+    let mut value = |frame: usize| {
+        let args = format!("{{'expression':'i','frameId':{frame}}}");
+        let value = e.body("evaluate", &args);
+        value.get("result").text().unwrap().to_owned()
+    };
+    assert_eq!([value(1), value(2)], ["8", "3"]);
+}

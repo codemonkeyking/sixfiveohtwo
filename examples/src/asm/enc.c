@@ -69,11 +69,11 @@ static int hexv(char c)
 
 /* number reads all of s as $hex or decimal digits. It returns 1 and sets *v,
  * or returns 0 when s is anything else. More than 16 bits are an error. */
-static int number(const char* s, long* v)
+static int number(register const char* s, long* v)
 {
     const char* all;
     long n;
-    int d;
+    register int d;
 
     all = s;
     n = 0;
@@ -120,8 +120,8 @@ static unsigned char addressed; /* the value is the address of an instruction */
  * in it is not defined (yet). */
 static int value(const char* text, unsigned* v)
 {
-    char* raw;
-    char* plus;
+    register char* raw;
+    register char* plus;
     unsigned char mask;
     long base;
     long extra;
@@ -328,7 +328,7 @@ static void initmnem(void)
     }
 }
 
-static unsigned char findmnem(const char* s)
+static unsigned char findmnem(register const char* s)
 {
     static unsigned char a, b, c, end;
     static const char* t;
@@ -379,9 +379,9 @@ static unsigned char findinst(char* s)
 
 /* classify finds the addressing mode of the operand t, which has no blanks,
  * and sets expr to the part that is a value. It cuts t in place. */
-static unsigned char classify(char* t)
+static unsigned char classify(register char* t)
 {
-    unsigned n;
+    register unsigned n;
 
     n = strlen(t);
     expr = t;
@@ -479,7 +479,7 @@ static void dogrow(unsigned char op)
 }
 
 /* doinst assembles one instruction; s is its text (mnemonic first). */
-static void doinst(char* s)
+static void doinst(register char* s)
 {
     unsigned char row;
     unsigned char mode;
@@ -658,7 +658,7 @@ static char wordc;     /* and what was behind it before the cut */
 
 static char* equsplit(char* s, char** name)
 {
-    char* p;
+    register char* p;
     unsigned n;
 
     p = s;

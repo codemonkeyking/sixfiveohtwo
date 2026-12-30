@@ -98,3 +98,118 @@ fn a_line_has_many_values() {
         assert!(text.contains(part), "no {part:?} in\n{text}");
     }
 }
+
+/// What mcc writes for a body of f with bytes, words and tables (ADR 0203).
+fn fast(body: &str) -> String {
+    let source = format!(
+        "unsigned char ga, gb, gt[200]; int gw; int gi[128];\n\
+         struct s {{ char a; int n; }};\n\
+         int f(unsigned char a, unsigned char b, register char* p, register int i) {{\n\
+         unsigned char c = 0; int n = 0; register unsigned char r = 1;\n\
+         register unsigned u = 2; register struct s* q = 0;\n\
+         here: {body}\n return n + c + r + u + i + p[0] + q->a; }}\n\
+         int main(void) {{ return 0; }}\n"
+    );
+    let workshop = Workshop::with_source(&source).build("");
+    let text = workshop.root.read("bin/.prog.asm");
+    let start = text.find("\nL_0:\n").expect("the label here") + 5;
+    let end = text[start..].find("\nE_f:").unwrap();
+    text[start..start + end].to_string()
+}
+
+/// The statement alone, without the return behind it.
+fn assert_fast(body: &str, has: &[&str], not: &[&str]) {
+    let all = fast(body);
+    let rest = fast("");
+    let code = all.strip_suffix(&rest[1..]).unwrap_or(&all);
+    for part in has {
+        assert!(code.contains(part), "{body}: no {part:?} in\n{code}");
+    }
+    for part in not {
+        assert!(!code.contains(part), "{body}: {part:?} in\n{code}");
+    }
+}
+
+#[test]
+fn bytes_are_worked_on_in_place() {
+    for op in ["+", "-", "&", "|", "^"] {
+        for (left, right) in [("a", "b"), ("ga", "gb"), ("r", "ga"), ("a", "7")] {
+            assert_fast(&format!("c = {left} {op} {right};"), &["STA"], &["JSR"]);
+        }
+    }
+    assert_fast("c = r >> 4;", &["LSR A"], &["JSR"]);
+}
+
+#[test]
+fn a_test_of_bytes_is_a_compare() {
+    for op in ["==", "!=", "<", "<=", ">", ">="] {
+        for (left, right) in [("a", "b"), ("ga", "200"), ("r", "a"), ("200", "a")] {
+            let body = format!("if ({left} {op} {right}) {{ ga = 9; }}");
+            assert_fast(&body, &["CMP"], &["JSR"]);
+        }
+    }
+    assert_fast("while (c < 200) { ++ga; }", &["CMP #$C8"], &["JSR"]);
+    assert_fast(
+        "if (a < 5 && gb > 3 || !(r == 2)) { ga = 9; }",
+        &[],
+        &["JSR"],
+    );
+}
+
+#[test]
+fn a_variable_is_counted_in_place() {
+    for (body, how) in [
+        ("++ga;", "INC GV_ga"),
+        ("ga--;", "DEC GV_ga"),
+        ("gw += 1;", "INC GV_gw"),
+        ("--gw;", "DEC GV_gw"),
+        ("r++;", "INC $6"),
+        ("i -= 1;", "DEC $6"),
+        ("p++;", "INC $6"),
+    ] {
+        assert_fast(body, &[how], &["JSR"]);
+    }
+    // A device would see both stores of an INC.
+    let device = "++*(unsigned char*)0x0900;";
+    assert_fast(device, &["LDA $0900", "STA $0900"], &["INC"]);
+}
+
+#[test]
+fn a_byte_is_an_index() {
+    assert_fast("c += gt[a];", &["LDA GV_gt+0,Y"], &["JSR"]);
+    assert_fast("c = gt[r];", &["LDA GV_gt+0,Y"], &["JSR"]);
+    assert_fast("gt[a] = c;", &["STA GV_gt+0,Y"], &["JSR"]);
+    assert_fast("gt[r] = 7;", &["STA GV_gt+0,Y"], &["JSR"]);
+    assert_fast(
+        "gi[r] = i;",
+        &["STA GV_gi+0,Y", "STA GV_gi+1,Y"],
+        &["MCADAX"],
+    );
+    assert_fast("i = gi[r];", &["GV_gi+0,Y", "GV_gi+1,Y"], &["MCADAX"]);
+    assert_fast("c = p[r];", &["LDA ($6"], &["JSR"]);
+    assert_fast("i = gi[i];", &["(MCT0),Y"], &["JSR"]);
+    assert_fast("gi[i] = u;", &["(MCT0),Y"], &["JSR"]);
+    assert_fast("p[a] = c;", &["STA ($6"], &["JSR"]);
+}
+
+#[test]
+fn a_register_word_is_worked_on_in_place() {
+    for op in ["==", "!=", "<", "<=", ">", ">="] {
+        for (left, right) in [
+            ("i", "5"),
+            ("i", "1000"),
+            ("u", "7"),
+            ("u", "u"),
+            ("i", "i"),
+        ] {
+            let body = format!("if ({left} {op} {right}) {{ ga = 9; }}");
+            assert_fast(&body, &[], &["JSR"]);
+        }
+    }
+    assert_fast("i = i + 300;", &["ADC #$2C"], &["JSR"]);
+    assert_fast("u -= i;", &["SBC $6"], &["JSR"]);
+    assert_fast("c = *p++;", &["LDA ($6", "INC $6"], &["JSR"]);
+    assert_fast("*p++ = c;", &["STA ($6", "INC $6"], &["JSR"]);
+    assert_fast("q->n = i;", &["LDY #$01", "STA ($6"], &["JSR"]);
+    assert_fast("c = q->a;", &["LDA ($6"], &["JSR"]);
+}
