@@ -155,6 +155,17 @@ fn errors() {
 }
 
 #[test]
+fn a_missing_value_is_named_as_such() {
+    for line in [
+        "JEQ", "JNE", "JCC", "JCS", "JMI", "JPL", "JVC", "JVS", "BNE", "LDA #", ".byte 1,",
+    ] {
+        assert_eq!(refused(&format!("{line}\n")), "missing value", "{line}");
+    }
+    assert_eq!(refused("LDA <\n"), "undefined label: <");
+    assert_eq!(refused("JMP\n"), "unknown mnemonic: JMP");
+}
+
+#[test]
 fn names_may_have_any_length() {
     let c = ok("* = $0B00\nHFG = $1B\nhbg = $1C\nN = 5\n  LDA #N\n  STA HFG\n  LDX hbg\n");
     assert_eq!(

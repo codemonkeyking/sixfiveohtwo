@@ -190,6 +190,9 @@ static unsigned mustvalue(const char* text)
     unsigned v;
 
     if (!value(text, &v)) {
+        if (*text == 0) {
+            die("missing value", "");
+        }
         die("undefined label: ", text);
     }
     return v;
@@ -511,7 +514,7 @@ static void doinst(register char* s)
     s[3] = 0;
     mode = classify(opnd);
     if (column(row, M_REL) != ABSENT) {
-        if ((mode != M_ADDR && mode != M_IMP && mode != M_ACC) || (grows && mode == M_IMP)) {
+        if (mode != M_ADDR && mode != M_IMP && mode != M_ACC) {
             die("unknown mnemonic: ", s);
         }
         if (grows) {

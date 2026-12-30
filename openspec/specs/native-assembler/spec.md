@@ -128,6 +128,11 @@ Both assemblers MUST accept `.need` with one or more names. The lines that follo
 - **WHEN** both assemblers get each of them
 - **THEN** both refuse it for the same reason, or both write the same bytes
 
+#### Scenario: A branch that grows, without a target
+- **GIVEN** a source whose third line is only `JNE`
+- **WHEN** `asm bad.asm` assembles it
+- **THEN** it prints `bad.asm:3: missing value`
+
 ### Requirement: -d lists what asm reads
 `asm -d dir/name.asm` MUST also write `dir/.name.d`: the files that the source includes, at any depth, a name on each line and before the file is opened, and a line with a dot at the end. A name MUST start at `dir`, or with a slash. A run that fails MUST leave the list without the dot. Without `-d` it MUST NOT write a list.
 

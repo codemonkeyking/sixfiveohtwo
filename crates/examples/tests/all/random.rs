@@ -605,6 +605,13 @@ fn random_lines_assemble_as_on_the_host() {
 /// Odd lines, each in a source of its own.
 const ODD: usize = 400;
 
+/// Lines that every seed tries: a value that is not there, and what is close to
+/// that.
+const MISSING: [&str; 19] = [
+    "JEQ", "JNE", "JCC", "JCS", "JMI", "JPL", "JVC", "JVS", "jne ; x", "BNE", "LDA #", ".byte 1,",
+    ".byte ,", "LDA <", "JNE <", "JNE A", "JNE #", "LDA ,X", "JMP",
+];
+
 /// A line that is often wrong: a mode that the instruction may not have, a
 /// value that may not fit, a directive with something else behind it.
 fn odd_line(random: &mut Random, modes: &[(String, String)]) -> String {
@@ -735,8 +742,9 @@ fn odd_lines_are_refused_as_on_the_host() {
     let mut workshop = Workshop::with_source("");
     let mut wrong = Vec::new();
     let mut refused = 0;
-    for _ in 0..ODD {
-        let line = odd_line(&mut random, &modes);
+    let fixed = MISSING.map(str::to_owned).into_iter();
+    let odd = (0..ODD).map(|_| odd_line(&mut random, &modes));
+    for (n, line) in fixed.chain(odd).enumerate() {
         let source = format!(
             "* = $1000\nzp = $20\nfar = $1234\n.macro two a, b\n  LDA #a\n  LDX #b\n.endmacro\n  \
              NOP\n{line}\nlate:\n  RTS\nlow = $30\n"
@@ -762,7 +770,7 @@ fn odd_lines_are_refused_as_on_the_host() {
                 }
             }
             Err(err) => {
-                refused += 1;
+                refused += usize::from(n >= MISSING.len());
                 if image.is_some() || !printed.contains(&format!(": {err}\n")) {
                     wrong.push(format!("{line}: the host says {err}\n    {printed}"));
                 }
