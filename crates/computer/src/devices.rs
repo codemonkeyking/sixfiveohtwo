@@ -2,6 +2,7 @@ use six_cpu::{Bus, Core, Cpu};
 use six_text::Bank;
 
 use crate::bank::*;
+use crate::dcc::{DCC_LAST, DCC_STAT, Dcc};
 use crate::filedev::{FILE_BASE, FILE_CMD, FILE_LAST, FileDev, Files, run_command};
 use crate::mm::{MM_BASE, MM_LAST, MM_PAL, MM_ROWS, MemoryManager};
 use crate::pad::{JOY_STK, PAD_LAST, Pad, Port as PadPort};
@@ -26,6 +27,7 @@ pub struct Devices {
     clock: Clock,
     pad: PadPort,
     serial: Serial,
+    dcc: Dcc,
     picture: u64,
     lost: u64,
 }
@@ -50,6 +52,7 @@ impl Devices {
             clock: Clock::new(),
             pad: PadPort::default(),
             serial: Serial::default(),
+            dcc: Dcc::default(),
             picture: 0,
             lost: 0,
         }
@@ -152,6 +155,11 @@ impl Devices {
         self.serial.clone()
     }
 
+    /// The port to a model railroad, for whoever attaches its line.
+    pub fn dcc(&self) -> Dcc {
+        self.dcc.clone()
+    }
+
     /// Forgets what was pressed, and has the keys of the stick typed again.
     pub fn reset_pad(&mut self) {
         self.pad.reset();
@@ -170,6 +178,7 @@ impl Devices {
             FILE_BASE..=FILE_LAST => self.files.load(addr),
             JOY_STK..=PAD_LAST => self.pad.load(addr),
             SER_DATA..=SER_LAST => self.serial.load(addr),
+            DCC_STAT..=DCC_LAST => self.dcc.load(addr),
             _ => 0,
         }
     }
@@ -187,6 +196,7 @@ impl Devices {
             FILE_BASE..=FILE_LAST => self.files.store(addr, value),
             JOY_STK..=PAD_LAST => self.pad.store(addr, value),
             SER_DATA..=SER_LAST => self.serial.store(addr, value),
+            DCC_STAT..=DCC_LAST => self.dcc.store(addr, value),
             _ => self.lost += 1,
         }
     }

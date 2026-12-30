@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 six-clock = { path = "../clock" }
 six-cpu = { path = "../cpu" }
+six-dcc = { path = "../dcc" }
+six-loconet = { path = "../loconet" }
 six-rom = { path = "../rom" }
 six-sound = { path = "../sound" }
 six-text = { path = "../text" }

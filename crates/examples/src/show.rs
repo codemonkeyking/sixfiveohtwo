@@ -2,7 +2,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use six_computer::bank::{HIRES_1, HIRES_2};
+use six_computer::dcc::Dcc;
 use six_computer::rtc::LocalTime;
+use six_computer::serial::Line;
 use six_computer::timer::TMR_CTL;
 use six_computer::{Computer, Devices, HostedOptions, KEY_LATCH, REQ_BYTE};
 use six_cpu::{Core, Cpu, Outcome, Stop};
@@ -71,11 +73,18 @@ impl Show {
     /// A program of examples/bin that is recorded.
     pub fn recorded(name: &str) -> Self {
         let image = image(&bin(name));
-        Show::prepared(&image, EVENING, Disc::default(), "", |ears, start| {
-            ears.all = Some(Recording::new(start));
-            ears.melody = Some(Recording::new(start));
-            ears.bass = Some(Recording::new(start));
-        })
+        Show::prepared(
+            &image,
+            EVENING,
+            Disc::default(),
+            "",
+            |_| {},
+            |ears, start| {
+                ears.all = Some(Recording::new(start));
+                ears.melody = Some(Recording::new(start));
+                ears.bass = Some(Recording::new(start));
+            },
+        )
     }
 
     /// Starts a program from its load image.
@@ -85,7 +94,19 @@ impl Show {
 
     /// The same with the text after the command's name.
     pub fn with_args(image: &[u8], at: LocalTime, disc: Disc, args: &str) -> Self {
-        Show::prepared(image, at, disc, args, |_, _| {})
+        Show::prepared(image, at, disc, args, |_| {}, |_, _| {})
+    }
+
+    /// The same with a track at the DCC port.
+    pub fn on_track(image: &[u8], disc: Disc, args: &str, line: Box<dyn Line>) -> Self {
+        let attach = |port: Dcc| port.attach(Some(line));
+        Show::prepared(image, EVENING, disc, args, attach, |_, _| {})
+    }
+
+    /// The same with a LocoNet there.
+    pub fn on_loconet(image: &[u8], disc: Disc, args: &str, line: Box<dyn Line>) -> Self {
+        let attach = |port: Dcc| port.attach_loconet(line);
+        Show::prepared(image, EVENING, disc, args, attach, |_, _| {})
     }
 
     fn prepared(
@@ -93,10 +114,12 @@ impl Show {
         at: LocalTime,
         mut disc: Disc,
         args: &str,
+        attach: impl FnOnce(Dcc),
         prepare: impl FnOnce(&mut Ears, u64),
     ) -> Self {
         let mut m = Computer::new();
         m.cpu.bus.set_now(move || at);
+        attach(m.cpu.bus.dcc());
         let mut ears = Ears::default();
         let core = &mut m.cpu.core;
         prepare(&mut ears, core.cycles);

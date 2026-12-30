@@ -112,7 +112,7 @@ fn status_registers_and_ramrd() {
 #[test]
 fn unused_io_reads_zero_and_c000_is_ram() {
     let mut m = machine();
-    for addr in [0x08f7, 0x0950, 0x0867, 0x08d0] {
+    for addr in [0x08f7, 0x0950, 0x0867, 0x08df] {
         m.store(addr, 0x77);
         assert_eq!((m.load(addr), peek(&m, usize::from(addr))), (0, 0));
     }
@@ -179,13 +179,13 @@ fn switches_and_devices() {
         (0x087f, 0x0880, 0x088b, 0x088c),
         (0x088f, 0x0890, 0x08a1, 0x08a2),
         (0x08af, 0x08b0, 0x08b7, 0x08b8),
-        (0x08bf, 0x08c0, 0x08cf, 0x08d0),
-        (0x08df, 0x08e0, 0x094f, 0x0950),
+        (0x08bf, 0x08c0, 0x094f, 0x0950),
     ];
     for (before, first, last, after) in edges {
         let got = [before, first, last, after].map(is_device);
         assert_eq!(got, [false, true, true, false], "${first:04X}");
     }
+    assert_eq!([0x08d0, 0x08df].map(is_device), [true; 2]);
 }
 
 #[test]

@@ -74,6 +74,15 @@ Chess (examples/bin/chess.c and examples/lib/chess/, ADR 0196)
   counts of moves with those of the Chess Programming Wiki,
   https://www.chessprogramming.org/Perft_Results.
 
+Messages of LocoNet (crates/loconet, ADR 0201)
+  LocoNet and Digitrax are trademarks of Digitrax, Inc., with which this project
+  is not affiliated and which does not endorse it. The format follows the LocoNet
+  Personal Use Edition 1.0, which is for private use that is not commercial,
+  https://www.digitrax.com/support/loconet/loconetpersonaledition.pdf; a
+  commercial use needs the permission of Digitrax. Where the newer data of an
+  engine has the track power was heard on a railroad and compared with JMRI,
+  https://www.jmri.org/. No code or text of either is here.
+
 nanomp3 (the package nanomp3-core, used by crates/sound)
   https://github.com/robbie01/nanomp3, under the MIT license or the Apache
   License 2.0. A port of minimp3, https://github.com/lieff/minimp3, which is

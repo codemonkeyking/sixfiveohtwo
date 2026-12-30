@@ -247,6 +247,26 @@ SERRX    = $08   ; SERSTAT bit: a byte has come in
 SERTX    = $10   ; SERSTAT bit: there is room to send
 SERDCD   = $20   ; SERSTAT bit: nobody is connected
 SERDSR   = $40   ; SERSTAT bit: no line is attached
+; DCC port to a model railroad (ADR 0201). six has one with -dcc. It tells what is new
+; on the track, and turns commands into packets.
+DCCSTAT  = $08D0 ; load: the bits below; store: take the next event
+DCCKIND  = $08D1 ; load: what the event is: DCCTURN, DCCSTOP or DCCPOWER
+DCCNUM   = $08D2 ; lo, hi. Load: the turnout of the event; store: that of a command
+DCCVAL   = $08D4 ; the same for its value: DCCCLOSE, 1 for power on, and DCCON for a command
+DCCCMD   = $08D5 ; store: a command; load: 0, or $FF when it was refused
+DCCCOUNT = $08D6 ; load: good packets or messages so far; $FF goes on to $00
+DCCERRS  = $08D7 ; load: how many were not good, up to $FF
+DCCEVENT = $80   ; DCCSTAT bit: an event is there
+DCCNONE  = $40   ; DCCSTAT bit: no line is attached
+DCCAWAY  = $20   ; DCCSTAT bit: nobody is connected
+DCCROOM  = $10   ; DCCSTAT bit: all is sent, and there is room for more
+DCCTELLS = $08   ; DCCSTAT bit: the line tells of the power, so silence means nothing
+DCCTURN  = $01   ; a turnout has moved, or is to move
+DCCSTOP  = $02   ; all engines stop at once
+DCCPOWER = $03   ; only an event: the track power went on or off
+DCCNEW   = $03   ; command: forget the turnouts, the counts and what has come
+DCCCLOSE = $01   ; DCCVAL bit: closed, not thrown
+DCCON    = $02   ; DCCVAL bit of a command: the output goes on, not off
 ; Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
 ; of a wave in processor cycles (below 2 is silent); every store acts at once.
 ; Storing a waveform with SNDGATE starts a note's envelope, and storing the

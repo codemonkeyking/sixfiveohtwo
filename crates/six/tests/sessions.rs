@@ -136,6 +136,17 @@ fn over_the_line(
     sends: &'static [u8],
     stays: bool,
 ) -> (String, String) {
+    over_a_line("-serial", world, args, sends, stays)
+}
+
+/// The same with the line of this flag.
+fn over_a_line(
+    flag: &str,
+    world: &World,
+    args: &[&str],
+    sends: &'static [u8],
+    stays: bool,
+) -> (String, String) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let other = thread::spawn(move || {
@@ -148,7 +159,7 @@ fn over_the_line(
         stream.read_to_string(&mut got).unwrap();
         got
     });
-    world.run(&[&["-serial", &address], args].concat()).unwrap();
+    world.run(&[&[flag, &address], args].concat()).unwrap();
     (world.output(), other.join().unwrap())
 }
 
@@ -164,6 +175,45 @@ fn a_program_polls_the_serial_line() {
     let err = World::default().run(&["-headless", "-serial", "127.0.0.1:1", &file]);
     let err = err.err().unwrap();
     assert!(err.starts_with("-serial: 127.0.0.1:1: "), "{err}");
+}
+
+#[test]
+fn a_program_talks_to_a_railroad() {
+    // Closes the turnout that it hears of.
+    let source = "* = $A000\nloop:\n  LDA $08D0\n  BPL loop\n  LDA $08D2\n  STA $08D2\n  LDA $08D3\n\
+        \x20 STA $08D3\n  LDA #3\n  STA $08D4\n  LDA #1\n  STA $08D5\n  RTS\n";
+    let root = program(source);
+    let file = at(&root, "p.asm");
+    let args = ["-headless", &file];
+    let says = b"FF 00 FF\n83 FE 7D # 12 thrown\n";
+    let (_, got) = over_a_line("-dcc", &World::default(), &args, says, true);
+    assert_eq!(got, "83 FF 7C\n");
+    let err = World::default().run(&["-headless", "-dcc", "127.0.0.1:1", &file]);
+    let err = err.err().unwrap();
+    assert!(err.starts_with("-dcc: 127.0.0.1:1: "), "{err}");
+    // In a session too.
+    let root = Root::with_shell(&[("p.asm", source)]);
+    let args = ["-headless", "-nobeep", "-root", text(root.path())];
+    let world = World::typing("./p.asm\nexit\n");
+    let (_, got) = over_a_line("-dcc", &world, &args, says, true);
+    assert_eq!(got, "83 FF 7C\n");
+}
+
+#[test]
+fn a_path_to_a_railroad_is_a_serial_device() {
+    let root = program("* = $A000\n  RTS\n");
+    let file = at(&root, "p.asm");
+    for (path, why) in [
+        ("/dev/no-such-device", "No such file"),
+        (&file, "not a serial device"),
+    ] {
+        let err = World::default().run(&["-headless", "-dcc", path, &file]);
+        let err = err.err().unwrap();
+        assert!(
+            err.starts_with(&format!("-dcc: {path}: ")) && err.contains(why),
+            "{err}"
+        );
+    }
 }
 
 #[test]

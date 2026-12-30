@@ -23,6 +23,7 @@ mod suites;
 mod swarm;
 mod text;
 mod tools;
+mod tower;
 mod train;
 mod tree;
 mod tune;

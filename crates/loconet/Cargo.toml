@@ -1,0 +1,10 @@
+[package]
+name = "six-loconet"
+description = "Messages of LocoNet, the bus of some model railroads, read and built"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

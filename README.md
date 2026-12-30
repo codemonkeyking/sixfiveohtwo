@@ -51,7 +51,9 @@ echo xmas | six -headless -root examples -cycles 720000000 -video xmas.mp4
 
 `-debug :4711` with `-root` lets an editor on this computer, such as Visual Studio Code, debug the C and assembly programs of the shell ([editors/vscode/README.md](editors/vscode/README.md), [ADR 0192](docs/adr/0192-an-editor-debugs-a-program.md)); `make debug` starts it so.
 
-`-serial host:port` attaches the machine's serial port to a TCP address, and `-serial :port` lets a program on this computer call it, as with `nc 127.0.0.1 6551` ([ADR 0160](docs/adr/0160-serial-port.md)). Then `term` talks over the line, and `/dev/serial` is a file. Without the option nothing in the machine reaches the network.
+`-serial host:port` attaches the machine's serial port to a TCP address, and `-serial :port` lets a program on this computer call it, as with `nc 127.0.0.1 6551` ([ADR 0160](docs/adr/0160-serial-port.md)). Then `term` talks over the line, and `/dev/serial` is a file. Without this option and the next one nothing in the machine reaches the network.
+
+`-dcc /dev/cu.usbmodem...` attaches the DCC port to a model railroad through a USB interface to LocoNet, such as the Digitrax PR4. `-dcc host:port` or `-dcc :port` takes the packets of the track instead, as lines of text such as `81 F8 79` ([ADR 0201](docs/adr/0201-a-port-to-a-model-railroad.md)). Then `tower` shows the railroad and answers with rules.
 
 `-video file.mp4` records any run with its picture and sound in step, at 1280×800 and 60 frames a second ([ADR 0117](docs/adr/0117-record-video-with-ffmpeg.md)). It needs `ffmpeg`, which `mise install` provides. The video follows CPU cycles, so time spent waiting for a key is left out, and a headless recording of piped input runs faster than real time. In a `-root` session with `-cycles`, the end of piped input does not stop a program that ends on any key, so the `xmas` line above records the whole show of about eleven and a half minutes, from curtain to curtain. Its songs come in a different order each time, because it shuffles them by the real-time clock. Give a program that never ends a `-cycles` bound; Ctrl+C in the terminal ends a file run without a video.
 
@@ -98,7 +100,7 @@ GO returns to the `*` prompt on RTS (as if the call had returned), a breakpoint,
 | a path, e.g. `./hello.asm` or `./hello.c` | Run that file: `.asm` is assembled at its origin, `.c` is built by `cpp`, `mcc` and `asm` ([docs/c.md](docs/c.md)), anything else is a binary whose first two bytes are its load address |
 | anything else | Run `/bin/<name>` (by the same extension rule), else `/bin/<name>.asm`, else `/bin/<name>.c` |
 
-`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `play`, `splash`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `quarry.c`, `chess.c`, `sudoku.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
+`/bin` programs load at `$0A00`, get the rest of the command line at `ARGPTR` (`$AE`), and return to the shell with RTS. They call the OS through the syscall jump table at `$D900` (`include/os.asm`). `examples/bin` holds `echo`, `sleep`, `play`, `splash`, `vi`, `mcc.c`, `cecho.c`, `cplot.c`, `snake.c`, `quarry.c`, `chess.c`, `sudoku.c`, `tower.c`, `swarm.c`, and `clock.c`. See [docs/os.md](docs/os.md).
 
 C programs are built inside the machine, by programs in `/bin` that are written in C themselves ([ADR 0159](docs/adr/0159-no-more-cc65.md)). `#include <six.h>` reaches the kernal and the memory manager, and `printf`/`fopen` work on the mounted root. See [docs/c.md](docs/c.md) and [docs/six-h.md](docs/six-h.md).
 
@@ -162,6 +164,8 @@ flowchart LR
 | `Makefile` | `make help` — tests, lint, monitor, examples |
 | `crates/six` | Launch: creates the computer and starts `$F000` |
 | `crates/cpu` | Public processor (tests use the crate, not its opcode families) |
+| `crates/dcc` | Packets of Digital Command Control for model railroads, read and built; knows nothing of the machine |
+| `crates/loconet` | Messages of LocoNet, the bus of some model railroads, read and built; knows nothing of the machine |
 | `crates/cpu/src/{registers,flags,branches,math,control}.rs` | Opcode families |
 | `crates/monitor` | Host adapter for the resident monitor |
 | `crates/computer` | Machine: CPU, kernal, monitor ROM, aux banks, memory manager, default text bank palette |
@@ -169,7 +173,7 @@ flowchart LR
 | `crates/load` | Load assembly into a computer and GO from its origin (default `$0A00`) |
 | `crates/text` | Text bank glyphs `$0400`–`$0B7F`, color indices `$0B80`–`$12FF`, RGBA palette `$1300`–`$133F` |
 | `crates/display` | Text page and bitmap as cells, images and ANSI |
-| `crates/serial` | The serial line over TCP |
+| `crates/serial` | The serial line over TCP, or to a serial device |
 | `crates/window` | The text window: draws the page or the bitmap, gives keys to RDKEY, and has the icon ([ADR 0149](docs/adr/0149-icon-on-the-dock-tile.md)) |
 | `crates/sound`, `crates/speaker` | The sound device, and its output |
 | `crates/movie` | Records runs with ffmpeg |
@@ -205,6 +209,7 @@ flowchart LR
 | `examples/bin/quarry.c` | Stones of four blocks fall into a pit, and full rows go away: a text-mode game with ten levels and a list of best scores (arrows or WASD, space drops, P pauses, Esc quits) |
 | `examples/bin/chess.c`, `examples/lib/chess/` | Chess against the machine with all rules and six levels: `chess` on a hires board (arrows and Return, or the mouse), `chess -t` on the text page (moves typed as `e2e4`) |
 | `examples/bin/sudoku.c`, `examples/lib/sudoku/` | Sudoku in three grades with candidates, and hints that say why: arrows or the mouse and digits, H for a hint, S to have it solved; `sudoku file` takes a puzzle of 81 cells from a file |
+| `examples/bin/tower.c`, `examples/lib/tower/` | Rules for a model railroad behind `six -dcc`: turnouts, track power and a stop of all engines; it sends only with `-s` ([docs/c.md](docs/c.md#a-model-railroad)) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (hold an arrow to fly, or in a terminal A/D steer and S stops; space fires, Esc quits) |
 | `docs/c.md`, `docs/six-h.md`, `docs/mini-c.md` | C: building and running, the kernal from C, and the language |
 | `rom/monext.asm` | Monitor extension at `$D000`: opcode tables, D listing, one-line assembler, CLS |

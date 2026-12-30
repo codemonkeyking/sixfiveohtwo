@@ -94,7 +94,7 @@ Voices 1, 2 and 3 SHALL have their registers at `$0900`, `$0910` and `$0920`: `+
 
 #### Scenario: The old slot is free
 - **WHEN** a program stores `$FF` to each of `$08D0`–`$08DF`
-- **THEN** each reads `$00` and no sound is made
+- **THEN** no sound is made
 
 ### Requirement: Power-on values
 At reset the volume and the sample level SHALL be 15, each pulse width `$80` and each sustain/release register `$F0`; every other sound register SHALL be 0. A program SHALL need only a period and a control store to be heard.

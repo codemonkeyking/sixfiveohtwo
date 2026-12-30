@@ -22,6 +22,8 @@ pub struct Launch {
     pub root: Option<PathBuf>,
     /// Whom the serial line calls, or `:port` to wait for callers.
     pub serial: Option<String>,
+    /// The same for the DCC port.
+    pub dcc: Option<String>,
     /// The port at which it waits for an editor that debugs.
     pub debug: Option<u16>,
     /// The system's include files, which an app has with it. No option sets it.
@@ -54,7 +56,7 @@ enum Kind {
 }
 
 /// In the order of the help.
-const OPTIONS: [(&str, Kind, &str); 15] = [
+const OPTIONS: [(&str, Kind, &str); 16] = [
     (
         "build",
         Kind::Text,
@@ -69,6 +71,11 @@ const OPTIONS: [(&str, Kind, &str); 15] = [
         "cycles",
         Kind::Number,
         "end a .asm run or a -root session after about this many CPU cycles",
+    ),
+    (
+        "dcc",
+        Kind::Text,
+        "attach the DCC port to this TCP address, host:port, or wait for callers on this computer at :port; packets go both ways as lines of text such as 81 F8 79",
     ),
     (
         "debug",
@@ -125,7 +132,7 @@ const OPTIONS: [(&str, Kind, &str); 15] = [
 ];
 
 const USAGE: &str = "\
-Usage: six [-hz n] [-headless] [-screenshot file.png] [-ticks n,n] [-profile file] [-coverage file,file] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-debug :port] [-root dir | file.asm ...]
+Usage: six [-hz n] [-headless] [-screenshot file.png] [-ticks n,n] [-profile file] [-coverage file,file] [-wav file.wav] [-video file.mp4] [-nobeep] [-nosplash] [-build host|native] [-cycles n] [-serial address] [-dcc address] [-debug :port] [-root dir | file.asm ...]
 Assemble and run .asm files, then exit. With -root, boot the OS shell. Otherwise enter the monitor.
 ";
 
@@ -238,6 +245,7 @@ impl Launch {
             Kind::Text => match name {
                 "build" => pending.build = value.to_owned(),
                 "coverage" => self.coverage = paths(&text),
+                "dcc" => self.dcc = Some(text.into()).filter(|text: &String| !text.is_empty()),
                 "debug" => pending.debug = value.to_owned(),
                 "profile" => self.profile = path(value),
                 "root" => self.root = path(value),

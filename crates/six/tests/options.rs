@@ -41,6 +41,8 @@ fn every_option_is_taken() {
         "native",
         "-root=disk",
         "-hz=0x10",
+        "-dcc",
+        "host:24",
         "-serial",
         "host:23",
         "-ticks=60,5,60",
@@ -55,6 +57,7 @@ fn every_option_is_taken() {
         hz: 16,
         root: Some("disk".into()),
         serial: Some("host:23".into()),
+        dcc: Some("host:24".into()),
         include: None,
         headless: true,
         screenshot: Some("s.png".into()),
@@ -176,7 +179,7 @@ fn help_names_every_option() {
             assert!(out.contains(want), "no {want:?} in {out}");
         }
         let names = out.lines().filter(|line| line.starts_with("  -"));
-        assert_eq!(names.count(), 15);
+        assert_eq!(names.count(), 16);
     }
 }
 

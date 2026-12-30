@@ -14,6 +14,7 @@ use six_text::{Bank, PALETTE_BASE, PALETTE_BYTES, TEXT_BASE};
 use six_video::{PAGE_BYTES, WINDOW_BASE, WINDOW_LAST};
 
 use crate::Devices;
+use crate::dcc::{DCC_LAST, DCC_STAT};
 use crate::filedev::{FILE_BASE, FILE_LAST};
 use crate::mm::{MM_BASE, MM_LAST, MM_PAL, MM_ROWS};
 use crate::pad::{JOY_STK, PAD_LAST};
@@ -283,8 +284,7 @@ pub fn is_switch(addr: u16) -> bool {
 }
 
 /// Reports whether `addr` is a memory-manager, timer, sound, standard-I/O,
-/// file, clock, joystick and mouse, or serial
-/// register.
+/// file, clock, DCC, joystick and mouse, or serial register.
 pub fn is_device(addr: u16) -> bool {
     matches!(
         addr,
@@ -296,6 +296,7 @@ pub fn is_device(addr: u16) -> bool {
             | STD_PUT
             | RTC_SNAP..=RTC_LAST
             | FILE_BASE..=FILE_LAST
+            | DCC_STAT..=DCC_LAST
             | JOY_STK..=PAD_LAST
             | SER_DATA..=SER_LAST
     )

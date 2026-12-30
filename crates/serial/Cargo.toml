@@ -1,6 +1,6 @@
 [package]
 name = "six-serial"
-description = "The serial line of sixfiveohtwo over TCP"
+description = "The serial line of sixfiveohtwo, over TCP or to a serial device"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
