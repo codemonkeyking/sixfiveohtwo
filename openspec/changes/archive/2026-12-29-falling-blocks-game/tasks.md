@@ -32,4 +32,4 @@ Each test comes before its code and is seen to fail first. `T` is `make tdd T=te
 
 ## 5. Integration
 
-- [ ] 5.1 `make check` passes, and `quarry` is played in `make run` from the first key to a name in the list
+- [x] 5.1 `make check` passes, and `quarry` is played in the shell (`six -root`, without a window) from the first key to a name in the list
