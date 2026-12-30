@@ -12,7 +12,12 @@ use six_osfs::{HANDLES, MODE_WRITE};
 use crate::repository;
 
 /// Where programs may write files: what these begin with.
-const SAVES: [&[u8]; 3] = [b"/lib/rails/", b"/lib/quarry.best", b"/tower/"];
+const SAVES: [&[u8]; 4] = [
+    b"/lib/rails/",
+    b"/lib/quarry.best",
+    b"/tower/",
+    b"/lib/realms/",
+];
 const SONG_FILE: &[u8] = b"/lib/carols/songs";
 pub const SCENE_FILE: &str = "/lib/xmas/scene";
 /// Where a program with segments in its image is.
@@ -31,6 +36,8 @@ pub struct Disc {
     pub image: Option<Vec<u8>>,
     /// What programs wrote at these places, or `None` when nothing can be written.
     pub saves: Option<BTreeMap<Vec<u8>, Vec<u8>>>,
+    /// How many bytes still fit.
+    pub room: usize,
     /// The names of the files that are open to be written.
     pub writing: [Option<Vec<u8>>; HANDLES],
     pub open: [Option<Cursor<Vec<u8>>>; HANDLES],
@@ -46,6 +53,7 @@ impl Default for Disc {
             scene: read("xmas/scene"),
             image: None,
             saves: Some(BTreeMap::new()),
+            room: usize::MAX,
             writing: Default::default(),
             open: Default::default(),
         }
@@ -55,6 +63,7 @@ impl Default for Disc {
 const ENOENT: Errno = 2;
 const EBADF: Errno = 9;
 const EMFILE: Errno = 24;
+const ENOSPC: Errno = 28;
 const ENOSYS: Errno = 38;
 
 pub(crate) struct Port(pub Rc<RefCell<Disc>>);
@@ -133,6 +142,7 @@ impl FileDev for Port {
     fn write(&mut self, _: &mut Cpu<Devices>, handle: u8, data: &[u8]) -> Result<(), Errno> {
         let disc = &mut *self.0.borrow_mut();
         let path = disc.writing[usize::from(handle)].as_ref().ok_or(EBADF)?;
+        disc.room = disc.room.checked_sub(data.len()).ok_or(ENOSPC)?;
         let saves = disc.saves.as_mut().ok_or(ENOENT)?;
         saves.get_mut(path).ok_or(ENOENT)?.extend(data);
         Ok(())
@@ -162,8 +172,12 @@ impl FileDev for Port {
         b"/".to_vec()
     }
 
-    fn rename(&mut self, _: &[u8], _: &[u8]) -> Result<(), Errno> {
-        Err(ENOSYS)
+    fn rename(&mut self, from: &[u8], to: &[u8]) -> Result<(), Errno> {
+        let saves = &mut self.0.borrow_mut().saves;
+        let saves = saves.as_mut().ok_or(ENOENT)?;
+        let data = saves.remove(from).ok_or(ENOENT)?;
+        saves.insert(to.to_vec(), data);
+        Ok(())
     }
 
     fn stat(&mut self, _: &[u8]) -> Result<FileInfo, Errno> {
