@@ -144,13 +144,17 @@ When a new stone does not fit at the top, the game MUST end and show `GAME OVER`
 - **AND** Return leads to an empty pit with `SCORE 0`
 
 ### Requirement: Best scores
-The best eight scores above 0 MUST be kept in `/lib/quarry.best`, highest first, an earlier one before a later one that is equal. Each MUST have a name, the score and the level. When a game ends with a score that belongs there, the game MUST ask for a name of up to 8 characters: Return accepts it, Backspace corrects it, and Esc leaves the score out.
+The best eight scores above 0 MUST be kept in `/lib/quarry.best`, highest first, an earlier one before a later one that is equal. Each MUST have a name, the score and the level. When a game ends with a score that belongs there, the game MUST ask for a name of up to 8 characters: Return accepts it, or `nobody` when it is empty, Backspace corrects it, and Esc leaves the score out.
 
 #### Scenario: A name for a score
 - **GIVEN** no best scores
 - **WHEN** a game ends with 240 points and I type `ada` and Return
 - **THEN** the list shows `ada` with 240 in its first place
 - **AND** the list is the same after `quarry` is started again
+
+#### Scenario: Return without a name
+- **WHEN** the game asks for a name and I press Return
+- **THEN** the list shows the score with `nobody`
 
 #### Scenario: Not good enough
 - **GIVEN** eight best scores of 500 or more

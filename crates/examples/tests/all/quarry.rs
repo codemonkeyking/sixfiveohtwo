@@ -377,6 +377,13 @@ fn a_name_is_kept_for_the_next_time() {
 }
 
 #[test]
+fn a_score_without_a_name_is_nobodys() {
+    let mut s = ended(Disc::default());
+    press(&mut s, RETURN);
+    assert!(row(&s, 10).contains("1 nobody "), "{}", row(&s, 10));
+}
+
+#[test]
 fn escape_leaves_a_score_out() {
     let mut s = ended(Disc::default());
     types(&mut s, b"ada\x1b");
