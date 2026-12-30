@@ -13,6 +13,9 @@ target/
 # Games that rails saved
 examples/lib/rails/game
 examples/lib/rails/best
+# The game that realms saved
+examples/lib/realms/game
+examples/lib/realms/new
 # The best scores of quarry
 examples/lib/quarry.best
 # What tdd keeps while it runs

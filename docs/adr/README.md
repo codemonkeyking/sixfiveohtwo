@@ -207,3 +207,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0201](0201-a-port-to-a-model-railroad.md) | A port to a model railroad, for DCC packets and for LocoNet | Accepted |
 | [0202](0202-rules-for-a-model-railroad.md) | Rules for a model railroad | Accepted |
 | [0203](0203-faster-code-from-mini-c.md) | Faster code from mini-C, with register variables in zero page | Accepted |
+| [0204](0204-a-game-of-nations.md) | A game of nations against realms of the machine | Accepted |

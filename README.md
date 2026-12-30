@@ -209,6 +209,7 @@ flowchart LR
 | `examples/bin/quarry.c` | Stones of four blocks fall into a pit, and full rows go away: a text-mode game with ten levels and a list of best scores (arrows or WASD, space drops, P pauses, Esc quits) |
 | `examples/bin/chess.c`, `examples/lib/chess/` | Chess against the machine with all rules and six levels: `chess` on a hires board (arrows and Return, or the mouse), `chess -t` on the text page (moves typed as `e2e4`) |
 | `examples/bin/sudoku.c`, `examples/lib/sudoku/` | Sudoku in three grades with candidates, and hints that say why: arrows or the mouse and digits, H for a hint, S to have it solved; `sudoku file` takes a puzzle of 81 cells from a file |
+| `examples/bin/realms.c`, `examples/lib/realms/` | A game of nations: lead humans, elves, dwarves or orcs against three realms of the machine, with farms, mines, towns and armies, for 100 seasons (the keys of vi; `?` shows them, `:w` saves) |
 | `examples/bin/tower.c`, `examples/lib/tower/` | Rules for a model railroad behind `six -dcc`: turnouts, track power and a stop of all engines; it sends only with `-s` ([docs/c.md](docs/c.md#a-model-railroad)) |
 | `examples/bin/swarm.c` | Shoot down a swarm of aliens: a hires game drawn with sprites (hold an arrow to fly, or in a terminal A/D steer and S stops; space fires, Esc quits) |
 | `docs/c.md`, `docs/six-h.md`, `docs/mini-c.md` | C: building and running, the kernal from C, and the language |
