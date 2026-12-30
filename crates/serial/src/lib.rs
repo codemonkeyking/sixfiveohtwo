@@ -1,6 +1,9 @@
-//! The serial line over TCP (ADR 0160): it calls an address, or waits for
-//! callers on this computer. Threads move the bytes between the socket and two
-//! queues, so the machine waits only where it wants to.
+//! The serial line of the host: over TCP it calls an address, or waits for
+//! callers on this computer (ADR 0160), and with a path it opens a serial device
+//! (ADR 0201). Threads move the bytes between that and two queues, so the machine
+//! waits only where it wants to.
+
+mod device;
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
@@ -24,7 +27,9 @@ struct State {
     outgoing: VecDeque<u8>,
     /// The writer has bytes that are not in the queue any more.
     writing: bool,
-    /// The socket of the one who is connected.
+    /// Somebody is at the other end.
+    connected: bool,
+    /// The socket of the one who is connected, if it is one.
     peer: Option<TcpStream>,
     /// The other side has hung up, and no wait has told of it yet.
     hung_up: bool,
@@ -48,19 +53,39 @@ impl Shared {
         waited.unwrap_or_else(PoisonError::into_inner).0
     }
 
-    /// Moves bytes until the other side hangs up or the machine ends.
+    /// Waits until the threads run, so that the first look finds the line
+    /// connected.
+    fn begun(&self) {
+        let mut state = self.lock();
+        while !state.connected && !state.hung_up {
+            state = self.wait(state, LOOK);
+        }
+    }
+
+    /// Serves a socket until the other side hangs up or the machine ends.
     fn serve(self: &Arc<Self>, stream: TcpStream) -> io::Result<()> {
         // A key is sent when it is pressed.
         stream.set_nodelay(true)?;
         stream.set_write_timeout(Some(LOOK))?;
-        let (mut from, to) = (stream.try_clone()?, stream.try_clone()?);
+        let (from, to) = (stream.try_clone()?, stream.try_clone()?);
+        self.carry(from, to, Some(stream));
+        Ok(())
+    }
+
+    /// Moves bytes until `from` ends or fails.
+    fn carry(
+        self: &Arc<Self>,
+        mut from: impl Read,
+        to: impl Write + Send + 'static,
+        peer: Option<TcpStream>,
+    ) {
         {
             let mut state = self.lock();
             if state.closed {
-                return Ok(());
+                return;
             }
             state.outgoing.clear();
-            (state.peer, state.hung_up) = (Some(stream), false);
+            (state.connected, state.peer, state.hung_up) = (true, peer, false);
         }
         self.changed.notify_all();
         let shared = self.clone();
@@ -68,6 +93,7 @@ impl Shared {
         self.read(&mut from);
         // This ends the writer too.
         let mut state = self.lock();
+        state.connected = false;
         if let Some(peer) = state.peer.take() {
             let _ = peer.shutdown(Shutdown::Both);
         }
@@ -75,10 +101,9 @@ impl Shared {
         drop(state);
         self.changed.notify_all();
         let _ = writer.join();
-        Ok(())
     }
 
-    fn read(&self, from: &mut TcpStream) {
+    fn read(&self, from: &mut impl Read) {
         let mut block = [0; 4096];
         loop {
             let n = match from.read(&mut block) {
@@ -99,7 +124,7 @@ impl Shared {
 
     /// Writes all, however long the other side takes to read, unless the machine
     /// ends.
-    fn write_all(&self, to: &mut TcpStream, mut bytes: &[u8]) -> io::Result<()> {
+    fn write_all(&self, to: &mut impl Write, mut bytes: &[u8]) -> io::Result<()> {
         use io::ErrorKind::{Interrupted, TimedOut, WouldBlock};
         while !bytes.is_empty() {
             match to.write(bytes) {
@@ -116,13 +141,13 @@ impl Shared {
         Ok(())
     }
 
-    fn write(&self, mut to: TcpStream) {
+    fn write(&self, mut to: impl Write) {
         loop {
             let mut state = self.lock();
             state.writing = false;
             self.changed.notify_all();
             while state.outgoing.is_empty() {
-                if state.peer.is_none() {
+                if !state.connected {
                     return;
                 }
                 state = self.wait(state, LOOK);
@@ -133,8 +158,13 @@ impl Shared {
             self.changed.notify_all();
             if self.write_all(&mut to, &bytes).is_err() {
                 // The reader sees it too, and ends the call.
-                let _ = to.shutdown(Shutdown::Both);
-                self.lock().writing = false;
+                let mut state = self.lock();
+                if let Some(peer) = &state.peer {
+                    let _ = peer.shutdown(Shutdown::Both);
+                }
+                (state.connected, state.writing) = (false, false);
+                drop(state);
+                self.changed.notify_all();
                 return;
             }
         }
@@ -144,15 +174,30 @@ impl Shared {
 /// Reports whether a wait is to stop.
 pub type Stop = Box<dyn Fn() -> bool>;
 
-/// A line over TCP.
-pub struct Tcp {
+/// A line to the other side.
+pub struct Wire {
     shared: Arc<Shared>,
     /// Where it waits for callers.
     listens: Option<SocketAddr>,
     stop: Stop,
 }
 
-impl Tcp {
+impl Wire {
+    fn new(shared: Arc<Shared>, listens: Option<SocketAddr>) -> Self {
+        Wire {
+            shared,
+            listens,
+            stop: Box::new(|| false),
+        }
+    }
+
+    /// Opens the serial device of a path.
+    pub fn device(path: &str) -> Result<Self, String> {
+        let both = device::open(path).and_then(|device| Ok((device.try_clone()?, device)));
+        let (from, to) = both.map_err(|err| format!("{path}: {err}"))?;
+        Ok(Wire::over(from, to))
+    }
+
     /// Calls `host:port`, or waits for callers on this computer at `:port`.
     pub fn open(address: &str) -> Result<Self, String> {
         let shared = Arc::<Shared>::default();
@@ -175,19 +220,20 @@ impl Tcp {
             });
         } else {
             let stream = TcpStream::connect(address).map_err(|err| format!("{address}: {err}"))?;
-            // Before the first look at the line, which must find it connected.
-            let ready = shared.clone();
             thread::spawn(move || moves.serve(stream));
-            let mut state = ready.lock();
-            while state.peer.is_none() && !state.hung_up {
-                state = ready.wait(state, LOOK);
-            }
+            shared.begun();
         }
-        Ok(Tcp {
-            shared,
-            listens,
-            stop: Box::new(|| false),
-        })
+        Ok(Wire::new(shared, listens))
+    }
+
+    /// A line to what these read and write, until the reader ends or fails. A
+    /// thread that still waits in either when the line is dropped stays there.
+    pub fn over(from: impl Read + Send + 'static, to: impl Write + Send + 'static) -> Self {
+        let shared = Arc::<Shared>::default();
+        let moves = shared.clone();
+        thread::spawn(move || moves.carry(from, to, None));
+        shared.begun();
+        Wire::new(shared, None)
     }
 
     /// Where it waits for callers, if it does.
@@ -201,11 +247,11 @@ impl Tcp {
     }
 }
 
-impl Line for Tcp {
+impl Line for Wire {
     fn send(&mut self, b: u8, wait: bool) {
         let mut state = self.shared.lock();
         // Nobody hears what is sent while nobody is there.
-        while state.peer.is_some() {
+        while state.connected {
             if state.outgoing.len() < QUEUE {
                 state.outgoing.push_back(b);
                 break;
@@ -229,7 +275,7 @@ impl Line for Tcp {
                 return Some(b);
             }
             let calls = self.listens.is_none();
-            if !wait || state.hung_up || (calls && state.peer.is_none()) || (self.stop)() {
+            if !wait || state.hung_up || (calls && !state.connected) || (self.stop)() {
                 // A line that waits for callers waits for the next one.
                 state.hung_up &= !wait;
                 return None;
@@ -239,7 +285,7 @@ impl Line for Tcp {
     }
 
     fn connected(&mut self) -> bool {
-        self.shared.lock().peer.is_some()
+        self.shared.lock().connected
     }
 
     fn has_room(&mut self) -> bool {
@@ -247,18 +293,18 @@ impl Line for Tcp {
     }
 }
 
-impl Drop for Tcp {
+impl Drop for Wire {
     /// Waits until all is sent, and hangs up.
     fn drop(&mut self) {
         let end = Instant::now() + FLUSH;
         let mut state = self.shared.lock();
-        while state.peer.is_some()
+        while state.connected
             && (state.writing || !state.outgoing.is_empty())
             && Instant::now() < end
         {
             state = self.shared.wait(state, LOOK);
         }
-        state.closed = true;
+        (state.closed, state.connected) = (true, false);
         if let Some(peer) = state.peer.take() {
             let _ = peer.shutdown(Shutdown::Both);
         }

@@ -14,6 +14,7 @@ six-assemble = { path = "../assemble" }
 six-cc = { path = "../cc" }
 six-computer = { path = "../computer" }
 six-cpu = { path = "../cpu" }
+six-dcc = { path = "../dcc" }
 six-monitor = { path = "../monitor" }
 six-osfs = { path = "../osfs" }
 six-rom = { path = "../rom" }

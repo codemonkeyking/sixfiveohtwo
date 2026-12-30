@@ -15,6 +15,8 @@ make run          # mounts examples/ as /
 /$ chess -t       # the same on the text page: type e2e4, or e7e8n for a knight, and Return; the commands need Return too
 /$ sudoku         # makes an easy, medium or hard sudoku: arrows or the mouse choose a cell, 1 to 9 set it and 0 empties it; P switches to small candidates and back, A fills them all in, F and a digit highlight it, C marks wrong entries, U takes a change back, H gives a hint and H again carries it out, S solves until a key is pressed, N begins a new one, Esc or Q quits
 /$ sudoku file    # the puzzle in a file: 81 cells in rows, a digit or . or 0 for an empty one; blanks and line ends do not count
+/$ tower          # shows a model railroad, in a six with -dcc; Q quits
+/$ tower -s yard  # the same with the rules of the file yard, which may send; Space stops everything
 /$ swarm          # hires sprite game: hold an arrow to fly (in a terminal A/D steer, S stops), space fires, Esc or q quits
 /$ clock          # hires analog clock with the date and time on top; any key quits
 /$ carols         # twenty Christmas songs for organ in random order; any key quits
@@ -32,6 +34,54 @@ A path ending in `.c` is built and run. A bare name looks for `/bin/name`, then 
 - **`host`**, the default with `-headless`: the same tools build it in a second machine, out of sight, in a temporary directory ([ADR 0159](adr/0159-no-more-cc65.md)). Nothing is written beside the source, and pipes and redirects work at once. The image is kept in `$SIX_CACHE`, else `six` in the user's cache directory, with a sum of all that made it: the tools, `/lib/mcc`, the source and the files it includes. Change any and it is built again.
 
 Either way the root needs `cpp`, `mcc` and `asm` in `/bin` and the library in `/lib/mcc`, as `examples/` has. Without them it says `path: no C compiler: /bin/mcc is missing`. `#include "..."` resolves from the source's directory, and nothing outside the root is read. An error prints as `path: file.c:line: message`, and memory stays unchanged.
+
+## A model railroad
+
+`tower` watches a model railroad, shows its turnouts, and answers with rules ([ADR 0202](adr/0202-rules-for-a-model-railroad.md)). It uses the DCC port ([ADR 0201](adr/0201-a-port-to-a-model-railroad.md)), which reads one of two things.
+
+**LocoNet**, through a USB interface such as the Digitrax PR4, whose device is the address:
+
+```sh
+ls /dev/cu.usbmodem*                        # the interface, on macOS
+six -dcc /dev/cu.usbmodemXXXX -root examples
+/$ tower
+```
+
+Close JMRI first, as only one program can have the device. If nothing is heard, the interface may be set as a programmer: connect it once with JMRI as a LocoNet interface. The page shows `power ?` until the power is switched or a throttle chooses an engine.
+
+**Packets of Digital Command Control**, as lines of text over TCP. No hardware for that is here yet, but `nc` can play a track:
+
+```sh
+nc -l 4799                                  # in one terminal
+six -dcc 127.0.0.1:4799 -root examples      # in another
+/$ tower                                    # then type 83 FE 7D into nc: turnout 12 is thrown
+```
+
+**It is no safety device.** Trains can move or not stop when a packet is lost, when `six` ends or when a cable comes loose. Stay at the railroad, with the power switch within reach.
+
+- `tower rules` reads a file of rules. Without `-s` it shows what they would send, marked `not sent`, and sends nothing.
+- `tower -s rules` sends. Try the rules without `-s` first.
+- Space switches all rules off, and with `-s` stops all engines. `g` lets the rules go on, but starts no engine. `q` leaves.
+
+A rule is a line: `when`, a condition, `then`, an action. A line that begins with `#` is a comment.
+
+```
+# Conditions: a turnout, or the power of the track
+when turnout 12 thrown then turnout 13 closed
+when turnout 12 closed then show "Main line"
+when power on then show "Good morning"
+when power off then show "The track is dark"
+
+# Any action can come later
+when turnout 3 thrown then turnout 4 thrown after 2.5
+when turnout 9 thrown then stop
+```
+
+- Turnouts have the numbers 1 to 2040. `stop` stops all engines at once. There is no action that starts one.
+- A rule is carried out when its condition becomes true, not when it is only said again, and never for a turnout that `tower` itself has moved.
+- Times are 0.1 to 60 seconds, and 16 actions can wait at once. A turnout that `tower` moves takes one of these places for a tenth of a second, until its output goes off.
+- A rule that is carried out eight times in ten seconds is switched off, as it probably goes in a circle. `g` switches it on again.
+- LocoNet tells whether the track has power. With packets it has power while they come, and a second without any means that it is off.
 
 ## The tools
 

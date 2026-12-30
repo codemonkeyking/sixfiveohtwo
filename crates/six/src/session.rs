@@ -10,9 +10,11 @@ use six_assemble::{Options as Sources, listing, routines};
 use six_cc::Compiler;
 use six_clock::Clock;
 use six_computer::Computer;
+use six_computer::serial::Line;
 use six_keyboard::{Source, Try};
 use six_monitor::{self as monitor, Keyboard, Options, RunHooks, SHELL, Trace};
 use six_osfs::Fs;
+use six_serial::Wire;
 use six_window::Screen;
 
 use crate::audio::Audio;
@@ -235,7 +237,11 @@ impl Launch {
         mut system: System,
     ) -> Result<Computer, String> {
         let Notes { recording, watch } = notes;
-        let Ports { line, editor } = ports;
+        let Ports {
+            line,
+            railroad,
+            editor,
+        } = ports;
         computer.cpu.core.pc = monitor::MON;
         let window = self.window(&mut system);
         let mut options = Options {
@@ -270,12 +276,18 @@ impl Launch {
             }
             interrupt = Interrupt::new().map_err(|err| err.to_string())?;
         }
-        if let Some(mut line) = line {
+        let ends = |mut line: Wire| -> Box<dyn Line> {
             let (asked, window) = (interrupt.clone(), window.clone());
             line.stop_when(move || {
                 asked.is_asked() || window.as_ref().is_some_and(|window| window.closed())
             });
-            computer.cpu.bus.serial().attach(Some(Box::new(line)));
+            Box::new(line)
+        };
+        if let Some(line) = line {
+            computer.cpu.bus.serial().attach(Some(ends(line)));
+        }
+        if let Some(railroad) = railroad {
+            railroad.attach(&computer, ends);
         }
         options.fs = fs;
         options.editor = editor.map(|editor| Box::new(editor) as _);
@@ -323,6 +335,7 @@ impl Launch {
         let mut computer = host.computer;
         // What was sent goes out.
         computer.cpu.bus.serial().attach(None);
+        computer.cpu.bus.dcc().attach(None);
         let ran = watch.end(&computer, &out);
         self.finish(&mut computer, audio, ran)?;
         Ok(computer)

@@ -1,6 +1,7 @@
 //! The machine: processor, aux banks, devices and ROM. See ADR 0137.
 
 pub mod bank;
+pub mod dcc;
 mod devices;
 pub mod filedev;
 pub mod mm;

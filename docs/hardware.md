@@ -90,7 +90,7 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 | `$08A0` | standard I/O | |
 | `$08B0` | real-time clock `$08B0`–`$08B7` | |
 | `$08C0` | file device | |
-| `$08D0` | free | |
+| `$08D0` | DCC port `$08D0`–`$08D7` | |
 | `$08E0` | joystick and mouse `$08E0`–`$08EC` | |
 | `$08F0` | serial `$08F0`–`$08F3` | |
 | `$0900`–`$0930` | sound, a slot for each voice and one shared | |
@@ -102,6 +102,8 @@ The page is 512 bytes: 32 slots of 16 bytes. **Registers keep their low bytes** 
 The joystick and mouse port ([ADR 0157](adr/0157-joystick-and-mouse.md)) needs a 74HC244 for a joystick of five switches with pull-ups, inverted, as the registers read 1 for pressed, and a latch for each switch that a store to `JOYHIT` clears. A mouse sends steps, not places, so the bridge microcontroller adds them up, keeps the pointer inside the picture (`MOUON` is then always 1), divides it into a text cell, and hands the FPGA the five bytes, which a load of `MOUX` captures. It adds up the steps of the wheel for `MOUWHL` too, and while `MOUTYPED` is set in `MOUCTL` ([ADR 0188](adr/0188-mouse-in-vi-and-gamepads.md)) it sends the key `$1D` for a click or a turn, as if it came from the keyboard. The FPGA has to draw a pointer, which the simulator leaves to the host's window system. `JOYCTL` means nothing here, where the joystick has no keys: it is one bit that reads back.
 
 The serial port ([ADR 0160](adr/0160-serial-port.md)) is a 6551 with its two register-select pins on A1–A0, a 1.8432 MHz crystal, and a level shifter to an RS-232 or USB connector. A program then has to set the baud rate in `SERCTL` and the parity and DTR in `SERCMD`, which the simulator ignores, and its `IRQ` pin stays unconnected. A 6551 holds one byte, so at 19,200 baud a program has 520 cycles to take it; the simulator's line never loses one. `SERSTAT` bits 5 and 6 are the pins DCD and DSR, which a USB bridge can drive.
+
+The DCC port ([ADR 0201](adr/0201-a-port-to-a-model-railroad.md)) is a microcontroller of its own, as it must not miss a bit while the bridge reads its card. An optocoupler brings it the signal of the track, 5 to 9 ms a packet, and it measures the half bits: about 58 µs for a 1 and 100 µs for a 0. It keeps the state of 2,040 turnouts in 510 bytes, two bits each, and offers one event at a time through eight latched registers. What it sends goes to a booster through a level shifter. For LocoNet, which `six` reads through a USB interface, it would need the circuit of that bus, a 16,660 baud line with one wire for both ways; `DCCTELLS` says which of the two is built. **The rails never connect to the board directly.**
 
 The sound device ([ADR 0121](adr/0121-c64-like-sound.md)) is a block in the FPGA: three phase accumulators, three envelope counters and one filter, stepped 352,800 times a second. At FPGA speed one multiplier, shared between the envelopes, the filter and the volume, does all of it in turn. The step a period stands for is a division, which the block works out after a store to a period register. The room (`SNDROOM`) is eight delay lines and three spreading stages, about 19,000 samples in all. That is some 38KiB at 16 bits, more than a small FPGA's block RAM, so it needs a share of an SRAM of its own or can be left out: programs sound the same, only drier. The result leaves on one pin as a delta-sigma bit stream, through an RC filter to a speaker or amplifier. It keeps sounding while the CPU waits, which the simulator does not. The ROM's beep at `$EFB0` is what a reset routine would call.
 
@@ -122,6 +124,7 @@ The sample channel ([ADR 0122](adr/0122-play-wav-files.md)) is a queue of 8 KB, 
 | Speaker or amplifier with an RC filter | 1 |
 | Bridge microcontroller, SD slot, RTC, UART, PS/2 for keyboard and mouse | 1 set |
 | Joystick connector, 74HC244, resistors | 1 set |
+| Microcontroller, optocoupler and level shifter for DCC | 1 set |
 | 6551 with crystal, level shifter and connector | 1 set |
 
 ## Before and after
@@ -141,7 +144,7 @@ The sample channel ([ADR 0122](adr/0122-play-wav-files.md)) is a queue of 8 KB, 
 
 1. **The revised map is cheaper to decode.** ROM select drops its "except the I/O page" term, and the I/O select is six inputs instead of eight. The `$2000`–`$9FFF` window is unchanged and still costs a two-bit decrement, not a chip.
 2. **The ROM is one image.** `rom/rom.bin` ([ADR 0161](adr/0161-prebuilt-rom-image.md)) is what a programmer writes into the 16KiB part from offset `$1000`; the first 4KiB are never selected.
-3. **Planned devices fit the I/O page.** The timer, the joystick and mouse port and the serial port took three of the four free slots in the lower half, and `$08D0` is free again since sound moved to five slots in the upper half, where eleven are spare.
+3. **Planned devices fit the I/O page.** The timer, the joystick and mouse port, the serial port and the DCC port took the four free slots from `$0890` up in the lower half. Sound has five slots in the upper half, where eleven are spare.
 4. **The memory manager stalls the CPU.** Keep "done before the next instruction"; do not add a busy flag. Cycle counts differ from the simulator by the stall. Its write gate must cover the I/O page as well as ROM.
 5. **Use NMOS parts or an FPGA core.** A 65C02 differs in decimal mode and has more opcodes than the 151 the simulator implements.
 6. **Palette writes need a snoop.** Any future DMA command that writes bank 1 must go through the same write path as the CPU window.

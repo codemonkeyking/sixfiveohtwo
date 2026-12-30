@@ -1832,8 +1832,10 @@ dependencies = [
  "six-assemble",
  "six-clock",
  "six-cpu",
+ "six-dcc",
  "six-display",
  "six-load",
+ "six-loconet",
  "six-rom",
  "six-sound",
  "six-soundtest",
@@ -1857,6 +1859,10 @@ dependencies = [
  "six-debug",
  "six-testroot",
 ]
+
+[[package]]
+name = "six-dcc"
+version = "0.1.0"
 
 [[package]]
 name = "six-debug"
@@ -1885,6 +1891,7 @@ dependencies = [
  "six-cc",
  "six-computer",
  "six-cpu",
+ "six-dcc",
  "six-monitor",
  "six-osfs",
  "six-rom",
@@ -1924,6 +1931,10 @@ dependencies = [
  "six-assemble",
  "six-cpu",
 ]
+
+[[package]]
+name = "six-loconet"
+version = "0.1.0"
 
 [[package]]
 name = "six-monitor"

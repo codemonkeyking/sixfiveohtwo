@@ -157,6 +157,29 @@ unsigned k_usqrt(unsigned n);
 #define SERDCD   0x20
 #define SERDSR   0x40
 
+/* DCC port to a model railroad (ADR 0201), when six runs with -dcc. While DCCSTAT
+ * has DCCEVENT, DCCKIND, DCCNUM and DCCVAL tell what is new, and a store to DCCSTAT
+ * takes the next event. For a command store DCCNUM and DCCVAL, then DCCCMD, which
+ * reads 0 when the packet has gone out. */
+#define DCCSTAT  (*(volatile unsigned char*)0x08D0)
+#define DCCKIND  (*(volatile unsigned char*)0x08D1)
+#define DCCNUM   (*(volatile unsigned*)0x08D2)
+#define DCCVAL   (*(volatile unsigned char*)0x08D4)
+#define DCCCMD   (*(volatile unsigned char*)0x08D5)
+#define DCCCOUNT (*(volatile unsigned char*)0x08D6)
+#define DCCERRS  (*(volatile unsigned char*)0x08D7)
+#define DCCEVENT 0x80
+#define DCCNONE  0x40
+#define DCCAWAY  0x20
+#define DCCROOM  0x10
+#define DCCTELLS 0x08
+#define DCCTURN  1
+#define DCCSTOP  2
+#define DCCPOWER 3
+#define DCCNEW   3
+#define DCCCLOSE 1
+#define DCCON    2
+
 /* Sound (ADR 0121): three voices, a filter, a volume and a reverb. SNDPER is the period
  * of a wave in cycles; every store acts at once. A waveform with SNDGATE
  * starts a note's envelope, and the waveform alone lets it fade. SNDPER and

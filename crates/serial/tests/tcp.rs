@@ -5,12 +5,12 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 use six_computer::serial::Line;
-use six_serial::Tcp;
+use six_serial::Wire;
 
 /// A line that has called the test.
-fn called() -> (Tcp, TcpStream) {
+fn called() -> (Wire, TcpStream) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let line = Tcp::open(&listener.local_addr().unwrap().to_string()).unwrap();
+    let line = Wire::open(&listener.local_addr().unwrap().to_string()).unwrap();
     let (stream, _) = listener.accept().unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -26,7 +26,7 @@ fn until(mut done: impl FnMut() -> bool) {
     }
 }
 
-fn take(line: &mut Tcp, n: usize) -> Vec<u8> {
+fn take(line: &mut Wire, n: usize) -> Vec<u8> {
     (0..n).map(|_| line.receive(true).unwrap()).collect()
 }
 
@@ -58,7 +58,7 @@ fn a_hang_up_ends_the_wait_after_the_last_byte() {
 
 #[test]
 fn callers_come_one_after_the_other() {
-    let mut line = Tcp::open(":0").unwrap();
+    let mut line = Wire::open(":0").unwrap();
     let address = line.listens().unwrap();
     assert!(address.ip().is_loopback() && !line.connected());
     for text in [b"one", b"two"] {
@@ -148,10 +148,10 @@ fn the_end_sends_what_is_left() {
 #[test]
 fn addresses_that_do_not_work() {
     for address in [":70000", ":x", "127.0.0.1:1", "nowhere"] {
-        let err = Tcp::open(address).err().unwrap();
+        let err = Wire::open(address).err().unwrap();
         assert!(err.starts_with(&format!("{address}: ")), "{err}");
     }
-    let taken = Tcp::open(":0").unwrap();
+    let taken = Wire::open(":0").unwrap();
     let port = taken.listens().unwrap().port();
-    assert!(Tcp::open(&format!(":{port}")).is_err());
+    assert!(Wire::open(&format!(":{port}")).is_err());
 }

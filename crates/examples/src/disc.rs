@@ -12,7 +12,7 @@ use six_osfs::{HANDLES, MODE_WRITE};
 use crate::repository;
 
 /// Where programs may write files: what these begin with.
-const SAVES: [&[u8]; 2] = [b"/lib/rails/", b"/lib/quarry.best"];
+const SAVES: [&[u8]; 3] = [b"/lib/rails/", b"/lib/quarry.best", b"/tower/"];
 const SONG_FILE: &[u8] = b"/lib/carols/songs";
 pub const SCENE_FILE: &str = "/lib/xmas/scene";
 /// Where a program with segments in its image is.

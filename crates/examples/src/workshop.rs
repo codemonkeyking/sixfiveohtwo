@@ -50,6 +50,7 @@ impl Workshop {
             "lib/dbx",
             "lib/chess",
             "lib/sudoku",
+            "lib/tower",
         ] {
             copy_all(&root, &examples.join(dir), dir, "");
         }

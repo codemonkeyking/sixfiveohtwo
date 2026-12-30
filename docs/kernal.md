@@ -507,6 +507,10 @@ A program that waits in `KRDKEY`, as `vi` does, stores `MOUTYPED` to `MOUCTL`. T
 
 The serial port is in the I/O page ([ADR 0160](adr/0160-serial-port.md)) and has a line when `six` runs with `-serial`. To send, wait for `SERTX` in `SERSTAT` and store to `SERDATA`. To receive, load `SERDATA` when `SERSTAT` has `SERRX`. `SERDCD` tells that the other side is not there; bytes that came before it hung up can still be taken. `SERDSR` tells that there is no line at all. `examples/bin/term.asm` does all of it.
 
+## Model railroad — `$08D0`
+
+The DCC port is in the I/O page ([ADR 0201](adr/0201-a-port-to-a-model-railroad.md)) and has a line when `six` runs with `-dcc`. Begin with `DCCNEW` in `DCCCMD`. While `DCCSTAT` has `DCCEVENT`, read `DCCKIND`, `DCCNUM` and `DCCVAL`, then store to `DCCSTAT` for the next event. To move a turnout, store its number, `DCCON` and perhaps `DCCCLOSE` in `DCCVAL`, and `DCCTURN` in `DCCCMD`; about a tenth of a second later do the same without `DCCON`, so that its output goes off. `DCCCMD` reads `$FF` when the port refused. With `DCCTELLS` in `DCCSTAT` the event `DCCPOWER` tells of the track power; without it, `DCCCOUNT` moves while the track has power. Before a program ends it waits for `DCCROOM`, which says that all is sent. `examples/bin/tower.c` does all of it.
+
 ## Sound — `$0900`
 
 The sound device is in the I/O page ([ADR 0121](adr/0121-c64-like-sound.md)). For a square wave, store its period in cycles to `SNDPER` (1,023,000 / Hz at the default clock; 2325 is A4) and `SNDON` to `SNDCTL`. Store `SNDPUL` to let the note fade, or 0 to stop it at once. Time notes with `WAIT` or the timer. `examples/beep.asm` plays three. Every store acts at once.

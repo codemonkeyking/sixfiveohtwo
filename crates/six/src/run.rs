@@ -11,13 +11,14 @@ use std::time::Duration;
 use six_assemble::hostfile::absolute;
 use six_clock::Clock;
 use six_computer::bank::first_firmware_change;
+use six_computer::serial::Line;
 use six_computer::{Computer, Devices, HostedOptions, KEY_WAIT};
 use six_cpu::{Core, Cpu, Stop};
 use six_dap::Server;
 use six_display::{Sink, format_plain_page};
 use six_keyboard::{Device as Keyboard, Try};
 use six_monitor::Output;
-use six_serial::Tcp;
+use six_serial::Wire;
 use six_sound::Output as Sound;
 use six_video::MODE_BITMAP;
 use six_window::{Painter, Screen};
@@ -145,9 +146,36 @@ impl Watch {
     }
 }
 
+/// The line of the DCC port: with packets over TCP, or to a LocoNet through a serial
+/// device (ADR 0201).
+pub(crate) enum Railroad {
+    Packets(Wire),
+    Loconet(Wire),
+}
+
+impl Railroad {
+    /// Only the path of a device has a `/`.
+    fn open(address: &str) -> Result<Self, String> {
+        if address.contains('/') {
+            Wire::device(address).map(Railroad::Loconet)
+        } else {
+            Wire::open(address).map(Railroad::Packets)
+        }
+    }
+
+    pub fn attach(self, computer: &Computer, ends: impl FnOnce(Wire) -> Box<dyn Line>) {
+        let port = computer.cpu.bus.dcc();
+        match self {
+            Railroad::Packets(line) => port.attach(Some(ends(line))),
+            Railroad::Loconet(line) => port.attach_loconet(ends(line)),
+        }
+    }
+}
+
 /// Who is at the other end of a session.
 pub(crate) struct Ports {
-    pub line: Option<Tcp>,
+    pub line: Option<Wire>,
+    pub railroad: Option<Railroad>,
     pub editor: Option<Server>,
 }
 
@@ -202,8 +230,10 @@ impl Launch {
         };
         let mut computer = Computer::new();
         // Before anything runs or is recorded.
-        let line = self.serial.as_deref().map(Tcp::open).transpose();
+        let line = self.serial.as_deref().map(Wire::open).transpose();
         let line = line.map_err(|err| format!("-serial: {err}"))?;
+        let railroad = self.dcc.as_deref().map(Railroad::open).transpose();
+        let railroad = railroad.map_err(|err| format!("-dcc: {err}"))?;
         let editor = self.debug.map(|port| {
             let opened = (system.listen)(port);
             opened.map_err(|err| format!("-debug: port {port}: {err}"))
@@ -213,10 +243,24 @@ impl Launch {
         let recording = self.record(&mut system)?;
         if self.files.is_empty() {
             let notes = Notes { recording, watch };
-            return self.session(computer, fs, Ports { line, editor }, clock, notes, system);
+            return self.session(
+                computer,
+                fs,
+                Ports {
+                    line,
+                    railroad,
+                    editor,
+                },
+                clock,
+                notes,
+                system,
+            );
         }
         if let Some(line) = line {
             computer.cpu.bus.serial().attach(Some(Box::new(line)));
+        }
+        if let Some(railroad) = railroad {
+            railroad.attach(&computer, |line| Box::new(line));
         }
         self.program(&mut computer, clock, recording, &watch, system)?;
         Ok(computer)
@@ -326,6 +370,7 @@ impl Launch {
         }
         // What was sent goes out.
         computer.cpu.bus.serial().attach(None);
+        computer.cpu.bus.dcc().attach(None);
         let ran = ran.and(watch.end(computer, &system.out));
         self.finish(computer, audio, ran)
     }

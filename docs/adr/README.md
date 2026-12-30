@@ -204,3 +204,5 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0198](0198-a-card-for-every-lunar-year.md) | A card for every lunar year, from a table, with animals as data | Accepted |
 | [0199](0199-a-strict-check-of-the-specs.md) | A strict check of the specs, as a fourth gate | Accepted |
 | [0200](0200-sudoku-with-a-solver-that-reasons.md) | Sudoku with a solver that reasons, and grades and hints from its steps | Accepted |
+| [0201](0201-a-port-to-a-model-railroad.md) | A port to a model railroad, for DCC packets and for LocoNet | Accepted |
+| [0202](0202-rules-for-a-model-railroad.md) | Rules for a model railroad | Accepted |
