@@ -208,3 +208,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0202](0202-rules-for-a-model-railroad.md) | Rules for a model railroad | Accepted |
 | [0203](0203-faster-code-from-mini-c.md) | Faster code from mini-C, with register variables in zero page | Accepted |
 | [0204](0204-a-game-of-nations.md) | A game of nations against realms of the machine | Accepted |
+| [0205](0205-a-comparison-of-processors.md) | A comparison of processors, with a 65C02 that only a bus can ask for | Accepted |

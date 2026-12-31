@@ -66,6 +66,8 @@ pub struct Options<'a> {
     /// rejects fails the assemble. The OS keeps includes inside the mounted
     /// root and the system include directory with it.
     pub allow: Option<&'a dyn Fn(&Path) -> bool>,
+    /// Takes the instructions of the 65C02 too. The machine has none.
+    pub cmos: bool,
 }
 
 /// Writes a source into memory. On an error memory is unchanged. The origin
@@ -262,7 +264,7 @@ impl Listing {
 pub fn listing(source: &[u8], path: &Path, options: &Options) -> Result<Listing, Error> {
     let mut reader = Reader::default();
     reader.read(source, path.to_owned(), options.dir, options)?;
-    let program = build_lines(reader.lines)?;
+    let program = build_lines(reader.lines, options.cmos)?;
     let text = |(name, at): &(Vec<u8>, u16)| (String::from_utf8_lossy(name).into_owned(), *at);
     Ok(Listing {
         files: reader.files,
@@ -393,7 +395,7 @@ impl Needs {
             let names = source::split_args(list);
             let names = names.into_iter().filter_map(name_in);
             self.wanted.extend(names.map(<[u8]>::to_vec));
-        } else if let Some((name, operand)) = instruction(line)
+        } else if let Some((name, operand)) = instruction(line, labels.cmos)
             && let Some(used) = name_used(name, operand)
             && !labels.has(&used)
         {
@@ -408,8 +410,15 @@ fn behind_label(line: &[u8]) -> &[u8] {
     label.map_or(line, scan::trim)
 }
 
-/// The mnemonic and operand of a line, behind its label.
-fn instruction(line: &[u8]) -> Option<(&[u8], &[u8])> {
+/// The mnemonic and operand of a line, behind its label. Only the 65C02 has
+/// mnemonics with a digit.
+fn instruction(line: &[u8], cmos: bool) -> Option<(&[u8], &[u8])> {
+    if cmos
+        && let Some((name, rest)) = scan::word(behind_label(line))
+        && opcodes::cmos::bit(&name.to_ascii_uppercase()).is_some()
+    {
+        return Some((name, scan::argument(rest)?));
+    }
     let (name, rest) = behind_label(line).split_at_checked(3)?;
     let operand = scan::argument(rest)?;
     name.iter()
@@ -465,8 +474,8 @@ fn emit(line: &[u8], labels: &Labels, pc: u16, resolve: bool) -> Result<Emit, Er
     if behind_label(line).is_empty() {
         return Ok(Emit::Bytes(Vec::new()));
     }
-    let (name, operand) =
-        instruction(line).ok_or_else(|| fail("unknown mnemonic: ", behind_label(line)))?;
+    let (name, operand) = instruction(line, labels.cmos)
+        .ok_or_else(|| fail("unknown mnemonic: ", behind_label(line)))?;
     encode(name, operand, labels, pc, resolve).map(Emit::Bytes)
 }
 
@@ -504,9 +513,14 @@ impl Program {
 
 /// The first pass: the value of every name, and the lines that are needed. It
 /// has to run again when branches have grown.
-fn define(lines: &[Vec<u8>], branches: &mut Branches) -> Result<(Labels, Needs), Error> {
+fn define(
+    lines: &[Vec<u8>],
+    branches: &mut Branches,
+    cmos: bool,
+) -> Result<(Labels, Needs), Error> {
     let mut needs = Needs::default();
     let mut labels = Labels::default();
+    labels.cmos = cmos;
     let mut sections = Sections::default();
     let mut pc = DEFAULT_ORIGIN;
     for line in lines {
@@ -519,7 +533,7 @@ fn define(lines: &[Vec<u8>], branches: &mut Branches) -> Result<(Labels, Needs),
             continue;
         }
         if let Some((name, text)) = constant(line) {
-            if opcodes::is_mnemonic(name) {
+            if opcodes::is_mnemonic(name, labels.cmos) {
                 return Err(fail("a name cannot be an instruction: ", line));
             }
             if encode::has_name(text) {
@@ -534,7 +548,7 @@ fn define(lines: &[Vec<u8>], branches: &mut Branches) -> Result<(Labels, Needs),
             labels.define(name, i64::from(pc))?;
         }
         needs.note(line, &labels);
-        if let Some((name, operand)) = instruction(line) {
+        if let Some((name, operand)) = instruction(line, labels.cmos) {
             labels.note(name, operand);
             if let Some((_, target)) = encode::grown(name, operand)? {
                 pc = pc.wrapping_add(branches.size(pc, &target, &labels)?);
@@ -558,15 +572,15 @@ fn define(lines: &[Vec<u8>], branches: &mut Branches) -> Result<(Labels, Needs),
 fn build(source: &[u8], options: &Options) -> Result<Program, Error> {
     let mut reader = Reader::default();
     reader.read(source, PathBuf::new(), options.dir, options)?;
-    build_lines(reader.lines)
+    build_lines(reader.lines, options.cmos)
 }
 
-fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
+fn build_lines(lines: Vec<Line>, cmos: bool) -> Result<Program, Error> {
     let lines = source::expand_macros(lines)?;
     let (lines, places): (Vec<_>, Vec<_>) = lines.into_iter().unzip();
     let mut branches = Branches::default();
     let (labels, mut needs) = loop {
-        let (labels, needs) = define(&lines, &mut branches)?;
+        let (labels, needs) = define(&lines, &mut branches, cmos)?;
         if !branches.grow(&labels)? {
             break (labels, needs);
         }
@@ -603,7 +617,9 @@ fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
         {
             program.constants.push((name.to_vec(), addr));
         }
-        let emitted = match instruction(line).map(|(name, operand)| encode::grown(name, operand)) {
+        let emitted = match instruction(line, labels.cmos)
+            .map(|(name, operand)| encode::grown(name, operand))
+        {
             Some(Ok(Some((op, target)))) => {
                 Emit::Bytes(branches.encode(op, pc, value(&target, &labels)?))
             }
@@ -618,7 +634,7 @@ fn build_lines(lines: Vec<Line>) -> Result<Program, Error> {
             Emit::Go(addr) => program.go = Some(addr.unwrap_or(last_origin)),
             Emit::Bytes(bytes) if bytes.is_empty() => {}
             Emit::Bytes(bytes) => {
-                if instruction(line).is_some() {
+                if instruction(line, labels.cmos).is_some() {
                     let notes = place.notes;
                     let place = Place { notes: 0, ..place };
                     let starts = std::mem::replace(&mut started, place) != place;
@@ -662,7 +678,7 @@ impl Program {
                 }
             }
         }
-        if let Some((name, operand)) = instruction(line) {
+        if let Some((name, operand)) = instruction(line, false) {
             let taken = operand.strip_prefix(b"#<");
             let jumps = name.eq_ignore_ascii_case(b"JSR").then_some(operand);
             let called = taken.or(jumps).map(|name| scan::trim(name).to_vec());

@@ -186,6 +186,12 @@ impl<B: Bus> Cpu<B> {
         u16::from_le_bytes([lo, hi])
     }
 
+    pub(crate) fn word(&mut self, addr: u16) -> u16 {
+        let lo = self.load(addr);
+        let hi = self.load(addr.wrapping_add(1));
+        u16::from_le_bytes([lo, hi])
+    }
+
     /// Reads a word whose high byte comes from the same page, as JMP
     /// indirect does on NMOS.
     pub(crate) fn word_same_page(&mut self, addr: u16) -> u16 {
@@ -206,12 +212,20 @@ impl<B: Bus> Cpu<B> {
             Mode::Zpy => u16::from(zp.wrapping_add(y)),
             Mode::Absx => self.core.indexed(operand, x, extra),
             Mode::Absy => self.core.indexed(operand, y, extra),
+            Mode::Zpi => self.word_zero_page(zp),
             Mode::Indx => self.word_zero_page(zp.wrapping_add(x)),
             Mode::Indy => {
                 let base = self.word_zero_page(zp);
                 self.core.indexed(base, self.core.y, extra)
             }
-            Mode::Abs | Mode::Imp | Mode::Acc | Mode::Imm | Mode::Ind | Mode::Rel => operand,
+            Mode::Abs
+            | Mode::Imp
+            | Mode::Acc
+            | Mode::Imm
+            | Mode::Ind
+            | Mode::Absxi
+            | Mode::Rel
+            | Mode::Zprel => operand,
         }
     }
 

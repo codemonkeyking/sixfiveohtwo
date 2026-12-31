@@ -104,6 +104,7 @@ fn sources<'a>(file: &'a Path, root: Option<&'a Path>) -> Sources<'a> {
         dir: file.parent(),
         root,
         allow: None,
+        ..Default::default()
     }
 }
 

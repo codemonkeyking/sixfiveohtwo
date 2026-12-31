@@ -9,6 +9,11 @@ use crate::{Core, Cpu};
 /// and the instruction's base cycles are not yet counted. A store gets the
 /// whole processor, so a device can even run a routine then (ADR 0138).
 pub trait Bus: Sized + 'static {
+    /// Whether the processor on this bus is a 65C02 (WDC's, without `WAI` and
+    /// `STP`). The machine's is not. This is a constant, so the NMOS processor
+    /// never has to ask.
+    const CMOS: bool = false;
+
     fn load(&mut self, core: &mut Core, addr: u16) -> u8 {
         core.memory[usize::from(addr)]
     }
@@ -29,3 +34,11 @@ pub trait Bus: Sized + 'static {
 pub struct Flat;
 
 impl Bus for Flat {}
+
+/// Plain memory with a 65C02, to measure programs written for it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FlatCmos;
+
+impl Bus for FlatCmos {
+    const CMOS: bool = true;
+}

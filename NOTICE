@@ -22,9 +22,22 @@ JetBrains Mono Regular (crates/window/fonts/JetBrainsMono-Regular.ttf)
 NMOS decimal-mode behavior (crates/cpu/src/ops.rs, ADR 0057)
   Bruce Clark, "Decimal Mode in NMOS 6500 series", http://www.6502.org/tutorials/decimal_mode.html
 
-Klaus Dormann's 6502 functional test (crates/cpu/tests/functional.rs)
-  https://github.com/Klaus2m5/6502_65C02_functional_tests, GPLv3. It is
-  downloaded by `make functional-rom` and is not part of this repository.
+Klaus Dormann's 6502 and 65C02 functional tests (crates/cpu/tests/functional.rs)
+  https://github.com/Klaus2m5/6502_65C02_functional_tests, GPLv3. They are
+  downloaded by `make functional-rom` and are not part of this repository.
+
+SingleStepTests, cases for each opcode of the 65C02 (crates/cpu/tests/cases.rs)
+  https://github.com/SingleStepTests/65x02 at commit 2f6980a, MIT. They are
+  downloaded by `make cmos-cases` and are not part of this repository.
+
+yac68k, an emulator of the 68000 and 68030 (crates/compare/m68k/run.cpp)
+  https://github.com/j3tm0t0/yac68k at commit 7bf618e, MIT. It is downloaded by
+  the Makefile and is not part of this repository.
+
+GCC and GNU Binutils for the 68000 (m68k-elf-gcc and m68k-elf-binutils)
+  https://gcc.gnu.org and https://www.gnu.org/software/binutils/, GPLv3.
+  `make compare` runs them if they are installed. Neither they nor code that
+  they made is part of this repository.
 
 c-testsuite (crates/features/src/suite.rs, ADR 0092)
   https://github.com/c-testsuite/c-testsuite at commit 5c72756. The runner is

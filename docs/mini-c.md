@@ -139,7 +139,7 @@ A type is read from the left: `*` is a pointer to what follows, `[3]` an array, 
 | CRC, bit by bit | 416,985 | 317,119 | 199,580 |
 | Walks over strings | 128,055 | 122,407 | 15,515 |
 
-These are from `examples/mcc/bench`; the ADR has all eight, with their sizes.
+These are from `examples/mcc/bench`; the ADR has all eight, with their sizes. [processors.md](processors.md) compares them with code by hand, and with the 65C02, 68000 and 68030.
 
 An `int` local that is not `register` takes about 27 cycles to read, and a struct member through a local pointer about 60. Operators on constants cost nothing. `if (n)` is cheaper than `if (n != 0)`, which compares first. A division takes over 1,000 cycles, so take a remainder as `n - q * d` when the quotient is at hand. What has to be faster still can be [assembly](#assembly-of-your-own).
 

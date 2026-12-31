@@ -19,6 +19,8 @@ classify() {
     [ -n "$f" ] || continue
     seen=1
     case "$f" in
+      # A test compares its tables with the recorded numbers (ADR 0205).
+      docs/processors.md) test=1 ;;
       # Prose and agent configuration: nothing in the build reads them.
       docs/*|.agents/*|.claude/*|README.md|AGENTS.md) ;;
       # Only the strict check of OpenSpec reads these.

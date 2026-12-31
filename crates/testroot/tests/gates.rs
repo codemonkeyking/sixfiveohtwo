@@ -44,6 +44,7 @@ fn ask(script: &str, option: &str, lines: &[&str]) -> String {
 fn the_changed_files_choose_the_gates() {
     for (files, want) in [
         (&["docs/backlog.md", "README.md", "AGENTS.md"][..], ""),
+        (&["docs/processors.md", "docs/a.md"], "test"),
         (&["openspec/specs/brk/spec.md"], "specs"),
         (&["openspec/changes/x/tasks.md", "docs/a.md"], "specs"),
         (

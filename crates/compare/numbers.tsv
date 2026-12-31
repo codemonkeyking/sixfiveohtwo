@@ -1,0 +1,155 @@
+program	processor	code	cycles	bytes
+calls	6502	mcc	145911	561
+calls	65C02	mcc	142118	544
+calls	6502	mcc register	144055	523
+calls	65C02	mcc register	140550	511
+crc	6502	mcc	316848	602
+crc	65C02	mcc	308299	577
+crc	6502	mcc register	199309	610
+crc	65C02	mcc register	194792	593
+matrix	6502	mcc	1057045	769
+matrix	65C02	mcc	1041968	739
+matrix	6502	mcc register	1024342	762
+matrix	65C02	mcc register	1002457	737
+queens	6502	mcc	251564	551
+queens	65C02	mcc	244831	529
+queens	6502	mcc register	229014	563
+queens	65C02	mcc register	227785	554
+records	6502	mcc	64149	681
+records	65C02	mcc	64036	665
+records	6502	mcc register	33937	670
+records	65C02	mcc register	33473	647
+sieve	6502	mcc	1798574	563
+sieve	65C02	mcc	1760865	538
+sieve	6502	mcc register	279528	374
+sieve	65C02	mcc register	279520	360
+sort	6502	mcc	867421	1296
+sort	65C02	mcc	853608	1270
+sort	6502	mcc register	458854	1382
+sort	65C02	mcc register	453999	1352
+strings	6502	mcc	121773	1005
+strings	65C02	mcc	120623	982
+strings	6502	mcc register	15253	931
+strings	65C02	mcc register	15069	905
+sieve	6502	hand	69691	117
+sieve	65C02	hand	60825	123
+crc	6502	hand	13455	50
+crc	65C02	hand	13455	50
+strings	6502	hand	4583	162
+strings	65C02	hand	4581	160
+matrix	6502	hand	100390	194
+matrix	65C02	hand	100100	183
+calls	68000	gcc -Os	30102	132
+calls	68000	gcc -O2	19594	1076
+calls	68030 caches on, 2 clocks	gcc -Os	13806	132
+calls	68030 caches on, 2 clocks	gcc -O2	8916	1076
+calls	68030 caches on, 5 clocks	gcc -Os	16264	132
+calls	68030 caches on, 5 clocks	gcc -O2	12729	1076
+calls	68030 caches off, 2 clocks	gcc -Os	15746	132
+calls	68030 caches off, 2 clocks	gcc -O2	9578	1076
+calls	68030 caches off, 5 clocks	gcc -Os	28980	132
+calls	68030 caches off, 5 clocks	gcc -O2	16968	1076
+crc	68000	gcc -Os	28850	108
+crc	68000	gcc -O2	25778	176
+crc	68000	hand	17886	52
+crc	68030 caches on, 2 clocks	gcc -Os	15552	108
+crc	68030 caches on, 2 clocks	gcc -O2	14154	176
+crc	68030 caches on, 2 clocks	hand	9381	52
+crc	68030 caches on, 5 clocks	gcc -Os	15660	108
+crc	68030 caches on, 5 clocks	gcc -O2	14206	176
+crc	68030 caches on, 5 clocks	hand	9397	52
+crc	68030 caches off, 2 clocks	gcc -Os	17321	108
+crc	68030 caches off, 2 clocks	gcc -O2	15893	176
+crc	68030 caches off, 2 clocks	hand	10756	52
+crc	68030 caches off, 5 clocks	gcc -Os	27471	108
+crc	68030 caches off, 5 clocks	gcc -O2	25254	176
+crc	68030 caches off, 5 clocks	hand	17835	52
+matrix	68000	gcc -Os	51412	152
+matrix	68000	gcc -O2	48812	156
+matrix	68000	hand	45374	116
+matrix	68030 caches on, 2 clocks	gcc -Os	29672	148
+matrix	68030 caches on, 2 clocks	gcc -O2	28652	156
+matrix	68030 caches on, 2 clocks	hand	26693	116
+matrix	68030 caches on, 2 clocks	hand, scaled indexes	28101	116
+matrix	68030 caches on, 5 clocks	gcc -Os	30092	148
+matrix	68030 caches on, 5 clocks	gcc -O2	29148	156
+matrix	68030 caches on, 5 clocks	hand	27158	116
+matrix	68030 caches on, 5 clocks	hand, scaled indexes	28571	116
+matrix	68030 caches off, 2 clocks	gcc -Os	32003	148
+matrix	68030 caches off, 2 clocks	gcc -O2	30868	156
+matrix	68030 caches off, 2 clocks	hand	28104	116
+matrix	68030 caches off, 2 clocks	hand, scaled indexes	30472	116
+matrix	68030 caches off, 5 clocks	gcc -Os	46300	148
+matrix	68030 caches off, 5 clocks	gcc -O2	44125	156
+matrix	68030 caches off, 5 clocks	hand	39711	116
+matrix	68030 caches off, 5 clocks	hand, scaled indexes	43935	116
+queens	68000	gcc -Os	123496	168
+queens	68000	gcc -O2	127762	240
+queens	68030 caches on, 2 clocks	gcc -Os	53798	160
+queens	68030 caches on, 2 clocks	gcc -O2	51516	224
+queens	68030 caches on, 5 clocks	gcc -Os	59408	160
+queens	68030 caches on, 5 clocks	gcc -O2	55510	224
+queens	68030 caches off, 2 clocks	gcc -Os	59144	160
+queens	68030 caches off, 2 clocks	gcc -O2	56852	224
+queens	68030 caches off, 5 clocks	gcc -Os	99339	160
+queens	68030 caches off, 5 clocks	gcc -O2	99595	224
+records	68000	gcc -Os	10160	124
+records	68000	gcc -O2	8206	164
+records	68030 caches on, 2 clocks	gcc -Os	4225	124
+records	68030 caches on, 2 clocks	gcc -O2	3346	156
+records	68030 caches on, 5 clocks	gcc -Os	4626	124
+records	68030 caches on, 5 clocks	gcc -O2	3771	156
+records	68030 caches off, 2 clocks	gcc -Os	4729	124
+records	68030 caches off, 2 clocks	gcc -O2	3768	156
+records	68030 caches off, 5 clocks	gcc -Os	8122	124
+records	68030 caches off, 5 clocks	gcc -O2	6699	156
+sieve	68000	gcc -Os	218664	68
+sieve	68000	gcc -O2	162694	92
+sieve	68000	hand	102474	72
+sieve	68030 caches on, 2 clocks	gcc -Os	132147	76
+sieve	68030 caches on, 2 clocks	gcc -O2	83624	100
+sieve	68030 caches on, 2 clocks	hand	52579	72
+sieve	68030 caches on, 5 clocks	gcc -Os	137976	76
+sieve	68030 caches on, 5 clocks	gcc -O2	88433	100
+sieve	68030 caches on, 5 clocks	hand	55375	72
+sieve	68030 caches off, 2 clocks	gcc -Os	142974	76
+sieve	68030 caches off, 2 clocks	gcc -O2	89328	100
+sieve	68030 caches off, 2 clocks	hand	62559	72
+sieve	68030 caches off, 5 clocks	gcc -Os	231222	76
+sieve	68030 caches off, 5 clocks	gcc -O2	143926	100
+sieve	68030 caches off, 5 clocks	hand	103053	72
+sort	68000	gcc -Os	104294	256
+sort	68000	gcc -O2	89906	360
+sort	68000	gcc -Os, int of 32 bits	110432	232
+sort	68000	gcc -O2, int of 32 bits	104426	336
+sort	68030 caches on, 2 clocks	gcc -Os	39231	220
+sort	68030 caches on, 2 clocks	gcc -O2	40299	340
+sort	68030 caches on, 2 clocks	gcc -Os, int of 32 bits	44163	232
+sort	68030 caches on, 2 clocks	gcc -O2, int of 32 bits	37884	304
+sort	68030 caches on, 5 clocks	gcc -Os	40324	220
+sort	68030 caches on, 5 clocks	gcc -O2	42353	340
+sort	68030 caches on, 5 clocks	gcc -Os, int of 32 bits	46337	232
+sort	68030 caches on, 5 clocks	gcc -O2, int of 32 bits	40844	304
+sort	68030 caches off, 2 clocks	gcc -Os	43412	220
+sort	68030 caches off, 2 clocks	gcc -O2	43435	340
+sort	68030 caches off, 2 clocks	gcc -Os, int of 32 bits	48159	232
+sort	68030 caches off, 2 clocks	gcc -O2, int of 32 bits	41155	304
+sort	68030 caches off, 5 clocks	gcc -Os	71294	220
+sort	68030 caches off, 5 clocks	gcc -O2	71126	340
+sort	68030 caches off, 5 clocks	gcc -Os, int of 32 bits	78212	232
+sort	68030 caches off, 5 clocks	gcc -O2, int of 32 bits	67194	304
+strings	68000	gcc -Os	16764	308
+strings	68000	gcc -O2	11400	388
+strings	68000	hand	10134	164
+strings	68030 caches on, 2 clocks	gcc -Os	7858	304
+strings	68030 caches on, 2 clocks	gcc -O2	5506	384
+strings	68030 caches on, 2 clocks	hand	5298	164
+strings	68030 caches on, 5 clocks	gcc -Os	8011	304
+strings	68030 caches on, 5 clocks	gcc -O2	5528	384
+strings	68030 caches on, 5 clocks	hand	5316	164
+strings	68030 caches off, 2 clocks	gcc -Os	9095	304
+strings	68030 caches off, 2 clocks	gcc -O2	6025	384
+strings	68030 caches off, 2 clocks	hand	6003	164
+strings	68030 caches off, 5 clocks	gcc -Os	15623	304
+strings	68030 caches off, 5 clocks	gcc -O2	10171	384
+strings	68030 caches off, 5 clocks	hand	9740	164
