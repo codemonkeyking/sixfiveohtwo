@@ -6,12 +6,12 @@
  * == !=, < <= > >=, << >>, + -, * / %, unary - + ! ~ * & ++ -- sizeof and
  * casts, postfix [] . -> ++ --, calls, names, and literals.
  *
- * A name, *e, e[i], e.m or e->m leaves an lvalue pending (lvk): a scalar
- * variable, or an address in MCAC. rvalue() loads it; assignment and ++/--
- * store through it. An array or struct is always pending as an address. */
+ * A name, *e, e[i], e.m or e->m leaves a place at hand (lvk). rvalue() loads
+ * it; assignment and ++/-- store to it. What is written is the intermediate form
+ * (ir.c). */
 
 static unsigned char etype;    /* the type of the expression just parsed */
-static unsigned char lvk;      /* pending lvalue: 0 none, 1 variable lvv, 2 address in MCAC */
+static unsigned char lvk;      /* the place at hand: 0 none, 1 the variable lvv, 2 another */
 static unsigned char lvv;
 static unsigned char sclass;   /* the storage class a declaration gave: 0, 1 static, 2 extern, 3 typedef */
 static unsigned char sregister; /* it said register */
@@ -19,7 +19,6 @@ static unsigned char dunsized; /* the declarator had an empty first [] */
 static unsigned char currtype; /* the return type of the function being compiled */
 static unsigned char fundecl;  /* the declarator to come may declare a function */
 static unsigned char dfunc;    /* it did, and its parameters are variables now */
-static char opbuf[12];
 
 #define MAXLOOP 8
 static unsigned lbrk[MAXLOOP];
@@ -158,6 +157,11 @@ static unsigned char aggspec(unsigned char isunion)
         expect(';');
     }
     next();
+#if ALIGNMENT > 1
+    if (iseven(t)) {
+        tbytes[t] = EVEN(tbytes[t]); /* for the next one in an array */
+    }
+#endif
     tflag[t] |= T_ISDONE;
     noteagg(t);
     return t;
@@ -361,12 +365,8 @@ static void direct(char* name)
                 fundecl = 0;
                 nvars = 0;
                 curparams = 0;
-                curpbytes = 0;
-                curlocals = 0;
-                curlarge = 0;
                 scopestart = 0;
                 nlabs = 0;
-                mostregs = 0;
                 params(sig, 1);
                 memcpy(pty, sig, SIGSIZE);
                 dfunc = 1;
@@ -437,43 +437,38 @@ static unsigned char typename(void)
 
 static void rvalue(void)
 {
-    unsigned char t = etype;
-
-    if (lvk == 1) {
-        g_load(lvv);
-    } else if (lvk == 2) {
-        if (isarr(t)) {
-            etype = mkptr(ttarget[t]);
-        } else if (isfunc(t)) {
-            etype = mkptr(t);
-        } else if (!isagg(t)) {
-            if (tbytes[t] == 1) {
-                g_helper("MCLDB");
-                if (tflag[t]) {
-                    g_helper("MCSEXT");
-                }
-            } else {
-                g_helper(tbytes[t] == 4 ? "MCLDL" : "MCLDW");
-            }
+    if (lvk != 0) {
+        if (isarr(etype)) {
+            etype = mkptr(ttarget[etype]);
+        } else if (isfunc(etype)) {
+            etype = mkptr(etype);
+        } else if (!isagg(etype)) {
+            e_type(IR_LOAD, etype);
         }
     }
     lvk = 0;
 }
 
-/* convert turns the value in MCAC (and MCHI) of type from into type to. */
+/* convert turns the value at hand of type from into type to. */
 static void convert(unsigned char from, unsigned char to)
 {
-    if (tkind[to] == KIND_VOID || isagg(to) || isarr(to)) {
+    unsigned char was = k;
+
+    if (tkind[to] == KIND_VOID || isagg(to) || isarr(to)
+        || (tbytes[to] == tbytes[from] && isptr(to) == isptr(from) && (tbytes[to] != 1 || tflag[to] == tflag[from]))) {
         return;
     }
-    if (tbytes[to] == 4) {
-        if (tbytes[from] < 4) {
-            g_helper(isuns(from) ? "MCWU" : "MCWS");
+    if (was && !islong(to)) {
+        e_fold((unsigned)ccast(to, (long)kval));
+        ktype = to;
+        if (was == K_HELD) {
+            return;
         }
-    } else if (tbytes[to] == 1 && tbytes[from] != 1) {
-        g_helper(tflag[to] ? "MCSEXT" : "MCLOW");
-    } else if (tbytes[to] == 1 && tflag[to] != tflag[from]) {
-        g_helper(tflag[to] ? "MCSEXT" : "MCLOW");
+    }
+    if (e_op(IR_CONVERT)) {
+        wtype(from);
+        wtype(to);
+        k = islong(to) ? 0 : was;
     }
 }
 
@@ -487,184 +482,113 @@ static void into(unsigned char t)
         }
         return;
     }
-    if (!dry && pend == PEND_CONST && !islong(etype)) {
-        fits((unsigned char)tbytes[t], tflag[etype] || pendv >= 0xFF80u ? (long)(int)pendv : (long)pendv);
+    if (!dry && k && !islong(etype)) {
+        fits((unsigned char)tbytes[t], tflag[etype] || kval >= 0xFF80u ? (long)(int)kval : (long)kval);
     }
     convert(etype, t);
 }
 
-/* test reads an expression used as a condition and leaves it in MCAC as
- * zero or not. */
-static void test(void)
+/* wbinary writes a binary operator, whose left side has been pushed. */
+static void wbinary(unsigned char op, int t, unsigned char lt, unsigned char rt)
 {
-    expr();
-    if (islong(etype)) {
-        g_helper("MCLBOOL");
+    if (e_op(op)) {
+        wb(opof(t));
+        wtype(lt);
+        wtype(rt);
     }
 }
 
-/* binop combines the pushed left operand (type lt) with MCAC (type rt) and
- * returns the type of the result. It scales for pointers, converts both
- * sides to the common type, and picks the helper. */
+/* pstep is the size of the steps in which the operator t at level lv counts when one
+ * side is a pointer, or else 0. */
+static unsigned pstep(unsigned char lv, int t, unsigned char lt, unsigned char rt)
+{
+    if (lv != 2 || !(isptr(lt) || isptr(rt))) {
+        return 0;
+    }
+    if (t == '+' && isptr(lt) && isptr(rt)) {
+        fail("cannot add two pointers");
+    }
+    if (t == '-' && !isptr(lt)) {
+        fail("cannot subtract a pointer from an integer");
+    }
+    return pointee(isptr(lt) ? lt : rt);
+}
+
+/* bintype is the type of what a binary operator gives. */
+static unsigned char bintype(unsigned char lv, unsigned char lt, unsigned char rt)
+{
+    if (lv == 4 || lv == 5) {
+        return TY_INT;
+    }
+    if (lv == 2 && (isptr(lt) || isptr(rt))) {
+        return isptr(lt) ? isptr(rt) ? TY_INT : lt : rt;
+    }
+    return lv == 3 ? promote(lt) : usual(lt, rt);
+}
+
+/* binop writes the operator between the pushed left operand (type lt) and the
+ * value at hand (type rt), and returns the type of the result. */
 static unsigned char binop(unsigned char lv, int t, unsigned char lt, unsigned char rt)
 {
-    unsigned char lp = isptr(lt);
-    unsigned char rp = isptr(rt);
-    unsigned char ct;
-    unsigned char lng;
-    unsigned size;
-    const char* sfx = opname(lv, t);
+    unsigned step = pstep(lv, t, lt, rt);
 
-    if (lv == 2 && (lp || rp)) {
-        if (t == '+') {
-            if (lp && rp) {
-                fail("cannot add two pointers");
-            }
-            if (lp) {
-                g_scale(pointee(lt));
-                g_helper("MCADD");
-                return lt;
-            }
-            g_helper("MCXCH");
-            g_scale(pointee(rt));
-            g_helper("MCADD");
-            return rt;
-        }
-        if (lp && rp) {
-            g_helper("MCSUB");
-            size = pointee(lt); /* the distance is in bytes */
-            if (size == 2 || size == 4) {
-                g_helper("MCHALF");
-            }
-            if (size == 4) {
-                g_helper("MCHALF");
-            }
-            if (size != 1 && size != 2 && size != 4) {
-                g_push(TY_UINT);
-                g_const(size);
-                g_helper("MCDIV");
-            }
-            return TY_INT;
-        }
-        if (!lp) {
-            fail("cannot subtract a pointer from an integer");
-        }
-        g_scale(pointee(lt));
-        g_helper("MCSUB");
-        return lt;
+    wbinary(step ? IR_WITHPTR : IR_BINARY, t, lt, rt);
+    if (step && !dry) {
+        ww(step);
     }
-    ct = lv == 3 ? promote(lt) : usual(lt, rt);
-    lng = islong(ct);
-    if (lng) {
-        if (!islong(lt)) {
-            g_helper(isuns(lt) ? "MCLWU" : "MCLWS");
-        }
-        if (lv != 3 && !islong(rt)) {
-            g_helper(isuns(rt) ? "MCWU" : "MCWS");
-        }
-    }
-    strcpy(opbuf, lng ? "MCL" : "MC");
-    if (isuns(ct) && strstr("DIV MOD SHR LT LE GT GE", sfx) != 0) {
-        strcat(opbuf, "U");
-    }
-    strcat(opbuf, sfx);
-    compares = lv == 4 || lv == 5;
-    g_helper(opbuf);
-    compares = 0;
-    return lv == 4 || lv == 5 ? TY_INT : ct;
-}
-
-/* An lvalue being assigned to is of kind 1, a local; 2, at an address that was
- * pushed; or 3, at the address in h. target gets it out of the way. */
-static unsigned char target(struct hold* h)
-{
-    if (lvk == 2) {
-        if (tbytes[etype] <= 2 && !isagg(etype) && g_hold(h)) {
-            return 3;
-        }
-        g_push(TY_UINT);
-    }
-    return lvk;
-}
-
-/* reread loads the present value of that lvalue. */
-static void reread(unsigned char k, struct hold* h)
-{
-    lvk = k;
-    if (k == 3) {
-        pnd = *h;
-        pnd.post = 0;
-        lvk = 2;
-    }
-    rvalue();
+    return bintype(lv, lt, rt);
 }
 
 /* constop is binop for a left side that is the constant left and was not
  * pushed; the right side is at hand. With a constant there too it is worked out
- * here. Else the sides change places, which only -, /, % and the shifts must
- * undo when the program runs. */
+ * here. */
 static unsigned char constop(unsigned char lv, int t, unsigned char lt, unsigned left)
 {
     unsigned char rt = etype;
-    unsigned char ct;
+    unsigned char ct = bintype(lv, lt, rt);
+    unsigned v;
 
-    if (pend == PEND_CONST && tkind[rt] == KIND_INT && !islong(rt) && (lv != 1 || pendv != 0)) {
+    if (k && tkind[rt] == KIND_INT && !islong(rt) && (lv != 1 || kval != 0)) {
         ct = lv == 3 ? promote(lt) : usual(lt, rt);
-        pendv = (unsigned)cop(t, ccast(ct, left), ccast(lv == 3 ? TY_INT : ct, pendv));
-        return lv == 4 || lv == 5 ? TY_INT : ct;
+        v = (unsigned)cop(t, ccast(ct, left), ccast(lv == 3 ? TY_INT : ct, kval));
+        ct = bintype(lv, lt, rt);
+        e_drop();
+        e_const(ct, v);
+        return ct;
     }
-    if (lv == 3 && islong(rt)) {
-        rt = TY_INT; /* the low word of a count is enough */
+    if (isptr(rt) && lv == 2) {
+        e_type(IR_PUSH, rt);
+        e_const(lt, left);
+        return binop(lv, t == '-' ? t : '+', t == '-' ? lt : rt, t == '-' ? rt : lt);
     }
-    g_push(rt);
-    g_const(left);
-    if (lv == 4) {
-        t = t == '<' ? '>' : t == '>' ? '<' : t == T_LE ? T_GE : T_LE;
-    } else if (lv == 3 || t == '-' || t == '/' || t == '%') {
-        if (islong(rt)) {
-            convert(lt, TY_LONG);
-            lt = TY_LONG;
-            g_helper("MCLXCH");
-        } else {
-            g_helper("MCXCH");
-        }
-        return binop(lv, t, lt, rt);
-    }
-    return binop(lv, t, rt, lt);
+    wbinary(IR_KBINARY, t, lt, rt);
+    ww(left);
+    return ct;
 }
 
-static void store(unsigned char k, unsigned char v, unsigned char t, struct hold* h)
+/* e_store stores the value at hand to the place set aside. A constant stays one. */
+static void e_store(unsigned char t)
 {
-    if (k == 3) {
-        g_storeat(h, tbytes[t]);
-        return;
-    }
-    if (k == 1) {
-        g_store(v);
-        return;
-    }
-    if (tbytes[t] == 1) {
-        g_helper("MCSTB");
-        if (tflag[t]) {
-            g_helper("MCSEXT");
-        }
-    } else {
-        g_helper(tbytes[t] == 4 ? "MCSTL" : "MCSTW");
+    unsigned char was = k;
+
+    e_type(IR_STORE, t);
+    if (was && !dry && tbytes[t] <= 2 && !isagg(t)) {
+        k = K_WRITTEN;
     }
 }
 
 /* ---- expressions ---- */
 
 /* args reads the arguments of a call to a function that is called as sig says,
- * after the '(', and returns how many bytes it pushed. */
-static unsigned args(const unsigned char* sig, const char* name)
+ * after the '('. */
+static void args(const unsigned char* sig, const char* name)
 {
     unsigned char n = 0;
     unsigned char np = (unsigned char)(sig[0] & 15);
     unsigned char pt;
-    unsigned bytes = 0;
 
     deeper(NARGS);
+    e_op(IR_ARGS);
     next();
     if (tok != ')') {
         for (;;) {
@@ -675,9 +599,8 @@ static unsigned args(const unsigned char* sig, const char* name)
             } else {
                 convert(etype, pt);
             }
-            g_push(pt);
-            bytes += pushsize(pt);
-            if (++n > 100 || bytes > 250) {
+            e_type(IR_ARG, pt);
+            if (++n > 100) {
                 fail("too many arguments");
             }
             if (tok != ',') {
@@ -692,7 +615,6 @@ static unsigned args(const unsigned char* sig, const char* name)
     }
     nested -= NARGS;
     lvk = 0;
-    return bytes;
 }
 
 /* getsig reads how function f is called; its own (), unlike that of a type,
@@ -712,7 +634,8 @@ static void call(const char* name)
         fail2("call to undeclared function ", name);
     }
     getsig(sig, (unsigned char)f);
-    g_call(name, args(sig, name));
+    args(sig, name);
+    e_byte(IR_CALL, (unsigned char)f);
     etype = FRTYPE(f);
 }
 
@@ -728,8 +651,9 @@ static void callptr(void)
         fail("not a function");
     }
     bankget(sig, NM_FTYS + t * SIGSIZE, SIGSIZE);
-    g_push(etype);
-    g_callptr(args(sig, "a pointer"));
+    e_type(IR_PUSH, etype);
+    args(sig, "a pointer");
+    e_op(IR_CALLPTR);
     etype = ttarget[t];
 }
 
@@ -745,14 +669,16 @@ static void primary(void)
     lvk = 0;
     if (tok == T_NUM) {
         if (tbytes[toktype] == 4) {
-            g_constl(tokl);
+            if (e_op(IR_CONST)) {
+                wvalue(toktype, tokl);
+            }
         } else {
-            g_const(tokval);
+            e_const(toktype, tokval);
         }
         etype = toktype;
         next();
     } else if (tok == T_STR) {
-        g_str(tokval);
+        e_word(IR_STRING, tokval);
         if (dry) { /* for sizeof it is an array; elsewhere that would fill the type table */
             etype = mkarr(TY_CHAR, toklen);
             lvk = 2;
@@ -791,28 +717,21 @@ static void primary(void)
         }
         if (g >= 0) {
             SETGDEFINED(g, GDEFINED(g) | G_USED);
-            g_gaddr((unsigned char)g, 0);
+            e_byte(IR_GPLACE, (unsigned char)g);
             lvk = 2;
             etype = GTYPE(g);
         } else if (v >= 0) {
             etype = vtype[v];
-            if (isarr(etype) || isagg(etype)) {
-                g_addr((unsigned char)v);
-                lvk = 2;
-            } else if (vreg[v]) {
-                g_gaddr(NOG, vreg[v]);
-                lvk = 2;
-            } else {
-                lvk = 1;
-                lvv = (unsigned char)v;
-            }
+            e_byte(IR_VPLACE, (unsigned char)v);
+            lvk = 1;
+            lvv = (unsigned char)v;
         } else if ((g = findenum(name)) >= 0) {
-            g_const((unsigned)EVALUE(g));
+            e_const(TY_INT, (unsigned)EVALUE(g));
             etype = TY_INT;
         } else if (tok == '(') {
             call(name);
         } else if ((g = findfunc(name)) >= 0) {
-            g_func((unsigned char)g);
+            e_byte(IR_FPLACE, (unsigned char)g);
             getsig(sig, (unsigned char)g);
             etype = mkfunc(FRTYPE(g), sig);
             lvk = 2;
@@ -824,69 +743,21 @@ static void primary(void)
     }
 }
 
-/* g_count adds by, 1 or -1, to the variable whose address is at hand, in place, and
- * returns 1; or returns 0. The value is that of the variable, or with post what
- * it was. */
-static unsigned char g_count(int by, unsigned char post, unsigned char t)
-{
-    unsigned char size = (unsigned char)tbytes[t];
-
-    if (dry || lvk != 2 || pend != PEND_GLOB || !isplain(&pnd) || late || jlab || tbytes[t] > 2) {
-        return 0;
-    }
-    if (isptr(t)) {
-        if (tbytes[ttarget[t]] == 0 || tbytes[ttarget[t]] > 2) {
-            return 0;
-        }
-        by *= (int)tbytes[ttarget[t]];
-    }
-    g_unlazy();
-    pend = size == 1 ? PEND_GB : PEND_GW;
-    truth = 0;
-    if (post) {
-        pnd.post = (signed char)by;
-        pnd.pw = size;
-    } else {
-        g_bump(&pnd, (signed char)by, size);
-    }
-    if (size == 1 && tflag[t]) {
-        late = LATE_SEXT;
-    }
-    return 1;
-}
-
-/* incdec applies ++ or -- to the pending lvalue and leaves the new value in
- * MCAC; a postfix form then turns it back into the old value. */
+/* incdec applies ++ or -- to the place at hand and leaves the new value, or with
+ * post the old one. */
 static void incdec(int op, unsigned char post)
 {
-    struct hold h;
-    unsigned char k;
-    unsigned char v = lvv;
-    unsigned char t = etype;
-    unsigned char r;
+    unsigned step;
 
-    if (lvk == 0 || isarr(t) || isagg(t) || isfunc(t)) {
+    if (lvk == 0 || isarr(etype) || isagg(etype) || isfunc(etype)) {
         fail("invalid assignment");
     }
-    if (g_count(op == T_INC ? 1 : -1, post, t)) {
-        etype = t;
-        lvk = 0;
-        return;
+    step = isptr(etype) ? pointee(etype) : 1;
+    if (e_op(IR_COUNT)) {
+        wtype(etype);
+        ww(op == T_INC ? step : -step);
+        wb(post);
     }
-    k = target(&h);
-    reread(k, &h);
-    g_push(t);
-    g_const(1);
-    r = binop(2, op == T_INC ? '+' : '-', t, TY_INT);
-    convert(r, t);
-    store(k, v, t, &h);
-    if (post) {
-        g_push(t);
-        g_const(1);
-        r = binop(2, op == T_INC ? '-' : '+', t, TY_INT);
-        convert(r, t);
-    }
-    etype = t;
     lvk = 0;
 }
 
@@ -913,17 +784,16 @@ static void sizeofexpr(void)
     }
     dry = saved;
     lvk = 0;
-    g_const(tbytes[t]);
+    e_const(TY_INT, tbytes[t]);
     etype = TY_INT;
 }
 
 /* postfix handles e[i], e.m, e->m, e++ and e--. */
 static void postfix(void)
 {
-    struct hold h;
-    unsigned char held;
     unsigned char t;
     unsigned bound;
+    unsigned size;
     int op;
     int m;
 
@@ -932,20 +802,15 @@ static void postfix(void)
             bound = isarr(etype) ? tbytes[etype] : 0;
             rvalue();
             t = etype;
-            held = (unsigned char)(!pnd.ix && !pnd.post && g_hold(&h));
-            if (!held) {
-                g_push(t);
-            }
+            e_op(IR_INDEX);
             next();
             expr();
             expect(']');
-            if (!held || !g_direct(&h, pointee(t), bound)) {
-                g_scale(pointee(t));
-                if (held) {
-                    g_index(&h);
-                } else {
-                    g_helper("MCADD");
-                }
+            size = pointee(t);
+            if (e_op(IR_ELEM)) {
+                wtype(etype);
+                ww(size);
+                ww(bound);
             }
             etype = ttarget[t];
             lvk = 2;
@@ -967,7 +832,7 @@ static void postfix(void)
                     fail("not a struct");
                 }
                 if (lvk == 0 && !dry) { /* what a function returned */
-                    g_temp(addvar("", 0, t));
+                    e_byte(IR_TEMP, addvar("", 0, t));
                 }
             }
             m = findmember(t, tokname);
@@ -975,7 +840,12 @@ static void postfix(void)
                 fail2("no such member: ", tokname);
             }
             next();
-            g_addoff(MOFF(m));
+            size = MOFF(m);
+            if (k == K_HELD) {
+                e_fold(kval + size);
+            } else if (size != 0) {
+                e_word(IR_OFFSET, size);
+            }
             lvk = 2;
             etype = mtype[m];
         } else if (tok == '(') {
@@ -993,27 +863,28 @@ static void postfix(void)
 static void unary(void)
 {
     int op = tok;
-    unsigned char i;
+    unsigned char was;
 
     if (op == '-' || op == '!' || op == '~' || op == '+') {
         next();
         unary();
-        if (op == '!') {
-            rvalue();
-            if (islong(etype)) {
-                g_helper("MCLBOOL");
-            }
-            g_helper("MCLNOT");
-            etype = TY_INT;
-            return;
-        }
         rvalue();
-        if (op == '-') {
-            g_helper(islong(etype) ? "MCLNEG" : "MCNEG");
-        } else if (op == '~') {
-            g_helper(islong(etype) ? "MCLCOM" : "MCCOM");
+        was = k;
+        if (op == '!') {
+            if (was) {
+                e_fold(kval == 0);
+            }
+        } else if (op != '+') {
+            if (was) {
+                e_fold(op == '-' ? -kval : ~kval);
+            }
         }
-        etype = promote(etype);
+        if (op != '+' && was != K_HELD) {
+            e_type(op == '!' ? IR_NOT : op == '-' ? IR_NEGATE : IR_INVERT, etype);
+            k = was;
+        }
+        etype = op == '!' ? TY_INT : promote(etype);
+        ktype = etype;
     } else if (op == '*') {
         next();
         unary();
@@ -1030,11 +901,10 @@ static void unary(void)
             fail("not an lvalue");
         }
         if (lvk == 1) {
-            g_addr(lvv);
-        } else if (!dry && pend == PEND_GLOB && pnd.g == NOG && isplain(&pnd)) {
-            for (i = nvars - 1; vreg[i] != pendv; --i) {
+            if (vreg[lvv] && !dry) {
+                fail2("address of register variable: ", VNAME(lvv));
             }
-            fail2("address of register variable: ", VNAME(i));
+            e_op(IR_ADDRESS);
         }
         lvk = 0;
         etype = mkptr(etype);
@@ -1048,38 +918,6 @@ static void unary(void)
         primary();
         postfix();
     }
-}
-
-/* levelof is the level of the binary operator t, as opname has them, or 0. */
-static unsigned char levelof(int t)
-{
-    switch (t) {
-    case '*':
-    case '/':
-    case '%':
-        return 1;
-    case '+':
-    case '-':
-        return 2;
-    case T_SHL:
-    case T_SHR:
-        return 3;
-    case '<':
-    case '>':
-    case T_LE:
-    case T_GE:
-        return 4;
-    case T_EQ:
-    case T_NE:
-        return 5;
-    case '&':
-        return 6;
-    case '^':
-        return 7;
-    case '|':
-        return 8;
-    }
-    return 0;
 }
 
 /* level reads operands and the binary operators up to level lv between them. It
@@ -1099,15 +937,15 @@ static void level(unsigned char lv)
         rvalue();
         lt = etype;
         next();
-        if (!dry && pend == PEND_CONST && tkind[lt] == KIND_INT && !islong(lt)) {
-            left = pendv;
-            pend = PEND_NONE;
+        if (!dry && k && tkind[lt] == KIND_INT && !islong(lt)) {
+            left = kval;
+            e_drop();
             level((unsigned char)(at - 1));
             rvalue();
             etype = constop(at, t, lt, left);
             continue;
         }
-        g_push(lt);
+        e_type(IR_PUSH, lt);
         level((unsigned char)(at - 1));
         rvalue();
         etype = binop(at, t, lt, etype);
@@ -1115,17 +953,7 @@ static void level(unsigned char lv)
     nested -= NLEVEL;
 }
 
-/* condval makes the value a truth value in MCAC. */
-static void condval(void)
-{
-    rvalue();
-    if (islong(etype)) {
-        g_helper("MCLBOOL");
-    }
-}
-
-/* && and || skip the right side: a false (true) left jumps to a label that a test
- * can take over; see jlab. */
+/* && and || skip the right side by way of a label. */
 static void land(void)
 {
     unsigned f;
@@ -1134,15 +962,18 @@ static void land(void)
     if (tok != T_ANDAND) {
         return;
     }
-    condval();
+    rvalue();
     f = newlabel();
     while (tok == T_ANDAND) {
-        g_skip("JEQ", f);
+        e_jump(IR_ANDALSO, etype, f);
         next();
         level(8);
-        condval();
+        rvalue();
     }
-    g_join(f, 0);
+    e_jump(IR_JOIN, etype, f);
+    if (!dry) {
+        wb(0);
+    }
     etype = TY_INT;
 }
 
@@ -1154,20 +985,23 @@ static void lor(void)
     if (tok != T_OROR) {
         return;
     }
-    condval();
+    rvalue();
     t = newlabel();
     while (tok == T_OROR) {
-        g_skip("JNE", t);
+        e_jump(IR_ORELSE, etype, t);
         next();
         land();
-        condval();
+        rvalue();
     }
-    g_join(t, 1);
+    e_jump(IR_JOIN, etype, t);
+    if (!dry) {
+        wb(1);
+    }
     etype = TY_INT;
 }
 
-/* The type of the second arm is not known when the first is written, so a
- * first arm that has to become a long does so behind the second. */
+/* The type of the second arm is not known when the first is written, so the
+ * record at the end tells both. */
 static void cond(void)
 {
     unsigned f;
@@ -1179,33 +1013,32 @@ static void cond(void)
     if (tok != '?') {
         return;
     }
-    condval();
+    rvalue();
     f = newlabel();
     e = newlabel();
-    g_jumpfalse(f);
+    e_jump(IR_IF, etype, f);
     next();
     expr();
     expect(':');
     t = etype;
-    g_jump(e);
-    g_label(f);
+    if (e_op(IR_ELSE)) {
+        ww(e);
+        ww(f);
+    }
     cond();
     rvalue();
     u = etype;
     if (isint(t) && isint(u)) {
         etype = usual(t, u);
-        convert(u, etype);
-        if (islong(etype) && !islong(t)) {
-            f = newlabel();
-            g_jump(f);
-            g_label(e);
-            convert(t, etype);
-            e = f;
-        }
     } else if (isptr(t) && (isint(u) || tkind[ttarget[t]] == KIND_VOID)) {
         etype = t;
     }
-    g_label(e);
+    if (e_op(IR_CHOICE)) {
+        wtype(t);
+        wtype(u);
+        wtype(isint(t) && isint(u) ? etype : TY_VOID);
+        ww(e);
+    }
 }
 
 /* The compound assignments, in the order of T_PLUSEQ: the level and the
@@ -1213,15 +1046,12 @@ static void cond(void)
 static const unsigned char coplv[] = {2, 2, 1, 1, 1, 6, 8, 7, 3, 3};
 static const char coptok[] = "+-*/%&|^";
 
-/* assign handles = and the compound forms, right to left. For a memory
- * target the address waits on the soft stack under the value. */
+/* assign handles = and the compound forms, right to left. */
 static void assign(void)
 {
-    struct hold h;
-    unsigned char k;
-    unsigned char v;
     unsigned char t;
-    unsigned char ct;
+    unsigned char lv;
+    unsigned step;
     int op;
     int ot;
 
@@ -1233,22 +1063,16 @@ static void assign(void)
         fail("invalid assignment");
     }
     op = tok;
-    v = lvv;
     t = etype;
     next();
-    k = target(&h);
+    e_type(IR_ASIDE, t);
     if (op == '=') {
         assign();
         rvalue();
         into(t);
-        if (isagg(t)) {
-            g_copy(tbytes[t]);
-            lvk = 0;
-            return;
-        }
+        e_store(t);
     } else {
-        reread(k, &h);
-        g_push(t);
+        e_type(IR_FETCH, t);
         assign();
         rvalue();
         if (op - T_PLUSEQ < 8) {
@@ -1258,22 +1082,13 @@ static void assign(void)
         } else {
             ot = T_SHR;
         }
-        if (lazy == 2 && k == 3 && pend == PEND_CONST && pendv == 1 && op - T_PLUSEQ < 2 && !h.post) {
-            pnd = h; /* the same as ++ or -- */
-            lvk = 2;
-            lazy = 0;
-            if (g_count(op == T_PLUSEQ ? 1 : -1, 0, t)) {
-                etype = t;
-                lvk = 0;
-                return;
-            }
-            lazy = 2;
-            g_new(PEND_CONST, 1);
+        lv = coplv[op - T_PLUSEQ];
+        step = pstep(lv, ot, t, etype);
+        wbinary(IR_ASSIGN, ot, t, etype);
+        if (!dry) {
+            ww(step);
         }
-        ct = binop(coplv[op - T_PLUSEQ], ot, t, etype);
-        convert(ct, t);
     }
-    store(k, v, t, &h);
     etype = t;
     lvk = 0;
 }
@@ -1284,7 +1099,7 @@ static void commaexpr(void)
     assign();
     while (tok == ',') {
         rvalue();
-        g_drop();
+        e_drop();
         next();
         assign();
     }
@@ -1307,24 +1122,11 @@ static void expr(void)
 
 /* ---- initializers ---- */
 
-static void epad(unsigned long n)
+static void epad(unsigned n)
 {
-    while (n > 0) {
-        g_byte(0);
-        --n;
-    }
-}
-
-/* eaddr writes an address: a name with n added, or without one the label n. */
-static void eaddr(const char* prefix, unsigned n, const char* name)
-{
-    g_endbytes();
-    if (name != 0 && n != 0) {
-        fprintf(outf, "  .byte <%s%s+%u, >%s%s+%u\n", prefix, name, n, prefix, name, n);
-    } else if (name != 0) {
-        fprintf(outf, "  .byte <%s%s, >%s%s\n", prefix, name, prefix, name);
-    } else {
-        fprintf(outf, "  .byte <%s%u, >%s%u\n", prefix, n, prefix, n);
+    if (n > 0) {
+        e_datum(IR_ZEROS);
+        ww(n);
     }
 }
 
@@ -1361,7 +1163,7 @@ static unsigned initarray(unsigned char elem, unsigned limit, unsigned char inne
         }
         for (i = 0; i < n; ++i) {
             pool_read(buf, tokoff + i, 1);
-            g_byte(buf[0]);
+            e_data(buf[0]);
         }
         next();
         return n;
@@ -1397,10 +1199,8 @@ static void gplace(int g, unsigned char amp)
     unsigned n;
     int m;
     int op;
-    char name[MAXNAME];
 
     SETGDEFINED(g, GDEFINED(g) | G_USED);
-    strcpy(name, tokname);
     next();
     while (tok == '[' || tok == '.') {
         op = tok;
@@ -1436,7 +1236,9 @@ static void gplace(int g, unsigned char amp)
         n = (unsigned)cbin(1) * size;
         off = op == '+' ? off + n : off - n;
     }
-    eaddr("GV_", off, name);
+    e_datum(IR_ATGLOB);
+    wb((unsigned char)g);
+    ww(off);
 }
 
 /* ginit writes the initial bytes of one object of type t, which is inner when it
@@ -1453,7 +1255,7 @@ static void ginit(unsigned char t, unsigned char inner)
 
     if (isarr(t)) {
         n = initarray(ttarget[t], TCOUNT(t), inner);
-        epad((unsigned long)(TCOUNT(t) - n) * tbytes[ttarget[t]]);
+        epad((TCOUNT(t) - n) * tbytes[ttarget[t]]);
         return;
     }
     if (isagg(t)) {
@@ -1469,8 +1271,9 @@ static void ginit(unsigned char t, unsigned char inner)
             if (n && !comma()) {
                 break;
             }
+            epad(MOFF(m) - wrote);
             ginit(mtype[m], 1);
-            wrote += tbytes[mtype[m]];
+            wrote = MOFF(m) + tbytes[mtype[m]];
             n = 1;
             if (tflag[t] & T_ISUNION) {
                 break;
@@ -1488,7 +1291,8 @@ static void ginit(unsigned char t, unsigned char inner)
         next();
     }
     if (tok == T_STR && isptr(t)) {
-        eaddr("S_", tokval, 0);
+        e_datum(IR_ATSTR);
+        ww(tokval);
         next();
     } else {
         if (tok == '&' && isptr(t)) {
@@ -1498,14 +1302,17 @@ static void ginit(unsigned char t, unsigned char inner)
         if (tok == T_ID && isptr(t) && (g = findglobal(tokname)) >= 0 && (amp || isarr(GTYPE(g)) || isagg(GTYPE(g)))) {
             gplace(g, amp);
         } else if (tok == T_ID && isptr(t) && (g = findfunc(tokname)) >= 0) {
-            eaddr(g_funcname((unsigned char)g), 0, tokname);
+            e_datum(IR_ATFUNC);
+            wb((unsigned char)g);
             next();
         } else {
             v = amp ? caddr() : cexpr();
             fits(tbytes[t], v);
-            for (n = 0; n < tbytes[t]; ++n) {
-                g_byte((unsigned char)v);
-                v >>= 8;
+            if (tbytes[t] == 1) {
+                e_data((unsigned char)v);
+            } else {
+                e_datum(IR_VALUE);
+                wvalue(t, (unsigned long)v);
             }
         }
     }
@@ -1529,7 +1336,7 @@ static void declproto(const char* name, unsigned char t)
 }
 
 /* globaldef defines the global name of type t, with an initializer if tok is
- * '='. A zeroed global gets an address after the program (MCEND). */
+ * '='. A zeroed global gets its place at the end. */
 static void globaldef(const char* name, unsigned char t, unsigned char extrn)
 {
     unsigned n;
@@ -1543,16 +1350,15 @@ static void globaldef(const char* name, unsigned char t, unsigned char extrn)
     }
     if (tok == '=') {
         next();
-        g_datastart();
-        fprintf(outf, "GV_%s:\n", name);
+        wb(IR_GDATA);
+        wtext(name);
         if (dunsized) {
             n = initarray(t, 0, 0);
             t = mkarr(t, n);
         } else {
             ginit(t, 0);
         }
-        g_endbytes();
-        g_dataend();
+        e_datum(IR_DATAEND);
         addglobal(name, t, G_INIT);
         datasize += tbytes[t];
     } else {
@@ -1561,7 +1367,7 @@ static void globaldef(const char* name, unsigned char t, unsigned char extrn)
         }
         addglobal(name, t, (unsigned char)(extrn ? 0 : G_ZERO));
     }
-    if (datasize > 40000UL) {
+    if (datasize > MAXDATA) {
         fail("program too large");
     }
 }
@@ -1572,48 +1378,41 @@ static void localinit(const char* name, unsigned char t, unsigned char reg)
 {
     unsigned char v;
     unsigned lab;
-    unsigned skip;
 
     if (dunsized || isarr(t) || (isagg(t) && tok == '{')) {
         if (tok != '{' && tok != T_STR) {
             fail("expected an initializer list");
         }
-        skip = newlabel();
         lab = newlabel();
-        g_jump(skip);
-        g_datastart();
-        fprintf(outf, "L_%u:\n", lab);
+        wb(IR_LDATA);
+        ww(lab);
         if (dunsized) {
             t = mkarr(t, initarray(t, 0, 0));
         } else {
             ginit(t, 0);
         }
-        g_endbytes();
-        g_dataend();
-        g_label(skip);
+        e_datum(IR_DATAEND);
         datasize += tbytes[t];
-        g_addr(addvar(name, 0, t));
-        g_push(TY_UINT);
-        g_flush();
-        segest += 8;
-        fprintf(outf, "  LDA #<L_%u\n  STA MCAC\n  LDA #>L_%u\n  STA MCACH\n", lab, lab);
-        g_copy(tbytes[t]);
+        wantreg = reg;
+        e_byte(IR_VPLACE, addvar(name, 0, t));
+        e_type(IR_ASIDE, t);
+        e_word(IR_DPLACE, lab);
+        e_type(IR_STORE, t);
         return;
     }
     wantreg = reg;
     v = addvar(name, 0, t);
     if (isagg(t)) {
-        g_addr(v);
-        g_push(TY_UINT);
+        e_byte(IR_VPLACE, v);
+        e_type(IR_ASIDE, t);
         expr1();
         into(t);
-        g_copy(tbytes[t]);
+        e_type(IR_STORE, t);
         return;
     }
     expr1();
     into(t);
-    g_store(v);
-    g_drop();
+    e_byte(IR_SETVAR, v);
 }
 
 /* declaration reads `specifiers declarator [= init] {, declarator [= init]} ;`
@@ -1626,8 +1425,6 @@ static void declaration(void)
     char name[MAXNAME];
     char sname[4]; /* a static local's global: its number, in letters after a 0 */
     unsigned char t;
-    unsigned lab = 0;
-    unsigned char skip;
     unsigned char g;
 
     if (tok == ';') {
@@ -1651,15 +1448,7 @@ static void declaration(void)
             sname[1] = (char)('A' + (nglobs >> 4));
             sname[2] = (char)('A' + (nglobs & 15));
             sname[3] = 0;
-            skip = (unsigned char)(tok == '=');
-            if (skip) {
-                lab = newlabel(); /* the data sits in the code: jump over it */
-                g_jump(lab);
-            }
             globaldef(sname, t, 0);
-            if (skip) {
-                g_label(lab);
-            }
             addalias(name, (unsigned char)(nglobs - 1));
         } else if (tok == '=') {
             next();
@@ -1691,43 +1480,82 @@ static void pushloop(unsigned brk, unsigned cont, unsigned char isloop)
     lleft[nloop] = 0;
 }
 
-/* mark writes the line of the source that the code after it is made from, as a
- * comment (mcc -g, ADR 0190). */
+/* mark writes the line of the source that the code after it is made from, and
+ * the file when that is another. */
 static void mark(unsigned line)
 {
-    if (marks && !dry) {
-        fprintf(outf, ";@%u %s\n", line, ins[depth - 1].name);
+    static char file[MAXPATH];
+
+    if (!dry) {
+        if (strcmp(file, ins[depth - 1].name) != 0) {
+            strcpy(file, ins[depth - 1].name);
+            wb(IR_FILE);
+            wtext(file);
+        }
+        wb(IR_LINE);
+        ww(line);
     }
 }
 
-/* note writes what a debugger wants to know about a variable or a member, as a
- * comment (ADR 0191): ;@kind slot name type place. A type is a letter for each
- * step to its end: * for a pointer, [n] for an array, f for a function, and {n}
- * for the struct or union with that number. */
-static void note(char kind, unsigned char slot, const char* name, unsigned char type, unsigned pos)
+/* wnumber writes a number as text. */
+static void wnumber(unsigned v)
+{
+    char s[6];
+
+    sprintf(s, "%u", v);
+    ws(s);
+}
+
+/* notetype writes a name and its type for a debugger, or nothing without -g or for
+ * what has no name. A type is a letter for each step to its end: * for a pointer,
+ * [n] for an array, f for a function, and {n} for the struct or union with that
+ * number (ADR 0191). */
+static void notetype(const char* name, unsigned char type)
 {
     if (!marks || name[0] == 0) {
         return;
     }
-    fprintf(outf, ";@%c %u %s ", kind, slot, name);
+    ws(name);
+    wb(' ');
     for (;;) {
         if (isptr(type)) {
-            fputc('*', outf);
+            wb('*');
         } else if (isarr(type)) {
-            fprintf(outf, "[%u]", TCOUNT(type));
+            wb('[');
+            wnumber(TCOUNT(type));
+            wb(']');
         } else if (isfunc(type)) {
-            fputc('f', outf);
+            wb('f');
         } else {
             break;
         }
         type = ttarget[type];
     }
     if (isagg(type)) {
-        fprintf(outf, "{%u}", type);
+        wb('{');
+        wnumber(type);
+        wb('}');
     } else {
-        fputc("icvualm"[type], outf);
+        wb((unsigned char)"icvualm"[type]);
     }
-    fprintf(outf, " %u\n", pos);
+}
+
+/* note writes a comment about a name that has no place in a frame: its kind, a
+ * slot, name, type, and a number. */
+static void note(char kind, unsigned char slot, const char* name, unsigned char type, unsigned pos)
+{
+    if (!marks || name[0] == 0) {
+        return;
+    }
+    wb(IR_NOTE);
+    wb((unsigned char)kind);
+    wb(' ');
+    wnumber(slot);
+    wb(' ');
+    notetype(name, type);
+    wb(' ');
+    wnumber(pos);
+    wb(0);
 }
 
 /* noteagg writes the number, tag and size of a struct or union, 0 until it is
@@ -1739,8 +1567,15 @@ static void noteagg(unsigned char t)
     if (!marks) {
         return;
     }
-    g_endbytes(); /* it may be in the middle of data */
-    fprintf(outf, ";@s %u %s %u\n", t, TTAG(t), tbytes[t]);
+    e_rowend(); /* it may be in the middle of data */
+    wb(IR_NOTE);
+    ws("s ");
+    wnumber(t);
+    wb(' ');
+    ws(TTAG(t));
+    wb(' ');
+    wnumber(tbytes[t]);
+    wb(0);
     for (i = 0; i < nmem; ++i) {
         if (mowner[i] == t) {
             note('m', 0, MNAME(i), mtype[i], MOFF(i));
@@ -1748,11 +1583,15 @@ static void noteagg(unsigned char t)
     }
 }
 
-/* noteend tells that the variables from nvars on cannot be named any more. */
-#define noteend() if (marks) fprintf(outf, ";@e %u\n", nvars)
+/* scope tells that the variables from nvars on have ended. */
+static void scope(void)
+{
+    wb(IR_SCOPE);
+    wb(nvars);
+}
 
 /* endless says whether the test at hand is a constant other than 0. */
-#define endless() (pend == PEND_CONST && pendv != 0 && !jlab)
+#define endless() (k && kval != 0)
 
 /* block reads statements up to the closing brace; its names end there. first is
  * the first variable that no other in the block may be named like. */
@@ -1790,6 +1629,112 @@ static void block(unsigned char first)
     enumscope = senscope;
 }
 
+/* forloop and switching read these statements for statement, which would be too large
+ * with them. */
+static void forloop(unsigned line)
+{
+    unsigned a;
+    unsigned b;
+    unsigned c;
+    unsigned char v;
+    unsigned char saved = nvars;
+    unsigned char sscope = scopestart;
+    unsigned d;
+
+    deeper(2);
+    next();
+    expect('(');
+    scopestart = nvars;
+    if (istype()) {
+        declaration();
+    } else if (tok == ';') {
+        next();
+    } else {
+        expr();
+        e_drop();
+        expect(';');
+    }
+    a = newlabel(); /* test */
+    b = newlabel(); /* step */
+    c = newlabel(); /* body */
+    d = newlabel(); /* end */
+    e_word(IR_LABEL, a);
+    v = 1;
+    if (tok != ';') {
+        expr();
+        v = endless();
+        e_jump(IR_JFALSE, etype, d);
+    }
+    expect(';');
+    e_word(IR_JUMP, c);
+    e_word(IR_LABEL, b);
+    if (tok != ')') {
+        expr();
+        e_drop();
+    }
+    expect(')');
+    e_word(IR_JUMP, a);
+    e_word(IR_LABEL, c);
+    pushloop(d, b, 1);
+    statement();
+    dead = v && !(lleft[nloop] & 1);
+    --nloop;
+    mark(line);
+    e_word(IR_JUMP, b);
+    e_word(IR_LABEL, d);
+    unused(saved);
+    nvars = saved;
+    scopestart = sscope;
+    scope();
+    nested -= 2;
+}
+
+static void switching(unsigned line)
+{
+    unsigned a;
+    unsigned b;
+    unsigned char i;
+    unsigned char v;
+    unsigned char first = ncase;
+
+    deeper(2);
+    next();
+    expect('(');
+    expr();
+    expect(')');
+    if (nsw == MAXSW) {
+        fail("switches nested too deeply");
+    }
+    v = addvar("", 0, TY_INT);
+    convert(etype, TY_INT);
+    e_byte(IR_SETVAR, v);
+    a = newlabel();
+    b = newlabel();
+    e_word(IR_JUMP, a);
+    swbase[nsw] = ncase;
+    swhasdef[nsw] = 0;
+    ++nsw;
+    pushloop(b, 0, 0);
+    statement();
+    dead &= swhasdef[nsw - 1] && !lleft[nloop];
+    --nloop;
+    --nsw;
+    mark(line);
+    e_word(IR_JUMP, b);
+    e_word(IR_LABEL, a);
+    e_byte(IR_VPLACE, v);
+    e_type(IR_LOAD, TY_INT);
+    e_word(IR_CASES, swhasdef[nsw] ? swdef[nsw] : b);
+    wb((unsigned char)(ncase - first));
+    for (i = first; i < ncase; ++i) {
+        ww(cval[i]);
+        ww(clab[i]);
+    }
+    e_word(IR_LABEL, b);
+    ncase = first;
+    nested -= 2;
+}
+
 static void statement(void)
 {
     unsigned a;
@@ -1800,9 +1745,6 @@ static void statement(void)
     unsigned line = errline; /* what is left to do after a statement in this one is of its line */
 
     deeper(NSTMT);
-    if (curseg >= 0 && segest - funcest > FUNCMAX) { /* before segest can wrap round */
-        fail2("function too large for an overlay: ", curfunc);
-    }
     mark(line);
     unsupported();
     if (tok == T_ID && peek() == ':') {
@@ -1812,7 +1754,7 @@ static void statement(void)
         }
         ldef[i] = 1;
         dead = 0;
-        g_label(llab[i]);
+        e_word(IR_LABEL, llab[i]);
         next();
         next();
     } else if (istype()) {
@@ -1820,10 +1762,11 @@ static void statement(void)
     } else if (tok == '{') {
         next();
         block(nvars);
-        noteend();
+        scope();
         next();
     } else if (tok == T_RETURN) {
         next();
+        i = TY_VOID;
         if (tok != ';') {
             expr();
             if (isagg(currtype) || isagg(etype)) {
@@ -1831,31 +1774,32 @@ static void statement(void)
             } else {
                 convert(etype, currtype);
             }
+            i = currtype;
         }
-        g_return(curfunc);
+        e_type(IR_RETURN, i);
         dead = 1;
         expect(';');
     } else if (tok == T_IF) {
         next();
         expect('(');
-        test();
+        expr();
         expect(')');
         a = newlabel();
-        g_jumpfalse(a);
+        e_jump(IR_JFALSE, etype, a);
         statement();
         if (tok == T_ELSE) {
             v = dead;
             dead = 0;
             b = newlabel();
             mark(line);
-            g_jump(b);
-            g_label(a);
+            e_word(IR_JUMP, b);
+            e_word(IR_LABEL, a);
             next();
             statement();
-            g_label(b);
+            e_word(IR_LABEL, b);
             dead &= v;
         } else {
-            g_label(a);
+            e_word(IR_LABEL, a);
             dead = 0;
         }
     } else if (tok == T_WHILE) {
@@ -1863,92 +1807,45 @@ static void statement(void)
         expect('(');
         a = newlabel();
         b = newlabel();
-        g_label(a);
-        test();
+        e_word(IR_LABEL, a);
+        expr();
         expect(')');
         v = endless();
-        g_jumpfalse(b);
+        e_jump(IR_JFALSE, etype, b);
         pushloop(b, a, 1);
         statement();
         dead = v && !(lleft[nloop] & 1);
         --nloop;
         mark(line);
-        g_jump(a);
-        g_label(b);
+        e_word(IR_JUMP, a);
+        e_word(IR_LABEL, b);
     } else if (tok == T_DO) {
         next();
         a = newlabel();
         b = newlabel();
         c = newlabel();
-        g_label(a);
+        e_word(IR_LABEL, a);
         pushloop(c, b, 1);
         statement();
         --nloop;
         mark(errline);
         expect(T_WHILE);
         expect('(');
-        g_label(b);
-        test();
+        e_word(IR_LABEL, b);
+        expr();
         expect(')');
         expect(';');
         dead = (dead || endless()) && !lleft[nloop + 1];
-        g_jumptrue(a);
-        g_label(c);
+        e_jump(IR_JTRUE, etype, a);
+        e_word(IR_LABEL, c);
     } else if (tok == T_FOR) {
-        unsigned char saved = nvars;
-        unsigned char sscope = scopestart;
-        unsigned d;
-
-        next();
-        expect('(');
-        scopestart = nvars;
-        if (istype()) {
-            declaration();
-        } else if (tok == ';') {
-            next();
-        } else {
-            expr();
-            g_drop();
-            expect(';');
-        }
-        a = newlabel(); /* test */
-        b = newlabel(); /* step */
-        c = newlabel(); /* body */
-        d = newlabel(); /* end */
-        g_label(a);
-        v = 1;
-        if (tok != ';') {
-            test();
-            v = endless();
-            g_jumpfalse(d);
-        }
-        expect(';');
-        g_jump(c);
-        g_label(b);
-        if (tok != ')') {
-            expr();
-            g_drop();
-        }
-        expect(')');
-        g_jump(a);
-        g_label(c);
-        pushloop(d, b, 1);
-        statement();
-        dead = v && !(lleft[nloop] & 1);
-        --nloop;
-        mark(line);
-        g_jump(b);
-        g_label(d);
-        unused(saved);
-        nvars = saved;
-        scopestart = sscope;
-        noteend();
+        forloop(line);
     } else if (tok == T_BREAK) {
         next();
         if (nloop == 0) {
             fail("break outside a loop or switch");
         }
-        g_jump(lbrk[nloop - 1]);
+        e_word(IR_JUMP, lbrk[nloop - 1]);
         lleft[nloop] |= 1;
         dead = 1;
         expect(';');
@@ -1959,7 +1856,7 @@ static void statement(void)
         if (i == 0) {
             fail("continue outside a loop");
         }
-        g_jump(lcont[i - 1]);
+        e_word(IR_JUMP, lcont[i - 1]);
         lleft[i] |= 2;
         dead = 1;
         expect(';');
@@ -1968,41 +1865,12 @@ static void statement(void)
         if (tok != T_ID) {
             fail("expected a label");
         }
-        g_jump(llab[findlabel(tokname)]);
+        e_word(IR_JUMP, llab[findlabel(tokname)]);
         dead = 1;
         next();
         expect(';');
     } else if (tok == T_SWITCH) {
-        unsigned char first = ncase;
-
-        next();
-        expect('(');
-        expr();
-        expect(')');
-        if (nsw == MAXSW) {
-            fail("switches nested too deeply");
-        }
-        v = addvar("", 0, TY_INT);
-        g_store(v);
-        g_drop();
-        a = newlabel();
-        b = newlabel();
-        g_jump(a);
-        swbase[nsw] = ncase;
-        swhasdef[nsw] = 0;
-        ++nsw;
-        pushloop(b, 0, 0);
-        statement();
-        dead &= swhasdef[nsw - 1] && !lleft[nloop];
-        --nloop;
-        --nsw;
-        mark(line);
-        g_jump(b);
-        g_label(a);
-        g_load(v);
-        g_cases(cval, clab, first, ncase, swhasdef[nsw] ? swdef[nsw] : b);
-        g_label(b);
-        ncase = first;
+        switching(line);
     } else if (tok == T_CASE) {
         if (nsw == 0) {
             fail("case outside a switch");
@@ -2019,7 +1887,7 @@ static void statement(void)
         }
         cval[ncase] = a;
         clab[ncase] = newlabel();
-        g_label(clab[ncase]);
+        e_word(IR_LABEL, clab[ncase]);
         dead = 0;
         ++ncase;
         expect(':');
@@ -2033,7 +1901,7 @@ static void statement(void)
         next();
         swdef[nsw - 1] = newlabel();
         swhasdef[nsw - 1] = 1;
-        g_label(swdef[nsw - 1]);
+        e_word(IR_LABEL, swdef[nsw - 1]);
         dead = 0;
         expect(':');
     } else if (tok == ';') {
@@ -2043,7 +1911,7 @@ static void statement(void)
             dead = 1;
         }
         expr();
-        g_drop();
+        e_drop();
         expect(';');
     }
     nested -= NSTMT;
@@ -2070,21 +1938,13 @@ static void function(unsigned char rtype, const char* name)
     next();
     strcpy(curfunc, name);
     currtype = rtype;
-    g_funcstart(name);
-    if (marks) {
-        fputs(";@e 0\n", outf);
-    }
+    wb(IR_BEGIN);
+    wb((unsigned char)findfunc(name));
     mark(line);
     for (i = 0; i < nvars; ++i) {
-        if (vreg[i]) {
-            note('q', i, VNAME(i), vtype[i], vreg[i]);
-        } else {
-            note('p', i, VNAME(i), vtype[i], 2 + curpbytes - vpos[i]);
-        }
+        wvar(IR_PARAM, i);
     }
-    g_flush();
-    segest += 5;
-    fprintf(outf, "F_%s:\n  LDA #FS_%s\n  JSR EN_%s\n", name, name, name);
+    wb(IR_BODY);
     dead = 0;
     block(0);
     if (!dead && tkind[rtype] != KIND_VOID && strcmp(name, "main") != 0) {
@@ -2097,7 +1957,7 @@ static void function(unsigned char rtype, const char* name)
     }
     mark(errline); /* of its last brace */
     next();
-    g_epilogue(name, curlocals);
+    wb(IR_FINISH);
 }
 
 /* external reads one declaration at file scope. */

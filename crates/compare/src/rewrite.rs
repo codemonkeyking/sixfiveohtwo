@@ -1,6 +1,5 @@
-//! Puts instructions of the 65C02 into code that mcc wrote for the 6502, and
-//! into its library. mcc has no room for a second set of instructions, so this
-//! shows a lower bound of what a compiler could gain from them.
+//! Puts instructions of the 65C02 into the library of mcc, which is written for
+//! the 6502. The program itself has them from `mcc -65c02` (ADR 0206).
 //!
 //! Only straight lines of code change. What a register or flag holds counts as
 //! needed at a label, a jump, a call and a branch, so it has to be written
@@ -19,7 +18,7 @@ use crate::image::Image;
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Line {
     Code(String, String),
-    /// Something that ends a straight line.
+    /// Something that ends a straight line, or a line of the program itself.
     Other(String),
 }
 
@@ -40,8 +39,9 @@ fn code(name: &str, operand: &str) -> Line {
     Line::Code(name.into(), operand.into())
 }
 
-/// Reads a source with its includes, whose paths begin at examples/.
-fn lines(source: &str) -> Result<Vec<Line>, String> {
+/// Reads a source with its includes, whose paths begin at examples/. Only what may
+/// change is `Code`: all of the includes, and the source itself if it is `open`.
+fn lines(source: &str, open: bool) -> Result<Vec<Line>, String> {
     let mut all = Vec::new();
     for line in source.lines() {
         let line = line.split(';').next().unwrap_or_default().trim_end();
@@ -51,14 +51,14 @@ fn lines(source: &str) -> Result<Vec<Line>, String> {
                 .join(name.trim_end_matches('"'));
             let text = fs::read_to_string(&path);
             let text = text.map_err(|err| format!("{}: {err}", path.display()))?;
-            all.extend(lines(&text)?);
+            all.extend(lines(&text, true)?);
             continue;
         }
         let (name, rest) = line.trim().split_at_checked(3).unwrap_or_default();
         let instruction = name.bytes().all(|b| b.is_ascii_uppercase())
             && (rest.is_empty() || rest.starts_with(' '))
             && !rest.trim_start().starts_with('=');
-        if instruction && !name.is_empty() {
+        if open && instruction && !name.is_empty() {
             all.push(code(name, rest.trim()));
         } else if !line.trim().is_empty() {
             all.push(Line::Other(line.into()));
@@ -240,8 +240,8 @@ fn shorten(lines: &[Line]) -> Vec<Line> {
 }
 
 /// Changes a source until nothing is left to change.
-fn shortest(source: &str) -> Result<Vec<Line>, String> {
-    let mut old = lines(source)?;
+fn shortest(source: &str, open: bool) -> Result<Vec<Line>, String> {
+    let mut old = lines(source, open)?;
     loop {
         let new = shorten(&old);
         if new == old {
@@ -285,11 +285,11 @@ fn labels(source: &str) -> Result<HashMap<String, u16>, String> {
     Ok(found.map_err(|err| err.to_string())?.labels)
 }
 
-/// Rewrites a source. A jump becomes a branch when that reaches its target and
+/// Rewrites the library of a source, and the source itself if it is `open`. A jump becomes a branch when that reaches its target and
 /// is as fast, so within a page. Each branch makes the code shorter, so those
 /// that reach before still do later, but the pages move.
-pub fn rewrite(source: &str) -> Result<String, String> {
-    let lines = shortest(source)?;
+pub fn rewrite(source: &str, open: bool) -> Result<String, String> {
+    let lines = shortest(source, open)?;
     let (text, targets) = with_branches(&lines, &HashSet::new());
     let mut short: HashSet<usize> = (0..targets.len()).collect();
     let mut at = labels(&text)?;
@@ -315,9 +315,9 @@ pub fn rewrite(source: &str) -> Result<String, String> {
     }
 }
 
-/// The image of what mcc wrote, for the 65C02.
+/// The image of what mcc wrote for the 65C02.
 pub fn image(assembly: &str) -> Result<Image, String> {
-    Image::new(&rewrite(assembly)?, "F_run", "MCEND", true)
+    Image::new(&rewrite(assembly, false)?, "F_run", "MCEND", true)
 }
 
 #[cfg(test)]
@@ -327,7 +327,7 @@ mod tests {
     /// Checks what becomes of lines, which are given with `/` between them.
     #[track_caller]
     fn becomes(old: &str, new: &str) {
-        let got = shortest(&old.replace('/', "\n")).unwrap();
+        let got = shortest(&old.replace('/', "\n"), true).unwrap();
         let got: Vec<_> = got.iter().map(|line| line.text()).collect();
         let got: Vec<_> = got.iter().map(|line| line.trim()).collect();
         assert_eq!(got.join("/"), new, "{old}");
@@ -394,6 +394,21 @@ mod tests {
         ] {
             becomes(same, same);
         }
+    }
+
+    /// The program itself is what mcc wrote.
+    #[test]
+    fn only_the_library_changes() {
+        let source = "  LDA #$00\n  STA $10\n  LDA $11\n  JMP E\nE:\n";
+        assert_eq!(super::rewrite(source, false).unwrap(), source);
+        let library = "  JMP E\n.include \"/lib/mcc/crt.asm\"\nE:\n";
+        let new = shortest(library, false).unwrap();
+        assert!(new.iter().any(|line| line.text().starts_with("  STZ ")));
+        assert_eq!(new[0].text(), "  JMP E");
+    }
+
+    fn rewrite(source: &str) -> Result<String, String> {
+        super::rewrite(source, true)
     }
 
     #[test]

@@ -347,7 +347,7 @@ Feature: Native build (ADR 0100)
     When I enter the shell command "cc hello.asm"
     Then the file "a.out" holds the bytes "00 0A 60"
     When I enter the shell command "cc -E hello.asm"
-    Then the shell shows "usage: cc [-E] [-S] [-u] [-q] [-overlay|-paged] [-o out] file.c|file.asm"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-q] [-overlay|-paged] [-65c02] [-o out] file.c|file.asm"
 
   Scenario: A full build leaves a hand-written .asm beside the source alone
     Given I write the file "hi.asm":
@@ -432,7 +432,7 @@ Feature: Native build (ADR 0100)
     Given the root has the file "many.c" from "examples/mcc/many.c"
     And native build is on with the toolchain installed
     When I enter the shell command "cc -paged -overlay many.c"
-    Then the shell shows "usage: cc [-E] [-S] [-u] [-q] [-overlay|-paged] [-o out] file.c|file.asm"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-q] [-overlay|-paged] [-65c02] [-o out] file.c|file.asm"
     And there is no file "a.out"
 
   Scenario: A program that is built keeps its redirects and pipes
@@ -451,3 +451,21 @@ Feature: Native build (ADR 0100)
     Then the file "out.txt" holds text "H\n"
     When I enter the shell command "hi | grep -n H"
     Then the shell shows "1:H"
+
+  Scenario: cc writes assembly for the 65C02
+    Given the root has the file "hello.c" from "examples/hello.c"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cpp hello.c > hello.i"
+    And I enter the shell command "mcc -65c02 hello.i"
+    And I enter the shell command "mv hello.asm want.asm"
+    And I enter the shell command "cc -S -65c02 hello.c"
+    Then the file "hello.asm" contains "STZ MCAC"
+    And the file "hello.asm" is the same as "want.asm"
+
+  Scenario: Nothing in the machine builds a program for the 65C02
+    Given the root has the file "hello.c" from "examples/hello.c"
+    And native build is on with the toolchain installed
+    When I enter the shell command "cc -65c02 -o hello hello.c"
+    Then the shell shows "usage: cc [-E] [-S] [-u] [-q] [-overlay|-paged] [-65c02] [-o out] file.c|file.asm"
+    And there is no file "hello"
+    And there is no file ".hello.asm"

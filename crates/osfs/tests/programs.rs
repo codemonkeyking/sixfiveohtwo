@@ -295,7 +295,7 @@ fn native_mode_hands_sources_back() {
             ("hi", "build /bin/hi.asm"),
             ("a/b.asm", "build /a/b.asm"),
             ("a/none.asm", "ENOENT "),
-            // cpp and mcc are missing.
+            // cpp and both halves of the compiler are missing.
             ("c", "/dev/image: 00 0A 60"),
             ("both", "/bin/both: 00 0B 60"),
             ("nope", "ENOENT "),
@@ -305,6 +305,9 @@ fn native_mode_hands_sources_back() {
     assert_eq!(load(&mut f, "bin/hi.asm"), "/dev/image: 00 0B 60");
     root.write("bin/cpp", TOOL);
     root.write("bin/mcc", TOOL);
+    // The second half of the compiler is missing.
+    assert_eq!(exec(&mut f, "c"), "/dev/image: 00 0A 60");
+    root.write("bin/mcg65", TOOL);
     assert_eq!(exec(&mut f, "c"), "build /bin/c.c");
     f.native_build = false;
     assert_eq!(exec(&mut f, "hi"), "/dev/image: 00 0B 60");

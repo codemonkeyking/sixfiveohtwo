@@ -34,16 +34,24 @@ pub fn c_source(name: &str, class: &str) -> String {
     work.replace("REGISTER ", class)
 }
 
-/// What mcc writes for a benchmark in the machine, and the image that the
-/// machine's assembler makes of it.
-pub fn compile(name: &str, class: &str) -> (String, Vec<u8>) {
+/// A machine with a benchmark as a whole program.
+fn workshop(name: &str, class: &str) -> Workshop {
     let source = c_source(name, class) + "int main(void)\n{\n    return run();\n}\n";
-    let workshop = Workshop::with_source(&source).build("");
-    let assembly = fs::read_to_string(workshop.root.join("bin/.prog.asm")).unwrap();
-    (assembly, workshop.image())
+    Workshop::with_source(&source)
 }
 
-/// The image of what mcc wrote, for the 6502 or rewritten for the 65C02.
+/// What mcc writes for a benchmark, for the 6502 or for the 65C02.
+pub fn compile(name: &str, class: &str, cmos: bool) -> String {
+    workshop(name, class).assembly(if cmos { "-65c02" } else { "" })
+}
+
+/// The image that the machine's assembler makes of a benchmark.
+pub fn native_image(name: &str, class: &str) -> Vec<u8> {
+    workshop(name, class).build("").image()
+}
+
+/// The image of what mcc wrote for the 6502, or for the 65C02 with a library that is
+/// rewritten for it.
 pub fn compiled(assembly: &str, cmos: bool) -> Result<Image, String> {
     if cmos {
         rewrite::image(assembly)

@@ -10,7 +10,7 @@ use six_testroot::install_shell;
 use crate::{Root, repository};
 
 /// The programs that build programs, and make.
-pub const TOOLS: [&str; 6] = ["mcc", "cpp", "asm", "cc", "run", "make"];
+pub const TOOLS: [&str; 7] = ["mcc", "mcg65", "cpp", "asm", "cc", "run", "make"];
 
 pub type Images = BTreeMap<&'static str, Vec<u8>>;
 
@@ -43,8 +43,13 @@ pub fn build(name: &str, tools: &Images) -> Vec<u8> {
         root.write(&format!("bin/{tool}"), image);
     }
     let mut session = Session::open(root.path(), None).unwrap();
-    // mcc is too big for main memory.
-    let options = if name == "mcc" { "-overlay " } else { "" };
+    // The halves of the compiler are too big for main memory.
+    let halves = ["mcc", "mcg65"];
+    let options = if halves.contains(&name) {
+        "-overlay "
+    } else {
+        ""
+    };
     for line in [
         format!("cpp bin/{name}.c > /t.i"),
         format!("mcc {options}/t.i"),

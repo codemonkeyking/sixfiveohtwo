@@ -227,10 +227,12 @@ pub mod cmos {
     }
 }
 
-/// The opcode of the branch that `JEQ` and its like stand for (ADR 0172).
-pub fn grown(name: &[u8]) -> Option<u8> {
+/// The opcode of the branch that `JEQ` and its like stand for (ADR 0172), and
+/// `JRA` for the 65C02.
+pub fn grown(name: &[u8], with_cmos: bool) -> Option<u8> {
     let rest = name.strip_prefix(b"J")?;
-    find(REL, &[b"B", rest].concat())
+    let name = [b"B", rest].concat();
+    find(REL, &name).or_else(|| find(cmos::REL, &name).filter(|_| with_cmos))
 }
 
 /// The opcode of an upper-case mnemonic.
@@ -250,7 +252,7 @@ pub fn is_mnemonic(name: &[u8], with_cmos: bool) -> bool {
         return true;
     }
     let tables = [IMPLIED, IMM, ABS, REL];
-    tables.iter().any(|table| find(table, &name).is_some()) || grown(&name).is_some()
+    tables.iter().any(|table| find(table, &name).is_some()) || grown(&name, with_cmos).is_some()
 }
 
 #[cfg(test)]

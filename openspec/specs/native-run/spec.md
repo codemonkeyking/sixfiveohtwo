@@ -66,7 +66,7 @@ In native build mode a command that resolves to `name.asm` or `name.c` MUST run 
 - **THEN** the program is built again and then runs
 
 ### Requirement: Native mode needs the tools
-While `/bin/run`, `/bin/cc` and `/bin/asm` (and for C `/bin/cpp` and `/bin/mcc`) are not images that fit in memory, plain or with segments, native mode MUST build as `-build host` does.
+While `/bin/run`, `/bin/cc` and `/bin/asm` (and for C `/bin/cpp`, `/bin/mcc` and `/bin/mcg65`) are not images that fit in memory, plain or with segments, native mode MUST build as `-build host` does.
 
 #### Scenario: Only an assembler
 - **GIVEN** native mode and a root without `/bin/run`

@@ -67,6 +67,12 @@ Feature: C programs in the OS shell (ADR 0071)
     And I enter the shell command "./hello.c"
     Then the shell shows "./hello.c: no C compiler: /bin/mcc is missing"
 
+  Scenario: A root without the second half of the compiler
+    Given the root has the file "hello.c" from "examples/hello.c"
+    When I enter the shell command "rm bin/mcg65"
+    And I enter the shell command "./hello.c"
+    Then the shell shows "./hello.c: no C compiler: /bin/mcg65 is missing"
+
   Scenario: cplot draws frames until a key
     Given the root has the file "bin/cplot.c" from "examples/bin/cplot.c"
     When I enter the shell command "cplot"

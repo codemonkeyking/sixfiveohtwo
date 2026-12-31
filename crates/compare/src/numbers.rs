@@ -117,8 +117,8 @@ pub fn measure_6502() -> Result<Vec<Row>, String> {
     let of_mcc = |name: &str| {
         let mut rows = Vec::new();
         for (code, class) in [("mcc", ""), ("mcc register", "register ")] {
-            let (assembly, _) = compile(name, class);
             for (processor, cmos) in PROCESSORS {
+                let assembly = compile(name, class, cmos);
                 let got = compiled(&assembly, cmos).and_then(|image| image.measure());
                 let cost = right(name, processor, got)?;
                 rows.push(Row::new(name, processor, code, cost));

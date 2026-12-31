@@ -1,17 +1,9 @@
 /* types.c: the type table (ADR 0089). A type is a handle (a byte) into it:
  * the integers, void, and the pointers, arrays, structs and unions made on
- * demand. A value of a type of up to 2 bytes lives in MCAC; a long also uses
- * MCHI. */
+ * demand. */
 
 /* What is written or said in many places. mcc keeps each literal by itself, and
  * has room for 8 KiB. */
-static const char tLDA[] = "LDA";
-static const char tSTA[] = "STA";
-static const char tLDY[] = "LDY";
-static const char inADAX[] = "JSR MCADAX";
-static const char inKB[] = "JSR MCKB";
-static const char inKW[] = "JSR MCKW";
-static const char inLDA[] = "LDA MCAC";
 static const char redefined[] = "redefined: ";
 static const char notconst[] = "not a constant";
 
@@ -83,7 +75,7 @@ static unsigned char mkptr(unsigned char t)
             return i;
         }
     }
-    i = newtype(KIND_PTR, 2);
+    i = newtype(KIND_PTR, PTRSIZE);
     ttarget[i] = t;
     return i;
 }
@@ -150,18 +142,6 @@ static unsigned char islong(unsigned char t) { return tkind[t] == KIND_INT && tb
 /* A value of an unsigned integer type, or of a pointer, compares unsigned. */
 static unsigned char isuns(unsigned char t) { return tkind[t] != KIND_INT || !tflag[t]; }
 
-/* pushsize is how many bytes a value of type t takes on the soft stack. */
-static unsigned char pushsize(unsigned char t)
-{
-    if (tkind[t] == KIND_AGG) {
-        if (tbytes[t] == 0 || tbytes[t] > 240) {
-            fail("struct of a size that cannot go by value");
-        }
-        return (unsigned char)tbytes[t];
-    }
-    return (unsigned char)(islong(t) ? 4 : 2);
-}
-
 /* promote is the type a char takes in arithmetic. */
 static unsigned char promote(unsigned char t)
 {
@@ -227,6 +207,29 @@ static unsigned char newagg(const char* name, unsigned char isunion)
     return t;
 }
 
+#if ALIGNMENT > 1
+/* iseven says whether an object of this type has to begin at an even address. */
+static unsigned char iseven(unsigned char t)
+{
+    unsigned char i;
+
+    while (isarr(t)) {
+        t = ttarget[t];
+    }
+    if (!isagg(t)) {
+        return (unsigned char)(tbytes[t] > 1);
+    }
+    for (i = 0; i < nmem; ++i) {
+        if (mowner[i] == t && iseven(mtype[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+#define EVEN(n) (((n) + 1) & ~1u)
+#endif
+
 /* addmember appends a member; members of one aggregate are added in a row. */
 static void addmember(unsigned char t, const char* name, unsigned char mt)
 {
@@ -243,6 +246,11 @@ static void addmember(unsigned char t, const char* name, unsigned char mt)
     if (nmem == MAXMEM) {
         fail("too many members");
     }
+#if ALIGNMENT > 1
+    if (!(tflag[t] & T_ISUNION) && iseven(mt)) {
+        tbytes[t] = EVEN(tbytes[t]);
+    }
+#endif
     SETMNAME(nmem, name);
     mtype[nmem] = mt;
     mowner[nmem] = t;

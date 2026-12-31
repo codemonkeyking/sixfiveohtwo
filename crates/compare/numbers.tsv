@@ -4,33 +4,33 @@ calls	65C02	mcc	142118	544
 calls	6502	mcc register	144055	523
 calls	65C02	mcc register	140550	511
 crc	6502	mcc	316848	602
-crc	65C02	mcc	308299	577
+crc	65C02	mcc	308035	570
 crc	6502	mcc register	199309	610
-crc	65C02	mcc register	194792	593
+crc	65C02	mcc register	194534	586
 matrix	6502	mcc	1057045	769
-matrix	65C02	mcc	1041968	739
+matrix	65C02	mcc	1041886	727
 matrix	6502	mcc register	1024342	762
-matrix	65C02	mcc register	1002457	737
+matrix	65C02	mcc register	1002293	727
 queens	6502	mcc	251564	551
-queens	65C02	mcc	244831	529
+queens	65C02	mcc	239614	519
 queens	6502	mcc register	229014	563
-queens	65C02	mcc register	227785	554
+queens	65C02	mcc register	227485	550
 records	6502	mcc	64149	681
-records	65C02	mcc	64036	665
+records	65C02	mcc	64029	663
 records	6502	mcc register	33937	670
-records	65C02	mcc register	33473	647
+records	65C02	mcc register	33473	642
 sieve	6502	mcc	1798574	563
-sieve	65C02	mcc	1760865	538
+sieve	65C02	mcc	1760859	536
 sieve	6502	mcc register	279528	374
-sieve	65C02	mcc register	279520	360
+sieve	65C02	mcc register	268376	350
 sort	6502	mcc	867421	1296
-sort	65C02	mcc	853608	1270
+sort	65C02	mcc	853496	1268
 sort	6502	mcc register	458854	1382
-sort	65C02	mcc register	453999	1352
+sort	65C02	mcc register	448756	1338
 strings	6502	mcc	121773	1005
-strings	65C02	mcc	120623	982
+strings	65C02	mcc	120617	981
 strings	6502	mcc register	15253	931
-strings	65C02	mcc register	15069	905
+strings	65C02	mcc register	13701	883
 sieve	6502	hand	69691	117
 sieve	65C02	hand	60825	123
 crc	6502	hand	13455	50

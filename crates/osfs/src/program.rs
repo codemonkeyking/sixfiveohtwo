@@ -217,7 +217,7 @@ impl Fs {
         }?;
         let tools: &[&str] = match extension(&abs) {
             b".asm" => &["run", "cc", "asm"],
-            b".c" => &["run", "cc", "asm", "cpp", "mcc"],
+            b".c" => &["run", "cc", "asm", "cpp", "mcc", "mcg65"],
             _ => return None,
         };
         let installed = |tool: &&str| self.loadable(&[b"/bin/", tool.as_bytes()].concat());

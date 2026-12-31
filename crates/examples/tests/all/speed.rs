@@ -120,3 +120,27 @@ fn large_programs_have_not_grown() {
     });
     assert!(grown.is_empty(), "{grown:?}");
 }
+
+/// The cycles of `mcc` with its second half, from the command to the prompt.
+fn compiling(name: &str) -> u64 {
+    let mut workshop = Workshop::new(&repository().join(name));
+    workshop.enter("cpp bin/prog.c > bin/.prog.i");
+    let start = workshop.cycles();
+    workshop.wants("mcc bin/.prog.i", "");
+    workshop.cycles() - start
+}
+
+/// As one program, `mcc` took these cycles; as two it may take 10% more for a
+/// large source (ADR 0206). For a small one the second load counts more, and the
+/// number is only shown.
+#[test]
+fn compiling_takes_little_longer_than_in_one_program() {
+    let small = compiling("examples/mcc/hello.c");
+    println!("hello.c: {small} cycles");
+    let large = compiling("examples/bin/xmas.c");
+    println!("xmas.c: {large} cycles");
+    assert!(
+        large <= 297_326_179 / 10 * 11,
+        "xmas.c takes {large} cycles"
+    );
+}

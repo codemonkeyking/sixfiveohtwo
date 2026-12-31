@@ -7,7 +7,7 @@ How much faster would the same work be on the processors that came after the 650
 - **At the same clock, the 6502 beats the 68000 on bytes.** By hand, it needs 0.45 to 0.75 of the cycles for `sieve`, `crc` and `strings`. A 68000 takes at least 4 clocks for each access to memory, and a 6502 one.
 - **Where 16 bits or a multiplication matter, the 68000 wins.** It has `MULS`, so `matrix` takes less than half of the cycles.
 - **At their usual clocks, each step is large.** By hand, a 68000 at 8 MHz is 4 to 18 times as fast as a 6502 at 1 MHz, and a 68030 at 25 MHz is 5 to 6 times as fast as that 68000: 22 to 92 times the 6502.
-- **The 65C02 is hardly faster at the same clock.** With its new instructions, the code of `mcc` takes up to 3% fewer cycles and up to 4% fewer bytes. By hand, the sieve gains 13% from `STZ`, and `crc` nothing.
+- **The 65C02 is hardly faster at the same clock.** With its new instructions, the code of `mcc` takes up to 10% fewer cycles (`strings` with `register`; most programs 1% to 5%) and 2% to 6% fewer bytes. By hand, the sieve gains 13% from `STZ`, and `crc` nothing.
 - **A 68000 is far kinder to a compiler.** `gcc -O2` comes within 8% to 59% of the cycles of code by hand there, and `mcc` takes 3 to 15 times those of code by hand on the 6502, even with `register`. Much of this is the compiler: `gcc` is a large one of today, and `mcc` runs inside the 6502. So compare processors by hand, and see in the compiled code what a user of C would get.
 - **Compiled code is 3 to 6 times smaller** on the 68000 with `-Os`. By hand the sizes are close, but for `matrix`, where the 6502 has to multiply in a loop.
 - **The caches of the 68030 matter as much as its memory is slow.** With fast memory, turning them off costs 5% to 19%, and with slow memory 33% to 95%. With them on, slow memory costs little, but up to 43% in `calls`, which writes to the stack all the time: a write goes to memory.
@@ -30,7 +30,7 @@ How much faster would the same work be on the processors that came after the 650
 ### The 65C02
 
 - It is WDC's. Its cycles agree with published test data for each opcode (`make cmos-cases`), but for `$5C`, which no program here uses.
-- **Compiled code** is that of `mcc`, in which `crates/compare/src/rewrite.rs` puts the new instructions where it can prove that this is safe. It is a lower bound: a compiler that knows them could choose better.
+- **Compiled code** is that of `mcc -65c02` ([ADR 0206](adr/0206-a-compiler-in-two-halves.md)). It uses `STZ`, pointers without Y, and `BRA` within a page. The library is 6502 code, in which `crates/compare/src/rewrite.rs` puts the new instructions where it can prove that this is safe. Until 2026-12-30 it did so in all of the code. The compiler gains more, because it knows what is needed later: 4% of the cycles of `sieve` with `register`, and 9% of those of `strings`.
 
 ### The 68000 and the 68030
 
@@ -84,39 +84,39 @@ Cycles:
 | Program | 6502 `mcc` | 65C02 `mcc` | 68000 `-Os` | 68000 `-O2` | 68030 `-Os` | 68030 `-O2` |
 |---|---:|---:|---:|---:|---:|---:|
 | `calls` | 144,055 | 140,550 | 30,102 | 19,594 | 16,264 | 12,729 |
-| `crc` | 199,309 | 194,792 | 28,850 | 25,778 | 15,660 | 14,206 |
-| `matrix` | 1,024,342 | 1,002,457 | 51,412 | 48,812 | 30,092 | 29,148 |
-| `queens` | 229,014 | 227,785 | 123,496 | 127,762 | 59,408 | 55,510 |
+| `crc` | 199,309 | 194,534 | 28,850 | 25,778 | 15,660 | 14,206 |
+| `matrix` | 1,024,342 | 1,002,293 | 51,412 | 48,812 | 30,092 | 29,148 |
+| `queens` | 229,014 | 227,485 | 123,496 | 127,762 | 59,408 | 55,510 |
 | `records` | 33,937 | 33,473 | 10,160 | 8,206 | 4,626 | 3,771 |
-| `sieve` | 279,528 | 279,520 | 218,664 | 162,694 | 137,976 | 88,433 |
-| `sort` | 458,854 | 453,999 | 104,294 | 89,906 | 40,324 | 42,353 |
-| `strings` | 15,253 | 15,069 | 16,764 | 11,400 | 8,011 | 5,528 |
+| `sieve` | 279,528 | 268,376 | 218,664 | 162,694 | 137,976 | 88,433 |
+| `sort` | 458,854 | 448,756 | 104,294 | 89,906 | 40,324 | 42,353 |
+| `strings` | 15,253 | 13,701 | 16,764 | 11,400 | 8,011 | 5,528 |
 
 Milliseconds:
 
 | Program | 6502 `mcc` | 65C02 `mcc` | 68000 `-Os` | 68000 `-O2` | 68030 `-Os` | 68030 `-O2` |
 |---|---:|---:|---:|---:|---:|---:|
 | `calls` | 144 | 70.3 | 3.76 | 2.45 | 0.651 | 0.509 |
-| `crc` | 199 | 97.4 | 3.61 | 3.22 | 0.626 | 0.568 |
+| `crc` | 199 | 97.3 | 3.61 | 3.22 | 0.626 | 0.568 |
 | `matrix` | 1024 | 501 | 6.43 | 6.10 | 1.20 | 1.17 |
 | `queens` | 229 | 114 | 15.4 | 16.0 | 2.38 | 2.22 |
 | `records` | 33.9 | 16.7 | 1.27 | 1.03 | 0.185 | 0.151 |
-| `sieve` | 280 | 140 | 27.3 | 20.3 | 5.52 | 3.54 |
-| `sort` | 459 | 227 | 13.0 | 11.2 | 1.61 | 1.69 |
-| `strings` | 15.3 | 7.53 | 2.10 | 1.43 | 0.320 | 0.221 |
+| `sieve` | 280 | 134 | 27.3 | 20.3 | 5.52 | 3.54 |
+| `sort` | 459 | 224 | 13.0 | 11.2 | 1.61 | 1.69 |
+| `strings` | 15.3 | 6.85 | 2.10 | 1.43 | 0.320 | 0.221 |
 
 Bytes:
 
 | Program | 6502 `mcc` | 65C02 `mcc` | 68000 `-Os` | 68000 `-O2` | 68030 `-Os` | 68030 `-O2` |
 |---|---:|---:|---:|---:|---:|---:|
 | `calls` | 523 | 511 | 132 | 1,076 | 132 | 1,076 |
-| `crc` | 610 | 593 | 108 | 176 | 108 | 176 |
-| `matrix` | 762 | 737 | 152 | 156 | 148 | 156 |
-| `queens` | 563 | 554 | 168 | 240 | 160 | 224 |
-| `records` | 670 | 647 | 124 | 164 | 124 | 156 |
-| `sieve` | 374 | 360 | 68 | 92 | 76 | 100 |
-| `sort` | 1,382 | 1,352 | 256 | 360 | 220 | 340 |
-| `strings` | 931 | 905 | 308 | 388 | 304 | 384 |
+| `crc` | 610 | 586 | 108 | 176 | 108 | 176 |
+| `matrix` | 762 | 727 | 152 | 156 | 148 | 156 |
+| `queens` | 563 | 550 | 168 | 240 | 160 | 224 |
+| `records` | 670 | 642 | 124 | 164 | 124 | 156 |
+| `sieve` | 374 | 350 | 68 | 92 | 76 | 100 |
+| `sort` | 1,382 | 1,338 | 256 | 360 | 220 | 340 |
+| `strings` | 931 | 883 | 308 | 388 | 304 | 384 |
 
 ### Code of `mcc` without `register`
 
@@ -125,13 +125,13 @@ Cycles:
 | Program | 6502 `mcc` | 65C02 `mcc` |
 |---|---:|---:|
 | `calls` | 145,911 | 142,118 |
-| `crc` | 316,848 | 308,299 |
-| `matrix` | 1,057,045 | 1,041,968 |
-| `queens` | 251,564 | 244,831 |
-| `records` | 64,149 | 64,036 |
-| `sieve` | 1,798,574 | 1,760,865 |
-| `sort` | 867,421 | 853,608 |
-| `strings` | 121,773 | 120,623 |
+| `crc` | 316,848 | 308,035 |
+| `matrix` | 1,057,045 | 1,041,886 |
+| `queens` | 251,564 | 239,614 |
+| `records` | 64,149 | 64,029 |
+| `sieve` | 1,798,574 | 1,760,859 |
+| `sort` | 867,421 | 853,496 |
+| `strings` | 121,773 | 120,617 |
 
 Milliseconds:
 
@@ -140,7 +140,7 @@ Milliseconds:
 | `calls` | 146 | 71.1 |
 | `crc` | 317 | 154 |
 | `matrix` | 1057 | 521 |
-| `queens` | 252 | 122 |
+| `queens` | 252 | 120 |
 | `records` | 64.1 | 32.0 |
 | `sieve` | 1799 | 880 |
 | `sort` | 867 | 427 |
@@ -151,13 +151,13 @@ Bytes:
 | Program | 6502 `mcc` | 65C02 `mcc` |
 |---|---:|---:|
 | `calls` | 561 | 544 |
-| `crc` | 602 | 577 |
-| `matrix` | 769 | 739 |
-| `queens` | 551 | 529 |
-| `records` | 681 | 665 |
-| `sieve` | 563 | 538 |
-| `sort` | 1,296 | 1,270 |
-| `strings` | 1,005 | 982 |
+| `crc` | 602 | 570 |
+| `matrix` | 769 | 727 |
+| `queens` | 551 | 519 |
+| `records` | 681 | 663 |
+| `sieve` | 563 | 536 |
+| `sort` | 1,296 | 1,268 |
+| `strings` | 1,005 | 981 |
 
 ### The 68030: code by hand
 

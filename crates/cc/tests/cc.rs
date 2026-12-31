@@ -101,9 +101,11 @@ fn a_root_needs_the_tools_and_a_shell() {
     fs::remove_file(root.join("bin/sh.asm")).unwrap();
     let err = compile(&root, "main.c").unwrap_err();
     assert!(err.starts_with("no /bin/sh: "), "{err}");
-    fs::remove_file(root.join("bin/mcc")).unwrap();
-    let err = compile(&root, "main.c").unwrap_err();
-    assert_eq!(err, "no C compiler: /bin/mcc is missing");
+    for half in ["mcg65", "mcc"] {
+        fs::remove_file(root.join(&format!("bin/{half}"))).unwrap();
+        let err = compile(&root, "main.c").unwrap_err();
+        assert_eq!(err, format!("no C compiler: /bin/{half} is missing"));
+    }
 }
 
 /// The one file of a cache.

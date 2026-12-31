@@ -99,3 +99,69 @@ MCGSBAD:
   STA MCAC
   STA MCACH
   RTS
+
+; ---- another program in place of this one (ADR 0206)
+MCSYSLD = $D927 ; SYSLOAD
+MCENTRY = $AB
+MCCHAIN = $D8   ; the program's own zero page: the image does not reach it
+
+; int six_chain(char* path, char* line): line is at MCSP, path at MCSP+2. The loader
+; checks the image before it writes, so what fails comes back here.
+F_six_chain:
+  JSR MCFCLOSEALL
+  JSR MCOVCLOSE
+  LDY #$00
+  LDA (MCSP),Y
+  STA MCZA
+  INY
+  LDA (MCSP),Y
+  STA MCZA+1
+  INY
+  LDA (MCSP),Y
+  STA MCPATH
+  INY
+  LDA (MCSP),Y
+  STA MCPATH+1
+  LDX #$FF        ; X: where the first word ends
+  LDY #$00
+MCCHN1:
+  LDA (MCZA),Y
+  STA MCLINE,Y
+  BEQ MCCHN2
+  CMP #$20
+  BNE MCCHN3
+  CPX #$FF
+  BNE MCCHN3
+  TYA
+  TAX
+MCCHN3:
+  INY
+  BNE MCCHN1
+MCCHN2:
+  CPX #$FF
+  BNE MCCHN4
+  TYA
+  TAX
+MCCHN4:
+  STX MCARGP
+  LDA #>MCLINE
+  STA MCARGP+1
+  LDX #$0D
+MCCHN5:
+  LDA MCCHNGO,X
+  STA MCCHAIN,X
+  DEX
+  BPL MCCHN5
+  LDA MCSAVSP
+  STA MCCHAIN+6
+  JSR MCCHAIN
+  JMP MCGSBAD
+
+; What runs at MCCHAIN: the stack pointer is that of the program's start.
+MCCHNGO:
+  .byte $20, <MCSYSLD, >MCSYSLD ; JSR SYSLOAD
+  .byte $B0, $06                ; BCS to the RTS
+  .byte $A2, $00                ; LDX #MCSAVSP
+  .byte $9A                     ; TXS
+  .byte $6C, <MCENTRY, $00      ; JMP (MCENTRY)
+  .byte $60, $00, $00           ; RTS

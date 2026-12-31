@@ -37,7 +37,7 @@ impl Workshop {
     /// One whose session ends after this many cycles, unless they are 0.
     fn limited(source: &Path, cycles: u64) -> Self {
         let root = Root::with_shell(&[("bin/prog.c", fs::read(source).unwrap())]);
-        for tool in ["cpp", "mcc", "asm"] {
+        for tool in ["cpp", "mcc", "mcg65", "asm"] {
             root.copy(&format!("examples/bin/{tool}"), &format!("bin/{tool}"));
         }
         let examples = repository().join("examples");
@@ -84,16 +84,22 @@ impl Workshop {
         Workshop::limited(&root.join("prog.c"), cycles)
     }
 
+    /// Compiles the source with options for mcc, and gives what the tools print.
+    fn compile(&mut self, options: &str) -> String {
+        self.enter("cpp bin/prog.c > bin/.prog.i")
+            + &self.enter(&format!("mcc {options} bin/.prog.i"))
+    }
+
+    /// The assembly that mcc writes with these options.
+    pub fn assembly(&mut self, options: &str) -> String {
+        let out = self.compile(options);
+        let text = fs::read_to_string(self.root.join("bin/.prog.asm"));
+        text.unwrap_or_else(|_| panic!("no assembly: {out}"))
+    }
+
     /// Builds /prog from the source, with options for mcc.
     pub fn build(mut self, options: &str) -> Self {
-        let mut out = String::new();
-        for line in [
-            "cpp bin/prog.c > bin/.prog.i",
-            &format!("mcc {options} bin/.prog.i"),
-            "asm -o prog bin/.prog.asm",
-        ] {
-            out += &self.enter(line);
-        }
+        let out = self.compile(options) + &self.enter("asm -o prog bin/.prog.asm");
         assert!(self.root.exists("prog"), "no program: {out}");
         self
     }

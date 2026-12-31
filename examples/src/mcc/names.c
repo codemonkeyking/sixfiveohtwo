@@ -69,28 +69,6 @@ static unsigned char hibyte(unsigned at)
 
 #define SETHIBYTE(at, v) (*(volatile unsigned char*)(at) = (v))
 
-static char nmbuf[4][MAXNAME];
-static unsigned char nmnext;
-
-static void nmput(unsigned at, const char* name)
-{
-    bankput(name, at, strlen(name) + 1);
-}
-
-static char* nmslot(void)
-{
-    nmnext = (unsigned char)((nmnext + 1) & 3);
-    return nmbuf[nmnext];
-}
-
-static char* nmget(unsigned at)
-{
-    char* b = nmslot();
-
-    bankget(b, at, MAXNAME);
-    return b;
-}
-
 static char* higetname(unsigned at)
 {
     char* b = nmslot();
@@ -113,7 +91,6 @@ static unsigned char hash(register const char* s)
 }
 
 /* Macros, because mcc itself may have only 254 functions. */
-#define NMSLOT(table, i) ((table) + (unsigned)(i) * MAXNAME)
 #define VNAME(i)     nmget(NMSLOT(NM_VARS, i))
 #define SETVNAME(i, s) nmput(NMSLOT(NM_VARS, i), s)
 #define TTAG(i)      nmget(NMSLOT(NM_TAGS, i))

@@ -201,8 +201,8 @@ fn every_example_builds_with_mcc() {
         .iter()
         .flat_map(|dir| sources(dir))
         .collect();
-    // It needs -overlay; tools.rs builds it.
-    all.retain(|name| *name != bin("mcc.c"));
+    // They need -overlay; tools.rs builds them.
+    all.retain(|name| ![bin("mcc.c"), bin("mcg65.c")].contains(name));
     assert!(all.len() >= 28, "{} examples", all.len());
     let left = Mutex::new(all.into_iter());
     let workers = thread::available_parallelism().map_or(4, |n| n.get().div_ceil(2));

@@ -64,7 +64,7 @@ pub fn install_compiler(root: &Root) {
         let name = file.unwrap().file_name().into_string().unwrap();
         format!("lib/mcc/{name}")
     });
-    let tools = ["cpp", "mcc", "asm"].map(|tool| format!("bin/{tool}"));
+    let tools = ["cpp", "mcc", "mcg65", "asm"].map(|tool| format!("bin/{tool}"));
     for name in library.chain(tools) {
         root.copy(&format!("examples/{name}"), &name);
     }

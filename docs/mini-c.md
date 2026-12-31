@@ -11,7 +11,15 @@ Hello, World!
 answer: -8 x%
 ```
 
-`mcc file.c` (or `file.i`, see [the preprocessor](#the-preprocessor)) writes `file.asm` beside the source. It writes `file.asm.tmp` first and renames it over `file.asm` only after the whole compile succeeds, so a failed compile leaves the old `file.asm` alone and no `.tmp` behind. The first error stops the compile and prints as `file.c:line: message`. `make run` mounts `examples/`, which has everything `mcc` needs: `bin/mcc` and `lib/mcc/`. Any other root needs copies of those.
+`mcc file.c` (or `file.i`, see [the preprocessor](#the-preprocessor)) writes `file.asm` beside the source. It writes `file.asm.tmp` first and renames it over `file.asm` only after the whole compile succeeds, so a failed compile leaves the old `file.asm` alone and no `.tmp` behind. The first error stops the compile and prints as `file.c:line: message`. `make run` mounts `examples/`, which has everything `mcc` needs: `bin/mcc`, `bin/mcg65` and `lib/mcc/`. Any other root needs copies of those.
+
+### Two halves
+
+The compiler is two programs ([ADR 0206](adr/0206-a-compiler-in-two-halves.md)). `mcc` reads C and writes an intermediate form, `file.ir`, that knows no processor. Then it starts `mcg65` in its place, which writes the assembly and removes `file.ir`. To the shell this is one command with one status. Loading the second half and the file between them cost time: `hello.c` takes 6.9 million cycles, where one program took 6.0, and `xmas.c` 323 million, 8% more.
+
+- `mcc -i file.c` stops at `file.ir`, and `mcg65 file.ir` goes on from there. `cargo run -p six-examples --bin six-ir examples/file.ir` on the host prints the form as text. Its records are described in `examples/src/mcc/ir.c`.
+- `mcc -65c02 file.c` writes assembly for the 65C02, as does `cc -S -65c02 file.c`. The library stays 6502 code, which runs there. The machine is a 6502 and `asm` does not know these instructions, so only the host assembler builds it, with `Options::cmos`; `crates/compare` does ([processors.md](processors.md)).
+- [mcc-68000.md](mcc-68000.md) is the plan for a second half for the 68000.
 
 ## The preprocessor
 
@@ -123,13 +131,13 @@ A type is read from the left: `*` is a pointer to what follows, `[3]` an array, 
 
 ## Limits
 
-31 characters per name, 32 variables in view, 254 functions and 254 globals per program with those of the headers, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. At least eight parentheses, calls or statements can be inside one another; what is deeper than the stack allows stops with `nested too deeply`. There is no `float`, `long long`, bit-field or variadic macro. `asm` (below) is the native assembler.
+31 characters per name, 32 variables in view, 254 functions and 254 globals per program (`mcc` and `mcg65` are a program each) with those of the headers, 9 parameters, 160 types, 96 struct members, 64 enum constants, 32 typedef names, 8 nested loops, 4 nested switches with 32 case labels at once, and 8 KiB of string literals. At least eight parentheses, calls or statements can be inside one another; what is deeper than the stack allows stops with `nested too deeply`. There is no `float`, `long long`, bit-field or variadic macro. `asm` (below) is the native assembler.
 
 ## Fast code
 
 `mcc` optimizes little, so in a loop that must keep up with the timer the source matters. These help most ([ADR 0203](adr/0203-faster-code-from-mini-c.md)):
 
-- **`register`** for the counters and pointers of a loop. Eight `char`, `int`, `unsigned` or pointers at once are in zero page, and `++i`, `i < n`, `*p++`, `p->m` and `t[i]` of them take no call of a helper. `&` of one is an error. Each costs its function about 50 cycles a call, so do not use it where there is no loop.
+- **`register`** for the counters and pointers of a loop. Eight `char`, `int`, `unsigned` or pointers at once are in zero page, and `++i`, `i < n`, `*p++`, `p->m` and `t[i]` of them take no call of a helper. `&` of any variable declared so is an error. Each costs its function about 50 cycles a call, so do not use it where there is no loop.
 - **`unsigned char`** for what fits in a byte. Its sums, tests and `++` are done in place, and so is an element of a global array of at most 256 bytes with such an index.
 
 | Cycles | Before ADR 0203 | Now | With `register` |
@@ -202,7 +210,7 @@ It adds about 800 cycles to each call. The function may use `int` and `char`, gl
 
 ## Compiling itself
 
-`mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image; compiled plainly the result is too big for the 45,312 bytes a program can use. It takes 0.7 billion cycles in `cpp`, 1.0 billion in `mcc` and 2.9 billion in `asm`.
+`mcc` compiles its own source, and the image in `examples/bin` is the result: built with itself it gives the same bytes ([ADR 0159](adr/0159-no-more-cc65.md)). `make tools` does it for `mcc`, `mcg65`, `cpp`, `asm`, `cc`, `run` and `make`. By hand, `cc -overlay -o /mcc2 bin/mcc.c` leaves an image, and the same with `mcg65`; compiled plainly each is too big for the 45,312 bytes a program can use. The first half takes 0.5 billion cycles in `cpp`, 0.7 billion in the compiler and 1.9 billion in `asm`, and the second 0.4, 0.6 and 1.5 billion.
 
 ## Conformance tests
 
@@ -219,7 +227,7 @@ A program that is too big for main memory is split into segments of up to 16 KB,
 
 Without either option, `#pragma paged` puts the functions after it in a new segment of the image file, and `#pragma resident` puts those after it in main memory ([ADR 0131](adr/0131-page-some-functions.md)). The first of the two has to come before the first function, so a program starts with `#pragma resident` and marks the parts it seldom needs. `examples/bin/xmas.c` pages its opening and its curtain that way, and its loop stays in memory.
 
-A segment in the file costs about 2,600 cycles more to load than one in a bank, at 16 KB; `mcc` takes 6.0 million cycles for `hello.c` as it is, with `-overlay`, and about twice that with `-paged` ([ADR 0130](adr/0130-segments-in-the-image-file.md)). Segments are filled in source order, so keep functions that call each other in a loop next to each other, and put the busiest first for `-overlay`.
+A segment in the file costs about 2,600 cycles more to load than one in a bank, at 16 KB; `mcc` as one program took 6.0 million cycles for `hello.c` with `-overlay`, as it was built, and about twice that with `-paged` ([ADR 0130](adr/0130-segments-in-the-image-file.md)). Segments are filled in source order, so keep functions that call each other in a loop next to each other, and put the busiest first for `-overlay`.
 
 A program with segments in the file opens its own image when it starts and keeps it open, so it has three file handles left, not four. Loading a segment stores that handle in the file port's handle register: a program that drives the port itself has to store its own handle again after a call that may be paged. It ends with `mcc: cannot read the program's segments` and status 1 when the image cannot be read, for example after it closes every handle through the file port, or when it is started from the monitor and `IOBUF` no longer has its path. The library, the strings and all file-scope data, constant tables too, stay in main memory and must end below `$7800`; a large table can be read from a data file with the file port's seek command.
 
