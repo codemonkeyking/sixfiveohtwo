@@ -55,6 +55,7 @@ impl Run {
             dir: Some(root.path()),
             root: Some(root.path()),
             allow: None,
+            ..Default::default()
         };
         let found = listing(body, own, &options).unwrap();
         let program = Program::new(found, &root.join("lib/mcc"));

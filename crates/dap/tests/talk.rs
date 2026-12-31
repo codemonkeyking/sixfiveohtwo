@@ -99,6 +99,7 @@ impl Machine for Desk {
             dir: Some(self.root.path()),
             root: Some(self.root.path()),
             allow: None,
+            ..Default::default()
         };
         let found = listing(&body, Path::new(""), &options).unwrap();
         let program = Program::new(found, &self.root.join("lib/mcc"));

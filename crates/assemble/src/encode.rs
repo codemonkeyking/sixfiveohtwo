@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::opcodes::{self, find};
+use crate::opcodes::{self, cmos, find};
 use crate::{Error, fail, scan};
 
 /// The names of a source.
@@ -13,6 +13,8 @@ pub struct Labels {
     /// when they counted as a long address. They stay one everywhere, so that
     /// both passes agree on the length (ADR 0171).
     long: HashSet<Vec<u8>>,
+    /// The source is for the 65C02.
+    pub cmos: bool,
 }
 
 impl Labels {
@@ -216,6 +218,38 @@ pub fn reach(pc: u16, target: i64) -> Option<u8> {
         .map(i8::cast_unsigned)
 }
 
+/// The offset of a branch whose next instruction is at `from`.
+fn offset(target: &[u8], labels: &Labels, from: u16) -> Result<u8, Error> {
+    let offset = i8::try_from(value(target, labels)? - i64::from(from));
+    let offset = offset.map_err(|_| fail("branch out of range: ", target))?;
+    Ok(offset.cast_unsigned())
+}
+
+/// Encodes `RMB0 zp` and `BBR0 zp,label` and their like, or gives `None` when
+/// the operand is not one of theirs.
+fn encode_bit(
+    op: u8,
+    branches: bool,
+    operand: &[u8],
+    labels: &Labels,
+    pc: u16,
+    resolve: bool,
+) -> Result<Option<Vec<u8>>, Error> {
+    let mut parts = operand.split(|&b| b == b',');
+    let (addr, target) = (parts.next().unwrap_or_default(), parts.next());
+    if addr.is_empty() || target.is_some() != branches || parts.next().is_some() {
+        return Ok(None);
+    }
+    if !resolve {
+        return Ok(Some(vec![0; 2 + usize::from(branches)]));
+    }
+    let mut bytes = vec![op, byte(addr, labels)?];
+    if let Some(target) = target {
+        bytes.push(offset(target, labels, pc.wrapping_add(3))?);
+    }
+    Ok(Some(bytes))
+}
+
 /// Encodes an instruction. Without `resolve` only the length counts: names
 /// may still be unknown, and the bytes are zero.
 pub fn encode(
@@ -227,7 +261,7 @@ pub fn encode(
 ) -> Result<Vec<u8>, Error> {
     let name = mnemonic.to_ascii_uppercase();
     let unknown = || fail("unknown mnemonic: ", mnemonic);
-    if !opcodes::is_mnemonic(&name) {
+    if !opcodes::is_mnemonic(&name, labels.cmos) {
         return Err(unknown());
     }
     let squeezed = squeeze(operand);
@@ -237,7 +271,15 @@ pub fn encode(
         classify(&squeezed)
     };
 
-    if let Some(op) = find(opcodes::REL, &name) {
+    if let Some((op, branches)) = cmos::bit(&name).filter(|_| labels.cmos) {
+        return encode_bit(op, branches, &squeezed, labels, pc, resolve)?.ok_or_else(unknown);
+    }
+
+    let either = |table, more| {
+        let more = || find(more, &name).filter(|_| labels.cmos);
+        find(table, &name).or_else(more)
+    };
+    if let Some(op) = either(opcodes::REL, cmos::REL) {
         // `BNE A` goes to a label with that name.
         if !matches!(
             kind,
@@ -248,12 +290,7 @@ pub fn encode(
         if !resolve {
             return Ok(vec![0; 2]);
         }
-        let target = value(&squeezed, labels)?;
-        let offset = target - i64::from(pc.wrapping_add(2));
-        return match i8::try_from(offset) {
-            Ok(offset) => Ok(vec![op, offset.cast_unsigned()]),
-            Err(_) => Err(fail("branch out of range: ", &squeezed)),
-        };
+        return Ok(vec![op, offset(&squeezed, labels, pc.wrapping_add(2))?]);
     }
 
     // The low byte of the value, and the high byte after an absolute opcode.
@@ -270,26 +307,32 @@ pub fn encode(
         let [lo, hi, ..] = value(expr, labels)?.to_le_bytes();
         Ok(vec![op, lo, hi])
     };
-    let mode = |table| find(table, &name);
     let (zero_page, absolute) = match kind {
         Operand::Implied => {
-            return find(opcodes::IMPLIED, &name)
+            return either(opcodes::IMPLIED, cmos::IMPLIED)
                 .map(|op| vec![op])
                 .ok_or_else(unknown);
         }
         Operand::Accumulator => {
-            return find(opcodes::ACC, &name)
+            return either(opcodes::ACC, cmos::ACC)
                 .map(|op| vec![op])
                 .ok_or_else(unknown);
         }
-        Operand::Immediate => return short(mode(opcodes::IMM).ok_or_else(unknown)?),
-        Operand::IndirectX => return short(mode(opcodes::INDX).ok_or_else(unknown)?),
-        Operand::IndirectY => return short(mode(opcodes::INDY).ok_or_else(unknown)?),
+        Operand::Immediate => return short(either(opcodes::IMM, cmos::IMM).ok_or_else(unknown)?),
+        Operand::IndirectX if name == b"JMP" && labels.cmos => return long(0x7c),
+        Operand::IndirectX => return short(either(opcodes::INDX, &[]).ok_or_else(unknown)?),
+        Operand::IndirectY => return short(either(opcodes::INDY, &[]).ok_or_else(unknown)?),
         Operand::Indirect if name == b"JMP" => return long(0x6c),
-        Operand::Indirect => return Err(unknown()),
-        Operand::X => (mode(opcodes::ZPX), mode(opcodes::ABSX)),
-        Operand::Y => (mode(opcodes::ZPY), mode(opcodes::ABSY)),
-        Operand::Address => (mode(opcodes::ZP), mode(opcodes::ABS)),
+        Operand::Indirect => return short(either(&[], cmos::INDIRECT).ok_or_else(unknown)?),
+        Operand::X => (
+            either(opcodes::ZPX, cmos::ZPX),
+            either(opcodes::ABSX, cmos::ABSX),
+        ),
+        Operand::Y => (either(opcodes::ZPY, &[]), either(opcodes::ABSY, &[])),
+        Operand::Address => (
+            either(opcodes::ZP, cmos::ZP),
+            either(opcodes::ABS, cmos::ABS),
+        ),
     };
     // A name that is not known yet counts as a long address.
     let known = if resolve {

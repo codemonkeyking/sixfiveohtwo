@@ -15,6 +15,10 @@ fn operand_text(row: &Row<Flat>, operand: u16, pc: u16) -> String {
         Mode::Indx => format!(" (${operand:02X},X)"),
         Mode::Indy => format!(" (${operand:02X}),Y"),
         Mode::Ind => format!(" (${operand:04X})"),
+        Mode::Zpi => format!(" (${operand:02X})"),
+        Mode::Absxi => format!(" (${operand:04X},X)"),
+        // Only the 65C02 has it, and only NMOS code is listed.
+        Mode::Zprel => format!(" ${operand:04X}"),
         Mode::Rel => {
             let offset = i16::from((operand as u8).cast_signed());
             let target = pc.wrapping_add(2).wrapping_add_signed(offset);

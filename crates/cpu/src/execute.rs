@@ -186,6 +186,9 @@ impl<B: Bus> Cpu<B> {
         self.push_word(ret);
         self.push(status);
         self.core.i = true;
+        if B::CMOS {
+            self.core.d = false;
+        }
         let lo = self.load(0xfffe);
         let hi = self.load(0xffff);
         self.core.pc = u16::from_le_bytes([lo, hi]);

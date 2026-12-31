@@ -181,6 +181,52 @@ pub const REL: Table = &[
     ("BVS", 0x70),
 ];
 
+/// What the 65C02 has beyond these tables, which `asm` does not know.
+pub mod cmos {
+    use super::Table;
+
+    pub const IMPLIED: Table = &[
+        ("PHX", 0xda),
+        ("PHY", 0x5a),
+        ("PLX", 0xfa),
+        ("PLY", 0x7a),
+        ("STP", 0xdb),
+        ("WAI", 0xcb),
+    ];
+    pub const ACC: Table = &[("DEC", 0x3a), ("INC", 0x1a)];
+    pub const IMM: Table = &[("BIT", 0x89)];
+    pub const ZP: Table = &[("STZ", 0x64), ("TRB", 0x14), ("TSB", 0x04)];
+    pub const ZPX: Table = &[("BIT", 0x34), ("STZ", 0x74)];
+    pub const ABS: Table = &[("STZ", 0x9c), ("TRB", 0x1c), ("TSB", 0x0c)];
+    pub const ABSX: Table = &[("BIT", 0x3c), ("STZ", 0x9e)];
+    pub const INDIRECT: Table = &[
+        ("ADC", 0x72),
+        ("AND", 0x32),
+        ("CMP", 0xd2),
+        ("EOR", 0x52),
+        ("LDA", 0xb2),
+        ("ORA", 0x12),
+        ("SBC", 0xf2),
+        ("STA", 0x92),
+    ];
+    pub const REL: Table = &[("BRA", 0x80)];
+
+    /// The opcode of `RMB0` to `BBS7`, and whether it branches.
+    pub fn bit(name: &[u8]) -> Option<(u8, bool)> {
+        let (name, &[digit @ b'0'..=b'7']) = name.split_at_checked(3)? else {
+            return None;
+        };
+        let (op, branches) = match name {
+            b"RMB" => (0x07, false),
+            b"SMB" => (0x87, false),
+            b"BBR" => (0x0f, true),
+            b"BBS" => (0x8f, true),
+            _ => return None,
+        };
+        Some((op + ((digit - b'0') << 4), branches))
+    }
+}
+
 /// The opcode of the branch that `JEQ` and its like stand for (ADR 0172).
 pub fn grown(name: &[u8]) -> Option<u8> {
     let rest = name.strip_prefix(b"J")?;
@@ -195,8 +241,14 @@ pub fn find(table: Table, name: &[u8]) -> Option<u8> {
 
 /// Whether `name` is an instruction, in either case. Any other name can stand
 /// before an = (ADR 0124).
-pub fn is_mnemonic(name: &[u8]) -> bool {
+pub fn is_mnemonic(name: &[u8], with_cmos: bool) -> bool {
     let name = name.to_ascii_uppercase();
+    let more = [cmos::IMPLIED, cmos::ABS, cmos::REL];
+    if with_cmos
+        && (cmos::bit(&name).is_some() || more.iter().any(|table| find(table, &name).is_some()))
+    {
+        return true;
+    }
     let tables = [IMPLIED, IMM, ABS, REL];
     tables.iter().any(|table| find(table, &name).is_some()) || grown(&name).is_some()
 }

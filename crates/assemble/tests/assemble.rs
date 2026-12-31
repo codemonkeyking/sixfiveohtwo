@@ -253,6 +253,7 @@ fn rooted(source: &str, dir: &Path, root: Option<&Path>) -> Result<u8, String> {
         dir: Some(dir),
         root,
         allow: None,
+        ..Default::default()
     };
     let source = format!("* = $A000\n.include \"{source}\"\nLDA #VALUE\n");
     match assemble_with(&mut c, source.as_bytes(), &options) {
@@ -294,6 +295,7 @@ fn an_include_outside_the_allowed_directories_fails() {
         dir: Some(&inside),
         root: None,
         allow: Some(&allow),
+        ..Default::default()
     };
     let mut c = Cpu::new();
     assemble_with(&mut c, b".include \"v.asm\"\n", &options).unwrap();
@@ -681,4 +683,96 @@ fn a_listing_says_where_lines_start() {
     assert_eq!((value("F_far"), value("FS_far")), (Some(0x7800), Some(4)));
     assert_eq!(found.segments.get("F_far"), Some(&1));
     assert_eq!(found.segments.get("F_main"), None);
+}
+
+/// The bytes of one instruction at $0A00 for the 65C02, or why it is refused.
+fn cmos(line: &str) -> Result<Vec<u8>, String> {
+    let options = Options {
+        cmos: true,
+        ..Options::default()
+    };
+    let source = format!("zp = $10\nfar = $1234\n* = $0A00\nhere: {line}\nend: BRK\n");
+    let mut c = Cpu::new();
+    c.core.memory.fill(0xea);
+    assemble_with(&mut c, source.as_bytes(), &options).map_err(|err| err.to_string())?;
+    let end = c.core.memory[0x0a00..].iter().position(|&b| b == 0);
+    Ok(c.core.memory[0x0a00..0x0a00 + end.unwrap()].to_vec())
+}
+
+#[test]
+fn the_65c02_has_more_instructions() {
+    for (line, bytes) in [
+        ("STZ zp", &[0x64, 0x10][..]),
+        ("STZ zp,X", &[0x74, 0x10]),
+        ("STZ far", &[0x9c, 0x34, 0x12]),
+        ("stz far,X", &[0x9e, 0x34, 0x12]),
+        ("TRB zp", &[0x14, 0x10]),
+        ("TRB far", &[0x1c, 0x34, 0x12]),
+        ("TSB zp", &[0x04, 0x10]),
+        ("TSB far", &[0x0c, 0x34, 0x12]),
+        ("PHX", &[0xda]),
+        ("PHY", &[0x5a]),
+        ("PLX", &[0xfa]),
+        ("PLY", &[0x7a]),
+        ("INC A", &[0x1a]),
+        ("DEC A", &[0x3a]),
+        ("BIT #1", &[0x89, 0x01]),
+        ("BIT zp,X", &[0x34, 0x10]),
+        ("BIT far,X", &[0x3c, 0x34, 0x12]),
+        ("ORA (zp)", &[0x12, 0x10]),
+        ("AND (zp)", &[0x32, 0x10]),
+        ("EOR (zp)", &[0x52, 0x10]),
+        ("ADC (zp)", &[0x72, 0x10]),
+        ("STA (zp)", &[0x92, 0x10]),
+        ("LDA (zp)", &[0xb2, 0x10]),
+        ("CMP (zp)", &[0xd2, 0x10]),
+        ("SBC (zp)", &[0xf2, 0x10]),
+        ("JMP (far,X)", &[0x7c, 0x34, 0x12]),
+        ("JMP (far)", &[0x6c, 0x34, 0x12]),
+        ("BRA here", &[0x80, 0xfe]),
+        ("RMB0 zp", &[0x07, 0x10]),
+        ("SMB7 zp", &[0xf7, 0x10]),
+        ("BBR1 zp,here", &[0x1f, 0x10, 0xfd]),
+        ("BBS6 zp , here", &[0xef, 0x10, 0xfd]),
+        ("WAI", &[0xcb]),
+        ("STP", &[0xdb]),
+        // and the old ones
+        ("LDA (zp),Y", &[0xb1, 0x10]),
+        ("STA far", &[0x8d, 0x34, 0x12]),
+    ] {
+        assert_eq!(cmos(line).as_deref(), Ok(bytes), "{line}");
+    }
+    let refusals = [
+        ("STZ #1", "unknown mnemonic: STZ"),
+        ("LDX (zp)", "unknown mnemonic: LDX"),
+        ("BBR1 zp", "unknown mnemonic: BBR1"),
+        ("BBR1 zp,far", "branch out of range: far"),
+        ("RMB8 zp", "unknown mnemonic: RMB8 zp"),
+        ("RMB1 far", "value does not fit a byte: far"),
+    ];
+    for (line, want) in refusals {
+        assert_eq!(cmos(line), Err(want.into()), "{line}");
+    }
+}
+
+#[test]
+fn the_machines_assembler_refuses_the_65c02() {
+    for (line, want) in [
+        ("STZ $10", "unknown mnemonic: STZ"),
+        ("LDA ($10)", "unknown mnemonic: LDA"),
+        ("JMP ($1234,X)", "unknown mnemonic: JMP"),
+        ("INC A", "unknown mnemonic: INC"),
+        ("RMB0 $10", "unknown mnemonic: RMB0 $10"),
+    ] {
+        assert_eq!(refused(line), want);
+    }
+    // They can be names there, but not for the 65C02.
+    assert_eq!(ok("STZ = 3\nLDA #STZ\n").core.memory[0x0a01], 3);
+    let options = Options {
+        cmos: true,
+        ..Options::default()
+    };
+    let named = assemble_with(&mut Cpu::new(), b"STZ = 3\n", &options);
+    let err = named.unwrap_err().to_string();
+    assert_eq!(err, "a name cannot be an instruction: STZ = 3");
 }

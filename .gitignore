@@ -1,5 +1,5 @@
 node_modules/
-crates/cpu/testdata/6502_functional_test.bin
+crates/cpu/testdata/
 features/testdata/
 tools/
 # What run keeps beside a source that it builds

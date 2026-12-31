@@ -142,3 +142,15 @@ $0BEA: A0 00     LDY #$00
 - The timer stops with the program, and the sound ends. The program and the monitor share the screen.
 - A program that waits for a key gets the next one that is typed. It has no arguments, and `BRK`, the end of a frame, is a stop.
 - `X`, a new `G addr`, and another `mon file` end a program that waits. Breakpoints and names stay until the next `mon file`.
+
+## Other processors
+
+`make compare` measures the programs of `examples/mcc/bench` on the 6502, 65C02, 68000 and 68030, and fails when a number differs from the recorded one. [processors.md](processors.md) has the numbers and what they assume ([ADR 0205](adr/0205-a-comparison-of-processors.md)).
+
+| Command | What it does |
+|---|---|
+| `make compare` | Measures all programs; needs `m68k-elf-gcc`, `m68k-elf-binutils` and a C++ compiler, and says how to get what is missing |
+| `make compare WRITE=1` | Records the numbers and writes the tables of the report |
+| `make cmos-cases` | Fetches 1 GB of cases for the opcodes of the 65C02, and runs them |
+
+`make test` checks the numbers of the 6502 and the 65C02 without those tools. So a change of `mcc` or its library that changes the speed or size of a program fails it until the numbers are recorded again.

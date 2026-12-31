@@ -1,4 +1,4 @@
-use crate::{Bus, Cpu, Flat, branches, control, flags, math, registers};
+use crate::{Bus, Cpu, Flat, branches, cmos, control, flags, math, registers};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
@@ -15,6 +15,10 @@ pub(crate) enum Mode {
     Indy,
     Ind,
     Rel,
+    /// The rest is only on a 65C02: `(zp)`, `(abs,X)`, and `zp,label`.
+    Zpi,
+    Absxi,
+    Zprel,
 }
 
 pub(crate) type Execute<B> = fn(&mut Cpu<B>, u16);
@@ -115,6 +119,13 @@ impl<B: Bus> Table<B> {
         self.0[op as usize] = Some(row);
     }
 
+    /// Takes an opcode out, for another row. One that is not there stops the
+    /// build.
+    pub(crate) const fn remove(&mut self, op: u8) {
+        assert!(self.0[op as usize].is_some(), "no such opcode");
+        self.0[op as usize] = None;
+    }
+
     const fn build() -> Self {
         let mut t = Table([None; 256]);
         registers::add(&mut t);
@@ -122,6 +133,9 @@ impl<B: Bus> Table<B> {
         branches::add(&mut t);
         math::add(&mut t);
         control::add(&mut t);
+        if B::CMOS {
+            cmos::add(&mut t);
+        }
         t
     }
 }
@@ -147,14 +161,20 @@ pub fn opcode_cycles(op: u8) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FlatCmos;
 
     // The compiler builds the table, which coverage cannot see; here it is
     // built while the test runs.
     #[test]
     fn a_table_built_at_run_time_is_the_same() {
-        let table = Table::<Flat>::build();
+        compare::<Flat>();
+        compare::<FlatCmos>();
+    }
+
+    fn compare<B: Bus>() {
+        let table = Table::<B>::build();
         for op in 0..=255 {
-            let (built, used) = (&table.0[usize::from(op)], lookup::<Flat>(op));
+            let (built, used) = (&table.0[usize::from(op)], lookup::<B>(op));
             assert_eq!(built.is_some(), used.is_some(), "${op:02X}");
             if let (Some(a), Some(b)) = (built, used) {
                 assert_eq!((a.bytes, a.cycles, a.flow), (b.bytes, b.cycles, b.flow));
@@ -164,6 +184,12 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "no such opcode")]
+    fn only_a_known_opcode_is_removed() {
+        Table::<Flat>::build().remove(0x64);
     }
 
     #[test]

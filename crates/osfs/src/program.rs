@@ -370,6 +370,7 @@ impl Fs {
             dir: Some(dir),
             root: Some(&self.host_dir),
             allow: Some(allow),
+            ..Default::default()
         }
     }
 

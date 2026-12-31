@@ -376,6 +376,7 @@ impl World {
             dir: path.parent(),
             root: Some(self.root().path()),
             allow: None,
+            ..Default::default()
         };
         let (origin, segments) = assemble_overlays(&mut c, &self.bytes(source), &options).unwrap();
         let start = usize::from(origin);

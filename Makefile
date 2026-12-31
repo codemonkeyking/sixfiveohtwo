@@ -43,7 +43,7 @@ ICON_HELP := 📖
 
 EXAMPLES := lorem scroll rscroll hello wheel life mandel orbits dots shapes sprites spin paint ttt
 
-.PHONY: help tools library coverage test lint fmt bdd specs check dmg functional functional-rom c-testsuite c-testsuite-fetch run debug vscode $(EXAMPLES)
+.PHONY: help tools library coverage test lint fmt bdd specs check dmg functional functional-rom cmos-cases compare c-testsuite c-testsuite-fetch run debug vscode $(EXAMPLES)
 
 help: ## Show available targets
 	@printf '\n$(C_BOLD)$(ICON_HELP)  sixfiveohtwo$(C_RESET)  $(C_DIM)make <target>$(C_RESET)\n\n'
@@ -128,10 +128,10 @@ lint-clippy:
 test-cover: # each test in a process of its own, which is ten times as fast
 	@host="$$($(CARGO) -vV | sed -n 's/^host: //p' | tr 'a-z-' 'A-Z_')"; \
 	env "CARGO_TARGET_$${host}_RUNNER=$(CURDIR)/scripts/each-test.sh" \
-		$(CARGO) llvm-cov --quiet --no-fail-fast --locked --workspace --exclude six-bundle --exclude six-examples --exclude six-features --fail-under-lines $(COVER_FLOOR)
+		$(CARGO) llvm-cov --quiet --no-fail-fast --locked --workspace --exclude six-bundle --exclude six-compare --exclude six-examples --exclude six-features --fail-under-lines $(COVER_FLOOR)
 
 test-examples: # they test C and 6502 code, for minutes if not optimized
-	@$(CARGO) test --locked --release --package six-examples --package six-bundle
+	@$(CARGO) test --locked --release --package six-examples --package six-compare --package six-bundle
 
 bdd-features: # FEATURES=text runs the scenarios whose file and name hold the text (ADR 0141)
 	@$(CARGO) test --quiet --locked --release --package six-features -- --nocapture
@@ -148,13 +148,44 @@ specs-strict: # --all is the specs and the open changes, not the archive
 FUNCTIONAL_ROM     := crates/cpu/testdata/6502_functional_test.bin
 FUNCTIONAL_ROM_URL := https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/6502_functional_test.bin
 
-functional-rom: ## Fetch Klaus Dormann's 6502 functional test ROM (GPLv3, not committed)
+CMOS_ROM            := crates/cpu/testdata/65C02_extended_opcodes_test.bin
+CMOS_ROM_URL        := https://raw.githubusercontent.com/Klaus2m5/6502_65C02_functional_tests/master/bin_files/65C02_extended_opcodes_test.bin
+
+functional-rom: ## Fetch Klaus Dormann's 6502 and 65C02 functional tests (GPLv3, not committed)
 	@mkdir -p $(dir $(FUNCTIONAL_ROM))
 	@curl -fsSL --retry 5 -o $(FUNCTIONAL_ROM) $(FUNCTIONAL_ROM_URL)
-	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched $(FUNCTIONAL_ROM)\n'
+	@curl -fsSL --retry 5 -o $(CMOS_ROM) $(CMOS_ROM_URL)
+	@printf '$(C_GREEN)$(ICON_OK)$(C_RESET)  Fetched $(FUNCTIONAL_ROM) and $(CMOS_ROM)\n'
 
-functional: functional-rom ## Run the CPU against Klaus Dormann's functional test
+functional: functional-rom ## Run the CPU against Klaus Dormann's functional tests
 	@FUNCTIONAL_TEST_REQUIRED=1 $(CARGO) test --locked --release --package six-cpu --test functional
+
+CMOS_CASES_SHA := 2f6980a2d95757486c7bee24355c360e40e2a224
+CMOS_CASES     := crates/cpu/testdata/wdc65c02
+CMOS_CASES_URL := https://raw.githubusercontent.com/SingleStepTests/65x02/$(CMOS_CASES_SHA)/wdc65c02/v1
+
+cmos-cases: ## Fetch 10,000 cases for each opcode of the 65C02 (MIT, 1 GB, not committed) and run them
+	@mkdir -p $(CMOS_CASES)
+	@curl -fsSL --retry 5 --parallel --create-dirs -o "$(CMOS_CASES)/#1#2.json" "$(CMOS_CASES_URL)/{0,1,2,3,4,5,6,7,8,9,a,b,c,d,e,f}{0,1,2,3,4,5,6,7,8,9,a,b,c,d,e,f}.json"
+	@CMOS_CASES_REQUIRED=1 $(CARGO) test --locked --release --package six-cpu --test cases -- --nocapture
+
+# An emulator of the 68000 and 68030 by others (MIT), at a pinned commit.
+YAC68K_SHA := 7bf618e7a2c1f75abf39ef93003cf240627020b2
+YAC68K_URL := https://github.com/j3tm0t0/yac68k/archive/$(YAC68K_SHA).tar.gz
+COMPARE    := target/compare
+YAC68K     := $(COMPARE)/yac68k-$(YAC68K_SHA)
+
+$(YAC68K):
+	@mkdir -p $(COMPARE)
+	@curl -fsSL --retry 5 $(YAC68K_URL) | tar -xz -C $(COMPARE)
+
+$(COMPARE)/run: crates/compare/m68k/run.cpp | $(YAC68K)
+	@$(CXX) -std=c++17 -O2 -DYAC68K_WITH_68030 -I $(YAC68K)/include -o $@ $< $(YAC68K)/src/m68k.cpp $(YAC68K)/src/m68k_state.cpp
+
+compare: ## Measure the same programs on each processor (docs/processors.md); WRITE=1 records the numbers
+	@CXX="$(CXX)" $(CARGO) run --locked --release --quiet --package six-compare -- -tools
+	@$(MAKE) --no-print-directory $(COMPARE)/run
+	@CXX="$(CXX)" $(CARGO) run --locked --release --quiet --package six-compare $(if $(WRITE),-- -write)
 
 C_TESTSUITE_SHA := 5c7275656d751de0e68b2d340a95b5681858ed07
 C_TESTSUITE_DIR := features/testdata/c-testsuite

@@ -1825,6 +1825,15 @@ name = "six-clock"
 version = "0.1.0"
 
 [[package]]
+name = "six-compare"
+version = "0.1.0"
+dependencies = [
+ "six-assemble",
+ "six-cpu",
+ "six-examples",
+]
+
+[[package]]
 name = "six-computer"
 version = "0.1.0"
 dependencies = [

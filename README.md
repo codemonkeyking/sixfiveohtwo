@@ -229,6 +229,7 @@ flowchart LR
 | `examples/orbits.asm` | Sun plus Earth through Neptune at Voyager 2 launch (1977-08-20) on a square-root distance scale; Voyager 2 flies by the Sun's gravity with gravity assists at Jupiter, Saturn, Uranus and Neptune, leaving a green trail; one Earth year is about 1 minute (`make orbits`) |
 | `examples/ttt.asm` | Tic-tac-toe (`make ttt`) |
 | `docs/memory-map.md` | 64KiB map and text-page cell layout |
+| `docs/processors.md`, `crates/compare` | The same programs on the 6502, 65C02, 68000 and 68030: cycles, time and bytes (`make compare`) |
 | `docs/kernal.md` | JSR table, zero page, and clobbers for kernal text I/O |
 | `crates/examples` | Tests of the C examples |
 | `features/`, `crates/features` | Gherkin scenarios, and what runs them (`make bdd`) |
@@ -247,7 +248,7 @@ mise exec -- make check   # all four at once
 
 `make tools` builds what is committed as an image: the ROM (`rom/rom.bin`, [ADR 0161](docs/adr/0161-prebuilt-rom-image.md)) and the C tools in `examples/bin` ([ADR 0159](docs/adr/0159-no-more-cc65.md)). Run it after an edit in `rom/`, in `examples/src/` or in `examples/lib/mcc/`, or of one of those tools; a test fails until you do.
 
-`make test` runs the tests in `crates/` with a floor of 90% of lines covered, and those of the C examples. `make lint` checks the format and runs clippy. `make bdd` runs the Gherkin scenarios under `features/`, and the c-testsuite once `make c-testsuite-fetch` has fetched it. `make specs` checks the specs in `openspec/` ([ADR 0199](docs/adr/0199-a-strict-check-of-the-specs.md)). `make functional` fetches Klaus Dormann's functional test and runs the processor against it.
+`make test` runs the tests in `crates/` with a floor of 90% of lines covered, and those of the C examples. `make lint` checks the format and runs clippy. `make bdd` runs the Gherkin scenarios under `features/`, and the c-testsuite once `make c-testsuite-fetch` has fetched it. `make specs` checks the specs in `openspec/` ([ADR 0199](docs/adr/0199-a-strict-check-of-the-specs.md)). `make functional` fetches Klaus Dormann's functional tests and runs the processor against them.
 
 ## License
 
