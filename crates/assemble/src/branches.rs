@@ -1,5 +1,6 @@
 //! Branches that grow: `JEQ label` is a `BEQ` when that reaches, and else a `BNE`
-//! over a `JMP` (ADR 0172).
+//! over a `JMP` (ADR 0172). For the 65C02, `JRA label` is a `BRA` when that is as
+//! fast as a `JMP`, and else that (ADR 0206).
 
 use crate::Error;
 use crate::encode::{Labels, name_in, parse_value, reach};
@@ -8,7 +9,11 @@ use crate::encode::{Labels, name_in, parse_value, reach};
 /// else take a label out of the zero page, and so change other lines.
 const LOWEST: u16 = 0x0200;
 
+/// The opcode of `BRA`.
+const ALWAYS: u8 = 0x80;
+
 struct Branch {
+    op: u8,
     pc: u16,
     target: Vec<u8>,
 }
@@ -28,9 +33,16 @@ pub struct Branches {
     next: usize,
 }
 
+/// The offset of a short branch, if it can be one. `BRA` takes a cycle more than `JMP`
+/// when it leaves the page.
+fn short(op: u8, pc: u16, target: i64) -> Option<u8> {
+    let near = op != ALWAYS || i64::from(pc.wrapping_add(2) >> 8) == target >> 8;
+    reach(pc, target).filter(|_| near)
+}
+
 impl Branches {
     /// Notes a branch of the first pass and gives its length.
-    pub fn size(&mut self, pc: u16, target: &[u8], labels: &Labels) -> Result<u16, Error> {
+    pub fn size(&mut self, op: u8, pc: u16, target: &[u8], labels: &Labels) -> Result<u16, Error> {
         let n = self.seen.len();
         if n == self.long.len() {
             // Only a plain name can still get its value.
@@ -38,18 +50,23 @@ impl Branches {
             self.long.push(pc < LOWEST || !known);
         }
         self.seen.push(Branch {
+            op,
             pc,
             target: target.to_vec(),
         });
-        Ok(if self.long[n] { 5 } else { 2 })
+        Ok(match (self.long[n], op) {
+            (false, _) => 2,
+            (true, ALWAYS) => 3,
+            (true, _) => 5,
+        })
     }
 
     /// The addresses up to here must not change any more, so what has no target
-    /// yet becomes long.
+    /// yet becomes long. `asm` needs this for its one pass, and has no `JRA`.
     pub fn settle(&mut self, labels: &Labels) {
         for n in self.settled..self.seen.len() {
             let unknown = !matches!(parse_value(&self.seen[n].target, labels), Ok(Some(_)));
-            if unknown && !self.long[n] {
+            if unknown && self.seen[n].op != ALWAYS && !self.long[n] {
                 self.long[n] = true;
                 self.changed = true;
             }
@@ -58,13 +75,27 @@ impl Branches {
     }
 
     /// Makes those long that do not reach, and reports whether the pass has to
-    /// run again.
+    /// run again. Pages move while branches grow, so they count only after that.
     pub fn grow(&mut self, labels: &Labels) -> Result<bool, Error> {
-        for (branch, long) in self.seen.iter().zip(&mut self.long) {
+        let mut crosses = Vec::new();
+        for (n, branch) in self.seen.iter().enumerate() {
             let target = parse_value(&branch.target, labels)?;
-            if !*long && target.is_none_or(|target| reach(branch.pc, target).is_none()) {
-                *long = true;
-                self.changed = true;
+            if self.long[n] {
+                continue;
+            }
+            match target {
+                Some(at) if short(branch.op, branch.pc, at).is_some() => {}
+                Some(at) if reach(branch.pc, at).is_some() => crosses.push(n),
+                _ => {
+                    self.long[n] = true;
+                    self.changed = true;
+                }
+            }
+        }
+        if !self.changed {
+            self.changed = !crosses.is_empty();
+            for n in crosses {
+                self.long[n] = true;
             }
         }
         self.seen.clear();
@@ -75,12 +106,11 @@ impl Branches {
     /// The bytes of the next branch of the second pass.
     pub fn encode(&mut self, op: u8, pc: u16, target: i64) -> Vec<u8> {
         self.next += 1;
-        match reach(pc, target) {
+        let [lo, hi, ..] = target.to_le_bytes();
+        match short(op, pc, target) {
             Some(offset) if !self.long[self.next - 1] => vec![op, offset],
-            _ => {
-                let [lo, hi, ..] = target.to_le_bytes();
-                vec![op ^ 0x20, 3, 0x4c, lo, hi]
-            }
+            _ if op == ALWAYS => vec![0x4c, lo, hi],
+            _ => vec![op ^ 0x20, 3, 0x4c, lo, hi],
         }
     }
 }

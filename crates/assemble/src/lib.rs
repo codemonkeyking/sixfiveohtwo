@@ -550,8 +550,8 @@ fn define(
         needs.note(line, &labels);
         if let Some((name, operand)) = instruction(line, labels.cmos) {
             labels.note(name, operand);
-            if let Some((_, target)) = encode::grown(name, operand)? {
-                pc = pc.wrapping_add(branches.size(pc, &target, &labels)?);
+            if let Some((op, target)) = encode::grown(name, operand, labels.cmos)? {
+                pc = pc.wrapping_add(branches.size(op, pc, &target, &labels)?);
                 continue;
             }
         }
@@ -618,7 +618,7 @@ fn build_lines(lines: Vec<Line>, cmos: bool) -> Result<Program, Error> {
             program.constants.push((name.to_vec(), addr));
         }
         let emitted = match instruction(line, labels.cmos)
-            .map(|(name, operand)| encode::grown(name, operand))
+            .map(|(name, operand)| encode::grown(name, operand, labels.cmos))
         {
             Some(Ok(Some((op, target)))) => {
                 Emit::Bytes(branches.encode(op, pc, value(&target, &labels)?))

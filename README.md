@@ -197,7 +197,7 @@ flowchart LR
 | `examples/bin/lunar.c`, `examples/lib/lunar/` | A card for the next Lunar New Year, or for that of a year from 2026 to 2060 (`lunar 2030`): doors that open on the animal of the year cut from gold paper, couplets, lanterns, fireworks and a dragon dance, to five traditional Chinese tunes |
 | `examples/test/`, `examples/lib/test/`, `examples/bin/tdd.c` | Tests of the C and assembly programs in their own language, the two small frameworks for them, and what runs them: `make tdd`, or `make coverage` to see which lines they reach ([docs/testing.md](docs/testing.md)) |
 | `examples/bin/rails.c`, `examples/lib/rails/` | Lakes & Tidewater, a railroad game for one to four people and computers: draw track over a map of the northeastern United States, bring goods to where contracts pay for them, and trade shares |
-| `examples/bin/mcc`, `cpp`, `asm`, `cc`, `run`, `make` | The tools that build C and assembly in the machine, as images that `make tools` builds from their own sources |
+| `examples/bin/mcc`, `mcg65`, `cpp`, `asm`, `cc`, `run`, `make` | The tools that build C and assembly in the machine, as images that `make tools` builds from their own sources |
 | `examples/lib/mcc/` | The C library, packed from `examples/src/lib/` by `make tools`: startup, `stdio.h`, `string.h`, `stdlib.h`, and `six.h` for the kernal and the hardware |
 | `examples/bin/dbx.c`, `crates/debug` | A debugger for C and assembly with stops, steps, calls and variables ([docs/c.md](docs/c.md#the-debugger)), and what it knows about a program |
 | `crates/dap`, `editors/vscode/` | Lets Visual Studio Code debug a program in the window: `six -debug` ([editors/vscode/README.md](editors/vscode/README.md)) |

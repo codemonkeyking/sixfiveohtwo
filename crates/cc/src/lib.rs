@@ -18,8 +18,11 @@ use six_assemble::hostfile::{TempDir, create_temp};
 use gather::{Files, gather};
 pub use session::Session;
 
-/// What a C program is built with, in order.
-pub const TOOLS: [&str; 3] = ["cpp", "mcc", "asm"];
+/// What a C program is built with. `mcc` starts `mcg65`, its second half.
+pub const TOOLS: [&str; 4] = ["cpp", "mcc", "mcg65", "asm"];
+
+/// The commands of a build: `cpp`, `mcc` and `asm`.
+const STAGES: usize = 3;
 
 /// A mounted root, whose tools compile.
 #[derive(Clone, Debug, Default)]
@@ -69,10 +72,10 @@ impl Compiler {
     }
 
     fn build(&self, files: &Files) -> Result<Vec<u8>, String> {
-        self.make(files, b"mcc .six.i", TOOLS.len(), Path::new(".six"))
+        self.make(files, b"mcc .six.i", STAGES, Path::new(".six"))
     }
 
-    /// Runs the first `stages` of the tools, and gives a file that they made.
+    /// Runs the first `stages` commands, and gives a file that they made.
     fn make(
         &self,
         files: &Files,

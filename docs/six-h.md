@@ -2,7 +2,7 @@
 
 What `#include <six.h>` gives a C program, with comments. The header itself, `examples/lib/mcc/six.h`, is short because `mcc` reads it at every build; the names of registers and commands are in `six.def` beside it, which `cpp` reads ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). A test compares both with this page and with `include/kernal.asm`. [c.md](c.md) says how to build and run a program.
 
-A program that only needs `mm_stash`, `mm_fetch`, `six_stat` and `six_queue` can include `<sixsys.h>` in its place, which adds less code. Do not include both.
+A program that only needs `mm_stash`, `mm_fetch`, `six_stat`, `six_queue` and `six_chain` can include `<sixsys.h>` in its place, which adds less code. Do not include both.
 
 ```c
 /* Kernal (include/kernal.asm). Text page 80x24; hires 320x200, 8 bpp. */
@@ -296,6 +296,11 @@ int six_stat(const char* path, unsigned char* buf);
 /* six_queue adds a command line (79 characters at most) for the shell to run
  * when this program returns. It returns 0, or -1 when the queue is full. */
 int six_queue(const char* line);
+/* six_chain ends this program and starts the image at path in its place, with
+ * line as the words of its command, at most 254 characters; a \001 is a space
+ * inside a word. The shell sees one program, and the status of the second. It
+ * returns only when it cannot load the image, always -1, with all files closed. */
+int six_chain(const char* path, const char* line);
 unsigned char mm_stash(const void* main, unsigned char bank, unsigned off, unsigned len);
 unsigned char mm_fetch(void* main, unsigned char bank, unsigned off, unsigned len);
 unsigned char mm_fill(unsigned char bank, unsigned off, unsigned len, unsigned char value);

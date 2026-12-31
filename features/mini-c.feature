@@ -111,7 +111,7 @@ Feature: The mini-C compiler (ADR 0086)
 
   Scenario: No argument prints the usage
     When I enter the shell command "mcc"
-    Then the shell shows "usage: mcc [-g] [-overlay|-paged] [-segsize bytes] [-p place] file.c|file.i"
+    Then the shell shows "usage: mcc [-g] [-i] [-overlay|-paged] [-segsize bytes] [-65c02] [-p place] file.c|file.i"
 
   Scenario: Arithmetic and bitwise operators
     Given the root has the file "ops.c" from "examples/mcc/ops.c"
@@ -515,9 +515,13 @@ Feature: The mini-C compiler (ADR 0086)
   Scenario: mcc compiles its own source
     Given the root has the compiler source under "stage"
     When I enter the shell command "cpp stage/bin/mcc.c > stage/mcc.i"
-    And I enter the shell command "mcc stage/mcc.i"
+    And I enter the shell command "mcc -overlay stage/mcc.i"
     Then the shell does not show ".c:"
     And there is a file "stage/mcc.asm"
+    When I enter the shell command "cpp stage/bin/mcg65.c > stage/mcg65.i"
+    And I enter the shell command "mcc -overlay stage/mcg65.i"
+    Then the shell does not show ".c:"
+    And there is a file "stage/mcg65.asm"
 
   Scenario: Generated code uses fused helpers
     Given I write the file "fused.c":

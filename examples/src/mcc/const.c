@@ -33,30 +33,60 @@ static unsigned char istype(void)
     return (unsigned char)(tok == T_ID && findtypedef(tokname) >= 0 && findvar(tokname) < 0);
 }
 
-/* opname is the crt.asm name (without MC, L or U) of the binary operator t at
- * level lv, else 0. Levels, tightest first: 1 * / %, 2 + -, 3 << >>,
- * 4 < <= > >=, 5 == !=, 6 &, 7 ^, 8 |. */
-static const char* opname(unsigned char lv, int t)
+/* levelof is the level of the binary operator t, or 0. Levels, tightest first:
+ * 1 * / %, 2 + -, 3 << >>, 4 < <= > >=, 5 == !=, 6 &, 7 ^, 8 |. */
+static unsigned char levelof(int t)
 {
-    switch (lv) {
-    case 1:
-        return t == '*' ? "MUL" : t == '/' ? "DIV" : t == '%' ? "MOD" : 0;
-    case 2:
-        return t == '+' ? "ADD" : t == '-' ? "SUB" : 0;
-    case 3:
-        return t == T_SHL ? "SHL" : t == T_SHR ? "SHR" : 0;
-    case 4:
-        return t == '<' ? "LT" : t == T_LE ? "LE" : t == '>' ? "GT" : t == T_GE ? "GE" : 0;
-    case 5:
-        return t == T_EQ ? "EQ" : t == T_NE ? "NE" : 0;
-    case 6:
-        return t == '&' ? "AND" : 0;
-    case 7:
-        return t == '^' ? "XOR" : 0;
-    case 8:
-        return t == '|' ? "OR" : 0;
+    switch (t) {
+    case '*':
+    case '/':
+    case '%':
+        return 1;
+    case '+':
+    case '-':
+        return 2;
+    case T_SHL:
+    case T_SHR:
+        return 3;
+    case '<':
+    case '>':
+    case T_LE:
+    case T_GE:
+        return 4;
+    case T_EQ:
+    case T_NE:
+        return 5;
+    case '&':
+        return 6;
+    case '^':
+        return 7;
+    case '|':
+        return 8;
     }
     return 0;
+}
+
+/* opof is the number of a binary operator in ir.c. */
+static unsigned char opof(int t)
+{
+    switch (t) {
+    case '*': return IR_MUL;
+    case '/': return IR_DIV;
+    case '%': return IR_MOD;
+    case '+': return IR_ADD;
+    case '-': return IR_SUB;
+    case T_SHL: return IR_SHL;
+    case T_SHR: return IR_SHR;
+    case '&': return IR_AND;
+    case '^': return IR_XOR;
+    case '|': return IR_OR;
+    case '<': return IR_LT;
+    case T_LE: return IR_LE;
+    case '>': return IR_GT;
+    case T_GE: return IR_GE;
+    case T_EQ: return IR_EQ;
+    }
+    return IR_NE;
 }
 
 /* ccast converts a constant to type t. */
@@ -192,7 +222,7 @@ static long cbin(unsigned char lv)
         return cunary();
     }
     a = cbin((unsigned char)(lv - 1));
-    while (opname(lv, tok) != 0) {
+    while (levelof(tok) == lv) {
         t = tok;
         next();
         a = cop(t, a, cbin((unsigned char)(lv - 1)));

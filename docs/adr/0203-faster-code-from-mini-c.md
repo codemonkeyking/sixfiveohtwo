@@ -4,7 +4,7 @@ Date: 2026-12-29
 
 ## Status
 
-Accepted
+Accepted. Superseded in part by [ADR 0206](0206-a-compiler-in-two-halves.md): the compiler is two programs now, and `&` is refused on every variable declared `register`.
 
 ## Context
 

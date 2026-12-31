@@ -129,7 +129,9 @@ fn a_source_that_does_not_build_is_named() {
     let mut names = Vec::new();
     for name in tracked(&repository(), "examples").unwrap() {
         if name.contains('/') && !name.ends_with(".mp3") && !name.starts_with("mcc/") {
-            let mut tool = vec!["asm", "cc", "cpp", "make", "mcc", "run", "sh", "splash"];
+            let mut tool = vec![
+                "asm", "cc", "cpp", "make", "mcc", "mcg65", "run", "sh", "splash",
+            ];
             tool.extend(six_osfs::COMMANDS);
             let stem = name
                 .strip_prefix("bin/")

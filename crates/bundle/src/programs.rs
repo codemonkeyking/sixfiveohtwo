@@ -13,7 +13,7 @@ use crate::{read, write};
 
 /// What `run` needs to build a program, and make. Their images are among the
 /// examples (ADR 0159).
-const TOOLS: [&str; 6] = ["run", "cc", "asm", "cpp", "mcc", "make"];
+const TOOLS: [&str; 7] = ["run", "cc", "asm", "cpp", "mcc", "mcg65", "make"];
 
 /// What the host would assemble each time it runs: the shell, its commands and
 /// the startup screen. As images they do not need the include directory beside

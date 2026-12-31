@@ -18,10 +18,17 @@ use six_testroot::{Root, install_shell, repository};
 
 use crate::sound::{Listener, Recorder};
 
-const MCC: [&str; 10] = [
+const MCC: [&str; 17] = [
     "bin/mcc.c",
+    "bin/mcg65.c",
     "src/cc/log.c",
+    "src/mcc/sizes.c",
+    "src/mcc/ir.c",
     "src/mcc/bank.c",
+    "src/mcc/pool.c",
+    "src/mcc/emit.c",
+    "src/mcc/frame.c",
+    "src/mcc/back.c",
     "src/mcc/names.c",
     "src/mcc/types.c",
     "src/mcc/lex.c",
@@ -31,7 +38,7 @@ const MCC: [&str; 10] = [
     "src/mcc/parse.c",
 ];
 /// The programs of a native build (ADR 0100).
-const TOOLS: [&str; 5] = ["run", "cc", "asm", "cpp", "mcc"];
+const TOOLS: [&str; 6] = ["run", "cc", "asm", "cpp", "mcc", "mcg65"];
 
 /// Images of C programs, for all scenarios of a run.
 fn cache() -> PathBuf {
@@ -307,7 +314,7 @@ impl World {
     /// What a C source needs to run (ADR 0159).
     pub fn c_programs(&self) {
         self.library();
-        self.tools(&["cpp", "mcc", "asm"]);
+        self.tools(&["cpp", "mcc", "mcg65", "asm"]);
     }
 
     /// Puts the library that mcc links programs with where it expects it.
@@ -322,7 +329,7 @@ impl World {
     /// 0086).
     pub fn mini_c(&self) {
         self.library();
-        self.tools(&["cpp", "mcc"]);
+        self.tools(&["cpp", "mcc", "mcg65"]);
     }
 
     /// Puts the source of the compiler elsewhere, so that mcc can compile it

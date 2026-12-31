@@ -202,7 +202,7 @@ The shell JSRs the entry address. `ARGPTR` (`$AE`/`$AF`) points at the rest of t
 - The first start copies the examples into that folder, and never replaces a file that is there. A new version replaces the files you have not changed. If you delete the whole folder, the next start makes it again.
 - `~/Library/Application Support/six/installed` records what was installed. Without it, the app takes every file that differs from its own for yours.
 - The programs are built already. Edit a source, and the next run builds it, which takes about a second for a small program and ten for `xmas`.
-- An image in `/bin` comes before its source. So after an edit to `sh.asm`, `splash.asm` or a command such as `ls.asm`, build its image: `asm -o /bin/ls /bin/ls.asm`. `cc` builds `run`, `cc`, `asm`, `cpp`, `mcc` and `make` too, `mcc` with `-overlay`.
+- An image in `/bin` comes before its source. So after an edit to `sh.asm`, `splash.asm` or a command such as `ls.asm`, build its image: `asm -o /bin/ls /bin/ls.asm`. `cc` builds `run`, `cc`, `asm`, `cpp`, `mcc`, `mcg65` and `make` too, `mcc` and `mcg65` with `-overlay`.
 - `/include` is inside the app, so the include files change with it.
 
 ## Syscalls

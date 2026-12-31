@@ -46,7 +46,7 @@ impl Labels {
     pub fn note(&mut self, mnemonic: &[u8], operand: &[u8]) {
         let mnemonic = mnemonic.to_ascii_uppercase();
         if find(opcodes::REL, &mnemonic)
-            .or(opcodes::grown(&mnemonic))
+            .or(opcodes::grown(&mnemonic, self.cmos))
             .is_some()
         {
             return;
@@ -199,8 +199,8 @@ pub fn name_used(mnemonic: &[u8], operand: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The opcode and the target of a branch with a J (ADR 0172).
-pub fn grown(mnemonic: &[u8], operand: &[u8]) -> Result<Option<(u8, Vec<u8>)>, Error> {
-    let Some(op) = opcodes::grown(&mnemonic.to_ascii_uppercase()) else {
+pub fn grown(mnemonic: &[u8], operand: &[u8], cmos: bool) -> Result<Option<(u8, Vec<u8>)>, Error> {
+    let Some(op) = opcodes::grown(&mnemonic.to_ascii_uppercase(), cmos) else {
         return Ok(None);
     };
     let target = squeeze(operand);

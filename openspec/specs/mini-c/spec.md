@@ -602,13 +602,13 @@ mcc MUST accept at least 254 functions and 254 file-scope variables, each counte
 - **THEN** mcc reports `too many functions`, or `too many globals`
 
 ### Requirement: mcc compiles its own source
-mcc MUST compile its own source, `bin/mcc.c` with the `src/mcc/` files it includes, without an error, once `cpp` has preprocessed it, writing the `.asm` file beside the `.i` file.
+mcc MUST compile the sources of both its halves, `bin/mcc.c` and `bin/mcg65.c` with the `src/mcc/` files they include, without an error, once `cpp` has preprocessed them, writing the `.asm` file beside the `.i` file.
 
 #### Scenario: Self-compile
-- **GIVEN** a root with a copy of `bin/mcc.c` and `src/mcc/` under `/stage`, and the `/lib/mcc` library
-- **WHEN** the operator enters `cpp /stage/bin/mcc.c > /stage/mcc.i` and `mcc /stage/mcc.i`
+- **GIVEN** a root with a copy of `bin/mcc.c`, `bin/mcg65.c` and `src/mcc/` under `/stage`, and the `/lib/mcc` library
+- **WHEN** the operator enters `cpp /stage/bin/mcc.c > /stage/mcc.i` and `mcc -overlay /stage/mcc.i`, and the same for `mcg65`
 - **THEN** no error appears
-- **AND** `/stage/mcc.asm` exists
+- **AND** `/stage/mcc.asm` and `/stage/mcg65.asm` exist
 
 ### Requirement: Generated code uses fused helpers
 mcc MUST emit at most one runtime helper call for pushing a constant, loading a local, reading a member through a local pointer, and applying a binary operator to a byte constant, and MUST work out operators on two constants itself. A program compiled this way MUST print what it printed before.

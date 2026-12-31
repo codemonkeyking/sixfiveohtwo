@@ -10,7 +10,7 @@ Guardrails for working on sixfiveohtwo, a 6502 simulator. `crates/six` creates t
 - Memory is 64KiB (`MEMORY_SIZE`). Addresses are 16-bit and wrap.
 - Return an error with the offending value in the message. Leave the processor unchanged when a byte sequence cannot be executed.
 - No `unsafe`. Prefer the standard library. Add a dependency only when it cannot do the job, and record that choice in an ADR.
-- `rom/rom.bin` and the images `mcc`, `cpp`, `asm`, `cc`, `run` and `make` in `examples/bin` are built from their sources by `make tools` (ADR [0159](docs/adr/0159-no-more-cc65.md), [0161](docs/adr/0161-prebuilt-rom-image.md)). Run it after an edit of `rom/*.asm`, those tools, `examples/src/` or a header in `examples/lib/mcc/`, and commit the images with the sources. The `.asm` files of `examples/lib/mcc/` are packed from `examples/src/lib/` ([ADR 0164](docs/adr/0164-programs-get-what-they-use.md)): edit them there.
+- `rom/rom.bin` and the images `mcc`, `mcg65`, `cpp`, `asm`, `cc`, `run` and `make` in `examples/bin` are built from their sources by `make tools` (ADR [0159](docs/adr/0159-no-more-cc65.md), [0161](docs/adr/0161-prebuilt-rom-image.md)). Run it after an edit of `rom/*.asm`, those tools, `examples/src/` or a header in `examples/lib/mcc/`, and commit the images with the sources. The `.asm` files of `examples/lib/mcc/` are packed from `examples/src/lib/` ([ADR 0164](docs/adr/0164-programs-get-what-they-use.md)): edit them there.
 - Match the style already in the file you are editing. Keep crates focused enough to test without a harness.
 - Commit subjects are a capitalized imperative sentence (why, not a Conventional Commits prefix), optional trailing period, at most 120 characters.
 - Example and include `.asm` files follow [ADR 0049](docs/adr/0049-documented-asm-includes.md): comments, `.include` of `include/kernal.asm`, and `=` names for immediates and addresses, of any length but not the name of an instruction ([ADR 0124](docs/adr/0124-names-of-any-length.md)). The mini-C library in `examples/src/lib/` defines its own kernal names instead ([ADR 0086](docs/adr/0086-mini-c-compiler.md)).
@@ -95,7 +95,7 @@ Look a record up by its title in the index. Those that most changes touch:
 | [0065](docs/adr/0065-lightweight-os.md), [0110](docs/adr/0110-shell-in-bin.md), [0144](docs/adr/0144-second-part-of-the-shell.md) | The OS, and the shell and its two parts |
 | [0067](docs/adr/0067-aux-video-banks.md), [0105](docs/adr/0105-io-page-low-and-rom-from-d000.md), [0158](docs/adr/0158-ram-under-the-rom.md) | The banks, the I/O page and the ROM |
 | [0080](docs/adr/0080-path-aware-local-gates.md), [0102](docs/adr/0102-faster-local-gates.md) | The commit gates |
-| [0086](docs/adr/0086-mini-c-compiler.md), [0091](docs/adr/0091-mini-c-overlays.md), [0159](docs/adr/0159-no-more-cc65.md) | mini-C, its segments, and how the tools build themselves |
+| [0086](docs/adr/0086-mini-c-compiler.md), [0091](docs/adr/0091-mini-c-overlays.md), [0159](docs/adr/0159-no-more-cc65.md), [0206](docs/adr/0206-a-compiler-in-two-halves.md) | mini-C, its segments, how the tools build themselves, and its two halves with the form between them |
 | [0134](docs/adr/0134-rust-processor-core-and-bus.md) to [0142](docs/adr/0142-rust-is-the-only-host.md) | The Rust host, one record for each part |
 | [0161](docs/adr/0161-prebuilt-rom-image.md) | The ROM image |
 

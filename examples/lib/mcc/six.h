@@ -58,3 +58,4 @@ unsigned char mm_rectkey(unsigned char bank, unsigned off, unsigned stride, unsi
 /* File times and the shell's queue, as in sixsys.h. */
 int six_stat(const char* path, unsigned char* buf);
 int six_queue(const char* line);
+int six_chain(const char* path, const char* line);

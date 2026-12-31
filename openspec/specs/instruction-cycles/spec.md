@@ -298,7 +298,7 @@ The formatted processor state MUST include the cycle total as `CYC=` followed by
 - **THEN** the formatted state is `A=$00 N=0 Z=1 PC=$0002 CYC=2`
 
 ### Requirement: Legal opcodes use NMOS masswerk cycle costs
-Every legal documented NMOS opcode MUST add the base cycle count from the MOS 6502 tables published at https://www.masswerk.at/6502/6502_instruction_set.html. Indexed reads marked `*` MUST add 1 when the effective address crosses a page. Relative branches marked `**` MUST add 1 when taken in the same page and 2 when taken across a page. Stores and RMW abs,X MUST NOT add a page-cross extra. 65C02 extra cycles MUST NOT be added.
+Every legal documented NMOS opcode MUST add the base cycle count from the MOS 6502 tables published at https://www.masswerk.at/6502/6502_instruction_set.html. Indexed reads marked `*` MUST add 1 when the effective address crosses a page. Relative branches marked `**` MUST add 1 when taken in the same page and 2 when taken across a page. Stores and RMW abs,X MUST NOT add a page-cross extra. On the NMOS processor, 65C02 extra cycles MUST NOT be added.
 
 #### Scenario: Base table matches masswerk
 - **WHEN** every legal NMOS opcode is registered

@@ -12,3 +12,9 @@ int six_stat(const char* path, unsigned char* buf);
 /* six_queue adds a command line (79 characters at most) for the shell to run
  * when this program returns. It returns 0, or -1 when the queue is full. */
 int six_queue(const char* line);
+
+/* six_chain ends this program and starts the image at path in its place, with
+ * line as the words of its command, at most 254 characters; a \001 is a space
+ * inside a word. The shell sees one program, and the status of the second. It
+ * returns only when it cannot load the image, always -1, with all files closed. */
+int six_chain(const char* path, const char* line);

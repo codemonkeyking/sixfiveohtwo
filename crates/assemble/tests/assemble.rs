@@ -510,6 +510,44 @@ fn a_branch_is_long_where_a_value_must_be_known() {
     assert_eq!(c.core.memory[0x0a00..0x0a03], [0xf0, 0, 0x60]);
 }
 
+/// `JRA` is `BRA` where that is as fast as `JMP`: in a page, and in reach.
+#[test]
+fn a_jump_of_the_65c02_is_as_short_as_it_can_be() {
+    let options = Options {
+        cmos: true,
+        ..Options::default()
+    };
+    let built = |source: &str| {
+        let mut c = Cpu::new();
+        assemble_overlays(&mut c, source.as_bytes(), &options).unwrap();
+        c.core.memory[0x0a00..0x0c00].to_vec()
+    };
+    let after = |n: usize| {
+        let nops = "NOP\n".repeat(n);
+        built(&format!("* = $0A00\n  JRA end\n{nops}end: RTS\n"))
+    };
+    assert_eq!(after(127)[..3], [0x80, 127, 0xea]);
+    assert_eq!(after(128)[..4], [0x4c, 0x83, 0x0a, 0xea]);
+    // The label is in reach but in the next page.
+    let nops = "NOP\n".repeat(0xf8);
+    let source = |end: &str| format!("* = $0A00\n{nops}  JRA end\n{end}end: RTS\n");
+    assert_eq!(built(&source("NOP\n"))[0xf8..0xfb], [0x80, 1, 0xea]);
+    let far = "NOP\n".repeat(6);
+    assert_eq!(built(&source(&far))[0xf8..0xfb], [0x4c, 0x01, 0x0b]);
+    // The label is in the next page only until the branch before it has grown.
+    let (before, between) = ("NOP\n".repeat(0x80), "NOP\n".repeat(0x79));
+    let source = format!("* = $0A00\n  JCS far\n{between}  JRA a\n{before}a: RTS\nfar: RTS\n");
+    assert_eq!(built(&source)[0x7e..0x81], [0x4c, 0x01, 0x0b]);
+    let source = format!(
+        "* = $0A80\n  JCS far\n{between}  JRA a\n  NOP\n  NOP\n  NOP\na: RTS\n{before}far: RTS\n"
+    );
+    assert_eq!(built(&source)[0x7f + 0x7f..][..2], [0x80, 3]);
+    // A value that must be known does not make it long, as it does a `JEQ`.
+    let source = "* = $0A00\nhere:\n  JRA end\nn = here\nend: RTS\n";
+    assert_eq!(built(source)[..3], [0x80, 0, 0x60]);
+    assert_eq!(refused("  JRA $0A00\n"), "unknown mnemonic: JRA");
+}
+
 /// What the assembler of the machine refuses, this one does too (ADR 0169).
 #[test]
 fn what_cannot_be_encoded_is_refused() {

@@ -1,6 +1,6 @@
 //! The benchmarks on the 6502 and the 65C02.
 
-use six_compare::programs::{BY_HAND, PROGRAMS, by_hand, compile, compiled, right};
+use six_compare::programs::{BY_HAND, PROGRAMS, by_hand, compile, compiled, native_image, right};
 
 /// Cycles of a run in the machine, as crates/examples/tests/all/speed.rs has
 /// them, without and with `register`.
@@ -18,8 +18,8 @@ const IN_THE_MACHINE: [(&str, [u64; 2]); 8] = [
 #[test]
 fn the_host_builds_the_image_of_the_machine() {
     for (name, _) in PROGRAMS {
-        let (assembly, image) = compile(name, "register ");
-        let host = compiled(&assembly, false).unwrap();
+        let image = native_image(name, "register ");
+        let host = compiled(&compile(name, "register ", false), false).unwrap();
         // An image begins with its address.
         let (ours, theirs) = (host.bytes(), image.strip_prefix(&[0x00, 0x0a]).unwrap());
         let differs = ours.iter().zip(theirs).position(|(a, b)| a != b);
@@ -31,8 +31,8 @@ fn the_host_builds_the_image_of_the_machine() {
 fn compiled_programs_cost_what_they_do_in_the_machine() {
     for (name, machine) in IN_THE_MACHINE {
         for (class, machine) in ["", "register "].into_iter().zip(machine) {
-            let (assembly, _) = compile(name, class);
-            let got = compiled(&assembly, false).unwrap().measure();
+            let got = compiled(&compile(name, class, false), false);
+            let got = got.unwrap().measure();
             let cost = right(name, "6502", got).unwrap();
             println!("{name:8} {class:9} {cost:?}, {machine} in the machine");
             // There main counts the runs and keeps the result, and the code
@@ -44,11 +44,11 @@ fn compiled_programs_cost_what_they_do_in_the_machine() {
 }
 
 #[test]
-fn rewritten_programs_are_right_and_no_slower_or_larger() {
+fn programs_for_the_65c02_are_right_and_no_slower_or_larger() {
     for (name, _) in PROGRAMS {
         for class in ["", "register "] {
-            let (assembly, _) = compile(name, class);
             let [old, new] = [false, true].map(|cmos| {
+                let assembly = compile(name, class, cmos);
                 let got = compiled(&assembly, cmos).and_then(|image| image.measure());
                 right(name, if cmos { "65C02" } else { "6502" }, got).unwrap()
             });

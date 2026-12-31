@@ -24,7 +24,7 @@ Accepted
 
 ## Consequences
 
-- The 65C02 saves up to 3% of the cycles and 4% of the bytes of compiled code. An option of `mcc` for it is not worth its room.
+- The 65C02 saves up to 3% of the cycles and 4% of the bytes of compiled code. An option of `mcc` for it is not worth its room. (Since [ADR 0206](0206-a-compiler-in-two-halves.md) there is room, and `mcc -65c02` writes this code.)
 - By hand, the 6502 needs fewer cycles than the 68000 for work on bytes, and the 68000 is faster by its clock and by its multiplication. The report has the rest.
 - The clocks of the 68000 are the same in Moira, for every program. Those of the 68030 are a model from its manual, and the report says how far to trust them.
 - The 65C02 passes Klaus Dormann's test of its opcodes (`make functional`) and the 10,000 cases for each opcode of SingleStepTests (`make cmos-cases`, a gigabyte, so not in a gate). They differ in one opcode, the unused `$5C`: the [table of masswerk](https://www.masswerk.at/6502/6502_instruction_set.html) gives it 8 cycles, and the cases 4. We take 8.
