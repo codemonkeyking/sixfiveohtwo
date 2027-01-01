@@ -12,11 +12,12 @@ use six_osfs::{HANDLES, MODE_WRITE};
 use crate::repository;
 
 /// Where programs may write files: what these begin with.
-const SAVES: [&[u8]; 4] = [
+const SAVES: [&[u8]; 5] = [
     b"/lib/rails/",
     b"/lib/quarry.best",
     b"/tower/",
     b"/lib/realms/",
+    b"/lib/ages/",
 ];
 const SONG_FILE: &[u8] = b"/lib/carols/songs";
 pub const SCENE_FILE: &str = "/lib/xmas/scene";
@@ -33,6 +34,8 @@ pub struct Disc {
     pub asked: u32,
     pub songs: Option<Vec<u8>>,
     pub scene: Option<Vec<u8>>,
+    /// What else can only be read.
+    pub others: BTreeMap<Vec<u8>, Vec<u8>>,
     pub image: Option<Vec<u8>>,
     /// What programs wrote at these places, or `None` when nothing can be written.
     pub saves: Option<BTreeMap<Vec<u8>, Vec<u8>>>,
@@ -51,6 +54,7 @@ impl Default for Disc {
             asked: 0,
             songs: read("carols/songs"),
             scene: read("xmas/scene"),
+            others: BTreeMap::new(),
             image: None,
             saves: Some(BTreeMap::new()),
             room: usize::MAX,
@@ -95,7 +99,9 @@ impl FileDev for Port {
             SONG_FILE => &disc.songs,
             _ if path == SCENE_FILE.as_bytes() => &disc.scene,
             _ if path == IMAGE_FILE.as_bytes() => &disc.image,
-            _ if saved => &kept,
+            _ if saved && kept.is_some() => &kept,
+            _ if disc.others.contains_key(path) => &Some(disc.others[path].clone()),
+            _ if saved => &None,
             _ => {
                 disc.asked += 1;
                 let found = path == WHISTLE.as_bytes();

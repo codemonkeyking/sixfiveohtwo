@@ -82,6 +82,15 @@ Realms (examples/bin/realms.c and examples/lib/realms/, ADR 0204)
   and Adam Bryant, 1987, https://github.com/vejeta/conquer, but no code or text,
   and is not affiliated with or endorsed by its authors.
 
+Ages (examples/bin/ages.c and examples/lib/ages/, ADR 0207)
+  The name, rules, words, pictures, tree of discoveries and code were made for
+  this game. It borrows the idea of a small game of cities and discoveries from
+  OpenCiv by Ryan Grieb, https://github.com/RyanGrieb/OpenCiv, whose code is
+  under the MIT license, but no code, table or picture. What terrain gives began
+  as the numbers of C-evo, which is in the public domain,
+  https://github.com/donmccaughey/C-evo-x. It is not affiliated with or endorsed
+  by their authors, nor by Take-Two Interactive, whose trademark Civilization is.
+
 Chess (examples/bin/chess.c and examples/lib/chess/, ADR 0196)
   The code, the values of pieces and squares, and the drawings of the pieces were
   made for this program. It takes ideas, but no code, text or tables, from Claude
