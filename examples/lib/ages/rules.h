@@ -706,16 +706,17 @@ static unsigned points(unsigned char who)
 /* How the game has ended, or 0, and who has won it. */
 static unsigned char over(void)
 {
-    unsigned char who, i;
+    unsigned char who, i, end;
 
     for (who = 0; who < 2; ++who) {
         winner = 1 - who;
         if (peoples[who].cities) {
             continue;
         }
-        for (i = FIRST(who); i < FIRST(who) + UNITS && units[i].kind != SETTLERS; ++i) {
+        end = FIRST(who) + UNITS;
+        for (i = FIRST(who); i < end && units[i].kind != SETTLERS; ++i) {
         }
-        if (i == FIRST(who) + UNITS) {
+        if (i == end) {
             return O_GONE;
         }
     }

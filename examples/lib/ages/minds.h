@@ -378,7 +378,7 @@ static void lead_soldier(unsigned char i)
 /* All orders of a people in a turn. */
 static void think(unsigned char who)
 {
-    unsigned char i;
+    unsigned char i, end = FIRST(who) + UNITS;
 
     survey(who);
     choose_learning(who);
@@ -387,7 +387,7 @@ static void think(unsigned char who)
             plan_city(i);
         }
     }
-    for (i = FIRST(who); i < FIRST(who) + UNITS; ++i) {
+    for (i = FIRST(who); i < end; ++i) {
         if (units[i].kind == SETTLERS) {
             lead_settlers(i);
         } else if (units[i].kind) {
