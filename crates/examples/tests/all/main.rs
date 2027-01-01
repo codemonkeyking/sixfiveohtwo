@@ -5,6 +5,7 @@ mod abc;
 mod beside;
 mod common;
 
+mod ages;
 mod bindings;
 mod builds;
 mod carols;

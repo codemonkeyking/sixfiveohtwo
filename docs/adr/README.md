@@ -210,3 +210,4 @@ This is the complete list of ADRs for sixfiveohtwo. Add a row when you add a rec
 | [0204](0204-a-game-of-nations.md) | A game of nations against realms of the machine | Accepted |
 | [0205](0205-a-comparison-of-processors.md) | A comparison of processors, with a 65C02 that only a bus can ask for | Accepted |
 | [0206](0206-a-compiler-in-two-halves.md) | A mini-C compiler in two halves, with an intermediate form between them | Accepted |
+| [0207](0207-a-game-of-cities-and-discoveries.md) | A game of cities and discoveries against a people of the machine | Accepted |

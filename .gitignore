@@ -16,6 +16,9 @@ examples/lib/rails/best
 # The game that realms saved
 examples/lib/realms/game
 examples/lib/realms/new
+# The game that ages saved
+examples/lib/ages/game
+examples/lib/ages/new
 # The best scores of quarry
 examples/lib/quarry.best
 # What tdd keeps while it runs
