@@ -12,11 +12,10 @@ use six_osfs::{HANDLES, MODE_WRITE};
 use crate::repository;
 
 /// Where programs may write files: what these begin with.
-const SAVES: [&[u8]; 5] = [
+const SAVES: [&[u8]; 4] = [
     b"/lib/rails/",
     b"/lib/quarry.best",
     b"/tower/",
-    b"/lib/realms/",
     b"/lib/ages/",
 ];
 const SONG_FILE: &[u8] = b"/lib/carols/songs";

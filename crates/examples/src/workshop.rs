@@ -47,7 +47,6 @@ impl Workshop {
             "lib/xmas",
             "lib/lunar",
             "lib/rails",
-            "lib/realms",
             "lib/dbx",
             "lib/chess",
             "lib/sudoku",

@@ -76,12 +76,6 @@ Quarry (examples/bin/quarry.c, ADR 0195)
   of falling blocks from Tetris and its many relatives, and is not affiliated
   with or endorsed by The Tetris Company, whose trademark Tetris is.
 
-Realms (examples/bin/realms.c and examples/lib/realms/, ADR 0204)
-  The name, rules, numbers, words and code were made for this game. It borrows
-  the idea of a game of nations on a map of sectors from Conquer by Edward Barlow
-  and Adam Bryant, 1987, https://github.com/vejeta/conquer, but no code or text,
-  and is not affiliated with or endorsed by its authors.
-
 Ages (examples/bin/ages.c and examples/lib/ages/, ADR 0207)
   The name, rules, words, pictures, tree of discoveries and code were made for
   this game. It borrows the idea of a small game of cities and discoveries from
