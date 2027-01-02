@@ -15,7 +15,6 @@ make run          # mounts examples/ as /
 /$ chess -t       # the same on the text page: type e2e4, or e7e8n for a knight, and Return; the commands need Return too
 /$ sudoku         # makes an easy, medium or hard sudoku: arrows or the mouse choose a cell, 1 to 9 set it and 0 empties it; P switches to small candidates and back, A fills them all in, F and a digit highlight it, C marks wrong entries, U takes a change back, H gives a hint and H again carries it out, S solves until a key is pressed, N begins a new one, Esc or Q quits
 /$ sudoku file    # the puzzle in a file: 81 cells in rows, a digit or . or 0 for an empty one; blanks and line ends do not count
-/$ realms         # a game of nations against three realms of the machine: h j k l or arrows move, F M T make a farm, mine or town, R raises soldiers, m takes an army and s splits it, E ends the season, V changes the view, ? shows all keys, :w saves and :q leaves
 /$ ages           # a game of cities and discoveries against three peoples of the machine, which know the whole map, and barbarians: h j k l, y u b n or arrows move, w takes the next unit and m the one here, B founds a city, O makes a road and I fields or a mine, G sends a unit far, r lets it rest, Return opens it, T shows the tree, E ends the turn, ? shows all keys, :w saves and :q leaves
 /$ tower          # shows a model railroad, in a six with -dcc; Q quits
 /$ tower -s yard  # the same with the rules of the file yard, which may send; Space stops everything

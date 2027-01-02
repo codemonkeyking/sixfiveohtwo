@@ -164,7 +164,7 @@ static void look_around(void)
 unsigned char in_sight(unsigned spot);
 void sight_row(unsigned char y, unsigned char* line);        /* the same of a whole row */
 
-/* ---- the map by chance, as in realms (ADR 0204) ----
+/* ---- the map by chance, as realms had it (ADR 0204) ----
  *
  * Heights are drawn for the points of a grid, four sectors apart, and the land
  * between them slopes evenly. The sea rises until it leaves as much land as we
