@@ -11,7 +11,9 @@
 #define NOWHERE 0xFFFFu
 #define NONE    255
 #define PERSON  0
-#define RIVAL   1
+#define RIVAL   1               /* the first of three */
+#define PEOPLES 4
+#define BARBARIANS 4
 
 /* The byte of a sector. */
 #define UNSEEN  0
@@ -27,30 +29,38 @@
 #define WORKED  0x10            /* by a city */
 #define CITY    0x20
 #define UNIT    0x40
-#define MARK    0x80            /* only while a map is made */
+#define MARK    0x80            /* only while a map is made, and on a copy of it to look for a way */
+#define FIXED   0x80            /* settlers have worked on it */
 
 #define STORE   3
 #define KNOWN   0x0000u
-#define KCITIES 0x1000u         /* the cities in it: their size, and 0x80 for the rival's */
+#define KCITIES 0x1000u         /* the cities in it: their size, and their people in bits 5 to 7 */
 #define WORTH   0x2000u         /* of each sector as a place for a city */
+#define ASIDE   0x4000u         /* ground, while a way is looked for on a copy */
 
 #pragma resident
 
 static unsigned char ground[SPOTS];
-static unsigned homes[2];       /* where the peoples begin */
+static unsigned char roads[SPOTS / 8];  /* a bit for each sector, from bit 0 on */
+static unsigned homes[PEOPLES];       /* where the peoples begin */
 
-/* Units, 32 for each people, those of the person first. */
+/* Units: 32 places for each people, those of the person first, of which it uses 24. So
+ * the people of a unit is a shift. The barbarians come last, with 8. */
 #define UNITS   32
+#define MOST_UNITS 24
+#define RAIDERS 128
+#define ALL_UNITS 136
 struct unit {
     unsigned spot;
     unsigned char kind;         /* 0 is a free place */
     unsigned char state;
-    unsigned char moves, health;
-    unsigned goal;              /* of one that the machine leads */
+    unsigned char moves, health;        /* moves in thirds */
+    unsigned goal;              /* of one that the machine leads, or that is sent */
 };
-static struct unit units[2 * UNITS];
+static struct unit units[ALL_UNITS];
 
-#define CITIES  32
+#define CITIES  48              /* in the world, and the most of a people */
+#define MOST_CITIES 12
 struct city {
     unsigned spot;
     unsigned char owner;        /* its people + 1, and 0 is a free place */
@@ -90,37 +100,23 @@ static unsigned char chance(unsigned char n)
 #define WEST    6
 
 /* The neighbor of a sector, or NOWHERE. */
-static unsigned beside(unsigned spot, unsigned char way)
-{
-    unsigned char x = spot & WIDE - 1;
-
-    if (way > NORTH && way < SOUTH) {
-        if (x == WIDE - 1) {
-            return NOWHERE;
-        }
-        ++spot;
-    } else if (way > SOUTH) {
-        if (!x) {
-            return NOWHERE;
-        }
-        --spot;
-    }
-    if (way == NORTH || way == NORTH + 1 || way == WEST + 1) {
-        return spot >= WIDE ? spot - WIDE : NOWHERE;
-    }
-    if (way >= SOUTH - 1 && way <= SOUTH + 1) {
-        return spot < SPOTS - WIDE ? spot + WIDE : NOWHERE;
-    }
-    return spot;
-}
+unsigned beside(unsigned spot, unsigned char way);
 
 /* How far two sectors are apart: the larger one of columns and rows. */
 unsigned char apart(unsigned a, unsigned b);
 unsigned char near_city(unsigned spot, unsigned char far, unsigned char from);
+unsigned char foe_in_sight(unsigned spot);      /* of a unit of the person */
 
 /* The first unit in a sector, of those from one number up to another, or NONE. */
 unsigned char find_unit(unsigned spot, unsigned char from, unsigned char to);
 unsigned char find_city(unsigned spot);
+
+/* ---- roads ---- */
+
+static const unsigned char road_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+#define road_at(spot) (roads[(spot) >> 3] & road_bit[(spot) & 7])
+#define make_road(spot) (roads[(spot) >> 3] |= road_bit[(spot) & 7])
+unsigned char on_road(unsigned spot);   /* or in a city */
 
 /* ---- sight ---- */
 
@@ -145,23 +141,7 @@ void square(unsigned spot, unsigned char far);
 unsigned row_of(unsigned char y);
 
 /* All within two sectors, or three, is seen as it is now. */
-static void look_from(unsigned spot)
-{
-    register struct city* c;
-    unsigned char far = 2 + far_sight, y, i, look;
-    unsigned at;
-
-    square(spot, far);
-    for (y = top; y <= bottom; ++y) {
-        at = row_of(y) + left;
-        mm_stash(ground + at, STORE, KNOWN + at, wide);
-    }
-    for (i = near_city(spot, far, 0); i != NONE; i = near_city(spot, far, i + 1)) {
-        c = &cities[i];
-        look = c->owner == RIVAL + 1 ? c->size | 0x80 : c->size;
-        mm_stash(&look, STORE, KCITIES + c->spot, 1);
-    }
-}
+void look_from(unsigned spot);
 
 /* Around everything that the person has. */
 static void look_around(void)
@@ -214,7 +194,7 @@ static void claim_land(unsigned spot)
 #define NODESY  11
 #define LAND    1350            /* sectors above the sea, about */
 #define MAINLAND 1000           /* that have to hang together */
-#define FAR     20              /* between the two peoples */
+#define FAR     16              /* between two peoples */
 
 static unsigned char nodes[NODESY * NODESX];
 static unsigned tally[256];     /* sectors by height, then the queue of fill() and of way_to() */
@@ -431,26 +411,31 @@ static void forget_islands(void)
     }
 }
 
-/* Grass of the mainland with more of it around, for two peoples far apart.
+/* Grass of the mainland with more of it around, for four peoples far apart.
  * Returns 0 when chance does not find it. */
 static unsigned char find_homes(void)
 {
     unsigned char n = 0, i, grass;
-    unsigned tries = 600, at;
+    unsigned tries = 2000, at;
 
-    while (n < 2) {
+    while (n < PEOPLES) {
         if (--tries == 0) {
             return 0;
         }
         at = roll() % SPOTS;
-        if (TERRAIN(ground[at]) != GRASS || !reached(at) || (n && apart(at, homes[0]) < FAR)) {
+        if (TERRAIN(ground[at]) != GRASS || !reached(at) || worth(at) < 60) {
+            continue;
+        }
+        for (i = 0; i < n && apart(at, homes[i]) >= FAR; ++i) {
+        }
+        if (i < n) {
             continue;
         }
         grass = 0;
         for (i = 0; i < 8; ++i) {
             grass += TERRAIN(ground[beside(at, i)]) == GRASS;
         }
-        if (grass >= 4 && worth(at) >= 60) {
+        if (grass >= 4) {
             homes[n++] = at;
         }
     }

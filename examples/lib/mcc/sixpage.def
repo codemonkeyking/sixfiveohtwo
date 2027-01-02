@@ -1,0 +1,6 @@
+/* sixpage.def: the macros of sixpage.h, as in six.def. */
+#define KEYLAT (*(volatile unsigned char*)0x27)
+#define RTCSNAP (*(volatile unsigned char*)0x08B0)
+#define RTCHOUR (*(volatile unsigned char*)0x08B5)
+#define RTCMIN (*(volatile unsigned char*)0x08B6)
+#define RTCSEC (*(volatile unsigned char*)0x08B7)

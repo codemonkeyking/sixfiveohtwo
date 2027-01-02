@@ -8,21 +8,23 @@
 #define REACH   8               /* sectors that settlers look around */
 #define DANGER  4               /* a soldier so near to a city is one */
 #define WORTHY  28              /* the least that land has to be worth */
-#define ARMY    4               /* soldiers that begin a war */
+#define ARMY    2               /* soldiers that begin a war */
+#define SIEGE   6               /* and that attack a city which is well defended */
 
 #pragma paged
 
-/* What survey() finds. */
-static unsigned char foe_count;
-static unsigned foe_spots[UNITS];       /* soldiers of the other people */
-static unsigned char my_settlers;
+/* What survey() finds, beside what count_units() does. */
 static unsigned char free_soldiers;     /* those that no city needs */
 static unsigned target;                 /* the city to attack, or NOWHERE */
 static unsigned my_work;                /* of all cities in a turn */
 static unsigned char alarm;             /* some city is in danger */
 
-/* The nearest soldier of the other people, up to so far, or 255. */
-unsigned char foe_near(unsigned spot, unsigned char far);       /* way.asm */
+static unsigned prey;                   /* the barbarian nearest to the capital, or NOWHERE */
+#define HUNT    12              /* how far it may be */
+
+/* Cities that lack soldiers, and how many. */
+static unsigned char lacks;
+static unsigned char lack_city[MOST_CITIES], lack_many[MOST_CITIES];
 
 /* Soldiers of a people in a sector. */
 static unsigned char soldiers_at(unsigned spot, unsigned char who)
@@ -33,7 +35,7 @@ static unsigned char soldiers_at(unsigned spot, unsigned char who)
         return 0;
     }
     for (i = unit_at(spot, who); i != NONE; i = find_unit(spot, i + 1, FIRST(who) + UNITS)) {
-        n += units[i].kind != SETTLERS;
+        n += attacks[units[i].kind] != 0;
     }
     return n;
 }
@@ -42,31 +44,17 @@ static unsigned char soldiers_at(unsigned spot, unsigned char who)
 
 static void survey(unsigned char who)
 {
-    register struct unit* u;
     register struct city* c;
-    unsigned char k, i, soldiers = 0, needed = 0, d, near = 255;
+    register unsigned char k, d;
+    unsigned char needed = 0, near, want;
     unsigned capital = NOWHERE;
 
-    foe_count = 0;
-    my_settlers = 0;
+    count_units(who);
     my_work = 0;
     alarm = 0;
+    lacks = 0;
     target = NOWHERE;
-    u = units;
-    for (i = 0; i < 2 * UNITS; ++i, ++u) {
-        if (!u->kind) {
-            continue;
-        }
-        if (PEOPLE_OF(i) != who) {
-            if (attacks[u->kind]) {
-                foe_spots[foe_count++] = u->spot;
-            }
-        } else if (u->kind == SETTLERS) {
-            ++my_settlers;
-        } else {
-            ++soldiers;
-        }
-    }
+    prey = NOWHERE;
     c = cities;
     for (k = 0; k < CITIES; ++k, ++c) {
         if (c->owner == who + 1) {
@@ -74,20 +62,39 @@ static void survey(unsigned char who)
                 capital = c->spot;
             }
             my_work += c->gain_work;
-            ++needed;
-            if (foe_near(c->spot, DANGER) != NONE) {
-                ++needed;
+            want = wanted_at(c->spot);
+            needed += want;
+            if (want > 1) {
                 alarm = 1;
+            }
+            d = soldiers_at(c->spot, who);
+            if (d < want) {
+                lack_city[lacks] = k;
+                lack_many[lacks] = want - d;
+                ++lacks;
             }
         }
     }
-    free_soldiers = soldiers > needed ? soldiers - needed : 0;
+    if (who != BARBARIANS && capital != NOWHERE) {
+        near = HUNT + 1;
+        for (k = RAIDERS; k < ALL_UNITS; ++k) {
+            if (units[k].kind) {
+                d = apart(units[k].spot, capital);
+                if (d < near) {
+                    near = d;
+                    prey = units[k].spot;
+                }
+            }
+        }
+    }
+    free_soldiers = my_soldiers > needed ? my_soldiers - needed : 0;
     if (capital == NOWHERE) {
         return;
     }
+    near = 255;
     c = cities;
     for (k = 0; k < CITIES; ++k, ++c) {
-        if (c->owner == 2 - who) {
+        if (c->owner && c->owner != who + 1) {
             d = apart(c->spot, capital);
             if (d < near) {
                 near = d;
@@ -103,7 +110,7 @@ static void choose_learning(unsigned char who)
 {
     static const unsigned char order[DISCOVERIES + 3] = {
         BRONZE, ARCHERY, MASONRY,       /* in danger */
-        FARMING, POTTERY, WRITING, HERDING, BRONZE, ARCHERY, IRON, MASONRY, GEOMETRY, SAILS, WHEEL, WATERMILL,
+        FARMING, POTTERY, WRITING, HERDING, BRONZE, WHEEL, ARCHERY, IRON, MASONRY, GEOMETRY, SAILS, WATERMILL,
         AQUEDUCTS, PAPER, PRINTING, STIRRUP, COMPASS, GUNPOWDER, LENSES, STEAM
     };
     unsigned char i = alarm ? 0 : 3, found = 0;
@@ -172,23 +179,33 @@ static void plan_city(unsigned char k)
     static const unsigned char order[5] = { GRANARY, AQUEDUCT, LIBRARY, MILL, WALLS };
     static const unsigned char from[5] = { 1, 7, 2, 4, 3 };     /* the size that it is worth it for */
     register struct city* c = &cities[k];
-    unsigned char who = c->owner - 1, i, there = soldiers_at(c->spot, who);
+    unsigned char who = c->owner - 1, i, aim, there = soldiers_at(c->spot, who);
 
-    c->aim = c->size < 5 ? AIM_BALANCE : k & 1 ? AIM_KNOW : AIM_BALANCE;
-    if (c->aim != AIM_BALANCE && c->gain_food <= c->size * EATS) {
-        c->aim = AIM_BALANCE;
+    /* On good land balance is all food, so a city that is not small works. */
+    aim = c->size < 3 ? AIM_BALANCE : c->size > 4 && k & 1 ? AIM_KNOW : AIM_WORK;
+    if (c->gain_food <= c->size * EATS) {
+        aim = AIM_BALANCE;
+    }
+    if (aim != c->aim) {
+        c->aim = aim;
         c->stale = 1;
     }
-    if (there < wanted_at(c->spot) && peoples[who].units < UNITS) {
+    if (there < wanted_at(c->spot) && peoples[who].units < MOST_UNITS) {
         c->making = best_unit(k, defends);
         return;
     }
-    if (c->size > 1 && peoples[who].cities + my_settlers < 16 && my_settlers < 2 + (peoples[who].cities >> 2)
-        && peoples[who].units < UNITS && find_site(c->spot) != NOWHERE) {
+    if (c->size > 1 && peoples[who].cities + my_settlers < MOST_CITIES && my_settlers < 2 + (peoples[who].cities >> 2)
+        && peoples[who].units < MOST_UNITS && find_site(c->spot) != NOWHERE) {
         c->making = SETTLERS;
         return;
     }
-    if (peoples[who].units < peoples[who].cities * FREE_UNITS && (k + turn & 3) == 0) {
+    if (c->size > 3 && peoples[who].cities >= 3 && my_settlers < (peoples[who].cities < 8 ? 1 : 2) && peoples[who].units < MOST_UNITS
+        && (has[who][WHEEL] || has[who][FARMING] || has[who][MASONRY])) {
+        c->making = SETTLERS;           /* for roads and fields */
+        return;
+    }
+    if (peoples[who].units < peoples[who].cities * FREE_UNITS && peoples[who].units < MOST_UNITS - 2
+        && (k + turn & 3) == 0) {
         c->making = best_unit(k, attacks);      /* one that costs nothing */
         return;
     }
@@ -198,7 +215,7 @@ static void plan_city(unsigned char k)
             return;
         }
     }
-    if (peoples[who].units < UNITS - 2 && upkeep(who) < my_work >> 2) {
+    if (peoples[who].units < MOST_UNITS - 2 && upkeep(who) < my_work >> 2) {
         c->making = best_unit(k, attacks);
         return;
     }
@@ -207,82 +224,87 @@ static void plan_city(unsigned char k)
 
 /* ---- moves ---- */
 
-#include "way.asm"
-unsigned way_to(unsigned spot, unsigned goal);
-
-static const signed char way_x[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
-static const signed char way_y[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
-
 /* A step to the neighbor that is nearest to a goal. When none is nearer than where
  * it stands, it takes the shortest way around, and keeps to it. That takes longer to
  * find, so it is not the rule. Returns 0 when it cannot go. */
 static unsigned char step_to(unsigned char i, unsigned goal)
 {
     register struct unit* u = &units[i];
-    register unsigned char dx, dy, d;
-    unsigned char way, best, best_way = NONE, c, who = PEOPLE_OF(i);
-    unsigned char x = u->spot & WIDE - 1, y = u->spot >> 6, gx = goal & WIDE - 1, gy = goal >> 6;
+    unsigned char way = NONE;
     unsigned at;
 
     if (!(u->state & AROUND)) {
-        best = apart(u->spot, goal) * 3;
-        for (way = 0; way < 8; ++way) {
-            dx = x + way_x[way] - gx;
-            if (dx & 0x80) {
-                dx = -dx;
-            }
-            dy = y + way_y[way] - gy;
-            if (dy & 0x80) {
-                dy = -dy;
-            }
-            d = dx > dy ? (dx << 1) + dx : (dy << 1) + dy;
-            if (d >= best) {
-                continue;
-            }
-            at = beside(u->spot, way);
-            c = ground[at];
-            if (TERRAIN(c) >= HILLS) {
-                ++d;
-            }
-            if (d < best && TERRAIN(c) != WATER && !(c & UNIT && unit_at(at, 1 - who) != NONE)) {
-                best = d;
-                best_way = way;
-            }
-        }
+        way = nearest_way(u->spot, goal, PEOPLE_OF(i));
     }
-    if (best_way == NONE) {
+    if (way == NONE) {
         at = way_to(u->spot, goal);
         if (at == NOWHERE) {
             return 0;
         }
-        for (best_way = 0; beside(u->spot, best_way) != at; ++best_way) {
+        for (way = 0; beside(u->spot, way) != at; ++way) {
         }
         u->state |= AROUND;
     }
-    return !order_move(i, best_way);
+    return !order_move(i, way);
 }
 
 /* Walk while there are moves. */
 static void walk_to(unsigned char i, unsigned goal)
 {
-    while (units[i].kind && units[i].spot != goal && units[i].moves && step_to(i, goal)) {
+    register struct unit* u = &units[i];
+
+    while (u->kind && u->spot != goal && u->moves && step_to(i, goal)) {
     }
+}
+
+/* The own city that settlers go to next: the one they go to already, or one by chance. */
+static unsigned next_city(unsigned char i, unsigned was)
+{
+    unsigned char n, k, who = PEOPLE_OF(i) + 1;
+
+    if (was != NOWHERE && was != units[i].spot && ground[was] & CITY && cities[find_city(was)].owner == who) {
+        return was;
+    }
+    was = NOWHERE;
+    n = chance(peoples[who - 1].cities);
+    for (k = 0; k < CITIES; ++k) {
+        if (cities[k].owner == who && cities[k].spot != units[i].spot) {
+            was = cities[k].spot;
+            if (!n) {
+                break;
+            }
+            --n;
+        }
+    }
+    return was;
 }
 
 static void lead_settlers(unsigned char i)
 {
     register struct unit* u = &units[i];
+    unsigned was = u->goal;
 
+    if (u->state >> 5) {
+        return;                 /* they are at work */
+    }
     if (u->goal == NOWHERE || !worth(u->goal) || chance(16) == 0) {
-        u->goal = find_site(u->spot);
+        u->goal = peoples[PEOPLE_OF(i)].cities < MOST_CITIES ? find_site(u->spot) : NOWHERE;
         u->state &= ~AROUND;
     }
     if (u->goal == NOWHERE) {
-        /* No land here: found one where it is possible at all, or wander. */
+        /* No land here: found one where it is possible at all, or go from city to city,
+         * and make roads and work on the land on the way. Or wander. */
         if (worth(u->spot) && !order_found(i)) {
             return;
         }
-        walk_to(i, homes[roll() & 1]);
+        if ((ground[u->spot] & WORKED && !order_improve(i)) || !order_road(i)) {
+            return;
+        }
+        was = next_city(i, was);
+        walk_to(i, was == NOWHERE ? homes[roll() & PEOPLES - 1] : was);
+        if (u->kind) {
+            u->goal = was;
+        }
         return;
     }
     walk_to(i, u->goal);
@@ -291,73 +313,67 @@ static void lead_settlers(unsigned char i)
     }
 }
 
+/* Whether a soldier that goes to the same place will soon be beside a sector too. */
+static unsigned char friend_comes(unsigned char i, unsigned spot)
+{
+    register struct unit* u;
+    unsigned char k = FIRST(PEOPLE_OF(i)), end = k + UNITS, d;
+
+    u = &units[k];
+    for (; k < end; ++k, ++u) {
+        if (attacks[u->kind] && k != i && !(ground[u->spot] & CITY)) {
+            d = apart(u->spot, spot);
+            if (d > 1 && d < 4) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* Attack a neighbor when it will probably work. Returns whether it did. */
 static unsigned char strike(unsigned char i)
 {
+    register struct unit* u = &units[i];
     unsigned char way, chances, c, who = PEOPLE_OF(i);
     unsigned at;
 
     for (way = 0; way < 8; ++way) {
-        at = beside(units[i].spot, way);
+        at = beside(u->spot, way);
         if (at == NOWHERE) {
             continue;
         }
         c = ground[at];
-        if (c & UNIT && unit_at(at, 1 - who) != NONE) {
+        if (c & UNIT && foreign(at, who)) {
             chances = odds(i, at);
-            if (chances == LIKELY || (chances == OPEN && (alarm || free_soldiers >= ARMY))
-                || (at == target && free_soldiers >= 2 * ARMY)) {      /* a siege wears it down */
+            c = u->kind;
+            if (chances != LIKELY) {
+                if (units[defender(at)].kind == SPEARMEN && (c == CHARIOTS || c == KNIGHTS)) {
+                    continue;           /* spears stop riders */
+                }
+                /* Better with support, but it does not wait for ever. */
+                if (!helpers && !alarm && PEOPLE_OF(i) != BARBARIANS && friend_comes(i, at) && chance(4)) {
+                    continue;
+                }
+            }
+            if (chances == LIKELY || (chances == OPEN && (alarm || free_soldiers >= ARMY || at == prey))
+                || (at == target && free_soldiers >= SIEGE)     /* a siege wears it down */
+                || (at == prey && free_soldiers >= ARMY)) {
                 order_attack(i, way);
                 return 1;
             }
-        } else if (c & CITY && cities[find_city(at)].owner == 2 - who) {
+        } else if (c & CITY && cities[find_city(at)].owner != who + 1) {
             return !order_move(i, way);
         }
     }
     return 0;
 }
 
-static void lead_soldier(unsigned char i)
+/* Go to a place, and fight whoever is beside the way. */
+static void walk_and_strike(unsigned char i, unsigned goal)
 {
     register struct unit* u = &units[i];
-    register struct city* c;
-    unsigned char who = PEOPLE_OF(i), k, d, near;
-    unsigned goal;
 
-    if (foe_near(u->spot, 1) != NONE || (target != NOWHERE && apart(u->spot, target) == 1)) {
-        while (u->kind && u->moves && strike(i)) {
-        }
-        if (!u->kind || !u->moves) {
-            return;
-        }
-    }
-    if (ground[u->spot] & CITY && soldiers_at(u->spot, who) <= wanted_at(u->spot)) {
-        return;                 /* it is needed here */
-    }
-    if (u->health <= HEALTH / 2 && foe_near(u->spot, 2) == NONE) {
-        return;                 /* it rests */
-    }
-    /* A city that lacks soldiers, the nearest one. */
-    near = 255;
-    goal = NOWHERE;
-    c = cities;
-    for (k = 0; k < CITIES; ++k, ++c) {
-        if (c->owner == who + 1) {
-            d = apart(c->spot, u->spot);
-            if (d < near && c->spot != u->spot && soldiers_at(c->spot, who) < wanted_at(c->spot)) {
-                near = d;
-                goal = c->spot;
-            }
-        }
-    }
-    if (goal == NOWHERE && free_soldiers >= ARMY && (attacks[u->kind] > 1 || peoples[who].units > UNITS - 6)) {
-        goal = target;
-    }
-    if (goal == NOWHERE && !(ground[u->spot] & CITY) && peoples[who].cities) {
-        for (c = cities; c->owner != who + 1; ++c) {
-        }
-        goal = c->spot;         /* home */
-    }
     if (goal != u->goal) {
         u->goal = goal;
         u->state &= ~AROUND;
@@ -372,6 +388,87 @@ static void lead_soldier(unsigned char i)
         if (u->moves && strike(i)) {
             return;
         }
+    }
+}
+
+static void lead_soldier(unsigned char i)
+{
+    register struct unit* u = &units[i];
+    register struct city* c;
+    unsigned char who = PEOPLE_OF(i), k, d, near, sent;
+    unsigned goal;
+
+    if (foe_near(u->spot, 1) != NONE || (prey != NOWHERE && apart(u->spot, prey) == 1)
+        || (target != NOWHERE && apart(u->spot, target) == 1)) {
+        while (u->kind && u->moves && strike(i)) {
+        }
+        if (!u->kind || !u->moves) {
+            return;
+        }
+    }
+    if (ground[u->spot] & CITY && soldiers_at(u->spot, who) <= wanted_at(u->spot)) {
+        return;                 /* it is needed here */
+    }
+    if (u->health <= HEALTH / 2 && foe_near(u->spot, 2) == NONE) {
+        return;                 /* it rests */
+    }
+    if (who == BARBARIANS) {
+        walk_and_strike(i, target);
+        return;
+    }
+    /* A city that lacks soldiers, the nearest one. */
+    near = 255;
+    goal = NOWHERE;
+    for (k = 0; k < lacks; ++k) {
+        if (lack_many[k]) {
+            d = apart(cities[lack_city[k]].spot, u->spot);
+            if (d < near) {
+                near = d;
+                goal = cities[lack_city[k]].spot;
+                sent = k;
+            }
+        }
+    }
+    if (near != 255) {
+        --lack_many[sent];
+    }
+    if (goal == NOWHERE && free_soldiers) {
+        goal = prey;
+    }
+    if (goal == NOWHERE && !alarm && free_soldiers >= ARMY && (attacks[u->kind] > 1 || peoples[who].units > MOST_UNITS - 6)) {
+        goal = target;
+    }
+    if (goal == NOWHERE && !(ground[u->spot] & CITY) && peoples[who].cities) {
+        for (c = cities; c->owner != who + 1; ++c) {
+        }
+        goal = c->spot;         /* home */
+    }
+    walk_and_strike(i, goal);
+}
+
+/* Scouts go to where the nearest other people began, then from one to another. */
+static void lead_scouts(unsigned char i)
+{
+    register struct unit* u = &units[i];
+    unsigned char who = PEOPLE_OF(i), k, d, near = 255;
+
+    if (u->goal == NOWHERE) {
+        for (k = 0; k < PEOPLES; ++k) {
+            d = apart(u->spot, homes[k]);
+            if (k != who && d < near) {
+                near = d;
+                u->goal = homes[k];
+            }
+        }
+    }
+    while (u->moves && apart(u->spot, u->goal) > 2) {
+        if (!step_to(i, u->goal)) {
+            break;
+        }
+    }
+    if (u->moves >= MOVE) {     /* it is there, or something is in its way */
+        u->goal = homes[roll() & PEOPLES - 1];
+        u->state &= ~AROUND;
     }
 }
 
@@ -390,9 +487,75 @@ static void think(unsigned char who)
     for (i = FIRST(who); i < end; ++i) {
         if (units[i].kind == SETTLERS) {
             lead_settlers(i);
+        } else if (units[i].kind == SCOUTS) {
+            lead_scouts(i);
         } else if (units[i].kind) {
             lead_soldier(i);
         }
+    }
+}
+
+/* ---- barbarians ---- */
+
+#define LANDINGS 20             /* the first turn with one */
+#define SHORE    5              /* how far from every city */
+
+/* Two or three of them on a coast that the person does not see. */
+static void land_raiders(void)
+{
+    unsigned char tries, i, n, kind;
+    unsigned at, sea;
+
+    for (tries = 0; tries < 60; ++tries) {
+        at = roll() % SPOTS;
+        if (TERRAIN(ground[at]) < GRASS || TERRAIN(ground[at]) == PEAKS || ground[at] & UNIT
+            || near_city(at, SHORE - 1, 0) != NONE || in_sight(at)) {
+            continue;
+        }
+        for (i = 0; i < 8; ++i) {
+            sea = beside(at, i);
+            if (sea != NOWHERE && TERRAIN(ground[sea]) == WATER) {
+                break;
+            }
+        }
+        if (i == 8 || way_to(at, homes[PERSON]) == NOWHERE) {
+            continue;
+        }
+        kind = turn < 60 ? WARRIORS : turn < 100 ? SWORDSMEN : KNIGHTS;
+        for (n = 2 + (roll() & 1); n; --n) {
+            add_unit(BARBARIANS, n == 1 && turn < 60 ? ARCHERS : kind, at);
+        }
+        return;
+    }
+}
+
+/* All that barbarians do in a turn: those on guard fight who comes beside them, and the
+ * others go to the nearest city. */
+static void raid(void)
+{
+    unsigned char i, k, far;
+
+    if (turn >= LANDINGS && (turn & 7) == 4 && peoples[BARBARIANS].units <= ALL_UNITS - RAIDERS - 3) {
+        land_raiders();
+    }
+    survey(BARBARIANS);
+    alarm = 1;                  /* they fear less */
+    for (i = RAIDERS; i < ALL_UNITS; ++i) {
+        if (!units[i].kind) {
+            continue;
+        }
+        if (units[i].state & GUARD) {
+            strike(i);
+            continue;
+        }
+        target = NOWHERE;
+        for (far = 4; far < 128 && target == NOWHERE; far <<= 1) {
+            k = near_city(units[i].spot, far, 0);
+            if (k != NONE) {
+                target = cities[k].spot;
+            }
+        }
+        lead_soldier(i);
     }
 }
 

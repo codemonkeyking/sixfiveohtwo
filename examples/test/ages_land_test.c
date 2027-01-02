@@ -70,10 +70,13 @@ static void units_and_cities_are_found(void)
     EQ(find_unit(1000, 41, 64), 50);
     EQ(find_unit(1000, 0, 40), NONE);
     EQ(find_unit(1000 + 256, 0, 64), NONE);
-    cities[31].spot = 1000;
+    units[ALL_UNITS - 1].spot = 999;
+    units[ALL_UNITS - 1].kind = 1;
+    EQ(find_unit(999, 0, ALL_UNITS), ALL_UNITS - 1);
+    cities[47].spot = 1000;
     EQ(find_city(1000), NONE);
-    cities[31].owner = RIVAL + 1;
-    EQ(find_city(1000), 31);
+    cities[47].owner = RIVAL + 1;
+    EQ(find_city(1000), 47);
     EQ(find_city(999), NONE);
 }
 
@@ -112,9 +115,11 @@ static void every_map_can_be_played(void)
             EQ(TERRAIN(ground[AT(0, k)]), WATER);
             EQ(TERRAIN(ground[AT(63, k)]), WATER);
         }
-        OK(apart(homes[0], homes[1]) >= 20);
-        for (k = 0; k < 2; ++k) {
+        for (k = 0; k < PEOPLES; ++k) {
             at = homes[k];
+            for (n = 0; n < k; ++n) {
+                OK(apart(at, homes[n]) >= 16);
+            }
             EQ(TERRAIN(ground[at]), GRASS);
             n = 0;
             for (rich = 0; rich < 8; ++rich) {
@@ -123,7 +128,9 @@ static void every_map_can_be_played(void)
             OK(n >= 3);         /* with three food each they feed four */
         }
         OK(fill(homes[0]) >= MAINLAND);
-        OK(reached(homes[1]));
+        for (k = 1; k < PEOPLES; ++k) {
+            OK(reached(homes[k]));
+        }
     }
 }
 
@@ -189,15 +196,15 @@ static void what_was_seen_stays(void)
 {
     meadow();
     cities[3].spot = AT(11, 10);
-    cities[3].owner = RIVAL + 1;
+    cities[3].owner = 2 + 1;
     cities[3].size = 5;
     ground[AT(11, 10)] |= CITY;
     look_from(AT(10, 10));
     OK(known(AT(11, 10)) & CITY);
-    EQ(known_city(AT(11, 10)), 5 | 0x80);
+    EQ(known_city(AT(11, 10)), 5 | 2 << 5);
     cities[3].size = 9;
     cities[3].owner = PERSON + 1;
-    EQ(known_city(AT(11, 10)), 5 | 0x80);
+    EQ(known_city(AT(11, 10)), 5 | 2 << 5);
     look_from(AT(10, 10));
     EQ(known_city(AT(11, 10)), 9);
 }
@@ -226,6 +233,24 @@ static void only_the_near_is_in_sight(void)
     EQ(in_sight(AT(63, 11)), 0);
 }
 
+static void others_come_in_sight(void)
+{
+    meadow();
+    units[3].spot = AT(11, 10);
+    units[3].kind = 1;
+    EQ(foe_in_sight(AT(10, 10)), 0);    /* one of the person */
+    units[ALL_UNITS - 1].spot = AT(12, 12);
+    units[ALL_UNITS - 1].kind = 1;
+    EQ(foe_in_sight(AT(10, 10)), 1);
+    EQ(foe_in_sight(AT(9, 10)), 0);
+    far_sight = 1;
+    EQ(foe_in_sight(AT(9, 10)), 1);
+    far_sight = 0;
+    units[32].spot = AT(30, 30);
+    units[32].kind = 1;
+    EQ(foe_in_sight(AT(28, 30)), 1);
+}
+
 static void near_cities_are_found_in_turn(void)
 {
     meadow();
@@ -233,14 +258,14 @@ static void near_cities_are_found_in_turn(void)
     cities[0].owner = PERSON + 1;
     cities[9].spot = AT(12, 13);
     cities[9].owner = RIVAL + 1;
-    cities[31].spot = AT(8, 9);
-    cities[31].owner = PERSON + 1;
+    cities[47].spot = AT(8, 9);
+    cities[47].owner = 3 + 1;
     cities[30].spot = AT(10, 10);       /* nobody's */
     EQ(near_city(AT(10, 11), 2, 0), 0);
     EQ(near_city(AT(10, 11), 2, 1), 9);
-    EQ(near_city(AT(10, 11), 2, 10), 31);
-    EQ(near_city(AT(10, 11), 2, 32), NONE);
-    EQ(near_city(AT(10, 10), 2, 1), 31);
+    EQ(near_city(AT(10, 11), 2, 10), 47);
+    EQ(near_city(AT(10, 11), 2, 48), NONE);
+    EQ(near_city(AT(10, 10), 2, 1), 47);
     EQ(near_city(AT(10, 10), 3, 1), 9);
     EQ(near_city(AT(63, 10), 3, 0), NONE);
     EQ(near_city(AT(0, 0), 3, 0), NONE);
@@ -336,6 +361,7 @@ int main(void)
     RUN(sight_ends_at_the_edges);
     RUN(what_was_seen_stays);
     RUN(only_the_near_is_in_sight);
+    RUN(others_come_in_sight);
     RUN(near_cities_are_found_in_turn);
     RUN(a_row_is_seen_at_once);
     RUN(all_look_around);

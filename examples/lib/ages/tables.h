@@ -1,6 +1,6 @@
-/* tables.h: the numbers and names of ages. The first guess for the numbers came from
+/* tables.h: the numbers of ages. names.h has the names. The first guess for the numbers came from
  * C-evo (NOTICE), and games of the machine against itself have changed them. The
- * tree, the names and what each thing gives were made for this game. */
+ * tree and what each thing gives were made for this game. */
 
 /* ---- what a city can build ---- */
 
@@ -13,22 +13,19 @@
 #define CATAPULTS 7
 #define KNIGHTS   8
 #define MUSKETEERS 9
-#define FIRST_BUILDING 10
-#define GRANARY   10
-#define WALLS     11
-#define LIBRARY   12
-#define MILL      13
-#define AQUEDUCT  14
-#define LAST_ITEM 14
+#define SCOUTS    10
+#define FIRST_BUILDING 11
+#define GRANARY   11
+#define WALLS     12
+#define LIBRARY   13
+#define MILL      14
+#define AQUEDUCT  15
+#define LAST_ITEM 15
 
-static const char* const item_name[LAST_ITEM + 1] = {
-    "nothing", "settlers", "warriors", "archers", "spearmen", "chariots", "swordsmen", "catapults", "knights",
-    "musketeers", "granary", "walls", "library", "mill", "aqueduct"
-};
-static const unsigned char item_cost[LAST_ITEM + 1] = { 0, 20, 10, 20, 20, 30, 30, 40, 50, 50, 40, 40, 60, 80, 60 };
-static const unsigned char attacks[FIRST_BUILDING] = { 0, 0, 1, 2, 1, 3, 4, 6, 5, 4 };
-static const unsigned char defends[FIRST_BUILDING] = { 0, 1, 1, 2, 3, 1, 2, 1, 3, 5 };
-static const unsigned char paces[FIRST_BUILDING] = { 0, 1, 1, 1, 1, 2, 1, 1, 2, 1 };
+static const unsigned char item_cost[LAST_ITEM + 1] = { 0, 20, 10, 20, 20, 30, 30, 40, 50, 50, 10, 40, 40, 60, 80, 60 };
+static const unsigned char attacks[FIRST_BUILDING] = { 0, 0, 1, 2, 1, 3, 4, 6, 5, 4, 0 };
+static const unsigned char defends[FIRST_BUILDING] = { 0, 1, 1, 2, 3, 1, 2, 1, 3, 5, 1 };
+static const unsigned char paces[FIRST_BUILDING] = { 0, 1, 1, 1, 1, 2, 1, 1, 2, 1, 2 };
 
 /* ---- discoveries, in the order of the history of technology ---- */
 
@@ -54,11 +51,6 @@ static const unsigned char paces[FIRST_BUILDING] = { 0, 1, 1, 1, 1, 2, 1, 1, 2, 
 #define STEAM     20
 #define DISCOVERIES 20
 
-static const char* const discovery_name[DISCOVERIES + 1] = {
-    "nothing", "archery", "farming", "herding", "masonry", "pottery", "sails", "wheel", "bronze", "writing", "iron",
-    "geometry", "aqueducts", "water mill", "paper", "printing", "stirrup", "gunpowder", "compass", "lenses",
-    "steam engine"
-};
 static const unsigned char needs[DISCOVERIES + 1][3] = {
     { 0, 0, 0 },
     { 0, 0, 0 },                                /* archery */
@@ -86,7 +78,7 @@ static const unsigned char needs[DISCOVERIES + 1][3] = {
 
 /* The discovery that an item needs. */
 static const unsigned char item_needs[LAST_ITEM + 1] = {
-    0, 0, 0, ARCHERY, BRONZE, WHEEL, IRON, GEOMETRY, STIRRUP, GUNPOWDER, POTTERY, MASONRY, WRITING, WATERMILL,
+    0, 0, 0, ARCHERY, BRONZE, WHEEL, IRON, GEOMETRY, STIRRUP, GUNPOWDER, 0, POTTERY, MASONRY, WRITING, WATERMILL,
     AQUEDUCTS
 };
 
@@ -99,6 +91,9 @@ static const unsigned char item_needs[LAST_ITEM + 1] = {
 #define X_SEA     6
 #define X_SIGHT   7
 #define X_END     8
+#define X_ROADS   9               /* what settlers can do */
+#define X_FIELDS  10
+#define X_MINES   11
 static const unsigned char extra_of[DISCOVERIES + 1] = {
     0, 0, X_GRASS, X_PLAIN, 0, 0, X_FISH, 0, 0, 0, 0, 0, 0, 0, X_PAPER, X_PRINT, 0, 0, X_SEA, X_SIGHT, X_END
 };
@@ -110,7 +105,8 @@ static const unsigned char extra_of[DISCOVERIES + 1] = {
 static const unsigned char base_food[16] = { 0, 1, 3, 1, 0, 1, 1, 0, 0, 1, 5, 3, 0, 1, 1, 0 };
 static const unsigned char base_work[16] = { 0, 0, 0, 1, 1, 2, 2, 1, 0, 0, 0, 1, 3, 4, 4, 3 };
 static const unsigned char base_know[16] = { 0, 2, 1, 1, 1, 1, 0, 0, 0, 4, 1, 1, 1, 1, 0, 0 };
-static const unsigned char paths[8] = { 0, 0, 1, 1, 1, 2, 2, 3 };       /* moves that a step takes */
+#define MOVE 3                  /* moves are counted in thirds, and a step on a road takes one */
+static const unsigned char paths[8] = { 0, 0, 3, 3, 3, 6, 6, 9 };       /* what a step takes */
 static const unsigned char shelter[8] = { 0, 8, 8, 8, 8, 10, 12, 14 };  /* and defense, of 8 */
 
 #define EATS        2           /* a citizen */
@@ -120,13 +116,6 @@ static const unsigned char shelter[8] = { 0, 8, 8, 8, 8, 10, 12, 14 };  /* and d
 #define full_store(size) (8 + 4 * (size))
 #define FREE_UNITS  2           /* for each city */
 #define HEALTH      10
+#define HEALS       2           /* in a turn without a move, and in a city twice that */
 #define TURNS       200
-
-/* ---- cities by name ---- */
-
-static const char* const town_names[32] = {
-    "Riverside", "Oakford", "Millbrook", "Stonegate", "Ashby", "Fairhaven", "Westmere", "Longmeadow", "Highcliff",
-    "Redfield", "Harbor", "Thornbury", "Elmswell", "Kingsmoor", "Larkhill", "Winterton",
-    "Tamurel", "Oshkara", "Belnoor", "Ixandra", "Varduin", "Sorrat", "Quellan", "Mirazad", "Hadrune", "Zephira",
-    "Ulmesh", "Corvane", "Nadirra", "Pelloc", "Yssenay", "Dorvath"
-};
+#define REWARD      10          /* gold for who beats a barbarian */

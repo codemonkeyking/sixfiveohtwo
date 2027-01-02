@@ -372,10 +372,19 @@ fn the_registers_agree() {
 fn the_functions_are_there() {
     let functions = prototypes(&header("examples/lib/mcc/six.h"));
     assert!(functions.len() > 50, "{functions:?}");
-    let tools = prototypes(&header("examples/lib/mcc/sixsys.h"));
-    assert!(!tools.is_empty());
-    for (name, declared) in &tools {
-        assert_eq!(functions.get(name), Some(declared));
+    for small in ["sixsys", "sixpage"] {
+        let part = prototypes(&header(&format!("examples/lib/mcc/{small}.h")));
+        assert!(!part.is_empty());
+        for (name, declared) in &part {
+            assert_eq!(functions.get(name), Some(declared), "{small}");
+        }
+    }
+    let macros = header("examples/lib/mcc/six.def");
+    for line in header("examples/lib/mcc/sixpage.def").lines() {
+        assert!(
+            !line.starts_with("#define") || macros.contains(line),
+            "{line}"
+        );
     }
     let code = header("examples/src/lib/six.asm") + &header("examples/src/lib/sixsys.asm");
     let guide = fs::read_to_string(repository().join("docs/six-h.md")).unwrap();
