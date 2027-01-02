@@ -2,7 +2,7 @@
  *
  *   /$ ages
  *
- * One person leads a people against another one that the machine leads. Settlers
+ * One person leads a people against three that the machine leads, and barbarians. Settlers
  * found cities, which grow by the land around them and build units and buildings.
  * Discoveries lead from archery to the steam engine, and who makes that one first
  * has won. ? shows the keys.
@@ -13,9 +13,8 @@
  * Here are the screen, the keys and the files. */
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <six.h>
+#include <sixpage.h>
 #include <pics.h>
 #include <text.h>
 #include "../lib/ages/land.h"
@@ -28,23 +27,24 @@
 #define PANELY  160
 #define PAGE    2               /* the bank that is shown */
 
-/* Pictures: seven kinds of land after a black one, what is rich, the cursor, then the
- * same eleven for each people. */
+/* Pictures: seven kinds of land after a black one, what is rich, the cursor, five of
+ * worked land and 31 of roads, which only draw.asm names, then the same twelve for each
+ * people. */
 #define P_RICH   8
 #define P_CURSOR 9
-#define P_UNITS  9              /* and the kind */
-#define P_CITY   19
-#define P_GUARD  20
-#define P_PEOPLE 11
+#define P_UNITS  45             /* and the kind */
+#define P_CITY   56
+#define P_GUARD  57
+#define P_PEOPLE 12
 
-/* Colors: three rows of the palette for the pictures, then those of the text. */
+/* Colors: a row of the palette for the land and one for each people, then those of the
+ * text. */
 #define C_LAND   0x40
-#define C_PAPER  112
-#define C_TEXT   113
-#define C_TITLE  114
-#define C_NEWS   115
-#define C_DIM    116
-#define COLORS   53
+#define C_PAPER  160
+#define C_TEXT   161
+#define C_TITLE  162
+#define C_NEWS   163
+#define C_DIM    164
 
 static unsigned here;           /* the cursor */
 static unsigned char camx, camy;
@@ -127,66 +127,18 @@ static unsigned char words(unsigned char line)
 /* ---- the map ---- */
 
 static unsigned char sight[WIDE];       /* which sectors of the row are in sight */
+static unsigned char row_known[SEENX], row_city[SEENX];
+/* The pictures of each people: where its units begin, and its city. */
+static const unsigned char people_units[PEOPLES + 1] = {
+    P_UNITS, P_UNITS + P_PEOPLE, P_UNITS + 2 * P_PEOPLE, P_UNITS + 3 * P_PEOPLE, P_UNITS + 4 * P_PEOPLE
+};
+static const unsigned char people_city[PEOPLES] = {
+    P_CITY, P_CITY + P_PEOPLE, P_CITY + 2 * P_PEOPLE, P_CITY + 3 * P_PEOPLE
+};
 
 /* Some sectors of a row of the map. */
-static void draw_row(unsigned char y, unsigned char from, unsigned char n)
-{
-    static unsigned char line[SEENX];
-    static unsigned spot, x;            /* faster than on the stack */
-    static unsigned char count, i, size, looked;
-    register unsigned char c, g, to;
-
-    spot = row_of(y) + from;
-    x = (unsigned)(from - camx) << 4;
-    to = y - camy << 4;
-    mm_fetch(line, STORE, KNOWN + spot, n);
-    looked = 0;
-    for (count = 0; count < n; ++count) {
-        c = line[count];
-        pic_put(TERRAIN(c), x, to);
-        if (c & (CITY | RICH)) {
-            if (c & CITY) {
-                size = known_city(spot);
-                pic_put(P_CITY + (size & 0x80 ? P_PEOPLE : 0), x, to);
-            } else {
-                pic_put(P_RICH, x, to);
-            }
-        }
-        g = c ? ground[spot] : 0;
-        if (g & UNIT && (!looked || sight[from])) {
-            if (c & CITY) {
-                i = size & 0x80 ? UNITS : 0;
-            } else {
-                i = hand != NONE && units[hand].spot == spot ? hand : find_unit(spot, 0, 2 * UNITS);
-            }
-            /* The person's own are always in sight, so only a rival needs a look. */
-            if (i >= UNITS && !looked) {
-                looked = 1;
-                if (n > 1) {
-                    sight_row(y, sight);
-                } else {
-                    sight[from] = in_sight(spot);
-                }
-            }
-            if (i < UNITS || sight[from]) {
-                pic_put(c & CITY ? P_GUARD : (i >= UNITS ? P_UNITS + P_PEOPLE : P_UNITS) + units[i].kind, x, to);
-            }
-        }
-        if (spot == here) {
-            pic_put(P_CURSOR, x, to);
-        }
-        if (c & CITY) {                 /* its size, over the cursor */
-            size &= 31;
-            text[0] = size > 9 ? '1' : ' ';
-            text[1] = '0' + (size > 9 ? size - 10 : size);
-            text[2] = 0;
-            text_small(x + 8, to + 10, text, C_TEXT);
-        }
-        ++spot;
-        ++from;
-        x += 16;
-    }
-}
+#include "../lib/ages/draw.asm"
+void draw_row(unsigned char y, unsigned char from, unsigned char n);
 
 static void draw_map(void)
 {
@@ -252,10 +204,51 @@ static unsigned char follow(void)
 
 /* ---- the panel ---- */
 
-static const char* const terrain_name[8] = {
-    "unknown", "water", "grass", "plain", "desert", "forest", "hills", "mountains"
-};
 #define plural(n) ((n) == 1 ? "" : "s")
+
+/* What a unit of the person is busy with, behind its name. */
+static char* doing(unsigned char i)
+{
+    static char what[20];
+    unsigned char job = job_of(i);
+    char* name = "fields";
+
+    if (job == J_REST) {
+        return ": resting";
+    }
+    if (is_sent(&units[i])) {
+        return ": going";
+    }
+    if (units[i].state & GUARD) {
+        return ": on guard";
+    }
+    if (!job) {
+        return "";
+    }
+    if (job >= J_ROAD - 1) {
+        name = "road";
+        job -= J_ROAD - 2;
+    } else if (TERRAIN(ground[units[i].spot]) >= HILLS) {
+        name = "mine";
+    }
+    sprintf(what, ": %s, %d turn%s", name, job, plural(job));
+    return what;
+}
+
+/* Its moves, whole ones and thirds, and its health. */
+static void tell_state(unsigned char i, unsigned char land)
+{
+    unsigned char n = units[i].moves / MOVE, part_of = units[i].moves % MOVE;
+
+    strcpy(text, "moves ");
+    if (n || !part_of) {
+        sprintf(text + 6, "%d ", n);
+    }
+    if (part_of) {
+        sprintf(text + strlen(text), "%d/%d ", part_of, MOVE);
+    }
+    sprintf(text + strlen(text), " health %d/%d  on %s", units[i].health, HEALTH, terrain_name(land));
+}
 
 static char* keys_shown;                /* the last line, or 0 when it has another text */
 static unsigned char title_of;          /* the unit in the hand that the first line names, and 1, or 0 */
@@ -273,44 +266,60 @@ static void show_sector(void)
         text_line(L_WHAT, "Unknown land", C_TEXT);
         text_line(L_MORE, "", C_TEXT);
     } else {
-        i = hand != NONE ? hand : ground[here] & UNIT && in_sight(here) ? find_unit(here, 0, 2 * UNITS) : NONE;
+        i = hand != NONE ? hand : ground[here] & UNIT && in_sight(here) ? find_unit(here, 0, ALL_UNITS) : NONE;
         if (c & CITY) {
             k = find_city(here);
         }
         t = c & 15;
         if (k != NONE && cities[k].owner == PERSON + 1 && hand == NONE) {
+            if (cities[k].stale) {
+                choose_land(k);
+            }
             sprintf(text, "%s, %d citizen%s", city_name(k), cities[k].size, plural(cities[k].size));
             text_line(L_WHAT, text, C_TITLE);
             sprintf(text, "food +%d  work %d  knowledge %d  %s", cities[k].gain_food - cities[k].size * EATS,
-                    cities[k].gain_work, cities[k].gain_know, cities[k].making ? item_name[cities[k].making] : "idle");
+                    cities[k].gain_work, cities[k].gain_know, cities[k].making ? item_name(cities[k].making) : "idle");
             if (cities[k].gain_food < cities[k].size * EATS) {
                 sprintf(text, "food -%d  work %d  knowledge %d  %s", cities[k].size * EATS - cities[k].gain_food,
                         cities[k].gain_work, cities[k].gain_know,
-                        cities[k].making ? item_name[cities[k].making] : "idle");
+                        cities[k].making ? item_name(cities[k].making) : "idle");
             }
             keys = "{Return} open the city {w} next unit {E} end";
         } else if (c & CITY && hand == NONE) {
             i = known_city(here);
-            sprintf(text, "%s, a city of the rival", k == NONE ? "Ruins" : city_name(k));
+            if (i >> 5) {
+                sprintf(text, "%s, of the %s", k == NONE ? "Ruins" : city_name(k), people_name(i >> 5));
+            } else {
+                strcpy(text, "Ruins of your city");
+            }
             text_line(L_WHAT, text, C_TITLE);
             sprintf(text, "size %d when it was last seen", i & 31);
         } else if (i != NONE) {
             if (hand == NONE || title_of != hand + 1) {
-                sprintf(text, i < UNITS ? "Your %s" : "%s of the rival", item_name[units[i].kind]);
+                if (i < UNITS) {
+                    sprintf(text, units[i].state & VETERAN ? "Your veteran %s%s" : "Your %s%s", item_name(units[i].kind),
+                            doing(i));
+                } else {
+                    sprintf(text, "%s of the %s", item_name(units[i].kind), people_name(PEOPLE_OF(i)));
+                }
                 capital();
                 text_line(L_WHAT, text, C_TITLE);
                 titled = 1;
             }
-            sprintf(text, "moves %d  health %d  on %s", units[i].moves, units[i].health, terrain_name[TERRAIN(t)]);
+            tell_state(i, TERRAIN(t));
             if (i < UNITS) {
-                keys = units[i].kind == SETTLERS ? "{B} found a city {m} move {E} end {?} help"
-                                                 : "{m} move {g} guard {s} skip {w} next {?} help";
+                keys = units[i].kind == SETTLERS ? "{B} found {O} road {I} improve {G} go {?} help"
+                     : units[i].health < HEALTH ? "{m} move {G} go {r} rest {g} guard {w} next"
+                                                : "{m} move {G} go {g} guard {s} skip {w} next";
             }
         } else {
-            sprintf(text, "%s%s", terrain_name[TERRAIN(t)], t & RICH ? ", rich" : "");
+            sprintf(text, "%s%s%s%s", terrain_name(TERRAIN(t)), t & RICH ? ", rich" : "",
+                    !(c & FIXED) ? "" : TERRAIN(t) >= HILLS ? ", mine" : ", fields", road_at(here) ? ", road" : "");
             capital();
             text_line(L_WHAT, text, C_TITLE);
-            sprintf(text, "%d food, %d work, %d knowledge", foods[PERSON][t], works[PERSON][t], knows[PERSON][t]);
+            use_people(PERSON);
+            t = KIND(c);
+            sprintf(text, "%d food, %d work, %d knowledge", gives[G_FOOD][t], gives[G_WORK][t], gives[G_KNOW][t]);
         }
         text_line(L_MORE, text, C_TEXT);
     }
@@ -333,11 +342,13 @@ static void show_learning(void)
     unsigned char d = peoples[PERSON].learning;
 
     if (d) {
-        sprintf(text, "Learning: %s, %u of %u", discovery_name[d], peoples[PERSON].knowledge, know_cost(d));
+        sprintf(text, "Learning %s, %u/%u", discovery_name(d), peoples[PERSON].knowledge, know_cost(d));
     } else {
         strcpy(text, "Nothing is studied. {T} chooses");
     }
     text_line(L_LEARN, text, C_TEXT);
+    sprintf(text, "%u gold", peoples[PERSON].gold);
+    text_right(L_LEARN, text, C_TITLE);
 }
 
 static void draw_panel(void)
@@ -401,12 +412,6 @@ static void go_there(unsigned spot)
 
 /* ---- orders ---- */
 
-static const char* const reasons[E_PEACE + 1] = {
-    "", "There are no settlers of yours here", "Another city is too close", "No city can stand here",
-    "You have as many cities as you can", "The land ends here", "There is water", "It has no moves left",
-    "Settlers do not fight"
-};
-
 /* Draw what is in sight from one sector and not from another one: all of it, or only
  * where units are. */
 static void draw_beyond(unsigned spot, unsigned other, unsigned char all)
@@ -448,43 +453,142 @@ static void take_hand(unsigned char i)
 {
     hand = i;
     if (i != NONE) {
-        units[i].state &= ~(GUARD | SKIP);
+        recall(i);
         go_there(units[i].spot);
         draw_spot(here);
     }
 }
 
+/* What helps one of the two in a battle, as a line of the panel. */
+static void tell_helps(unsigned char line, char* whom, unsigned spot)
+{
+    strcpy(text, whom);
+    if (helpers) {
+        sprintf(text + strlen(text), " %d beside them,", helpers);
+    }
+    if (helps & H_VETERAN) {
+        strcat(text, " veterans,");
+    }
+    if (helps & H_GROUND) {
+        sprintf(text + strlen(text), " %s,", terrain_name(TERRAIN(ground[spot])));
+    }
+    if (helps & H_WALLS) {
+        strcat(text, " walls,");
+    }
+    if (helps & H_SPEARS) {
+        strcat(text, " spears,");
+    }
+    if (!helps && !helpers) {
+        strcat(text, " nothing,");
+    }
+    text[strlen(text) - 1] = 0;
+    text_line(line, text, C_TEXT);
+}
+
+/* The health of a unit as a bar at the end of a line. */
+#define BARX 240
+#define POINT 8                 /* as wide as one of health */
+static void draw_bar(unsigned char line, unsigned char i)
+{
+    unsigned char y = PANELY + line * 8 + 1, n, full;
+
+    full = units[i].kind ? units[i].health * POINT : 0;
+    for (n = 0; n < 6; ++n, ++y) {
+        if (full) {
+            mm_fill(PAGE, y * 320u + BARX, full, line == L_WHAT ? C_NEWS : C_TITLE);
+        }
+        if (full < HEALTH * POINT) {
+            mm_fill(PAGE, y * 320u + BARX + full, HEALTH * POINT - full, C_DIM);
+        }
+    }
+}
+
+/* Wait for a fifth of a second, or not at all after a key, which does nothing else. */
+static unsigned char hurried;
+
+static void pause(void)
+{
+    unsigned char n;
+
+    for (n = 12; n && !hurried; --n) {
+        k_wait(1);              /* k_frame shows the page, but takes no time */
+        k_frame();
+        ++waited;
+        if (KEYLAT & 0x80) {
+            KEYLAT = 0;
+            hurried = 1;
+        }
+    }
+}
+
+/* The battle, a round at a time: at most nine, so it takes less than three seconds. */
+static void show_battle(void)
+{
+    unsigned char over_now;
+
+    hurried = 0;
+    sprintf(text, "Your %s", item_name(units[fighter].kind));
+    text_line(L_WHAT, text, C_TITLE);
+    sprintf(text, "%s of the %s", item_name(units[foe].kind), people_name(PEOPLE_OF(foe)));
+    capital();
+    text_line(L_MORE, text, C_TITLE);
+    news("");
+    draw_bar(L_WHAT, fighter);
+    draw_bar(L_MORE, foe);
+    do {
+        pause();
+        over_now = fight_round();
+        draw_bar(L_WHAT, fighter);
+        draw_bar(L_MORE, foe);
+    } while (!over_now);
+    pause();
+}
+
 /* What the unit in the hand does when it is told to attack. */
 static void attack(unsigned char way)
 {
-    static const char* const chances[3] = { "likely to be won", "open", "likely to be lost" };
+    static const char* const chances[3] = { "likely won", "open", "likely lost" };
     unsigned spot = beside(units[hand].spot, way);
-    unsigned char d = defender(spot, RIVAL), kind = units[hand].kind, key;
+    unsigned char d = defender(spot), kind = units[hand].kind, key, wild = PEOPLE_OF(d) == BARBARIANS;
+    unsigned char chance_of = odds(hand, spot);
 
+    title_of = 0;
     news_shown = 1;
-    sprintf(text, "Attack %s?", item_name[units[d].kind]);
+    tell_helps(L_WHAT, "For you:", spot);
+    helps = foe_helps;
+    helpers = 0;
+    tell_helps(L_MORE, "For them:", spot);
+    sprintf(text, "Attack %s?", item_name(units[d].kind));
     text_line(L_NEWS, text, C_NEWS);
-    sprintf(text, "%s, y or n", chances[odds(hand, spot)]);
+    sprintf(text, "%s, y or n", chances[chance_of]);
     text_right(L_NEWS, text, C_NEWS);
     key = wait_key();
     if (key != 'y' && key != 'Y') {
         news("");
+        show_sector();
         return;
     }
-    order_attack(hand, way);
+    begin_attack(hand, way);
+    show_battle();
     changed = 1;
     if (units[hand].kind) {
-        sprintf(text, "Your %s have won", item_name[kind]);
+        sprintf(text, "Your %s have won", item_name(kind));
+        if (wild) {
+            sprintf(text, "Your %s have won %d gold", item_name(kind), REWARD);
+        }
         if (!units[hand].moves) {
             hand = NONE;
         }
     } else {
-        sprintf(text, "Your %s have lost", item_name[kind]);
+        sprintf(text, "Your %s have lost", item_name(kind));
         hand = NONE;
     }
     news(text);
     draw_spot(spot);
     draw_spot(here);
+    if (wild) {
+        show_learning();                /* and the gold */
+    }
     show_sector();
 }
 
@@ -492,15 +596,19 @@ static void move_hand(unsigned char way)
 {
     register struct unit* u = &units[hand];
     unsigned from = here;
-    unsigned char error, k, lost = peoples[RIVAL].cities;
+    unsigned char error, k, other = NONE;
 
+    k = beside(from, way) == NOWHERE ? NONE : find_city(beside(from, way));
+    if (k != NONE && cities[k].owner != PERSON + 1) {
+        other = cities[k].owner - 1;
+    }
     error = order_move(hand, way);
     if (error == E_FOE) {
         attack(way);
         return;
     }
     if (error) {
-        news(reasons[error]);
+        news(reason(error));
         return;
     }
     news("");
@@ -513,12 +621,16 @@ static void move_hand(unsigned char way)
     }
     draw_beyond(here, from, 1);
     draw_beyond(from, here, 0);
-    if (peoples[RIVAL].cities != lost) {
+    if (other != NONE) {
         k = find_city(here);
         if (k == NONE) {
             news("The city is destroyed");
+            draw_map();                 /* roads led to it */
+            if (has_fallen(other)) {
+                sprintf(text, "The %s are gone", people_name(other));
+                news(text);
+            }
         } else {
-            choose_land(k);
             sprintf(text, "You have taken %s", city_name(k));
             news(text);
         }
@@ -539,24 +651,114 @@ static unsigned char unit_here(void)
     return i;
 }
 
+/* Settlers under the cursor: those in the hand, or those that can still do something. */
+static unsigned char settlers_here(unsigned char i)
+{
+    unsigned char found = NONE;
+
+    if (i != NONE && units[i].kind == SETTLERS) {
+        return i;
+    }
+    for (i = find_unit(here, 0, UNITS); i != NONE; i = find_unit(here, i + 1, UNITS)) {
+        if (units[i].kind == SETTLERS && (found == NONE || units[i].moves)) {
+            found = i;
+        }
+    }
+    return found;
+}
+
+/* A road, or fields or a mine. */
+static void work_here(unsigned char i, unsigned char key)
+{
+    unsigned char error = E_WORKERS;
+
+    i = settlers_here(i);
+    if (i != NONE) {
+        error = key == 'O' ? order_road(i) : order_improve(i);
+    }
+    if (error) {
+        news(reason(error));
+    } else {
+        changed = 1;
+        news(key == 'O' ? "They make a road" : TERRAIN(ground[here]) >= HILLS ? "They dig a mine" : "They make fields");
+    }
+    show_sector();
+}
+
+/* The unit in the hand rests, or the first one here that is hurt. */
+static void rest_here(unsigned char i)
+{
+    unsigned char error;
+
+    if (i == NONE) {
+        for (i = find_unit(here, 0, UNITS); i != NONE && units[i].health >= HEALTH; i = find_unit(here, i + 1, UNITS)) {
+        }
+    }
+    error = i == NONE ? E_HEALTHY : order_rest(i);
+    if (error) {
+        news(find_unit(here, 0, UNITS) == NONE ? "No unit of yours is here" : reason(error));
+    } else {
+        changed = 1;
+        news("It rests until it is healthy");
+    }
+    show_sector();
+}
+
+/* Ask for a place, and send the unit in the hand there, or one that is here. */
+static void send(unsigned char i)
+{
+    unsigned char key, way, why;
+    unsigned spot;
+
+    if (i == NONE) {
+        i = unit_here();
+    }
+    if (i == NONE) {
+        news("No unit here can move");
+        show_sector();
+        return;
+    }
+    show_sector();
+    news("Where to? {Return} sends it, {Esc} not");
+    do {
+        key = wait_key();
+        way = way_of(key);
+        if (way != NONE) {
+            spot = beside(here, way);
+            if (spot != NOWHERE) {
+                go_there(spot);
+            }
+        }
+    } while (key != KEY_RET && key != KEY_ESC);
+    news("");
+    if (key == KEY_RET) {
+        why = order_go(i, here);
+        news(why ? reason(why) : "It is on its way");
+        changed = 1;
+    }
+    go_there(units[i].spot);
+    if (key == KEY_RET) {
+        draw_map();                     /* it has seen land on its way */
+    }
+}
+
 static void found_here(void)
 {
     unsigned char i, error = E_SETTLERS;
 
-    for (i = find_unit(here, 0, UNITS); i != NONE && units[i].kind != SETTLERS; i = find_unit(here, i + 1, UNITS)) {
-    }
+    i = settlers_here(NONE);
     if (i != NONE) {
         error = order_found(i);
     }
     if (error) {
-        news(reasons[error]);
+        news(reason(error));
         return;
     }
     changed = 1;
     i = find_city(here);
     choose_land(i);
     look_from(here);
-    draw_spot(here);
+    draw_map();                         /* roads beside it lead to it now */
     sprintf(text, "%s is founded", city_name(i));
     news(text);
     show_sector();
@@ -658,11 +860,22 @@ static void play(void)
             if (i == NONE) {
                 news("No unit here waits for orders");
             } else {
+                recall(i);
                 units[i].state |= key == 's' ? SKIP : GUARD;
                 changed = 1;
-                news(key == 's' ? "It waits for the next turn" : "It guards until a rival comes");
+                news(key == 's' ? "It waits for the next turn" : "It guards until somebody comes");
             }
             show_sector();
+            break;
+        case 'r':
+            rest_here(i);
+            break;
+        case 'G':
+            send(i);
+            break;
+        case 'O':
+        case 'I':
+            work_here(i, key);
             break;
         case 'B':
             found_here();
@@ -708,37 +921,82 @@ static void play(void)
 
 #pragma paged
 
-static const unsigned char colors[COLORS][3] = {
+static const unsigned char colors[32][3] = {
     { 0, 0, 0 }, { 0, 0, 0 }, { 24, 60, 130 }, { 70, 120, 190 }, { 84, 150, 60 }, { 62, 120, 48 },
     { 130, 190, 90 }, { 196, 180, 96 }, { 160, 144, 70 }, { 226, 204, 140 }, { 244, 228, 176 }, { 20, 70, 36 },
     { 40, 104, 50 }, { 112, 76, 44 }, { 140, 140, 146 }, { 255, 255, 255 },
-    { 0, 0, 0 }, { 0, 0, 0 }, { 236, 188, 150 }, { 60, 110, 230 }, { 34, 66, 160 }, { 200, 208, 220 },
+    { 0, 0, 0 }, { 0, 0, 0 }, { 236, 188, 150 }, { 0, 0, 0 }, { 0, 0, 0 }, { 200, 208, 220 },
     { 130, 88, 48 }, { 240, 236, 224 }, { 150, 100, 60 }, { 104, 66, 40 }, { 0, 0, 0 }, { 0, 0, 0 },
-    { 0, 0, 0 }, { 176, 82, 50 }, { 20, 30, 70 }, { 255, 255, 255 },
-    { 0, 0, 0 }, { 0, 0, 0 }, { 236, 188, 150 }, { 220, 60, 40 }, { 140, 30, 24 }, { 200, 208, 220 },
-    { 130, 88, 48 }, { 240, 236, 224 }, { 150, 100, 60 }, { 104, 66, 40 }, { 0, 0, 0 }, { 0, 0, 0 },
-    { 0, 0, 0 }, { 176, 82, 50 }, { 255, 220, 200 }, { 40, 0, 0 },
+    { 0, 0, 0 }, { 176, 82, 50 }, { 0, 0, 0 }, { 0, 0, 0 }
+};
+static const unsigned char text_colors[5][3] = {
     { 18, 22, 34 }, { 232, 232, 220 }, { 250, 206, 90 }, { 130, 214, 150 }, { 150, 158, 178 }
+};
+/* Each people: its color, the same in the shade, and which parts of its mark are
+ * bright: 1 the corners, 2 the edges, 4 the middle and 8 the frame. */
+static const unsigned char people_colors[PEOPLES + 1][7] = {
+    { 60, 110, 230, 34, 66, 160, 7 }, { 220, 60, 40, 140, 30, 24, 8 }, { 240, 200, 40, 164, 124, 16, 5 },
+    { 176, 84, 214, 104, 44, 134, 6 }, { 96, 96, 84, 54, 54, 46, 4 }
 };
 static const char picture_file[] = "/lib/ages/pictures";
 static FILE* disk;
 static unsigned char shell_color;
 
+static void set_color(unsigned char slot, const unsigned char* rgb)
+{
+    static unsigned char rgba[4];
+
+    memcpy(rgba, rgb, 3);
+    rgba[3] = 255;
+    k_setpal(slot, rgba);
+}
+
+static void set_colors(void)
+{
+    static const unsigned char parts[4] = { 10, 11, 15, 14 };
+    static const unsigned char shade[2][3] = { { 24, 20, 30 }, { 255, 250, 236 } };
+    unsigned char i, who, row;
+
+    for (i = 0; i < 32; ++i) {
+        set_color(C_LAND + i, colors[i]);
+    }
+    for (who = 0; who <= PEOPLES; ++who) {
+        row = C_LAND + 0x10 + (who << 4);
+        for (i = 0; i < 16; ++i) {
+            set_color(row + i, colors[16 + i]);
+        }
+        set_color(row + 3, people_colors[who]);
+        set_color(row + 4, people_colors[who] + 3);
+        for (i = 0; i < 4; ++i) {
+            set_color(row + parts[i], shade[(people_colors[who][6] >> i & 1)]);
+        }
+    }
+    for (i = 0; i < 5; ++i) {
+        set_color(C_PAPER + i, text_colors[i]);
+    }
+}
+
 /* Read the pictures, and show an empty page. Returns 0 when they are not there. */
 static unsigned char open_screen(void)
 {
     static unsigned char packed[128];
-    static unsigned char rgba[4];
-    unsigned char i, good = 1;
+    unsigned char i, who, good = 1;
 
+    if (!load_names()) {
+        puts("ages: cannot read /lib/ages/names");
+        return 0;
+    }
     disk = fopen(picture_file, "r");
     if (disk) {
         good = fread(packed, 1, 2, disk) == 2;
         for (i = 0; i <= P_GUARD && good; ++i) {
             good = fread(packed, 1, sizeof(packed), disk) == sizeof(packed);
-            pic_load(i, packed, i > P_CURSOR ? C_LAND + 0x10 : C_LAND);
-            if (i > P_CURSOR) {
-                pic_load(i + P_PEOPLE, packed, C_LAND + 0x20);
+            if (i <= P_UNITS) {
+                pic_load(i, packed, C_LAND);
+                continue;
+            }
+            for (who = 0; who <= PEOPLES; ++who) {
+                pic_load(i + who * P_PEOPLE, packed, C_LAND + 0x10 + (who << 4));
             }
         }
         fclose(disk);
@@ -748,11 +1006,7 @@ static unsigned char open_screen(void)
         return 0;
     }
     shell_color = k_getcol();
-    rgba[3] = 255;
-    for (i = 0; i < COLORS; ++i) {
-        memcpy(rgba, colors[i], 3);
-        k_setpal(C_LAND + i, rgba);
-    }
+    set_colors();
     text_load();
     text_keys(C_TITLE);
     k_graph();
@@ -791,7 +1045,7 @@ static void begin_page(void)
 /* ---- the saved game ---- */
 
 /* The mark changes with what is kept. */
-#define SAVED   "AG1"
+#define SAVED   "AG3"
 static const char game_file[] = "/lib/ages/game";
 static const char new_file[] = "/lib/ages/new";
 #define P_WRITE 0
@@ -899,6 +1153,7 @@ static unsigned char pass_game(char* file, unsigned char how)
     part(units, sizeof(units));
     part(cities, sizeof(cities));
     part(ground, sizeof(ground));
+    part(roads, sizeof(roads));
     plane(KNOWN);
     plane(KCITIES);
     plane(WORTH);
@@ -949,8 +1204,9 @@ static unsigned char go_on(void)
     if (key == 'n' || !pass_game(game_file, P_READ)) {
         return 0;
     }
-    count_yields(PERSON);
-    count_yields(RIVAL);
+    for (key = 0; key < PEOPLES; ++key) {
+        count_yields(key);
+    }
     return 1;
 }
 
@@ -1005,31 +1261,6 @@ static unsigned char wrap(unsigned char line, char* s, unsigned char color)
     return line;
 }
 
-static const char* const help[] = {
-    "{h j k l}, arrows, {y u b n}  move the cursor",
-    "{w}  the next unit that waits for orders",
-    "{m}  lead the unit here: then the keys",
-    "   that move the cursor move it",
-    "{s}  it skips this turn",
-    "{g}  it guards until a rival comes",
-    "{B}  settlers found a city here",
-    "{Return}  open the city here",
-    "{T}  the tree of discoveries",
-    "{E}  end the turn",
-    "{:w :q :wq :q!}  save, leave, both,",
-    "   leave without saving",
-    "",
-    "A city works a sector for each citizen,",
-    "at most two away. A citizen eats 2 food.",
-    "Units step on a rival to attack. An empty",
-    "city is taken by entering it. Each city",
-    "keeps two units; more cost a work each.",
-    "",
-    "Who makes the steam engine first has won,",
-    "and so has who takes all cities.",
-    0
-};
-
 static void show_help(void)
 {
     unsigned char y;
@@ -1068,7 +1299,7 @@ static void open_city(unsigned char k)
         if (item) {
             left_over = c->work < item_cost[item] ? item_cost[item] - c->work : 0;
             i = left_over ? (left_over + c->gain_work - 1) / c->gain_work : 1;
-            sprintf(text, "It builds %s, %d turn%s", item_name[item], i, plural(i));
+            sprintf(text, "It builds %s, %d turn%s", item_name(item), i, plural(i));
         } else {
             strcpy(text, "It builds nothing");
         }
@@ -1077,11 +1308,11 @@ static void open_city(unsigned char k)
         for (i = 1; i <= LAST_ITEM; ++i) {
             if (can_make(k, i)) {
                 if (i < FIRST_BUILDING) {
-                    sprintf(text, "{%c}  %s", 'a' - 1 + i, item_name[i]);
+                    sprintf(text, "{%c}  %s", 'a' - 1 + i, item_name(i));
                     text_line(y, text, C_TEXT);
                     sprintf(text, "%d work  %d:%d", item_cost[i], attacks[i], defends[i]);
                 } else {
-                    sprintf(text, "{%c}  %s", 'a' - 1 + i, item_name[i]);
+                    sprintf(text, "{%c}  %s", 'a' - 1 + i, item_name(i));
                     text_line(y, text, C_TEXT);
                     sprintf(text, "%d work     ", item_cost[i]);
                 }
@@ -1093,7 +1324,7 @@ static void open_city(unsigned char k)
         for (i = FIRST_BUILDING; i <= LAST_ITEM; ++i) {
             if (has_building(k, i)) {
                 strcat(text, " ");
-                strcat(text, item_name[i]);
+                strcat(text, item_name(i));
             }
         }
         text_line(23, text, C_TEXT);
@@ -1119,32 +1350,31 @@ static void open_city(unsigned char k)
     }
 }
 
-/* What a discovery gives, when it is no unit and no building. */
-static const char* const extras[X_END + 1] = {
-    "", "Grass gives 1 food more", "Plain gives 1 food more", "Water gives 1 food more",
-    "Each city gives 2 knowledge more", "Each city gives 3 knowledge more", "Water gives 1 knowledge more",
-    "Units and cities see 3 sectors", "Who makes it first has won"
-};
-
 /* What a discovery gives, in text. */
 static void say_gift(unsigned char d)
 {
     unsigned char i;
 
     if (extra_of[d]) {
-        strcpy(text, extras[extra_of[d]]);
+        strcpy(text, extra_name(extra_of[d]));
         return;
     }
     for (i = 1; item_needs[i] != d; ++i) {
     }
-    sprintf(text, i < FIRST_BUILDING ? "Cities can build %s" : "Cities can have: %s", item_name[i]);
+    sprintf(text, i < FIRST_BUILDING ? "Cities can build %s" : "Cities can have: %s", item_name(i));
+}
+
+/* What settlers can do with it, or 0. */
+static unsigned char work_of(unsigned char d)
+{
+    return d == WHEEL ? X_ROADS : d == FARMING ? X_FIELDS : d == MASONRY ? X_MINES : 0;
 }
 
 static void tree_line(unsigned char d, unsigned char at)
 {
     unsigned char is = has[PERSON][d], can = possible(PERSON, d);
 
-    sprintf(text, "%c %c %s", d == at ? '>' : ' ', is ? '*' : can ? '+' : ' ', discovery_name[d]);
+    sprintf(text, "%c %c %s", d == at ? '>' : ' ', is ? '*' : can ? '+' : ' ', discovery_name(d));
     text_line(d, text, d == at ? C_TITLE : is ? C_NEWS : can ? C_TEXT : C_DIM);
     if (d == peoples[PERSON].learning) {
         sprintf(text, "%u of %u", peoples[PERSON].knowledge, know_cost(d));
@@ -1177,19 +1407,22 @@ static void open_tree(void)
         tree_line(i, d);
     }
     for (;;) {
-        strcpy(text, discovery_name[d]);
+        strcpy(text, discovery_name(d));
         capital();
         strcat(text, needs[d][0] ? " needs " : " needs nothing");
         for (n = 0; n < 3 && needs[d][n]; ++n) {
             if (n) {
                 strcat(text, ", ");
             }
-            strcat(text, discovery_name[needs[d][n]]);
+            strcat(text, discovery_name(needs[d][n]));
         }
         text_line(23, "", C_TEXT);
         i = wrap(21, text, C_TEXT);
         say_gift(d);
         text_line(i, text, C_TEXT);
+        if (work_of(d)) {
+            text_line(i + 1, extra_name(work_of(d)), C_TEXT);
+        }
         text_line(24, "{Return} studies it   {Esc} back to the map", C_DIM);
         key = wait_key();
         was = d;
@@ -1223,22 +1456,25 @@ static void show_end(unsigned char why)
     changed = 0;
     text_panel(0, 25, C_PAPER);
     text_line(3, "THE GAME IS OVER", C_TITLE);
-    text_line(6, who == PERSON ? "You have won." : "The rival has won.", C_NEWS);
+    sprintf(text, "The %s have won.", people_name(who));
+    text_line(6, who == PERSON ? "You have won." : text, C_NEWS);
     if (why == O_GONE) {
-        strcpy(text, who == PERSON ? "The rival has no city left." : "You have no city left.");
+        strcpy(text, who == PERSON ? "No other people has a city left." : "You have no city left.");
     } else if (why == O_STEAM) {
-        strcpy(text, who == PERSON ? "You have made the steam engine." : "The rival has made the steam engine.");
+        sprintf(text, "%s made the steam engine.", who == PERSON ? "You have" : "They have");
     } else {
         sprintf(text, "%d turns are over, and points decide.", TURNS);
     }
     text_line(8, text, C_TEXT);
-    sprintf(text, "You        %u points, %d discoveries", points(PERSON), peoples[PERSON].known);
-    text_line(11, text, C_TEXT);
-    sprintf(text, "The rival  %u points, %d discoveries", points(RIVAL), peoples[RIVAL].known);
-    text_line(12, text, C_TEXT);
+    for (who = 0; who < PEOPLES; ++who) {
+        sprintf(text, "%s", who == PERSON ? "You" : people_name(who));
+        text_line(10 + who, text, C_TEXT);
+        sprintf(text, "%u points, %d discoveries", points(who), peoples[who].known);
+        text_right(10 + who, text, C_TEXT);
+    }
     if (why == O_STEAM) {
         words(STEAM);
-        wrap(15, text, C_DIM);
+        wrap(16, text, C_DIM);
     }
     text_line(24, "Any key ends the game", C_DIM);
     wait_key();
@@ -1267,8 +1503,8 @@ static void tell_turn(void)
 
     for (i = 0; i < noted; ++i) {
         n = &notes[i];
-        name = item_name[n->what];
-        town = town_names[n->name];
+        name = item_name(n->what);
+        town = town_name(n->name);
         switch (n->kind) {
         case N_BUILT:
             look_at_city(n->name);
@@ -1289,11 +1525,29 @@ static void tell_turn(void)
             break;
         case N_TAKEN:
             look_at_city(n->name);
-            sprintf(text, "The rival has taken %s", town);
+            sprintf(text, "The %s have taken %s", people_name(n->what), town);
+            break;
+        case N_RAZED:
+            sprintf(text, "%s is destroyed by %s", town, people_name(n->what));
+            break;
+        case N_PLUNDER:
+            look_at_city(n->name);
+            sprintf(text, "Barbarians have plundered %s", town);
+            break;
+        case N_GONE:
+            sprintf(text, "The %s are gone", people_name(n->what));
+            break;
+        case N_REWARD:
+            sprintf(text, "Your %s have won %d gold", name, REWARD);
+            break;
+        case N_HALT:
+            town = reason(n->name);
+            town[0] |= 32;
+            sprintf(text, "Your %s: %s", name, town);
             break;
         case N_FOUND:
             found = n->what;
-            sprintf(text, "You have discovered %s", discovery_name[found]);
+            sprintf(text, "You have discovered %s", discovery_name(found));
             text_line(L_WHAT, text, C_TITLE);
             text_line(L_NEWS, "", C_TEXT);
             words(found);
@@ -1315,16 +1569,22 @@ static void tell_turn(void)
     }
 }
 
-/* The rival gives its orders, and the turn ends for both. */
+/* The other peoples give their orders, and the turn ends for all. */
 static void pass_turn(void)
 {
     unsigned char i;
 
     noted = 0;
-    news("The rival is thinking ...");
     text_line(L_KEYS, "", C_DIM);
     keys_shown = 0;
-    think(RIVAL);
+    for (i = RIVAL; i < PEOPLES; ++i) {
+        if (!peoples[i].gone) {
+            sprintf(text, "The %s are thinking ...", people_name(i));
+            news(text);
+            think(i);
+        }
+    }
+    raid();
     finish_turn();
     changed = 1;
     look_around();

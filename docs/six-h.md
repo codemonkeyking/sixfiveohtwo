@@ -2,7 +2,7 @@
 
 What `#include <six.h>` gives a C program, with comments. The header itself, `examples/lib/mcc/six.h`, is short because `mcc` reads it at every build; the names of registers and commands are in `six.def` beside it, which `cpp` reads ([ADR 0123](adr/0123-mcc-kernal-bindings.md)). A test compares both with this page and with `include/kernal.asm`. [c.md](c.md) says how to build and run a program.
 
-A program that only needs `mm_stash`, `mm_fetch`, `six_stat`, `six_queue` and `six_chain` can include `<sixsys.h>` in its place, which adds less code. Do not include both.
+A program that only needs `mm_stash`, `mm_fetch`, `six_stat`, `six_queue` and `six_chain` can include `<sixsys.h>` in its place, which adds less code. `<sixpage.h>` declares twelve functions of `six.h`, for a large program that comes near the limit of 254 functions: `k_text`, `k_graph`, `k_cls`, `k_setcol`, `k_getcol`, `k_setpal`, `k_wait`, `k_frame`, `mm_stash`, `mm_fetch`, `mm_fill` and `mm_move`, with the macros `KEYLAT`, `RTCSNAP`, `RTCHOUR`, `RTCMIN` and `RTCSEC`. Include only one of the three.
 
 ```c
 /* Kernal (include/kernal.asm). Text page 80x24; hires 320x200, 8 bpp. */

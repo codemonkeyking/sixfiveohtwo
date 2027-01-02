@@ -20,7 +20,7 @@ const RETURN: u8 = 0x0d;
 const ESC: u8 = 0x1b;
 
 /// The color behind the text.
-const PAPER: u8 = 112;
+const PAPER: u8 = 160;
 const GAME: &[u8] = b"/lib/ages/game";
 
 /// Worlds for the tests, by number, and with 10 more a unit that can go far: grass with water around it. The person has
@@ -29,6 +29,7 @@ const WORLDS: &str = r#"
 #define main game
 #include "ages.c"
 #undef main
+#include <stdlib.h>
 #pragma paged
 #define AT(x, y) ((y) * WIDE + (x))
 static unsigned char city(unsigned char who, unsigned spot, unsigned char size)
@@ -57,8 +58,13 @@ static void world(int n)
     mm_fill(STORE, KNOWN, SPOTS, UNSEEN);
     homes[0] = AT(30, 20);
     homes[1] = AT(5, 5);
+    homes[2] = AT(50, 5);
+    homes[3] = AT(50, 30);
     judge_land();
     begin_rules();
+    if (n % 10 != 2) {                  /* only one rival is there */
+        peoples[2].gone = peoples[3].gone = 1;
+    }
     ground[AT(30, 19)] = HILLS | RICH;
     ground[AT(29, 21)] = WATER;
     if (n % 10 != 2 && n != 3) {
@@ -73,19 +79,22 @@ static void world(int n)
         add_unit(RIVAL, SPEARMEN, AT(33, 20));
         break;
     case 2:                             /* as full as a world can be */
-        for (i = 0; i < 16; ++i) {
-            city(PERSON, AT(4 + (i & 7) * 7, 4 + (i >> 3) * 8), 12);
-            city(RIVAL, AT(4 + (i & 7) * 7, 20 + (i >> 3) * 8), 12);
-        }
-        for (k = 0; k < 2; ++k) {
+        for (k = 0; k < PEOPLES; ++k) {
+            for (i = 0; i < MOST_CITIES; ++i) {
+                city(k, AT(3 + i * 5, 4 + k * 9), 12);
+            }
             for (i = 1; i < DISCOVERIES; ++i) {
                 learn(k, i);
             }
-            for (i = 0; i < UNITS; ++i) {
-                add_unit(k, i & 1 ? KNIGHTS : MUSKETEERS, AT(3 + (i & 15) * 3, 5 + k * 17 + (i >> 4) * 7));
+            for (i = 0; i < MOST_UNITS; ++i) {
+                add_unit(k, i & 1 ? KNIGHTS : MUSKETEERS, AT(2 + i % 12 * 5, 7 + k * 9 + i / 12 * 2));
             }
         }
-        homes[0] = AT(32, 12);
+        for (i = 0; i < ALL_UNITS - RAIDERS; ++i) {
+            add_unit(BARBARIANS, KNIGHTS, AT(6 + i * 6, 11));
+        }
+        homes[0] = AT(33, 12);
+        memset(roads, 255, sizeof(roads));
         for (i = 0; i < DEEP; ++i) {    /* all is known */
             mm_stash(ground + i * WIDE, STORE, KNOWN + i * WIDE, WIDE);
         }
@@ -116,6 +125,35 @@ static void world(int n)
         peoples[PERSON].learning = POTTERY;
         peoples[PERSON].knowledge = know_cost(POTTERY);
         break;
+    case 9:                             /* land that was worked on, and roads */
+        add_unit(PERSON, SETTLERS, AT(30, 20));
+        k = add_unit(PERSON, ARCHERS, AT(33, 20));
+        units[k].health = 4;
+        learn(PERSON, WHEEL);
+        ground[AT(24, 16)] = GRASS | FIXED;
+        ground[AT(25, 16)] = PLAIN | FIXED;
+        ground[AT(26, 16)] = DESERT | FIXED;
+        ground[AT(27, 16)] = HILLS | FIXED;
+        ground[AT(28, 16)] = PEAKS | FIXED;
+        ground[AT(24, 17)] = GRASS;
+        ground[AT(25, 17)] = PLAIN;
+        ground[AT(26, 17)] = DESERT;
+        ground[AT(27, 17)] = HILLS;
+        ground[AT(28, 17)] = PEAKS;
+        for (i = 0; i < 5; ++i) {       /* a cross, and one that leads over a corner */
+            make_road(AT(23 + i, 21));
+            make_road(AT(25, 19 + i));
+        }
+        make_road(AT(28, 22));
+        city(PERSON, AT(37, 24), 2);
+        for (i = 0; i < DEEP; ++i) {
+            mm_stash(ground + i * WIDE, STORE, KNOWN + i * WIDE, WIDE);
+        }
+        break;
+    case 8:                             /* a battle that is won */
+        add_unit(PERSON, KNIGHTS, AT(30, 20));
+        add_unit(RIVAL, WARRIORS, AT(31, 20));
+        break;
     case 7:                             /* nobody defends the only city */
         city(PERSON, AT(30, 20), 1);
         add_unit(RIVAL, WARRIORS, AT(5, 5));
@@ -145,7 +183,7 @@ int main(int argc, char* argv[])
 "#;
 
 fn disc() -> Disc {
-    let others = ["pictures", "words"].map(|name| {
+    let others = ["pictures", "names", "words"].map(|name| {
         let place = format!("/lib/ages/{name}");
         let file = repository().join(format!("examples{place}"));
         (place.into_bytes(), fs::read(file).unwrap())
@@ -319,9 +357,9 @@ fn the_pictures_match_their_source_and_differ() {
         load == [0, 0] && pictures == &c.core.memory[..pictures.len()],
         "enter asm lib/ages/pictures.asm in the shell"
     );
-    assert_eq!(pictures.len(), 21 * 128);
+    assert_eq!(pictures.len(), 58 * 128);
     let all: BTreeSet<&[u8]> = pictures.chunks(128).collect();
-    assert_eq!(all.len(), 21);
+    assert_eq!(all.len(), 58);
 }
 
 /// A sentence for each discovery, that fits below the news, and then the help.
@@ -345,15 +383,24 @@ fn every_discovery_has_its_words() {
     }
 }
 
-/// Left to the machine alone, both peoples found cities and learn.
+/// Names and short lines that fit in a line of the page.
+#[test]
+fn names_are_short() {
+    let names = fs::read_to_string(repository().join("examples/lib/ages/names")).unwrap();
+    for n in names.lines() {
+        assert!(!n.is_empty() && n.len() <= 39, "{n}");
+    }
+}
+
+/// Left to the machine alone, the peoples found cities and learn.
 #[test]
 fn the_machine_plays_20_games() {
     let source = "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <six.h>\n\
          #include \"../lib/ages/land.h\"\n#include \"../lib/ages/rules.h\"\n\
          #include \"../lib/ages/minds.h\"\n#pragma paged\nint main(int argc, char* argv[])\n{\n\
          unsigned char who;\nseed = atoi(argv[1]);\nbegin_game();\n\
-         do { think(PERSON); think(RIVAL); finish_turn(); k_frame(); } while (turn <= 100 && !over());\n\
-         for (who = 0; who < 2; ++who) { printf(\"%d %d,\", peoples[who].cities, peoples[who].known); }\n\
+         do { for (who = 0; who < PEOPLES; ++who) { think(who); } raid(); finish_turn(); k_frame(); } while (turn <= 100 && !over());\n\
+         for (who = 0; who < PEOPLES; ++who) { printf(\"%d %d,\", peoples[who].cities, peoples[who].known); }\n\
          puts(\"\");\nreturn 0;\n}\n";
     let image = Workshop::with_source(source).build("").image();
     thread::scope(|scope| {
@@ -365,16 +412,125 @@ fn the_machine_plays_20_games() {
                         Show::with_args(image, EVENING, Disc::default(), &(seed * 100).to_string());
                     s.finish();
                     let text = s.text().replace('\0', " ");
+                    let mut large = 0;
                     for people in text.trim().trim_end_matches(',').split(',') {
                         let (cities, known) = people.split_once(' ').unwrap();
                         let (cities, known): (u32, u32) =
                             (cities.parse().unwrap(), known.parse().unwrap());
-                        assert!(cities >= 2 && known >= 8, "{seed}: {text}");
+                        assert!(cities == 0 || known >= 8, "{seed}: {text}");
+                        large += u32::from(cities >= 2);
                     }
+                    assert!(large >= 3, "{seed}: {text}");
                 }
             });
         }
     });
+}
+
+/// The rivals build roads, and work on the land.
+#[test]
+fn rivals_make_roads_and_fields() {
+    let source = "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <six.h>\n\
+         #include \"../lib/ages/land.h\"\n#include \"../lib/ages/rules.h\"\n\
+         #include \"../lib/ages/minds.h\"\n#pragma paged\nint main(int argc, char* argv[])\n{\n\
+         unsigned char who;\nunsigned at, n = 0, f = 0;\nseed = atoi(argv[1]);\nbegin_game();\n\
+         do { for (who = 0; who < PEOPLES; ++who) { think(who); } raid(); finish_turn(); k_frame(); } while (turn <= 100 && !over());\n\
+         for (at = 0; at < SPOTS; ++at) { n += road_at(at) != 0; f += (ground[at] & FIXED) != 0; }\n\
+         printf(\"%u %u\", n, f);\nreturn 0;\n}\n";
+    let image = Workshop::with_source(source).build("").image();
+    let made: Vec<(u32, u32)> = thread::scope(|scope| {
+        let games: Vec<_> = (1..=4)
+            .map(|seed| {
+                let image = &image;
+                scope.spawn(move || {
+                    let seed = (seed * 100).to_string();
+                    let mut s = Show::with_args(image, EVENING, Disc::default(), &seed);
+                    s.finish();
+                    let text = s.text().replace('\0', " ");
+                    let (roads, fields) = text.trim().split_once(' ').unwrap();
+                    (roads.parse().unwrap(), fields.parse().unwrap())
+                })
+            })
+            .collect();
+        games.into_iter().map(|g| g.join().unwrap()).collect()
+    });
+    println!("roads and worked land: {made:?}");
+    assert!(made.iter().all(|m| m.0 >= 20 && m.1 >= 10), "{made:?}");
+}
+
+/// With 24 units on their way around nothing, a turn is still short.
+#[test]
+fn sent_units_take_little_time() {
+    let source = WORLDS.replace(
+        "    world(atoi(argv[1]));\n    begin_page();\n    play();\n",
+        "    world(2);\n    memset(roads, 0, sizeof(roads));\n\
+         for (i = UNITS; i < ALL_UNITS; ++i) { units[i].kind = 0; }\n\
+         for (i = 0; i < CITIES; ++i) { if (cities[i].owner > 1) { cities[i].owner = 0; } }\n\
+         for (i = 0; i < MOST_UNITS; ++i) { units[i].goal = AT(60, 37) | SENT; }\n\
+         if (argc > 1) { travel_all(); }\n",
+    );
+    let source = source.replace(
+        "char* argv[])\n{\n    if (!open",
+        "char* argv[])\n{\n    unsigned char i;\n    if (!open",
+    );
+    let w = Workshop::with_source(&source);
+    w.root.copy("examples/bin/ages.c", "bin/ages.c");
+    let image = w.build("").image();
+    let took = ["", "x"].map(|args| {
+        let mut s = Show::with_args(&image, EVENING, disc(), args);
+        s.finish();
+        s.cycles()
+    });
+    println!("24 sent units: {} cycles", took[1] - took[0]);
+    assert!(took[1] - took[0] < 3 * HZ, "{took:?}");
+}
+
+/// Peoples meet early, and fight. Every battle costs a unit, so they can be counted.
+#[test]
+fn peoples_meet_and_fight_by_turn_30() {
+    let source = "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <six.h>\n\
+         #include \"../lib/ages/land.h\"\n#include \"../lib/ages/rules.h\"\n\
+         #include \"../lib/ages/minds.h\"\n#pragma paged\n\
+         static unsigned char met, fought;\n\
+         static void look(void)\n{\nunsigned char i;\n\
+         for (i = FIRST(RIVAL); i < RAIDERS && !met; ++i) { if (units[i].kind && in_sight(units[i].spot)) { met = turn; } }\n\
+         for (i = 0; i < CITIES && !met; ++i) { if (cities[i].owner > PERSON + 1 && in_sight(cities[i].spot)) { met = turn; } }\n}\n\
+         static unsigned char soldiers(void)\n{\nunsigned char i, n = 0;\n\
+         for (i = 0; i < ALL_UNITS; ++i) { n += units[i].kind && units[i].kind != SETTLERS; }\nreturn n;\n}\n\
+         int main(int argc, char* argv[])\n{\nunsigned char who, n;\n\
+         seed = atoi(argv[1]);\nbegin_game();\n\
+         do {\nnoted = 0;\nn = soldiers();\nthink(PERSON);\nlook();\n\
+         if (!fought && soldiers() < n) { fought = turn; }\n\
+         for (who = RIVAL; who < PEOPLES; ++who) { think(who); look(); }\nraid();\n\
+         for (n = 0; n < noted; ++n) { if (!fought && (notes[n].kind == N_LOST || notes[n].kind == N_HELD)) { fought = turn; } }\n\
+         finish_turn();\nk_frame();\n} while (turn <= 30 && !over());\n\
+         printf(\"%d %d\", met, fought);\nreturn 0;\n}\n";
+    let image = Workshop::with_source(source).build("").image();
+    let games: Vec<(u32, u32, u32)> = thread::scope(|scope| {
+        let groups: Vec<_> = (0..4)
+            .map(|group| {
+                let image = &image;
+                scope.spawn(move || {
+                    let play = |seed: u32| {
+                        let seed_text = (seed * 100).to_string();
+                        let mut s = Show::with_args(image, EVENING, Disc::default(), &seed_text);
+                        s.finish();
+                        let text = s.text().replace('\0', " ");
+                        let (met, fought) = text.trim().split_once(' ').unwrap();
+                        (seed, met.parse().unwrap(), fought.parse().unwrap())
+                    };
+                    (1..=20)
+                        .filter(|n| n % 4 == group)
+                        .map(play)
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        groups.into_iter().flat_map(|g| g.join().unwrap()).collect()
+    });
+    println!("met and fought: {games:?}");
+    let good = games.iter().filter(|g| g.1 > 0 && g.2 > 0).count();
+    assert!(good >= 16, "{good} of 20: {games:?}");
 }
 
 #[test]
@@ -384,7 +540,7 @@ fn a_new_game_begins_at_the_settlers() {
     assert_eq!(cursor(&s).len(), 1);
     assert!(row(&s, 20).starts_with("Your settlers"), "{}", row(&s, 20));
     assert!(row(&s, 20).ends_with("Turn 1"));
-    assert!(row(&s, 24).contains("B found a city"), "{}", row(&s, 24));
+    assert!(row(&s, 24).contains("B found"), "{}", row(&s, 24));
     // Little is known: 25 sectors at most, and all else is black.
     let black = (0..200).filter(|n| cell(&s, n % 20, n / 20).iter().all(|&p| p == 65));
     assert!((175..=185).contains(&black.count()));
@@ -401,14 +557,17 @@ fn two_games_have_two_maps() {
 }
 
 #[test]
-fn without_pictures_it_says_so() {
-    let mut s = Show::image(&image(&bin("ages.c")), EVENING, Disc::default());
-    s.finish();
-    assert!(
-        s.text().contains("ages: cannot read /lib/ages/pictures"),
-        "{}",
-        s.text()
-    );
+fn without_its_files_it_says_so() {
+    for file in ["pictures", "names"] {
+        let mut disc = disc();
+        disc.others
+            .remove(format!("/lib/ages/{file}").as_bytes())
+            .unwrap();
+        let mut s = Show::image(&image(&bin("ages.c")), EVENING, disc);
+        s.finish();
+        let want = format!("ages: cannot read /lib/ages/{file}");
+        assert!(s.text().contains(&want), "{}", s.text());
+    }
 }
 
 #[test]
@@ -421,9 +580,18 @@ fn everything_has_its_picture() {
     assert_eq!(all.len(), 4);
     assert_ne!(at(30, 19), at(29, 20));
     assert_ne!(at(29, 21), at(29, 20));
-    // The marks of the two peoples differ without colors.
-    let mark = |c: &[u8]| gray(&s, c[2 * 16 + 2]);
-    assert!(mark(&at(31, 20)) > mark(&at(33, 20)) + 128);
+    // The marks of all peoples differ without colors.
+    let marks: BTreeSet<Vec<bool>> = (1..6)
+        .map(|who| {
+            let slots = [10, 11, 15, 14].map(|part| 0x40 + who * 16 + part);
+            slots.iter().map(|&slot| gray(&s, slot) > 128).collect()
+        })
+        .collect();
+    assert_eq!(marks.len(), 5);
+    let mark = |c: &[u8]| c[17] >> 4;
+    assert_eq!((mark(&at(31, 20)), mark(&at(33, 20))), (5, 6));
+    let clothes: BTreeSet<[u8; 4]> = (1..6).map(|who| s.color(0x43 + who * 16)).collect();
+    assert_eq!(clothes.len(), 5);
     // A city shows its size.
     let four = world(6);
     let three = {
@@ -432,7 +600,7 @@ fn everything_has_its_picture() {
         s
     };
     assert!(cell(&four, 10, 5) != cell(&three, 10, 5)); // the cursor is there
-    let digits = |c: Vec<u8>| -> Vec<bool> { c[9 * 16..].iter().map(|&p| p == 113).collect() };
+    let digits = |c: Vec<u8>| -> Vec<bool> { c[9 * 16..].iter().map(|&p| p == 161).collect() };
     let shown = digits(cell(&three, 10, 5));
     assert!(shown.contains(&true));
     assert!(digits(cell(&four, 10, 5)) == shown); // and it can be read there
@@ -523,8 +691,9 @@ fn keys_are_answered_at_once() {
         }
         assert!(n != 1 || drawn > 50);
         println!("{n}: {cursor:?}, led {led:?}");
-        assert!(cursor.0 < HZ / 10, "{cursor:?}");
-        assert!(led.0 < HZ / 10, "{led:?}");
+        // A tenth of a second, also when there are roads everywhere.
+        assert!(cursor.0 < 102_300, "{cursor:?}");
+        assert!(led.0 < 102_300, "{led:?}");
     }
 }
 
@@ -537,7 +706,7 @@ fn the_panel_tells_of_the_sector() {
     assert!(row(&s, 21).contains("4 work"), "{}", row(&s, 21));
     keys(&mut s, b"jlll");
     assert!(
-        row(&s, 20).starts_with("Spearmen of the rival"),
+        row(&s, 20).starts_with("Spearmen of the Tamur"),
         "{}",
         row(&s, 20)
     );
@@ -612,6 +781,7 @@ fn an_attack_is_asked_first() {
     keys(&mut s, b"n");
     assert!(map(&s) == before);
     keys(&mut s, b"ly");
+    until(&mut s, |s| row(s, 22).contains("have "));
     until_key(&mut s);
     assert!(
         row(&s, 22).contains("won") || row(&s, 22).contains("lost"),
@@ -619,6 +789,218 @@ fn an_attack_is_asked_first() {
         row(&s, 22)
     );
     assert!(map(&s) != before);
+}
+
+/// In cycles. A frame of the program takes none, so frames do not measure time.
+const SECOND: u64 = 1_023_000;
+
+/// The health that the bars of both show, in points.
+fn bars(s: &Show) -> [usize; 2] {
+    [(161, 163), (169, 162)].map(|(y, color)| {
+        let from = y * 320 + 240;
+        let page = s.page();
+        page[from..from + 80]
+            .iter()
+            .filter(|&&p| p == color)
+            .count()
+            / 8
+    })
+}
+
+/// World 1 with the question before an attack.
+fn before_battle() -> Show {
+    let mut s = world(1);
+    for _ in 0..4 {
+        if !row(&s, 20).starts_with("Your chariots") {
+            keys(&mut s, b"w");
+        }
+    }
+    keys(&mut s, b"ll");
+    assert!(row(&s, 22).contains("y or n"), "{}", row(&s, 22));
+    s
+}
+
+#[test]
+fn a_battle_is_shown_round_by_round() {
+    let mut s = before_battle();
+    assert!(row(&s, 20).starts_with("For you: "), "{}", row(&s, 20));
+    assert!(
+        row(&s, 21).starts_with("For them: spears"),
+        "{}",
+        row(&s, 21)
+    );
+    assert!(
+        row(&s, 22).starts_with("Attack spearmen? "),
+        "{}",
+        row(&s, 22)
+    );
+    s.press(b'y');
+    let mut seen = vec![];
+    let from = s.cycles();
+    while !row(&s, 22).contains("have ") {
+        s.frames(1);
+        assert!(s.cycles() - from <= 3 * SECOND, "three seconds");
+        if row(&s, 21).starts_with("Spearmen of the Tamur") && seen.last() != Some(&bars(&s)) {
+            seen.push(bars(&s));
+        }
+    }
+    assert!(seen.len() >= 6, "{seen:?}");
+    let took = s.cycles() - from;
+    assert!(took >= SECOND, "{took} cycles are too few to see it");
+    assert!(
+        seen.windows(2)
+            .all(|w| w[1][0] <= w[0][0] && w[1][1] <= w[0][1]),
+        "{seen:?}"
+    );
+    let last = seen.last().unwrap();
+    assert!(last.contains(&0) && *last != [0, 0], "{seen:?}");
+    assert_eq!(last[0] > 0, row(&s, 22).contains("have won"));
+}
+
+#[test]
+fn who_wins_is_called_a_veteran() {
+    let mut s = world(8);
+    keys(&mut s, b"wly");
+    until(&mut s, |s| row(s, 22).contains("have "));
+    until_key(&mut s);
+    assert!(
+        row(&s, 22).contains("Your knights have won"),
+        "{}",
+        row(&s, 22)
+    );
+    keys(&mut s, b"\x1B");
+    assert!(
+        row(&s, 20).starts_with("Your veteran knights"),
+        "{}",
+        row(&s, 20)
+    );
+}
+
+#[test]
+fn a_key_skips_to_the_end_of_a_battle() {
+    let mut s = before_battle();
+    let at = cursor(&s);
+    s.press(b'y');
+    s.frames(20);
+    assert!(!row(&s, 22).contains("have "));
+    s.press(b'h');
+    s.frames(12);
+    assert!(row(&s, 22).contains("have "), "{}", row(&s, 22));
+    until_key(&mut s);
+    assert_eq!(cursor(&s), at); // the key did nothing else
+}
+
+/// What a sector of world 9 looks like, by its place on the map.
+fn on_map(s: &Show, x: usize, y: usize) -> Vec<u8> {
+    cell(s, x - 20, y - 15)
+}
+
+#[test]
+fn roads_and_worked_land_are_shown() {
+    let s = world(9);
+    for x in 24..29 {
+        assert!(on_map(&s, x, 16) != on_map(&s, x, 17), "{x}");
+    }
+    // A pixel of the road in the middle of each side: north, east, south, west.
+    let light = 0x4a;
+    let sides = |x, y| {
+        let c = on_map(&s, x, y);
+        [7, 7 * 16 + 15, 15 * 16 + 7, 7 * 16].map(|at| c[at] == light)
+    };
+    assert_eq!(sides(25, 21), [true; 4]);
+    assert_eq!(sides(24, 21), [false, true, false, true]);
+    assert_eq!(sides(23, 21), [false, true, false, false]);
+    assert_eq!(sides(25, 19), [false, false, true, false]);
+    // And in the corners, when nothing else joins them.
+    let corners = |x, y| {
+        let c = on_map(&s, x, y);
+        [15, 255, 240, 0].map(|at| c[at] == light)
+    };
+    assert_eq!(corners(27, 21), [false, true, false, false]);
+    assert_eq!(corners(28, 22), [false, false, false, true]);
+    assert_eq!(corners(25, 21), [false; 4]);
+    assert_eq!(corners(24, 21), [false; 4]);
+}
+
+#[test]
+fn settlers_work_by_key() {
+    let mut s = world(9);
+    keys(&mut s, b"lO");
+    assert!(row(&s, 22).contains("Only settlers"), "{}", row(&s, 22));
+    keys(&mut s, b"hI");
+    assert!(row(&s, 22).contains("farming"), "{}", row(&s, 22));
+    keys(&mut s, b"O");
+    assert!(row(&s, 22).contains("road"), "{}", row(&s, 22));
+    assert!(
+        row(&s, 20).starts_with("Your settlers: road, 2 turns"),
+        "{}",
+        row(&s, 20)
+    );
+    keys(&mut s, b"w");
+    assert!(row(&s, 20).starts_with("Your archers"), "{}", row(&s, 20));
+    keys(&mut s, &[ESC]);
+    keys(&mut s, b"hhh");
+    let before = on_map(&s, 30, 20);
+    end_turn(&mut s);
+    assert!(
+        row(&s, 20).starts_with("Your settlers: road, 1 turn "),
+        "{}",
+        row(&s, 20)
+    );
+    assert!(on_map(&s, 30, 20) == before);
+    end_turn(&mut s);
+    assert!(row(&s, 20).starts_with("Your settlers  "));
+    keys(&mut s, b"mhh");
+    assert!(on_map(&s, 30, 20) != before); // they have left the road
+    keys(&mut s, b"ll");
+    assert!(row(&s, 20).starts_with("Grass, road"), "{}", row(&s, 20));
+}
+
+#[test]
+fn who_is_hurt_rests_by_key() {
+    let mut s = world(9);
+    keys(&mut s, b"lll");
+    assert!(row(&s, 21).contains("health 4/10"), "{}", row(&s, 21));
+    assert!(row(&s, 24).contains("r rest"), "{}", row(&s, 24));
+    keys(&mut s, b"r");
+    assert!(
+        row(&s, 20).starts_with("Your archers: resting"),
+        "{}",
+        row(&s, 20)
+    );
+    for health in ["6/10", "8/10", "10/10"] {
+        end_turn(&mut s);
+        assert!(row(&s, 21).contains(health), "{}", row(&s, 21));
+    }
+    assert!(row(&s, 20).starts_with("Your archers  "), "{}", row(&s, 20));
+    keys(&mut s, b"r");
+    assert!(row(&s, 22).contains("healthy"), "{}", row(&s, 22));
+}
+
+#[test]
+fn a_unit_is_sent_by_key() {
+    let mut s = world(9);
+    keys(&mut s, b"lllG");
+    assert!(row(&s, 22).starts_with("Where to?"), "{}", row(&s, 22));
+    keys(&mut s, b"lln");
+    keys(&mut s, &[ESC]);
+    assert_eq!(cursor(&s), [(13, 5)]); // back at the unit
+    keys(&mut s, b"Gnnnn");
+    keys(&mut s, &[RETURN]);
+    until_key(&mut s);
+    assert_eq!(cursor(&s), [(14, 6)]);
+    assert!(
+        row(&s, 20).starts_with("Your archers: going"),
+        "{}",
+        row(&s, 20)
+    );
+    assert!(end_turn(&mut s).is_empty());
+    assert!(end_turn(&mut s).is_empty());
+    let news = end_turn(&mut s);
+    assert_eq!(news, ["Your archers: they are there"]);
+    keys(&mut s, b"w");
+    keys(&mut s, b"w");
+    assert!(row(&s, 21).contains("health"), "{}", row(&s, 21));
 }
 
 #[test]
@@ -695,6 +1077,7 @@ fn the_tree_tells_what_is_needed() {
     );
     keys(&mut s, b"j");
     assert_eq!(row(&s, 22), "Grass gives 1 food more");
+    assert_eq!(row(&s, 23), "Settlers can make fields");
     keys(&mut s, b"jjjjjjjjjjjjjjj");
     assert!(row(&s, 21).contains("Gunpowder"), "{}", row(&s, 21));
     keys(&mut s, &[RETURN]); // not possible yet
@@ -714,7 +1097,7 @@ fn a_turn_brings_news() {
     s.press(b'E');
     let lines = seen(&mut s);
     assert!(
-        lines.iter().any(|l| l.contains("rival is thinking")),
+        lines.iter().any(|l| l == "The Tamur are thinking ..."),
         "{lines:?}"
     );
     until_key(&mut s);
@@ -747,7 +1130,7 @@ fn a_full_world_takes_no_more_than_10_seconds() {
     let from = s.cycles();
     s.press(b'E');
     s.frames(1);
-    until(&mut s, |s| !row(s, 22).contains("thinking"));
+    until(&mut s, |s| !row(s, 24).is_empty());
     let took = s.cycles() - from;
     println!("{took} cycles");
     assert!(took < 10 * HZ, "{took} cycles");
@@ -778,10 +1161,10 @@ fn games_can_be_lost() {
         assert!(page.iter().any(|l| l.contains(why)), "{n}: {page:?}");
         assert_eq!(
             page.iter().filter(|l| l.contains("points,")).count(),
-            2,
+            4,
             "{page:?}"
         );
-        let lost = page.iter().any(|l| l.contains("The rival has won"));
+        let lost = page.iter().any(|l| l.contains("The Tamur have won"));
         assert!(lost || n == 5, "{page:?}");
     }
 }
@@ -848,6 +1231,36 @@ fn a_saved_game_goes_on_as_if_it_had_not_been_left() {
     t.frames(5);
     until(&mut t, |t| row(t, 24).contains("B found"));
     assert!(row(&t, 20).ends_with("Turn 1"));
+}
+
+/// Roads, work that is half done, and a unit on its way.
+#[test]
+fn a_saved_game_keeps_roads_and_orders() {
+    let mut s = world(9);
+    keys(&mut s, b"OlllGnnnn");
+    keys(&mut s, &[RETURN]);
+    until_key(&mut s);
+    end_turn(&mut s);
+    keys(&mut s, b":w\r");
+    until_key(&mut s);
+    assert_eq!(row(&s, 22), "The game is saved");
+    let mut t = started(saves(&s));
+    t.press(b'y');
+    t.frames(40);
+    until_key(&mut t);
+    for _ in 0..3 {
+        assert_eq!(end_turn(&mut s), end_turn(&mut t));
+        let drawn = |s: &mut Show| {
+            keys(s, b"?");
+            until_key(s);
+            keys(s, b" ");
+            until_key(s);
+            keys(s, b"w");
+            until_key(s);
+            (cursor(s), map(s))
+        };
+        assert!(drawn(&mut s) == drawn(&mut t));
+    }
 }
 
 #[test]
@@ -920,6 +1333,10 @@ fn help_has_the_keys() {
         "w ",
         "s ",
         "g ",
+        "r ",
+        "G ",
+        "O ",
+        "I ",
         "B ",
         "Return",
         "T ",

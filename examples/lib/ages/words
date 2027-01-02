@@ -20,23 +20,24 @@ Ground glass gives old eyes ten more years of reading.
 Fire lifts the water out of the mine. What else could it lift?
 {h j k l y u b n}, arrows  the cursor
 {w}  the next unit that waits for orders
-{m}  lead the unit here: then the keys
-   that move the cursor move it
-{s}  it skips this turn
-{g}  it guards until a rival comes
+{m}  lead the unit here with those keys
+{G}  send it far: cursor, then Return
+{s}  skip a turn   {r}  rest until healthy
+{g}  guard until somebody comes
 {B}  settlers found a city here
-{Return}  open the city here
-{T}  the tree of discoveries
+{O}  they make a road, {I}  fields or a mine
+{Return}  open the city  {T}  discoveries
 {E}  end the turn
 {:w :q :wq :q!}  save, leave, both,
    leave without saving
 
 A city works a sector for each citizen,
 at most two away. A citizen eats 2 food.
-Units step on a rival to attack.
+Units step on others to attack them.
 An empty city is taken by entering it.
 Each city keeps two units, and each one
-more costs a work.
-
-The first steam engine wins the game,
-and so does taking all cities.
+more costs a work. A step on a road is a
+third of a move. Who stays gets health
+back, and in a city twice as much.
+Who beats barbarians gets 10 gold.
+The first steam engine wins the game.

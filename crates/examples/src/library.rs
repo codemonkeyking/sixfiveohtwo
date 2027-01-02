@@ -206,5 +206,7 @@ pub fn library() -> BTreeMap<String, String> {
     };
     let whole = WHOLE.map(|name| (format!("{name}.asm"), strip(&source(name))));
     let parts = PARTS.map(|name| (format!("{name}.asm"), pack(&source(name))));
-    whole.into_iter().chain(parts).collect()
+    // <sixpage.h> declares a part of <six.h>, and .need leaves out the rest.
+    let page = ("sixpage.asm".to_string(), pack(&source("six")));
+    whole.into_iter().chain(parts).chain([page]).collect()
 }
